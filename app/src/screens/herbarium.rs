@@ -1,7 +1,8 @@
 //! "Herbarium": every species' first bloom, logged forever, as six taped specimens per page; a first shimmer
 //! adds a sparkle on its card. Plants keep their natural colours (PRODUCT.md).
+use crate::frame::Kit;
 use super::*;
-use crate::plants::{Plants, Stage};
+use crate::plants::Stage;
 use coven_meta::barn::{Animal, Barn};
 use coven_meta::bloom::collectibles;
 use coven_meta::garden::{Bud, Category, Garden, Species};
@@ -15,7 +16,8 @@ fn opens_at(cat: Category) -> Option<u32> {
 }
 
 /// `sel` is [tab, row]: the category tab and the row within it. The caller keeps it between frames. `level` locks tabs.
-pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(kit: &Kit, sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32) -> Option<Event> {
+    let Kit { jw, art, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let back = header(jw, &k, "herbarium", true, None);

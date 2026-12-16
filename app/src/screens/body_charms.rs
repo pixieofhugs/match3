@@ -1,5 +1,6 @@
 //! Body charms on screen (#301): the garland row FocusRun and the break share, the "+1" that rises off a tapped one,
 //! her cloud's line for it, and the editor Settings opens ("your charms").
+use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
 use coven_meta::body_charm::{self, BodyCharm, Glyph, MAX};
@@ -110,7 +111,8 @@ pub fn stop_typing() {
 /// "your charms" (#301), from Settings: her garland (hold one to move it, drag it off to take it down), the shelf of
 /// more charms (a tap hangs it), and a card to write a new one with its mana.
 /// `for_list`: opened from FocusSetup's tray, so a charm made here also goes on the break list.
-pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, for_list: bool) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
+    let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time());
     let ev = header(jw, &k, "your charms", true, None).then_some(Event::Back);

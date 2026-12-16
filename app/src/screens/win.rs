@@ -1,4 +1,5 @@
 //! "Win" (#363, #406, from main.rs): the spell cast, its stamps, the road home and Next level.
+use crate::frame::Kit;
 use crate::dev::dev;
 use crate::ui::motion;
 use super::*;
@@ -44,7 +45,8 @@ mod stamp_sound_tests {
 
 /// "Win" (#363): the spell draws itself and goes off at `t` 0.45, what it made stamps into its socket, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `levels` is how many there are.
-pub(crate) fn draw(pl: &Play, board_unit: f32, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6])) -> Option<Event> {
+    let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // before the Garden wakes only the spare sparks show and the plant locket waits: the seed and mana are still credited (#1136)

@@ -1654,6 +1654,7 @@ async fn main() {
     let stay_awake = test_run && dev().r#break.as_deref() == Some("cue");
     // desktop testing: K (or SIGILS_PLANTS=1|2|3|4) previews every plant, then every crystal, then every mushroom, in their three stages, then the garden teacups
     let mut show_plants: usize = dev().plants.clone().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
+    let plant_art = [&plants, &mushrooms, &crystals];
     let jw = Jewels::new();
     let mut bee = chibi::Art::default(); // the art the pages draw; follows `worn` below
     dev::open_on(levels.len(), test_run, &mut mode, &mut idx, &mut stats, &save, clock.now);
@@ -1691,11 +1692,7 @@ async fn main() {
             platform::buzz(save.sounds[2], platform::Buzz::LongPress);
         }
         let u = screen_width().min(screen_height() * 0.5625) / 540.0;
-        clear_background(NIGHT);
-        screens::plate();
-        for s in &stars {
-            draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, WHITE.with_alpha(0.35));
-        }
+        draw_sky(&stars, u);
         let desktop = cfg!(not(target_os = "android"));
         let three = touches().len() >= 3 && fingers < 3; // a three-finger tap, edge-triggered
         fingers = touches().len();
@@ -1721,71 +1718,34 @@ async fn main() {
         if keys && is_key_pressed(KeyCode::K) {
             show_plants = (show_plants + 1) % 5;
         }
-        if show_plants == 4 {
-            use coven_meta::garden::{Bud, Crystal, Species, GREEN, PURPLE};
-            use plants::Stage::*;
-            use screens::cup::Cup;
-            let k = Mock::new();
-            let (mint, violet) = (GEMS[GREEN as usize], GEMS[PURPLE as usize]);
-            let rows = [Bud::Plant(Species::Pumpkin), Bud::Plant(Species::BokChoy), Bud::Plant(Species::Strawberry), Bud::Crystal(Crystal::Amethyst)];
-            let ends = [(mint, Cup::Empty, "empty"), (mint, Cup::Seeded, "seeded"), (SILVER, Cup::Locked, "locked"), (violet, Cup::Seeded, "seeded")];
-            for (r, (bud, (glow, end, word))) in rows.into_iter().zip(ends).enumerate() {
-                let y = 230.0 + r as f32 * 170.0;
-                let cups = [(Cup::Plant(bud, Sprout), "sprout"), (Cup::Plant(bud, Bud), "bud"), (Cup::Plant(bud, Bloom), "bloom"), (end, word)];
-                for (j, (what, label)) in cups.into_iter().enumerate() {
-                    let x = 50.0 + j as f32 * 96.67;
-                    let glow = if j < 3 { screens::cup::bud_glow(bud) } else { glow };
-                    screens::cup::cup(&jw, [&plants, &mushrooms, &crystals], k.p(x, y), 0.85 * k.m, glow, what);
-                    text(Style::Caption.px(12.0 * k.m).tint(LABEL), label, vec2(k.p(x, 0.0).x, k.p(0.0, y + 16.0).y), 0.5);
-                }
-            }
-            text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), "K: back", vec2(screen_width() / 2.0, 40.0 * u), 0.5);
-            shot();
-            next_frame().await;
-            continue;
-        }
         if show_plants > 0 {
-            let (set, names) = match show_plants {
-                1 => (&plants, &plants::SPECIES[..]),
-                2 => (&crystals, &plants::CRYSTALS[..]),
-                _ => (&mushrooms, &plants::MUSHROOMS[..]),
-            };
-            let (cw, ch) = (screen_width() / 3.0, (screen_height() - 80.0 * u) / 4.0);
-            for (i, name) in names.iter().enumerate() {
-                let o = vec2((i % 3) as f32 * cw, 80.0 * u + (i / 3) as f32 * ch);
-                let bloom_h = (ch * 0.55).min(cw * 0.33 / set.bloom_aspect(i)); // a wide bloom must stay in its third of the cell
-                for (j, st) in [plants::Stage::Sprout, plants::Stage::Bud, plants::Stage::Bloom].into_iter().enumerate() {
-                    set.draw(i, st, o + vec2(cw * (0.17 + 0.33 * j as f32), ch * 0.8), bloom_h);
-                }
-                text(Style::Gallery.px(22.0 * u).tint(GALLERY_INK), name, vec2(o.x + cw / 2.0, o.y + ch * 0.95), 0.5);
-            }
-            text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), ["K: crystals", "K: mushrooms", "K: cups"][show_plants - 1], vec2(screen_width() / 2.0, 40.0 * u), 0.5);
+            dev::plant_preview(show_plants, u, &jw, plant_art);
             shot();
             next_frame().await;
             continue;
         }
-        motion::set_reduced(save.calm);
-        let shown = flow.shown(mode);
-        SHOWN.set((shown, flow.busy(mode)));
-        let stars = mode.motion() == motion::Motion::Stars;
-        stage::begin(stars, flow.since, flow.going.is_some(), page_pin());
-        if mode.motion() == motion::Motion::Popup {
-            stage::popup(flow.since, flow.going.is_some(), page_pin());
-        } else if mode == Screen::Win {
-            stage::popup(screens::win::win_pin().filter(|_| flow.going.is_none()).unwrap_or(flow.since), flow.going.is_some(), None);
-            stage::win();
-        }
-        if stars {
-            stage::part(0, Rect::new(0.0, 0.0, screen_width(), screen_height())); // a screen that declares no parts is one
-        }
-        if !over_board(mode) {
-            pose(shown);
-        }
+        let shown = frame::begin_stage(mode, &flow, save.calm, over_board(mode));
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
         feed_pick.tapped = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
         let on_break = frame::watch_face_down(frame::Watch { mode, save: &save, clock: &mut clock, face_down: &mut face_down, life: &mut life, touch0: &mut touch0, drifted: &mut drifted, missed_logged: &mut missed_logged });
+        let art = chibi::Art::worn(&me); // the wardrobe's pick, else her title's (Create's draft included)
+        // the wardrobe draws its own outfits, so a change there decodes her new sprites on the way out, not mid-door (#851)
+        if art != bee && !matches!(mode, Screen::Wardrobe | Screen::MothCart) {
+            chibi::preload(art);
+            bee = art;
+        }
+        let kit = frame::Kit { jw: &jw, store: &store, art: plant_art, bee };
         evs = frame::draw_screen(
-            frame::Draw { mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today: &today, flow: &flow, levels: &mut levels, idx: &mut idx, rate: &mut rate, save_err: &mut save_err, save: &mut save, store: &store, clock: &mut clock, me: &mut me, bee: &mut bee, lines: &lines, jw: &jw, plants: &plants, crystals: &crystals, mushrooms: &mushrooms, from: &from, stats: &stats, fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page, access: &mut access, bell: &mut bell, recent: &recent, labels: &labels, focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview, feed_pick: &mut feed_pick, barn_home: &mut barn_home, herb: &mut herb, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl },
+            frame::Draw {
+                mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today: &today, flow: &flow,
+                levels: &mut levels, idx: &mut idx, rate: &mut rate, save_err: &mut save_err,
+                save: &mut save, kit: &kit, clock: &mut clock, me: &mut me, lines: &lines, from: &from, stats: &stats,
+                fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page,
+                access: &mut access, bell: &mut bell, recent: &recent, labels: &labels,
+                focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview,
+                feed_pick: &mut feed_pick, barn_home: &mut barn_home, herb: &mut herb,
+                gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl,
+            },
             evs,
         );
         frame::apply_effects(
@@ -1818,6 +1778,14 @@ async fn main() {
         if let Some(t) = tour.as_mut() {
             t.resume();
         }
+    }
+}
+
+fn draw_sky(stars: &[Vec2], u: f32) {
+    clear_background(NIGHT);
+    screens::plate();
+    for s in stars {
+        draw_circle(s.x * screen_width(), s.y * screen_height(), 1.5 * u, WHITE.with_alpha(0.35));
     }
 }
 

@@ -1,5 +1,6 @@
 //! "Create": name, title (which sets her pronouns), outfit and handwriting, from Settings. First launch meets her in the story (onboard.rs),
 //! which types with the helpers here. `me` is the draft; Save meets her (`Save::meet`).
+use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
 use coven_meta::copy::{Bumbleina, Title};
@@ -106,7 +107,8 @@ fn reopened_create_cannot_grant_an_unowned_outfit() {
     assert!(!save.owns_outfit(2), "wearing is not owning");
 }
 
-pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
+    let Kit { store, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;

@@ -1,5 +1,6 @@
 //! "Main", the hub (#398, #406, from main.rs): the top bar, the way home, her and her thoughts, the journal and
 //! the lockets round Play.
+use crate::frame::Kit;
 use super::*;
 use coven_meta::wake::{self, Wake};
 
@@ -35,7 +36,8 @@ fn dawn(played: u32) {
 /// unanswered question and `recall` brings back an old answer. A waiting `seal` opens from the Focus locket.
 /// `isle_ready` marks an awake destination with something ready. The next `step` gives its locket a lantern glow.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, art: [&crate::plants::Plants; 3], wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
+    let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     dawn(save.today.played_min());

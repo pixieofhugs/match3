@@ -2,6 +2,7 @@
 //! light, and Bumbleina floating on it; the quick charms (the garland's) on an inner ring and the other shelf items on an
 //! outer ellipse. Each item with minutes in the last 7 days pours a stream of its colour into the orb. Her journey
 //! (#1085) is a constellation across the top. A tap opens that item's week; "i did it" there logs it but pays no mana.
+use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::motion;
@@ -127,7 +128,8 @@ fn rings(save: &Save) -> (Vec<&Item>, Vec<&Item>) {
     (inner, outer)
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save, now: u64) -> Option<Event> {
+    let Kit { store, jw, bee, .. } = *kit;
     let k = Mock::new();
     let m = k.m;
     let calm = motion::reduced();

@@ -2,6 +2,7 @@
 //! (`screen::card`): it never interrupts a level, and shows once: play or focus again. No mockup yet; it follows Reunion.
 //! Before that, once a break (#301): "welcome back!", what she did on it, and the welcome-back spell, a free level.
 //! Also the nightlight, for a phone woken mid-break.
+use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
 use coven_meta::body_charm;
@@ -158,7 +159,8 @@ pub fn due(save: &Save, now: u64) -> Option<Screen> {
     (!save.roll_due() && save.focus.as_ref().is_some_and(|s| s.break_over(now))).then_some(Screen::BreakOver)
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save, now: u64, gift: &mut bool) -> Option<Event> {
+    let Kit { store, jw, bee, .. } = *kit;
     if save.focus.as_ref().is_some_and(|s| !s.welcomed) {
         return welcome(save, store, now, gift, jw, bee);
     }

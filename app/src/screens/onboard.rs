@@ -1,6 +1,7 @@
 //! First launch as a story (#603): a star falls from the Cloud Kingdom, you catch it, a starling hatches, you name them
 //! and say who they are, and their first spell (three held breaths) pays the starter gift. The three-picture loop leads into Challenge 1.
 //! One beat per `Screen::Onboard`; routes live in screen.rs, the words in `coven_meta::copy::onboard`.
+use crate::frame::Kit;
 use super::create::{type_in, typing, BLANK, TITLES, TYPING};
 use crate::ui::local::Local;
 use super::*;
@@ -116,7 +117,8 @@ fn play_loop(k: &Mock, jw: &Jewels, bee: Art, age: f32) {
     icon::body(Glyph::Stretch, "", at + vec2(30.0, -25.0) * m, 22.0 * m, LIGHT[Gem::SUN], true);
 }
 
-pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub fn draw(kit: &Kit, beat: Beat, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
+    let Kit { store, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, t, now) = (k.m, get_time() as f32, get_time());
     let mut st = STORY.get();
@@ -230,7 +232,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                 ev = Some(Event::OpenLevel);
             }
         }
-        Beat::Who => ev = who(&k, &mut st, me, save, store, jw, bee, now),
+        Beat::Who => ev = who(kit, &k, &mut st, me, save, now),
         Beat::Breathe | Beat::Cast => {
             let c = k.p(195.0, 470.0);
             let cast = beat == Beat::Cast;
@@ -304,8 +306,8 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
 }
 
 /// Who: the title tags on their garland, her art following the title's pronouns live; the tick meets her.
-#[allow(clippy::too_many_arguments)]
-fn who(k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art, now: f64) -> Option<Event> {
+fn who(kit: &Kit, k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save, now: f64) -> Option<Event> {
+    let Kit { store, jw, bee, .. } = *kit;
     let m = k.m;
     let c = k.p(195.0, 250.0);
     jw.glow(c, 180.0 * m, fade(GLOW_LAVENDER, 0.35));

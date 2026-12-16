@@ -4,6 +4,7 @@
 //! starshine and bursts: a ribbon of moonlight thread spirals round her, or winds into the spinning record. He is
 //! here 3 nights and away 2 (`coven_meta::shop`); this screen draws only while he is here.
 //! Desktop testing: `SIGILS_SCREEN=moth SIGILS_MOTH=n` (n starshine), then `SIGILS_TAPS`; `SIGILS_DAY` moves the day.
+use crate::frame::Kit;
 use super::*;
 use super::records::{disc, jacket, record, sleeve, sleeve_rect};
 use super::wardrobe::OUTFITS;
@@ -153,7 +154,8 @@ fn reset(tab: usize) {
 }
 
 /// The cart.
-pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, day: u64) -> Option<Event> {
+pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Event> {
+    let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     if get_time() - SEEN.replace(get_time()) > 2.0 {

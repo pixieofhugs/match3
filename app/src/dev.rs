@@ -631,6 +631,48 @@ pub fn level(n: usize) -> coven_core::Level {
     coven_core::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
+/// Draw the selected plant, crystal, mushroom or cup preview.
+pub fn plant_preview(show_plants: usize, u: f32, jw: &crate::Jewels, art: [&crate::plants::Plants; 3]) {
+    use crate::*;
+    let [plants, mushrooms, crystals] = art;
+    if show_plants == 4 {
+        use coven_meta::garden::{Bud, Crystal, Species, GREEN, PURPLE};
+        use plants::Stage::*;
+        use screens::cup::Cup;
+        let k = Mock::new();
+        let (mint, violet) = (GEMS[GREEN as usize], GEMS[PURPLE as usize]);
+        let rows = [Bud::Plant(Species::Pumpkin), Bud::Plant(Species::BokChoy), Bud::Plant(Species::Strawberry), Bud::Crystal(Crystal::Amethyst)];
+        let ends = [(mint, Cup::Empty, "empty"), (mint, Cup::Seeded, "seeded"), (SILVER, Cup::Locked, "locked"), (violet, Cup::Seeded, "seeded")];
+        for (r, (bud, (glow, end, word))) in rows.into_iter().zip(ends).enumerate() {
+            let y = 230.0 + r as f32 * 170.0;
+            let cups = [(Cup::Plant(bud, Sprout), "sprout"), (Cup::Plant(bud, Bud), "bud"), (Cup::Plant(bud, Bloom), "bloom"), (end, word)];
+            for (j, (what, label)) in cups.into_iter().enumerate() {
+                let x = 50.0 + j as f32 * 96.67;
+                let glow = if j < 3 { screens::cup::bud_glow(bud) } else { glow };
+                screens::cup::cup(jw, art, k.p(x, y), 0.85 * k.m, glow, what);
+                text(Style::Caption.px(12.0 * k.m).tint(LABEL), label, vec2(k.p(x, 0.0).x, k.p(0.0, y + 16.0).y), 0.5);
+            }
+        }
+        text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), "K: back", vec2(screen_width() / 2.0, 40.0 * u), 0.5);
+    } else {
+        let (set, names) = match show_plants {
+            1 => (plants, &plants::SPECIES[..]),
+            2 => (crystals, &plants::CRYSTALS[..]),
+            _ => (mushrooms, &plants::MUSHROOMS[..]),
+        };
+        let (cw, ch) = (screen_width() / 3.0, (screen_height() - 80.0 * u) / 4.0);
+        for (i, name) in names.iter().enumerate() {
+            let o = vec2((i % 3) as f32 * cw, 80.0 * u + (i / 3) as f32 * ch);
+            let bloom_h = (ch * 0.55).min(cw * 0.33 / set.bloom_aspect(i)); // a wide bloom must stay in its third of the cell
+            for (j, st) in [plants::Stage::Sprout, plants::Stage::Bud, plants::Stage::Bloom].into_iter().enumerate() {
+                set.draw(i, st, o + vec2(cw * (0.17 + 0.33 * j as f32), ch * 0.8), bloom_h);
+            }
+            text(Style::Gallery.px(22.0 * u).tint(GALLERY_INK), name, vec2(o.x + cw / 2.0, o.y + ch * 0.95), 0.5);
+        }
+        text(Style::Gallery.px(26.0 * u).tint(GALLERY_INK), ["K: crystals", "K: mushrooms", "K: cups"][show_plants - 1], vec2(screen_width() / 2.0, 40.0 * u), 0.5);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

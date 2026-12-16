@@ -3,6 +3,7 @@
 //! onto the platter (or tap it) and its record joins the end of this place's stack and plays now: the tonearm lifts,
 //! the record drops and a gold ring flashes out, the arm settles back. Tap a disc in the stack to take it off; one
 //! always stays. Picking a place plays its record on the platter.
+use crate::frame::Kit;
 use crate::dev::dev;
 use super::*;
 use crate::ui::local::Local;
@@ -277,7 +278,8 @@ fn plinth(jw: &Jewels, k: &Mock, pc: Vec2, pr: f32, now: f32) {
 }
 
 /// The record player. Adding or taking off a record saves at once.
-pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
+    let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let px = |x: f32, y: f32| k.p(x, y);

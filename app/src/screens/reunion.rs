@@ -1,5 +1,6 @@
 //! "Reunion" (#15): shown once after 3+ days away, as a card over Main (`screen::card`). The words live in
 //! `coven_meta::reunion`; this paints them, the return gift and the trinket, plus the cloud-bunny's nap, drawn nothing until the Garden screen has pots (#408).
+use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
 use coven_meta::copy::{Bumbleina, REUNION_POKES};
@@ -11,7 +12,8 @@ use coven_meta::Save;
 /// Which gift locket was last tapped and when (#470).
 static TAPPED: Local<(usize, f32)> = Local::new((0, -9.0));
 
-pub fn draw(me: &Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save) -> Option<Event> {
+    let Kit { store, jw, bee, .. } = *kit;
     if save.reunion.seen() {
         store.write(save);
     }

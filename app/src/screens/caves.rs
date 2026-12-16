@@ -1,4 +1,5 @@
 //! Crystal crevices and mushroom beds share one cave. The tray feeds the nooks; a lifted crystal chooses its workstation.
+use crate::frame::Kit;
 use super::garden::{bud_name, draw_harvests, grown, locket_ground, PickedCrop};
 use super::place::{self, ease, pop, PlaceClock};
 use super::sweep::{self, Sweep};
@@ -550,7 +551,8 @@ fn draw_planting(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3]) {
     }
 }
 
-pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
+    let Kit { store, jw, art, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let e = CLOCK.with_borrow(PlaceClock::elapsed);

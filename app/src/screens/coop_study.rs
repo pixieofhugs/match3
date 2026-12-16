@@ -1,5 +1,6 @@
 //! The Research screen (#577): the attic study. Sky starts a blueprint (any animal home) through `meta::research`, and the
 //! paid focus minutes saved in the tube draw it.
+use crate::frame::Kit;
 use crate::ui::motion;
 use super::*;
 mod art;
@@ -232,7 +233,8 @@ pub fn visit(save: &Save, entering: bool) {
     });
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
+    let Kit { store, jw, .. } = *kit;
     STUDY.with_borrow_mut(|s| draw_room(s, save, store, jw))
 }
 

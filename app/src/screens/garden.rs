@@ -2,6 +2,7 @@
 //! in a night garden holds every plot (#1252); the plate sends growing plots to focus, and any empty plot shows the
 //! seed tray instead (#656); the herbarium and the pantry sit bottom right. Taps and sweeps along the bed harvest
 //! straight into the pantry.
+use crate::frame::Kit;
 use crate::dev::dev;
 use crate::ui::motion;
 use super::place::{self, ease, pop, PlaceClock};
@@ -395,7 +396,8 @@ fn plot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
     })
 }
 
-pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
+    let Kit { store, jw, art, .. } = *kit;
     if !save.garden.visited {
         save.garden.visited = true;
         store.write(save);
@@ -445,7 +447,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
             }
         })
         .collect();
-    hero(jw, &k, big, bee, art, &views, e, now);
+    hero(kit, &k, big, &views, e, now);
     // a ripe plot glows; the one "come and see" opened on glows more, and a new bloom wears a gold sticker (#592)
     let body = |i: usize| spots[i].0 - vec2(0.0, 45.0 * spots[i].1 * m);
     for v in views.iter().filter(|v| v.bloomed) {
@@ -581,10 +583,10 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     let (tray, keep) = trays(&save.garden, pick);
     let (tray, keep) = (idle && tray, idle && keep);
     if tray {
-        seed_tray(save, store, jw, &k, &spots, target, art, e);
+        seed_tray(kit, save, &k, &spots, target, e);
     }
     if keep {
-        keep_tray(save, store, jw, &k, target, pick, art, e);
+        keep_tray(kit, save, &k, target, pick, e);
     }
     let growing = views.iter().any(|v| v.bud.is_some() && !v.bloomed);
     if let (true, Some(label), false) = (growing, Act::Focus.label(), tray || keep) {
@@ -780,8 +782,8 @@ pub(super) fn garden_moon(jw: &Jewels, moon: Vec2, m: f32) {
 
 /// The hero: a night garden inside the arch. Sky, the far isles with the castle, the wide cloud-isle bed with its little
 /// fence, every plot's plant, fireflies and the rain cloud. Only the plants, the cloud and the fireflies move.
-#[allow(clippy::too_many_arguments)]
-fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, art: [&Plants; 3], views: &[View], e: f32, now: f32) {
+fn hero(kit: &Kit, k: &Mock, r: Rect, views: &[View], e: f32, now: f32) {
+    let Kit { jw, bee, art, .. } = *kit;
     let m = k.m;
     let pts = lancet_pts(r);
     let foot = vec2(r.center().x, r.bottom() - 110.0 * m);
@@ -1052,7 +1054,8 @@ fn tray_seeds(save: &Save) -> Vec<(Species, usize, bool, bool)> {
 
 /// One packet: the paper pouch in its rarity's colour with the plant printed on its front, the count, and its mark.
 #[allow(clippy::too_many_arguments)]
-fn tray_packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: Species, n: usize, wish: bool, recipe: bool, k: f32, m: f32) {
+fn tray_packet(kit: &Kit, c: Vec2, s: Species, n: usize, wish: bool, recipe: bool, k: f32, m: f32) {
+    let Kit { jw, art, .. } = *kit;
     packet(jw, art, c, k, s, 0.0);
     crate::ui::plant_fx::count_badge(c + vec2(36.0 * k, 44.0 * k), n, m);
     let mk = c + vec2(-36.0 * k, -44.0 * k);
@@ -1067,8 +1070,8 @@ fn tray_packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: Species, n: usize, wi
 /// The seed tray (#656), where the plate sits while any plot is empty: `swish::tray_at` with every let-go used. A swish
 /// up on a packet plants it in the first empty plot, a drag let go over an empty plot plants it there, a tap plants it
 /// in the first empty plot, and a sideways move turns the shelf's page.
-#[allow(clippy::too_many_arguments)]
-fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, spots: &[(Vec2, f32)], target: Rect, art: [&Plants; 3], e: f32) {
+fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target: Rect, e: f32) {
+    let Kit { store, jw, .. } = *kit;
     let m = k.m;
     let seeds = tray_seeds(save);
     if seeds.is_empty() {
@@ -1092,7 +1095,7 @@ fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, spots: &[(Ve
         if g <= 0.0 {
             return;
         }
-        tray_packet(jw, art, c, s, count, wish, recipe, (0.51 * a.max(1.0)).min(0.62) * m * g, m);
+        tray_packet(kit, c, s, count, wish, recipe, (0.51 * a.max(1.0)).min(0.62) * m * g, m);
         if a == 0.0 {
             draw_rectangle(c.x - 21.0 * m, c.y - 24.0 * m, 42.0 * m, 52.0 * m, fade(NIGHT_FACE, 0.6)); // a ghost where the lifted one sat
         }
@@ -1155,8 +1158,8 @@ pub(crate) fn packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: f32, seed: cove
 
 /// The keep tray, where the plate sits while the picked plot holds a shimmer bloom: a swish up (or a tap) on "keep it"
 /// puts it on the shelf for good, on "to the pantry" eats it, as any harvest does (#656 style).
-#[allow(clippy::too_many_arguments)]
-fn keep_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, target: Rect, pick: usize, art: [&Plants; 3], e: f32) {
+fn keep_tray(kit: &Kit, save: &mut Save, k: &Mock, target: Rect, pick: usize, e: f32) {
+    let Kit { store, jw, art, .. } = *kit;
     let m = k.m;
     let Some(bud) = save.garden.pots.get(pick).copied().flatten() else { return };
     let words = ["keep it", "to the pantry"];

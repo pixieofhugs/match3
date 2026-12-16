@@ -1,10 +1,12 @@
 //! "OutOfMoves" (#363, #406, from main.rs).
+use crate::frame::Kit;
 use super::*;
 use super::hud::goal_items;
 
 /// "OutOfMoves" (#363): the spell as far as it got under three sleepy gloom clouds, and Bumbleina saying it's okay.
 /// No "+5 moves" offer: there is no continue in the personal mode.
-pub(crate) fn draw(pl: &Play, paid: [u32; 6], garden_visited: bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, pl: &Play, paid: [u32; 6], garden_visited: bool) -> Option<Event> {
+    let Kit { jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);

@@ -5,6 +5,7 @@
 pub(crate) mod homecoming;
 mod decor;
 
+use crate::frame::Kit;
 use super::place::{self, ease, pop, PlaceClock};
 use crate::ui::local::Local;
 use crate::ui::state::NEVER;
@@ -268,7 +269,8 @@ fn lightable(s: Stall) -> bool {
     s.lit == 0 && s.basket == 0
 }
 
-pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::Homecoming) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
+    let Kit { store, jw, .. } = *kit;
     if let Some(a) = HOME.get() {
         match home.draw(save, store, jw, a) {
             homecoming::Next::Stay(ev) => return ev,

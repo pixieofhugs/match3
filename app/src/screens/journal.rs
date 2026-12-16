@@ -1,11 +1,11 @@
 //! "Journal" (#395): her diary page, cream paper like the Reunion's. Her question in her hand, your answer on its ruled
 //! lines; writing back pays one seed and XP and goes back to the garden, and once answered her thanks is written under it.
 //! The earlier pages, the same paper, scroll below.
+use crate::frame::Kit;
 use crate::ui::motion;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::{light, text::wrap_greedy};
-use crate::store::Store;
 use coven_meta::copy::Bumbleina;
 use coven_meta::journal::Lines;
 use coven_meta::Save;
@@ -68,7 +68,8 @@ fn written_back_done(written_here: bool, elapsed: f32, news_empty: bool) -> bool
 }
 
 /// `day` is today (6am to 6am).
-pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: u64, jw: &Jewels) -> Option<Event> {
+pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64) -> Option<Event> {
+    let Kit { store, jw, .. } = *kit;
     let mut k = Mock::new();
     let m = k.m;
     // parts (#357): the header, today's page, the answer's button, then each earlier page
