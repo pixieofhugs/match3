@@ -184,15 +184,41 @@ fn basket_at((foot, sc): (Vec2, f32), m: f32) -> Vec2 {
     foot + vec2(28.0, -12.0) * sc * m
 }
 
-/// Where `spot`'s lantern hangs.
-fn lantern_at((foot, sc): (Vec2, f32), m: f32) -> Vec2 {
-    foot + vec2(0.0, -150.0) * sc * m
+/// Where stall `i`'s lantern hangs: lower on a front row, so it reads as that row's and not the back row's (#1275).
+fn lantern_at(spots: &[(Vec2, f32)], i: usize, m: f32) -> Vec2 {
+    let (foot, sc) = spots[i];
+    let drop = if spots.iter().any(|s| s.0.y < foot.y) { 110.0 } else { 150.0 };
+    foot + vec2(0.0, -drop) * sc * m
 }
 
-/// The stall a tap at `p` acts on: a lantern's ring (30 mock px) wins over the stall boxes, front-most first, since a
-/// front lantern hangs above `place::spot_at`'s cut for the back row (#1275).
+/// The stall a tap at `p` acts on: a lantern's glass and cap (16 mock px, not the focus ring) win over the stall
+/// boxes, front-most first, since a front lantern hangs above `place::spot_at`'s cut for the back row (#1275).
 fn tapped_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
-    (0..spots.len()).rev().find(|&i| lantern_at(spots[i], m).distance(p) <= 30.0 * spots[i].1 * m).or_else(|| place::spot_at(spots, p, m, STALL))
+    (0..spots.len()).rev().find(|&i| lantern_at(spots, i, m).distance(p) <= 16.0 * spots[i].1 * m).or_else(|| place::spot_at(spots, p, m, STALL))
+}
+
+/// What a tap on a stall does.
+#[derive(Debug, PartialEq)]
+enum Act {
+    Collect,
+    Light,
+    Nothing,
+}
+
+fn tap_act(s: Stall) -> Act {
+    if s.basket > 0 {
+        Act::Collect
+    } else if lightable(s) {
+        Act::Light
+    } else {
+        Act::Nothing
+    }
+}
+
+/// When a pickup queued at `now` starts (`BASKET_GAP` after the last), and whether it follows the last closely.
+fn queue_at(last: Option<f64>, now: f64) -> (f64, bool) {
+    let start = last.map_or(now, |l| now.max(l + BASKET_GAP));
+    (start, last.is_some_and(|l| start - l < 0.5))
 }
 
 /// Empties `a`'s basket into the pantry and sends its goods flying from `from`; the items that reached the pantry.
@@ -205,8 +231,7 @@ fn collect(save: &mut Save, store: &Store, a: Animal, from: Vec2) -> u32 {
     if count > 0 {
         let now = get_time();
         PICKUPS.with_borrow_mut(|v| {
-            let start = v.last().map_or(now, |p| now.max(p.start + BASKET_GAP));
-            let quick = v.last().is_some_and(|p| start - p.start < 0.5);
+            let (start, quick) = queue_at(v.last().map(|p| p.start), now);
             // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
             let pickup = Pickup { animal: a, count, from, start, pop: Some(if quick { "pop-2" } else { "pop-1" }) };
             if !crate::ui::motion::reduced() {
@@ -336,7 +361,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
     stage::part(1, Rect::new(big.x - 6.0 * m, big.y - 16.0 * m, big.w + 12.0 * m, big.h + 32.0 * m));
     lights(&k, now);
     let floor = base.y - ROW_LIFT * m * (rows - 1) as f32 - 12.0 * m;
-    let lamps: Vec<Vec2> = (0..n).filter(|&i| save.barn.stall(awake[i]).lit > 0).map(|i| lantern_at(spots[i], m)).collect();
+    let lamps: Vec<Vec2> = (0..n).filter(|&i| save.barn.stall(awake[i]).lit > 0).map(|i| lantern_at(&spots, i, m)).collect();
     barn_back(jw, big, floor, &lamps, vec2(big.center().x, big.y + 112.0 * m), m, now);
     let offer = save.barn.offer;
     if offer {
@@ -352,7 +377,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
         let reaction = pickup_age(a).filter(|&t| !crate::ui::motion::reduced() && t < 0.46);
         let press = place::press(pressed_at, wiggles && pressed_i == i);
         let dressed = picked == Some(i) && s.lit > 0;
-        stall(jw, spots[i], m, a, &save.barn, s, reaction, press, dressed, pop(e, 0.45 + 0.1 * i as f32, 0.45), place::pet_squash(i), now);
+        stall(jw, spots[i], lantern_at(&spots, i, m), m, a, &save.barn, s, reaction, press, dressed, pop(e, 0.45 + 0.1 * i as f32, 0.45), place::pet_squash(i), now);
         if a == Animal::Hen {
             nest(jw, spots[i], m, &save.barn, offer, now);
         }
@@ -382,14 +407,14 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
         if crate::ui::control::tap_or_hold(place::spot_box(spots[i], m, STALL), None, Some(&hold)).tapped && !swept && !place::petted() {
             PICK.set(a as usize);
             PRESSED.set((get_time(), i, s.basket == 0 && s.lit > 0)); // a dark lantern lights, so it doesn't wiggle
-            if s.basket > 0 {
-                log_collect(collect(save, store, a, from(i)), clock);
-            } else if lightable(s) {
-                if !light(save, store, a, level) {
-                    why_not(&needs_sun());
+            match tap_act(s) {
+                Act::Collect => log_collect(collect(save, store, a, from(i)), clock),
+                Act::Light => {
+                    if !light(save, store, a, level) {
+                        why_not(&needs_sun());
+                    }
                 }
-            } else {
-                why_not(&format!("{hold} \u{2728}")); // nothing to collect: wiggle and say why
+                Act::Nothing => why_not(&format!("{hold} \u{2728}")), // nothing to collect: wiggle and say why
             }
         }
     }
@@ -542,9 +567,8 @@ fn lights(k: &Mock, now: f32) {
 /// One stall on the floor: its decor, its lantern with the ring of focus minutes, the animal (it dips and hops on
 /// a collection `t` seconds ago), its basket and its name (on a plum tag while the decor tray dresses it, `dressed`).
 #[allow(clippy::too_many_arguments)]
-fn stall(jw: &Jewels, spot: (Vec2, f32), m: f32, who: Animal, barn: &Barn, s: Stall, t: Option<f32>, (press, wiggle): (f32, f32), dressed: bool, arrive: f32, pet: f32, now: f32) {
+fn stall(jw: &Jewels, spot: (Vec2, f32), lc: Vec2, m: f32, who: Animal, barn: &Barn, s: Stall, t: Option<f32>, (press, wiggle): (f32, f32), dressed: bool, arrive: f32, pet: f32, now: f32) {
     let (foot, u) = (spot.0, spot.1 * m);
-    let lc = lantern_at(spot, m);
     decor::draw_back(jw, foot, lc, u, &barn.decor[who as usize], now);
     if s.lit > 0 {
         draw_ellipse(foot.x, foot.y + 4.0 * u, 62.0 * u, 9.0 * u, 0.0, fade(LAMP, 0.14)); // its pool of light
@@ -661,9 +685,27 @@ fn lantern(jw: &Jewels, lc: Vec2, u: f32, f: f32, lit: bool, t: Option<f32>, cha
 /// The single-stall view the homecoming draws: the wall with the lantern at the arch's middle, the window beside it.
 fn stall_back(jw: &Jewels, r: Rect, f: f32, lit: bool, m: f32, now: f32) {
     let lc = vec2(r.center().x, r.y + 92.0 * m);
-    let window = vec2(r.x + r.w * 0.24, r.y + r.w * 0.62 - 6.0 * m);
-    barn_back(jw, r, r.bottom() - 84.0 * m, &[lc][..lit as usize], window, m, now);
+    let (window, floor) = (vec2(r.x + r.w * 0.24, r.y + r.w * 0.62 - 6.0 * m), r.bottom() - 84.0 * m);
+    barn_back(jw, r, floor, &[lc][..lit as usize], window, m, now);
+    // a hay bale against the back wall, right
+    let hb = Rect::new(r.right() - 96.0 * m, floor - 40.0 * m, 76.0 * m, 46.0 * m);
+    rrect_fill(hb, 8.0 * m, |u| mix(BALE_TOP, BRASS, u));
+    for j in 0..5 {
+        let y = hb.y + hb.h * (0.2 + 0.16 * j as f32);
+        draw_line(hb.x + 6.0 * m, y, hb.right() - 6.0 * m, y + 2.0 * m, 1.0 * m, fade(BALE_STRAW, 0.7));
+    }
+    for x in [0.3, 0.7] {
+        draw_line(hb.x + hb.w * x, hb.y, hb.x + hb.w * x, hb.bottom(), 2.0 * m, BALE_BAND);
+    }
     lantern(jw, lc, 1.15 * m, f, lit, None, 6, now);
+    // dust drifting up through the light, inside the stall
+    if lit {
+        for i in 0..12 {
+            let u = (now * 0.05 * (1.0 + jewel::hash(81, i)) + jewel::hash(82, i)) % 1.0;
+            let p = vec2(lc.x + (jewel::hash(83, i) - 0.5) * 150.0 * m + (now * 0.7 + i as f32).sin() * 6.0 * m, floor - u * (floor - lc.y - 30.0 * m));
+            draw_circle(p.x, p.y, 1.1 * m, fade(EMBER, (u * std::f32::consts::PI).sin() * 0.55));
+        }
+    }
 }
 
 /// The woven basket at `bc`, `u` its scale, its `shown` goods peeking out; it tips as it is emptied (`t` seconds ago).
@@ -954,11 +996,33 @@ mod tests {
                 let body = spots[i].0 - vec2(0.0, 40.0 * spots[i].1);
                 assert_eq!(place::spot_at(&spots, body, 1.0, STALL), Some(i), "{n} stalls: the body of {i}");
                 assert_eq!(place::spot_at(&spots, basket_at(spots[i], 1.0), 1.0, STALL), Some(i), "{n} stalls: the basket of {i}");
-                for p in [body, basket_at(spots[i], 1.0), lantern_at(spots[i], 1.0)] {
+                for p in [body, basket_at(spots[i], 1.0), lantern_at(&spots, i, 1.0)] {
                     assert_eq!(tapped_at(&spots, p, 1.0), Some(i), "{n} stalls: a tap at {p} on stall {i}");
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_lantern_ring_does_not_steal_the_back_animal_s_flank() {
+        let _serial = crate::ui::local::serial();
+        let spots = place::rows(4, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
+        for i in 0..2 {
+            let flank = spots[i].0 - vec2(30.0 * spots[i].1, 40.0 * spots[i].1);
+            assert_eq!(tapped_at(&spots, flank, 1.0), Some(i), "a tap on back stall {i}'s flank");
+        }
+        assert!(lantern_at(&spots, 2, 1.0).y > spots[2].0.y - 150.0, "a front lantern hangs lower");
+    }
+
+    #[test]
+    fn a_tap_collects_then_lights_then_says_why_and_collects_queue_apart() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(tap_act(Stall { lit: 1, basket: 2, ..Default::default() }), Act::Collect);
+        assert_eq!(tap_act(Stall::default()), Act::Light);
+        assert_eq!(tap_act(Stall { lit: 1, ..Default::default() }), Act::Nothing);
+        let (first, _) = queue_at(None, 10.0);
+        let (second, quick) = queue_at(Some(first), 10.0);
+        assert!((second - first - BASKET_GAP).abs() < 1e-9 && quick, "two collects in one frame start {BASKET_GAP} s apart");
     }
 
     #[test]
