@@ -238,7 +238,7 @@ pub struct Save {
     /// Hidden pity for the lucky moments (#447). Old files start fresh.
     #[serde(default)]
     pub luck: luck::Luck,
-    /// Starshine (#444), the cosmetic currency melted from crystals: never negative, never expires. Old files start at 0.
+    /// Starshine (#444), the purchase-only shop currency: never negative, never expires. Old files start at 0.
     #[serde(default)]
     pub starshine: u32,
     /// What she has bought from the moth tailor (#913). Old files start with nothing bought.
@@ -281,7 +281,7 @@ impl Save {
         self.barn.hatching() && self.barn.hatch(self.rewards.next())
     }
 
-    /// Adds `n` starshine (saturating).
+    /// Credits a purchase of `n` starshine (saturating).
     pub fn credit_starshine(&mut self, n: u32) {
         self.starshine = self.starshine.saturating_add(n);
     }

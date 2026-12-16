@@ -190,13 +190,18 @@ impl Save {
         Some((k, shimmer))
     }
 
-    /// Melts the grown crystal in nook `i` into starshine (a shimmer one into triple, `caves::melts_into`). Returns (paid, shimmer).
-    pub fn melt_crystal(&mut self, i: usize) -> Option<(u32, bool)> {
-        let c = self.caves.melt(i)?;
+    /// Forges a ripe crystal into the chosen mana and starts regrowth. An invalid choice leaves the crystal and RNG untouched.
+    pub fn melt_crystal(&mut self, i: usize, colour: u8) -> Option<crate::caves::Melt> {
+        let crate::garden::Bud::Crystal(c) = self.caves.nooks.get(i)?.bud? else { return None };
+        if colour as usize >= self.garden.mana.len() || crate::caves::forge_colour(c).is_some_and(|fixed| fixed != colour) {
+            return None;
+        }
+        self.caves.melt(i)?;
         let shimmer = self.luck.roll_crystal(self.rewards.next());
-        let n = crate::caves::melts_into(c, shimmer);
-        self.credit_starshine(n);
-        Some((n, shimmer))
+        let balance = &mut self.garden.mana[colour as usize];
+        let before = *balance;
+        *balance = before.saturating_add(crate::garden::POUR * if shimmer { 3 } else { 1 });
+        Some(crate::caves::Melt { colour, before, paid: *balance - before, shimmer })
     }
 }
 
@@ -446,18 +451,32 @@ mod tests {
     }
 
     #[test]
-    fn melting_a_crystal_pays_starshine_triple_when_shimmer_and_regrows_it() {
-        use crate::caves::{Nook, CRYSTAL_MIN};
-        use crate::garden::{Bud, Crystal};
-        let mut s = Save::new();
-        s.rewards.rng = 3;
-        let ripe = Nook { bud: Some(Bud::Crystal(Crystal::Amethyst)), grown: CRYSTAL_MIN, ..Default::default() };
-        s.caves.nooks[0] = ripe;
-        s.luck.since_crystal = crate::bloom::PITY;
-        assert_eq!(s.melt_crystal(0), Some((90, true)));
-        assert!(s.caves.nooks[0].regrowing && s.melt_crystal(0).is_none(), "a baby does not melt");
-        s.caves.nooks[0] = ripe;
-        assert_eq!(s.melt_crystal(0), Some((30, false)));
-        assert_eq!(s.starshine, 120);
+    fn the_forge_pays_only_mana_and_commits_a_diamond_only_with_a_valid_choice() {
+        use crate::caves::{forge_colour, Nook, CRYSTAL_MIN};
+        use crate::garden::{Bud, Crystal, POUR, PURPLE};
+        for c in Crystal::ALL {
+            for colour in 0..=6 {
+                let mut s = Save::new();
+                s.starshine = 43;
+                s.rewards.rng = 3;
+                s.caves.nooks[0] = Nook { bud: Some(Bud::Crystal(c)), grown: CRYSTAL_MIN, ..Default::default() };
+                s.luck.since_crystal = crate::bloom::PITY;
+                let before = s.to_json();
+                let result = s.melt_crystal(0, colour);
+                if colour > PURPLE || forge_colour(c).is_some_and(|fixed| colour != fixed) {
+                    assert!(result.is_none());
+                    assert_eq!(s.to_json(), before);
+                    continue;
+                }
+                let melt = result.unwrap();
+                assert!(melt.shimmer);
+                assert_eq!((melt.colour, melt.paid), (colour, 3 * POUR));
+                assert_eq!(s.garden.mana, std::array::from_fn(|i| if i == colour as usize { 3 * POUR } else { 0 }));
+                assert_eq!(s.starshine, 43);
+                assert!(s.caves.nooks[0].regrowing && s.melt_crystal(0, colour).is_none());
+                s.caves.credit(CRYSTAL_MIN);
+                assert_eq!(s.melt_crystal(0, colour).unwrap().paid, POUR);
+            }
+        }
     }
 }
