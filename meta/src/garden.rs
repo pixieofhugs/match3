@@ -184,6 +184,7 @@ pub enum Bud {
 #[serde(default)]
 pub struct Garden {
     /// The player has opened the Garden at least once.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub visited: bool,
     /// None is an empty pot.
     pub pots: Vec<Option<Bud>>,
