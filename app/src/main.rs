@@ -10,6 +10,7 @@ mod platform;
 mod plants;
 mod screen;
 mod screens;
+mod sky;
 mod sfx;
 mod stage;
 mod store;
@@ -1754,6 +1755,7 @@ async fn main() {
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
         feed_pick.tapped = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
         let on_break = frame::watch_face_down(frame::Watch { mode, save: &save, clock: &mut clock, face_down: &mut face_down, life: &mut life, touch0: &mut touch0, drifted: &mut drifted, missed_logged: &mut missed_logged });
+        sky::tick(&mut save, &store, clock.now, screens::focus_done::local_offset(clock.now));
         ui::control::set_glow(save.body_charms.glow_names()); // the journey's charms light wherever a locket hangs (#1470)
         let art = chibi::Art::worn(&me); // the wardrobe's pick, else her title's (Create's draft included)
         // the wardrobe draws its own outfits, so a change there decodes her new sprites on the way out, not mid-door (#851)

@@ -240,6 +240,51 @@ pub fn bell_permissions_returned() -> bool {
     true
 }
 
+/// Coarse location is granted (#1473). Desktop has none to give: it always "has" the fake forecast.
+pub fn location_granted() -> bool {
+    #[cfg(target_os = "android")]
+    return android::location_granted();
+    #[cfg(not(target_os = "android"))]
+    true
+}
+
+/// The OS location prompt is up.
+pub fn location_asking() -> bool {
+    #[cfg(target_os = "android")]
+    return android::location_asking();
+    #[cfg(not(target_os = "android"))]
+    false
+}
+
+pub fn request_location() {
+    #[cfg(target_os = "android")]
+    android::request_location();
+}
+
+/// Starts today's forecast off the main thread; `weather_poll` hands it back. Desktop never goes online: the
+/// `SIGILS_WEATHER` env var (`nice` or `rain`) stands in, else the fetch fails quietly.
+pub fn weather_fetch() {
+    #[cfg(target_os = "android")]
+    android::weather_fetch();
+    #[cfg(not(target_os = "android"))]
+    FAKE_WEATHER.with_borrow_mut(|w| *w = Some(match dev().weather.as_deref() {
+        Some("nice") => "21.0,0.0".into(),
+        Some("rain") => "14.0,6.0".into(),
+        _ => "none".to_string(),
+    }));
+}
+
+/// The forecast once it is in: "high,rain_mm", or "none" when it failed.
+pub fn weather_poll() -> Option<String> {
+    #[cfg(target_os = "android")]
+    return android::weather_poll();
+    #[cfg(not(target_os = "android"))]
+    FAKE_WEATHER.with_borrow_mut(Option::take)
+}
+
+#[cfg(not(target_os = "android"))]
+static FAKE_WEATHER: Local<Option<String>> = Local::new(None);
+
 pub fn open_notification_settings() {
     #[cfg(target_os = "android")]
     android::open_notification_settings();
@@ -394,6 +439,37 @@ mod android {
     pub fn bell_permissions_returned() -> bool {
         framed!(env, {
             call_bool_method!(env, ACTIVITY, "bellPermissionsReturned", "()Z") != 0
+        })
+    }
+
+    pub fn location_granted() -> bool {
+        framed!(env, {
+            call_bool_method!(env, ACTIVITY, "locationGranted", "()Z") != 0
+        })
+    }
+
+    pub fn location_asking() -> bool {
+        framed!(env, {
+            call_bool_method!(env, ACTIVITY, "locationAsking", "()Z") != 0
+        })
+    }
+
+    pub fn request_location() {
+        framed!(env, {
+            call_void_method!(env, ACTIVITY, "requestLocation", "()V");
+        })
+    }
+
+    pub fn weather_fetch() {
+        framed!(env, {
+            call_void_method!(env, ACTIVITY, "weatherFetch", "()V");
+        })
+    }
+
+    pub fn weather_poll() -> Option<String> {
+        framed!(env, {
+            let r = call_object_method!(env, ACTIVITY, "weatherPoll", "()Ljava/lang/String;");
+            (!threw(env) && !r.is_null()).then(|| get_utf_str!(env, r)).filter(|s| !s.is_empty())
         })
     }
 

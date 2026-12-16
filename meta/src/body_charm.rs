@@ -387,11 +387,14 @@ pub struct BodyCharms {
     /// Names hung since the last `Save::sync_shelf`, so it can show them on the shelf; never saved.
     #[serde(skip)]
     pub(crate) fresh: Vec<String>,
+    /// A nice day (#1473, set each frame from `Weather`): the sun charm glows and rises a slot. Never saved.
+    #[serde(skip)]
+    pub sunny: bool,
 }
 
 impl Default for BodyCharms {
     fn default() -> BodyCharms {
-        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], logs: vec![], since_break: 0, journeys: Journeys::default(), dropped: vec![], owned: vec![], fresh: vec![] }
+        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], logs: vec![], since_break: 0, journeys: Journeys::default(), dropped: vec![], owned: vec![], fresh: vec![], sunny: false }
     }
 }
 
@@ -445,7 +448,7 @@ impl BodyCharms {
 
     /// The garland charms that glow now, by name (what `BodyLocket` lights).
     pub fn glow_names(&self) -> Vec<String> {
-        self.garland.iter().filter(|c| self.glowing(c)).map(|c| c.name.clone()).collect()
+        self.garland.iter().filter(|c| self.glowing(c) || self.sunny && c.glyph == Glyph::Sun).map(|c| c.name.clone()).collect()
     }
 
     /// A focus session began: counts toward "3 in a row with no break charm".
@@ -471,6 +474,9 @@ impl BodyCharms {
         };
         let week = |c: &BodyCharm| self.logs.iter().filter(|l| l.0 == c.name && l.1 + WEEK > now).count();
         charms.sort_by_key(|c| (rank(c), std::cmp::Reverse(week(c))));
+        if let Some(i) = charms.iter().position(|c| c.glyph == Glyph::Sun).filter(|&i| self.sunny && i > 0) {
+            charms.swap(i, i - 1); // a nice day (#1473): one slot up
+        }
         charms
     }
 
@@ -963,6 +969,19 @@ mod journey_tests {
         }
         assert_eq!(c.journeys.done, [(Journey::Body, 2)], "times counts the walks");
         assert_eq!((c.journeys.ending, c.journeys.pending_settle), (Some(Journey::Body), None), "a re-walk replays the completion, no new keepsake");
+    }
+
+    #[test]
+    fn a_nice_day_lifts_go_outside_one_slot_and_lights_it() {
+        let mut c = BodyCharms::default();
+        c.journeys.active = None;
+        let list = vec![BodyCharm::new("water", Glyph::Drop, 0), BodyCharm::new("walk", Glyph::Steps, 1), BodyCharm::new("go outside", Glyph::Sun, 2)];
+        let names = |c: &BodyCharms| c.rank(list.clone(), 0).into_iter().map(|c| c.name).collect::<Vec<_>>();
+        assert_eq!(names(&c), ["water", "walk", "go outside"]);
+        c.garland = list.clone();
+        c.sunny = true;
+        assert_eq!(names(&c), ["water", "go outside", "walk"]);
+        assert_eq!(c.glow_names(), ["go outside"]);
     }
 
     #[test]

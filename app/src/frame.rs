@@ -130,8 +130,8 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             evs.extend(ev);
         }
         Screen::Settings => {
-            let (on, mut teach, mut calm, mut facedown) = ((if save.deep { &save.allow } else { &save.apps }).iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
-            evs.extend(screens::settings::draw(kit, &mut save.sounds, &mut teach, &mut calm, &mut facedown, save.deep, &me.name, on, save.body_charms.garland.len(), access.check(get_time(), platform::has_usage_access)));
+            let (mut sky, on, mut teach, mut calm, mut facedown) = (save.weather.on, (if save.deep { &save.allow } else { &save.apps }).iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
+            evs.extend(screens::settings::draw(kit, &mut save.sounds, &mut teach, &mut calm, &mut facedown, &mut sky, save.deep, &me.name, on, save.body_charms.garland.len(), access.check(get_time(), platform::has_usage_access)));
             if teach != save.tutorial {
                 tutorial::set(save, teach);
                 store.write(save);
@@ -143,6 +143,9 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             if facedown != save.facedown {
                 save.facedown = facedown;
                 store.write(save);
+            }
+            if sky != save.weather.on {
+                crate::sky::answer(save, store, sky); // the OS location prompt follows a switch on
             }
         }
         Screen::FocusSetup => {
