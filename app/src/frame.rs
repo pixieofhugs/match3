@@ -604,6 +604,7 @@ mod garden_entry_tests {
 
     #[test]
     fn first_loss_garden_arrival_wakes_before_the_next_main_visit() {
+        let _serial = crate::ui::local::serial();
         let mut save = coven_meta::Save::fresh();
         let from = Screen::OutOfMoves;
         let (to, _) = screen::next(from, screen::Event::Garden, false);
