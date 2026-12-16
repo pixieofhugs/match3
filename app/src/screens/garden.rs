@@ -93,6 +93,7 @@ pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
     match (mode, to, from.last().copied()) {
         (Herbarium | FocusSetup, Main, Some(p)) | (Feed, House, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed | KitchenPlace))) => p,
+        (LevelStart, Main, Some(KitchenPlace)) => KitchenPlace,
         (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
         (BarnPlace, Map, Some(Research)) => Research, // a home opened from a finished blueprint
         (BodyCharms, Settings, Some(FocusSetup)) => FocusSetup, // the break list's "new" (#1097)
@@ -112,6 +113,7 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
         (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         (KitchenPlace, GardenPlace) => !s.contains(&KitchenPlace), // the bare pantry's "to the garden" (#1276), same rule
+        (KitchenPlace, LevelStart) => true,
         _ => false,
     };
     if keep {
@@ -1294,6 +1296,26 @@ mod tests {
         go(&mut st, Feed, GardenPlace);
         go(&mut st, GardenPlace, Feed);
         assert_eq!(go(&mut st, Feed, Main), Main);
+    }
+
+    #[test]
+    fn level_start_backs_to_the_kitchen_only_when_it_opened_there() {
+        let _serial = crate::ui::local::serial();
+        use crate::screen::{next, Event};
+        use Screen::*;
+        let mut from = Vec::new();
+        let mut step = |mode, event| go(&mut from, mode, next(mode, event, false).0);
+        assert_eq!(step(BarnPlace, Event::OpenKitchen), KitchenPlace);
+        assert_eq!(step(KitchenPlace, Event::OpenLevel), LevelStart);
+        assert_eq!(step(LevelStart, Event::Back), KitchenPlace);
+        assert_eq!(step(KitchenPlace, Event::Back), BarnPlace);
+        assert_eq!(step(KitchenPlace, Event::OpenLevel), LevelStart);
+        assert_eq!(step(LevelStart, Event::StartLevel), Play);
+        assert!(from.is_empty());
+        for opener in [Main, Home, FocusDone, BreakOver] {
+            assert_eq!(go(&mut from, opener, next(opener, Event::OpenLevel, false).0), LevelStart);
+            assert_eq!(go(&mut from, LevelStart, next(LevelStart, Event::Back, false).0), Main);
+        }
     }
 
     #[test]
