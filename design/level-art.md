@@ -4,9 +4,9 @@
 > Order of need: the level each element first appears on (so build top to bottom).
 
 ## Status (2026-12-09)
-Everything below except the robo-wizard (part 2, level 101+) is now **drawn in code** in `app/src/blockers.rs`, in the sigils' style. Preview it with **A** on desktop (or `SIGILS_GALLERY=1`); `SIGILS_EDIT=n` (with `SIGILS_BANK=n`) opens the editor on level n, which draws the elements on the real board.
+Everything below except the robo-wizard (part 2, level 101+) is now **drawn in code** in `app/src/blockers.rs`, in the sigils' style. On desktop, press **A** from Main or the board to see the gallery, or launch it directly with `SIGILS_BANK=50 SIGILS_GALLERY=1 ./play.sh`. `SIGILS_EDIT=n` (with `SIGILS_BANK=n`) opens the editor on level n, which draws the elements on the real board.
 - **Still needed from the art pipeline:** the robo-wizard (anime, part 2), and the intro and unlock card layouts (they need UI mockups first).
-- **Break and use effects** are drawn in code too, in `app/src/effects.rs`: one `Fx` per row of the tables below, each a pure function of its progress so play fires it from a cascade `Step`. Preview: **A** then **F** (or `SIGILS_GALLERY=fx`; both with `SIGILS_BANK=50`; `SIGILS_FX_T=s` pins the clock for screenshots). The fleeing tower wizard (part 2) is a code-drawn stand-in until the anime design exists. Sound is separate.
+- **Break and use effects** are drawn in code too, in `app/src/effects.rs`: one `Fx` per row of the tables below, each a pure function of its progress so play fires it from a cascade `Step`. Press **F** in the gallery to switch to effects, or launch the effects page with `SIGILS_BANK=50 SIGILS_GALLERY=fx ./play.sh`. For screenshots, add `SIGILS_FX_T=0.5` before `./play.sh` to pin the clock at half a second. The fleeing tower wizard (part 2) is a code-drawn stand-in until the anime design exists. Sound is separate.
 - Treat the sizes below as targets only if a code-drawn piece is ever replaced with painted art.
 
 ## Shared rules
