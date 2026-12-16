@@ -9,8 +9,8 @@ screens/body_charms.rs 1
 screens/break_over.rs 1
 screens/caves.rs 4
 screens/feed.rs 6
-screens/focus_run.rs 1
-screens/focus_setup.rs 2
+screens/focus_run.rs 5
+screens/focus_setup.rs 3
 screens/garden.rs 4
 screens/herbarium.rs 1
 screens/house_map.rs 1
@@ -37,4 +37,4 @@ ui/frame.rs 5
 ui/icon.rs 4
 ui/plant_fx.rs 1
 screens/shelf_sheet.rs 1
-screens/charms.rs 3
+screens/charms.rs 1

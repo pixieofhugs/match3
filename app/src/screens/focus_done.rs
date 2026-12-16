@@ -384,10 +384,10 @@ fn offer_at(i: usize, n: usize) -> (f32, f32) {
     (195.0 + pitch * (i as f32 - (n as f32 - 1.0) / 2.0), OFFER.0)
 }
 
-/// The journey offer's lockets and "not now" (#1085): one locket per open journey, or the next charm of a
+/// The journey offer's lockets and "not now" (#1085): one locket per open journey (a tap opens its card, #1466), or the next charm of a
 /// started one. Beginning a journey the garland lacks room for turns a tap into "is one a habit now?", the garland's
 /// charms the choices, until every charm of it fits (#1465); a step never asks.
-fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &Mock, offer: &Offer, day: u64) {
+fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &Mock, offer: &Offer, day: u64) -> Option<Event> {
     let (m, asking) = (k.m, ASKING.get());
     let opts: Vec<(Journey, coven_meta::body_charm::BodyCharm, String)> = match offer {
         Offer::Open(js) => js.iter().filter_map(|&j| Some((j, save.body_charms.charm_for(j)?, j.name().to_string()))).collect(),
@@ -413,6 +413,10 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
             }
         }
     }
+    if let (Offer::Open(_), None, Some(j)) = (offer, asking, chose) {
+        super::journeys::open_card(j); // a tap shows the path's card; Begin lives there (#1466)
+        return Some(Event::OpenCharms);
+    }
     let log_offer = |name: &str, took: u8, kind: &str| crate::log::log("charm_offer", &format!("kind={kind} name={} took={took}", name.replace(' ', "_")));
     if Link::new("not now", k.p(NOT_NOW.0, NOT_NOW.1), 13.0 * m, 0.5).draw().tapped {
         let name = opts.first().map_or(String::new(), |o| o.1.name.clone());
@@ -437,15 +441,16 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
     } else if chose.is_some() {
         ASKING.set(chose);
     }
+    None
 }
 
 /// The break begins (#301), once the cast has landed: the spell small with its moves, Bumbleina sending her off the
 /// phone, her body charms (one suggested, a new one each break), "lay me face-down" and the break's moons. No Play,
 /// Garden or Focus again here: the break is off the phone.
-fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &Jewels, bee: crate::chibi::Art, wake_now: bool) {
+fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &Jewels, bee: crate::chibi::Art, wake_now: bool) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
-    let Some(s) = save.focus.as_ref() else { return };
+    let s = save.focus.as_ref()?;
     let n = (s.focus_secs / 60).max(1) as usize;
     let (brk, left) = (s.break_secs, (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at)));
     let centre = k.p(195.0, 128.0);
@@ -490,9 +495,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
         ui::control::hand(super::body_charms::charm_at(&k, CHARMS_Y, charms.len(), suggest) + vec2(20.0 * m, 14.0 * m + bob), 30.0 * m);
     }
     super::body_charms::rises(jw, m);
-    if let Some(o) = &offer {
-        journey_offer(save, store, jw, &k, o, day); // above the face-down handoff, which stays
-    }
+    let go = offer.as_ref().and_then(|o| journey_offer(save, store, jw, &k, o, day)); // above the face-down handoff, which stays
     let dy = if offer.is_some() { OFFER_DY } else { 0.0 };
     icon::lay_down(k.p(195.0, 672.0 + dy), m, t);
     text(Style::Label.px(14.0 * m).tint(SILVER), "lay me face-down", k.p(195.0, 736.0 + dy), 0.5);
@@ -501,6 +504,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     }
     waning_moons(k.p(195.0, 770.0 + dy), (brk / 60).clamp(1, 10) as usize, left, 26.0 * m, m);
     text(Style::Small.px(11.0 * m).tint(LABEL), &format!("your break · {} min", (brk / 60).max(1)), k.p(195.0, 800.0 + dy), 0.5);
+    go
 }
 
 /// What the big centre locket leads to, with its name, whether it wears the House and whether the Feed heart: a place that
@@ -536,8 +540,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     if let Some(s) = s.filter(|_| since.is_none() && (b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0)) {
         if s.phase(at) == Phase::OnBreak {
             let total = paid(Some(s), &b, b.roll.unwrap_or(0));
-            cue(save, store, at, total, jw, bee, wake_now);
-            return None;
+            return cue(save, store, at, total, jw, bee, wake_now);
         }
         if s.break_over(at) && !s.welcomed {
             taught(save);

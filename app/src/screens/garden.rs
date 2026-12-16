@@ -99,6 +99,7 @@ pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
         (Research, Isle, Some(FocusDone)) => FocusDone, // the "bright idea!" charm (#1331)
         (BarnPlace, Isle, Some(Research)) => Research, // a home opened from a finished blueprint
         (BodyCharms, Settings, Some(FocusSetup)) => FocusSetup, // the break list's "new" (#1097)
+        (BodyCharms, Settings, Some(Charms)) | (Charms, Main, Some(Settings | FocusDone)) => from.last().copied().unwrap_or(to), // "add a charm"; Settings' charms; the offer's card (#1466)
         _ => to,
     }
 }
@@ -113,7 +114,7 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
         (_, Herbarium) => place,
         (Main, Wardrobe | MothCart) => true, // her tap on Main (#1347)
         (_, Feed) => place || matches!(mode, Main | Isle), // Back from Feed goes to the Isle unless Main or a place opened it (#1303)
-        (GardenPlace | BarnPlace | BankEmpty, FocusSetup) | (FocusDone, Research) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
+        (GardenPlace | BarnPlace | BankEmpty, FocusSetup) | (FocusDone, Research) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) | (Settings | FocusDone, Charms) | (Charms, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         (KitchenPlace, GardenPlace) => !s.contains(&KitchenPlace), // the bare pantry's "to the garden" (#1276), same rule
         (KitchenPlace, LevelStart | FocusSetup) => true,
