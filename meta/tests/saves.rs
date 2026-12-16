@@ -334,7 +334,9 @@ fn a_save_from_before_the_shelf_gets_the_starters_and_keeps_its_own_charms() {
     assert_eq!(names, ["stretch", "walk", "tidy", "laundry", "cook", "read", "make", "work", "meditate", "study", "socialize", "water", "take my meds"], "her garland charms stay shown; breathe is hidden");
     let pool = s.body_charms.pool();
     assert!(pool.iter().all(|c| s.shelf.by_name(&c.name).is_some()), "every break-list charm is on the shelf, extras hidden");
-    assert!(s.shelf.task.is_none() && s.shelf.history.is_empty());
+    let water = s.shelf.by_name("water").unwrap().id;
+    assert!(s.shelf.task.is_none() && s.shelf.history.iter().all(|e| e.item == Some(water) && e.min == 1), "only today's taps carry over");
+    assert_eq!(s.shelf.history.len(), 2, "water twice today");
     assert_eq!(s.focus.as_ref().unwrap().task, None);
 }
 

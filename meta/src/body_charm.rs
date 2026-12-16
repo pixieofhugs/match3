@@ -2,6 +2,7 @@
 //! today (the day starts at 6am) and pays +1 of its mana colour into the garden's mana, the store the board pays.
 //! Plain "charm" is the satchel power-up, so this is always "body charm".
 use crate::bonus::day;
+use crate::garden;
 use serde::{Deserialize, Serialize};
 
 /// Every icon a charm can wear, in the editor's order (`Initial` is only a fallback).
@@ -136,10 +137,10 @@ impl BodyCharm {
 /// The garland a new save starts with: water (sky), stretch (sun), breathe (amber), walk (mint).
 pub fn defaults() -> Vec<BodyCharm> {
     vec![
-        BodyCharm::new("water", Glyph::Drop, 4),
-        BodyCharm::new("stretch", Glyph::Stretch, 2),
-        BodyCharm::new("breathe", Glyph::Breath, 1),
-        BodyCharm::new("walk", Glyph::Steps, 3),
+        BodyCharm::new("water", Glyph::Drop, garden::SKY),
+        BodyCharm::new("stretch", Glyph::Stretch, garden::SUN),
+        BodyCharm::new("breathe", Glyph::Breath, garden::AMBER),
+        BodyCharm::new("walk", Glyph::Steps, garden::GREEN),
     ]
 }
 
@@ -151,20 +152,20 @@ pub fn starter() -> Vec<BodyCharm> {
 /// The "more charms" shelf in the editor: stretch, breathe, walk and the extras, minus any already on `garland`.
 pub fn shelf(garland: &[BodyCharm]) -> Vec<BodyCharm> {
     let all = [
-        BodyCharm::new("stretch", Glyph::Stretch, 2),
-        BodyCharm::new("breathe", Glyph::Breath, 1),
-        BodyCharm::new("walk", Glyph::Steps, 3),
-        BodyCharm::new("say hi", Glyph::Hi, 0),
-        BodyCharm::new("kitchen", Glyph::Kettle, 1),
-        BodyCharm::new("sunshine", Glyph::Sun, 2),
-        BodyCharm::new("text a friend", Glyph::Bubble, 5),
+        BodyCharm::new("stretch", Glyph::Stretch, garden::SUN),
+        BodyCharm::new("breathe", Glyph::Breath, garden::AMBER),
+        BodyCharm::new("walk", Glyph::Steps, garden::GREEN),
+        BodyCharm::new("say hi", Glyph::Hi, garden::ROSE),
+        BodyCharm::new("kitchen", Glyph::Kettle, garden::AMBER),
+        BodyCharm::new("sunshine", Glyph::Sun, garden::SUN),
+        BodyCharm::new("text a friend", Glyph::Bubble, garden::PURPLE),
     ];
     all.into_iter().filter(|c| garland.iter().all(|g| g.name != c.name)).collect()
 }
 
 /// "just rest", the break's own answer: it counts as an answer but pays nothing and is never on the garland.
 pub fn rest() -> BodyCharm {
-    BodyCharm::new("just rest", Glyph::Moon, 5)
+    BodyCharm::new("just rest", Glyph::Moon, garden::PURPLE)
 }
 
 /// A themed path of charms (#1085): the player picks it, a moon opens it, logging walks it.
@@ -196,11 +197,11 @@ impl Journey {
     pub fn charms(self) -> Vec<BodyCharm> {
         let c = BodyCharm::new;
         match self {
-            Journey::Body => vec![c("water", Glyph::Drop, 4), c("eat something", Glyph::Plate, 3), c("stretch", Glyph::Stretch, 2)],
-            Journey::People => vec![c("text a friend", Glyph::Bubble, 5), c("say hi", Glyph::Hi, 0), c("call someone", Glyph::Phone, 5)],
-            Journey::Move => vec![c("walk", Glyph::Steps, 3), c("go outside", Glyph::Sun, 2), c("dance", Glyph::Dance, 0)],
-            Journey::Rest => vec![c("breathe", Glyph::Breath, 1), c("rest eyes", Glyph::RestEyes, 4), c("tea", Glyph::Tea, 1)],
-            Journey::Mornings => vec![c("after I wake up: brush teeth", Glyph::Tooth, 4), c("before bed: phone down", Glyph::PhoneDown, 5)],
+            Journey::Body => vec![c("water", Glyph::Drop, garden::SKY), c("eat something", Glyph::Plate, garden::GREEN), c("stretch", Glyph::Stretch, garden::SUN)],
+            Journey::People => vec![c("text a friend", Glyph::Bubble, garden::PURPLE), c("say hi", Glyph::Hi, garden::ROSE), c("call someone", Glyph::Phone, garden::PURPLE)],
+            Journey::Move => vec![c("walk", Glyph::Steps, garden::GREEN), c("go outside", Glyph::Sun, garden::SUN), c("dance", Glyph::Dance, garden::ROSE)],
+            Journey::Rest => vec![c("breathe", Glyph::Breath, garden::AMBER), c("rest eyes", Glyph::RestEyes, garden::SKY), c("tea", Glyph::Tea, garden::AMBER)],
+            Journey::Mornings => vec![c("after I wake up: brush teeth", Glyph::Tooth, garden::SKY), c("before bed: phone down", Glyph::PhoneDown, garden::PURPLE)],
         }
     }
 }
@@ -261,11 +262,14 @@ pub struct BodyCharms {
     /// from the shelf by `Save::sync_shelf`, never saved.
     #[serde(skip)]
     pub owned: Vec<BodyCharm>,
+    /// Names hung since the last `Save::sync_shelf`, so it can show them on the shelf; never saved.
+    #[serde(skip)]
+    pub(crate) fresh: Vec<String>,
 }
 
 impl Default for BodyCharms {
     fn default() -> BodyCharms {
-        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], journeys: Journeys::default(), owned: vec![] }
+        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], journeys: Journeys::default(), owned: vec![], fresh: vec![] }
     }
 }
 
@@ -423,9 +427,29 @@ impl BodyCharms {
     pub fn hang(&mut self, c: BodyCharm) -> bool {
         let ok = self.garland.len() < MAX && !c.name.trim().is_empty() && self.garland.iter().all(|g| g.name != c.name);
         if ok {
+            self.fresh.push(c.name.clone());
             self.garland.push(c);
         }
         ok
+    }
+
+    /// Follows a shelf rename: every place a charm is kept by name (the garland, learned, picks, today's taps).
+    pub fn rename(&mut self, old: &str, new: &str) {
+        let swap = |n: &mut String| if n == old { *n = new.into() };
+        self.garland.iter_mut().chain(&mut self.journeys.learned).for_each(|c| swap(&mut c.name));
+        self.picks.iter_mut().chain(&mut self.recent).for_each(swap);
+        self.today.iter_mut().for_each(|(n, _)| swap(n));
+    }
+    /// Follows a shelf delete: off the garland, the learned list and the break list.
+    pub fn forget(&mut self, name: &str) {
+        self.garland.retain(|c| c.name != name);
+        self.journeys.learned.retain(|c| c.name != name);
+        self.picks.retain(|n| n != name);
+        self.recent.retain(|n| n != name);
+    }
+    /// The day `today` counts and its taps by name, for migrating them into the shelf's history.
+    pub fn taps(&self) -> Option<(u64, &[(String, u32)])> {
+        self.day.map(|d| (d, &self.today[..]))
     }
 
     /// Hangs a charm she just made; made from FocusSetup's tray (`list`), it also goes on the break list if there's room (#898).

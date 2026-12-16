@@ -491,7 +491,7 @@ fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
             let del = k.r(238.0, 504.0, 116.0, 30.0);
             Pill::secondary(del, "delete").scale(0.8).paint();
             if control::tap(del, None).tapped {
-                save.shelf.remove(id);
+                save.remove_item(id);
                 save.sync_shelf();
                 SHEET.with_borrow_mut(|s| (s.dirty, s.card) = (true, None));
                 return stop_typing();
@@ -504,7 +504,7 @@ fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
         let name = d.name.trim().to_string();
         let ok = match d.id {
             Some(id) => {
-                let named = save.shelf.item(id).is_some_and(|i| i.name == name) || save.shelf.rename(id, &name);
+                let named = save.shelf.item(id).is_some_and(|i| i.name == name) || save.rename_item(id, &name);
                 named && save.shelf.set_glyph(id, d.glyph) && save.shelf.set_moving(id, d.moving)
             }
             None => save.shelf.add(&name, d.glyph, (save.shelf.items.len() % 6) as u8, d.moving),
@@ -514,7 +514,7 @@ fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
             SHEET.with_borrow_mut(|s| (s.dirty, s.card) = (true, None));
             return stop_typing();
         }
-        why_not(if name.is_empty() { "name it first~" } else { "another one has that name!" });
+        why_not(if name.is_empty() { "name it first~" } else if d.id.is_none() && save.shelf.shown().count() >= CAP { "the shelf is full! hide one first" } else { "another one has that name!" });
     } else if outside {
         SHEET.with_borrow_mut(|s| s.card = None);
         return stop_typing();
