@@ -41,6 +41,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     dawn(save.today.played_min());
+    screens::journeys::main_sky(jw, &k, save, now);
     let mut ev = None;
     let woken = |w: Wake| wake::woken(save, w);
     let line = wake.and_then(Wake::line);

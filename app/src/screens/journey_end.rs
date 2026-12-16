@@ -46,7 +46,7 @@ pub fn draw(kit: &Kit, save: &mut Save, j: Journey, again: bool, day: u64) -> Op
     // a halo behind the picture that breathes and swells as it fills
     jw.glow(b.center(), 150.0 * m, fade(GLOW_GOLD, (0.1 + 0.05 * n as f32) * (1.0 + 0.1 * (t * 1.4).sin())));
     let mode = if n == 5 && el > WHOLE { Mode::Done } else { Mode::Active };
-    Figure { j, b, mode, lit, r: 8.0 * m, t, calm: motion::reduced(), labels: None }.draw(jw);
+    Figure { j, b, mode, lit, r: 8.0 * m, t, calm: motion::reduced(), dim: 1.0, labels: None }.draw(jw);
     // each star bursts as it joins; the last sends a ring of light across the picture
     for i in 0..5 {
         let q = (el - lights_at(i)) / 0.9;
