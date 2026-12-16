@@ -302,7 +302,7 @@ mod tests {
         assert!(UNLOCKS.iter().filter(|r| matches!(r.1, Unlock::Seeds(_, l) if l.iter().any(|s| s.grows_in_caves()))).all(|r| caves <= r.0), "mushroom seeds wait for the Caves");
         let mut g = crate::garden::Garden::default();
         for r in 0..300 {
-            assert!(START_SEEDS.contains(&g.win_purse(&crate::garden::Purse::default(), [1; 6], r, 1, false, false).0));
+            assert!(START_SEEDS.contains(&g.win_purse(&crate::garden::Purse::default(), r, 1, false, false).0));
         }
         g.mana[PURPLE as usize] = 10;
         assert_eq!(g.pour(None, PURPLE, 0, 3), None, "no crystals before the Caves");
@@ -383,9 +383,9 @@ mod tests {
     fn par_wins_build_the_streak_and_a_win_clears_the_loss() {
         let mut s = Save::new();
         s.progress.lost = 8;
-        (0..3).for_each(|_| _ = s.level_won_par(3, &Default::default(), [0; 6], 1, false, true));
+        (0..3).for_each(|_| _ = s.level_won_par(3, &Default::default(), 1, false, true));
         assert_eq!((s.progress.par_run, s.progress.lost), (3, 8), "a win elsewhere leaves the loss");
-        s.level_won_par(3, &Default::default(), [0; 6], 1, false, false);
+        s.level_won_par(3, &Default::default(), 1, false, false);
         assert_eq!(s.progress.par_run, 0, "a win above par breaks the streak");
         s.progress.won(7);
         assert_eq!(s.progress.lost, 0, "winning the lost level clears it");
