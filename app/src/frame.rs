@@ -234,13 +234,6 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             }
             if live {
                 step_play(pl, &b, h, u, &save.satchel, save.tutorial);
-                let sparks = std::mem::take(&mut pl.spark_mana);
-                for (m, spark) in save.garden.mana.iter_mut().zip(sparks) {
-                    *m = m.saturating_add(spark); // the finale's sparks pay as they are thrown (#1247)
-                }
-                if sparks.iter().any(|&s| s > 0) {
-                    store.write(save); // pay_end's write came before them, and a kill would lose them
-                }
                 if swipe_dismisses_intro(pl, save) {
                     store.write(save); // the swap is the card's okay (#427)
                 }
