@@ -34,9 +34,14 @@ impl Art {
     /// The wardrobe's outfits in order (#851): star dress, overalls, prince coat.
     pub const OUTFITS: [Art; 3] = [Art::Girl, Art::Neutral, Art::Boy];
 
+    /// The art of outfit `i`: the founder's "first light" wears the star dress's for now (placeholder for the art session, #1379).
+    pub fn outfit(i: usize) -> Option<Art> {
+        if i == coven_meta::shop::FIRST_LIGHT as usize { Some(Art::Girl) } else { Art::OUTFITS.get(i).copied() }
+    }
+
     /// What she wears: the wardrobe's pick, or her title's outfit until she has picked one (#851).
     pub fn worn(b: &Bumbleina) -> Art {
-        b.worn.and_then(|w| Art::OUTFITS.get(w as usize).copied()).unwrap_or_else(|| Art::of(&b.pronouns))
+        b.worn.and_then(|w| Art::outfit(w as usize)).unwrap_or_else(|| Art::of(&b.pronouns))
     }
 }
 

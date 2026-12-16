@@ -27,6 +27,13 @@ pub const JARS: [Item; 4] = [
     Item { id: "jar_lantern", name: "a lantern", starshine: 2000, cents: PRETEND },
 ];
 
+/// The sets (#1379), in `coven_meta::shop::SETS` order: pretend money buys the three pieces together, never starshine.
+pub const SET_ITEMS: [Item; 3] = [
+    Item { id: "set_first_light", name: "first light", starshine: 0, cents: PRETEND },
+    Item { id: "set_rainy_day", name: "rainy day", starshine: 0, cents: PRETEND },
+    Item { id: "set_tea_party", name: "tea party", starshine: 0, cents: PRETEND },
+];
+
 /// Jar heights (mock px) and shard counts: bigger and fuller as they go.
 const SIZE: [(f32, usize); 4] = [(85.0, 6), (102.0, 12), (119.0, 22), (135.0, 34)];
 /// How long the plate must be held, and the thank-you's clock: the cork pops, the pour, the end (seconds).

@@ -33,6 +33,8 @@ static TRY: Local<Option<usize>> = Local::new(None);
 static BOUGHT: Local<Option<(f64, usize)>> = Local::new(None);
 static TASTE: Local<Option<(usize, f64)>> = Local::new(None);
 static SEEN: Local<f64> = Local::new(f64::NEG_INFINITY);
+/// The set whose pretend checkout slip is open (#1379).
+static SLIP: Local<Option<usize>> = Local::new(None);
 /// Whether she has said her line for the last buy (an outfit's waits for the burst).
 static SAID: Local<bool> = Local::new(true);
 
@@ -318,13 +320,26 @@ pub(super) fn outfit_hint(save: &Save) -> &'static str {
     if shop::cart_open(save) { "the moth tailor sells it: find his cart on the isle ✨" } else { "the moth tailor will bring it when his shop opens ✨" }
 }
 
+/// Android back closes a set's checkout slip. False when it was not open.
+pub fn back() -> bool {
+    let was = SLIP.replace(None).is_some();
+    if was {
+        super::jars::unhold();
+    }
+    was
+}
+
 /// The cart, with the starshine jars over it when they are open (#1378): the cart's taps sleep under them.
 pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Event> {
     let open = super::jars::is_open();
     let paying = super::starlight::paying();
-    let ev = control::asleep(open || paying, || cart(kit, me, save, day));
+    let slipping = SLIP.get();
+    let ev = control::asleep(open || paying || slipping.is_some(), || cart(kit, me, save, day));
     if paying {
         super::starlight::checkout(kit, save);
+    }
+    if let Some(i) = slipping {
+        set_checkout(kit, me, save, i);
     }
     if open {
         super::jars::draw(kit, save, Mock::new().p(336.0, 45.0));
@@ -390,8 +405,7 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
         return back.then_some(Event::Back);
     }
     if tab == 3 {
-        super::barn::tailor(k.p(195.0, 440.0), 150.0 * m, 1.0);
-        cloud(&k, k.r(88.0, 280.0, 214.0, 62.0), &["i'm sewing the first set"], k.p(0.0, 297.0).y, k.p(190.0, 374.0));
+        sets(kit, &k, save);
         return back.then_some(Event::Back);
     }
     let stock: Vec<usize> = if tab == 0 { shop::outfit_stock(rotation).to_vec() } else { shop::record_stock(rotation).to_vec() };
@@ -540,6 +554,100 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
     back.then_some(Event::Back)
 }
 
+/// A set's art on the slip, standing on `base` and `h` tall: her in its outfit, the record left, the decor right.
+fn set_art(jw: &Jewels, i: usize, base: Vec2, h: f32, m: f32) {
+    let s = &shop::SETS[i];
+    chibi::draw_quiet(Art::outfit(s.outfit as usize).unwrap_or_default(), Act::Create, Rect::new(base.x - h * 0.3, base.y - h, h * 0.6, h), WHITE);
+    disc(jw, base + vec2(-h * 0.62, -h * 0.4), h * 0.2, s.record, 0.0, m);
+    super::barn::decor::picture(s.decor, base + vec2(h * 0.62, -h * 0.55), h * 0.4);
+}
+
+/// The sets tab (#1379): three lanterns; the picked set on the stage (she wears it, the record floats left, the decor
+/// hangs right) and its plate. Its checkout is the pretend slip; buying stitches the outfit and winds the record.
+fn sets(kit: &Kit, k: &Mock, save: &Save) {
+    let (jw, m, now) = (kit.jw, k.m, get_time() as f32);
+    let owned = |i: usize| save.shop.sets.contains(&(i as u8));
+    for (i, s) in shop::SETS.iter().enumerate() {
+        let (cx, on) = (lantern_x(i, shop::SETS.len()), TRY.get().unwrap_or(0) == i);
+        lantern(jw, k.p(cx, 270.0), k.p(0.0, 201.0).y, on, m);
+        chibi::draw_quiet(Art::outfit(s.outfit as usize).unwrap_or_default(), Act::Create, k.r(cx - 27.0, 232.0, 54.0, 76.0), WHITE);
+        text(Style::Label.px(14.0 * m).fit(s.name, 80.0 * m).tint(if on { WHITE } else { CREAM }), s.name, k.p(cx, 338.0), 0.5);
+        if owned(i) {
+            text(Style::Label.px(13.0 * m).tint(OK_GREEN), "yours", k.p(cx, 357.0), 0.5);
+        } else {
+            text(Style::Body.px(14.0 * m).tint(CREAM), "$0.99", k.p(cx, 357.0), 0.5);
+            if s.once {
+                super::starlight::rrect_tag(k.r(cx + 14.0, 222.0, 58.0, 20.0), m, "just once");
+            }
+        }
+        if pick_lantern(k, cx) {
+            BOUGHT.set(None);
+            TRY.set(Some(i));
+        }
+    }
+    let i = TRY.get().unwrap_or(0);
+    let s = &shop::SETS[i];
+    // the stage, no moth: her in the set's outfit (dark while the thread stitches it), the record left, the decor right
+    let age = BOUGHT.get().filter(|b| b.1 == i).map(|(since, _)| buy_age(since));
+    let b = age.map(beats);
+    let fig = k.r(105.0, 408.0, 180.0, 262.0);
+    for (dx, rx) in [(-34.0, 26.0), (0.0, 34.0), (34.0, 26.0)] {
+        dotted(&arc(k.p(195.0 + dx, 676.0), rx * m, 8.0 * m, 0.0, PI, 12), 4.5 * m, 1.1 * m, fade(SILVER_PALE, 0.5));
+    }
+    let dim = b.as_ref().map_or(0.0, |b| b.dark);
+    let at = chibi::draw_tinted(Art::outfit(s.outfit as usize).unwrap_or_default(), Act::Create, fig, Color::from_vec(WHITE.to_vec().lerp(CONSTELLATION_INK.to_vec(), dim)));
+    let bob = if motion::reduced() { 0.0 } else { (now * 1.6).sin() * 4.0 * m };
+    let dc = k.p(62.0, 520.0) + vec2(0.0, bob);
+    jw.glow(dc, 60.0 * m, fade(LAMP, 0.2));
+    disc(jw, dc, 34.0 * m, s.record, if motion::reduced() { 0.0 } else { now * 1.2 }, m);
+    light(&[k.p(322.0, 395.0), k.p(322.0, 452.0)], 1.0, SILVER, 0.5, m);
+    super::barn::decor::picture(s.decor, k.p(322.0, 478.0), 70.0 * m);
+    if let (Some(t), Some(b)) = (age, b) {
+        if t < BURST { thread(jw, k, fig, Some(dc), t); }
+        if b.thread { thread(jw, k, fig, None, t - 0.4); }
+        if b.stars { stars(jw, k, at, t); }
+        if let Some(u) = b.burst { burst(jw, k, fig.center(), u); }
+        if !SAID.get() && t >= STITCHED {
+            SAID.set(true);
+            speak("i love it!", vec2(fig.center().x, fig.y + fig.h * 0.28));
+        }
+    }
+    let panel = k.r(13.0, 689.0, 364.0, 143.0);
+    sv(panel, 22.0 * m, m);
+    let mid = |y: f32| k.p(195.0, y);
+    text(Style::Heading.px(24.0 * m).tint(WHITE), s.name, mid(716.0), 0.5);
+    text(Style::Label.px(13.0 * m).tint(LABEL), &format!("or light each piece with {STARSHINE_NAME}"), mid(738.0), 0.5);
+    let plate = k.r(75.0, 750.0, 240.0, 44.0);
+    if owned(i) {
+        text(Style::Label.px(14.0 * m).tint(OK_GREEN), "all three are yours \u{2728}", plate.center(), 0.5);
+    } else {
+        if Plate::new(plate, "get it \u{b7} $0.99", Gem::SUN).draw(jw).tapped {
+            SLIP.set(Some(i));
+        }
+        super::starlight::rrect_tag(k.r(262.0, 786.0, 62.0, 20.0), m, "pretend");
+    }
+}
+
+/// A set's pretend checkout over the cart: hold the plate and the three pieces are hers, the outfit already on her.
+fn set_checkout(kit: &Kit, me: &mut Bumbleina, save: &mut Save, i: usize) {
+    let k = Mock::new();
+    backdrop(SCRIM.with_alpha(0.97));
+    match super::jars::slip(kit, &k, &super::jars::SET_ITEMS[i], &format!("{} set", shop::SETS[i].name), &|base, h| set_art(kit.jw, i, base, h, k.m)) {
+        super::jars::Slip::Open => {}
+        super::jars::Slip::Closed => { back(); }
+        super::jars::Slip::Bought => {
+            back();
+            if save.buy_set(i).is_ok() {
+                super::jars::grant(save, &super::jars::SET_ITEMS[i]);
+                put_on(me, save, shop::SETS[i].outfit as usize);
+                BOUGHT.set(Some((get_time(), i)));
+                SAID.set(false);
+                kit.store.write(save);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -573,6 +681,16 @@ mod tests {
         assert_eq!((save.starshine, me.worn, save.owns_outfit(1)), (7, Some(1), true));
         assert_eq!(Art::worn(&me), Art::Neutral, "the wardrobe shows the overalls");
         assert_eq!(save.bumbleina.as_ref().and_then(|b| b.worn), Some(1), "and the save keeps it");
+    }
+
+    #[test]
+    fn every_set_outfit_has_art_and_a_set_puts_it_on_her() {
+        let _serial = crate::ui::local::serial();
+        assert!(shop::SETS.iter().all(|s| OUTFITS[s.outfit as usize].1.is_some() && Art::outfit(s.outfit as usize).is_some()));
+        let (mut me, mut save) = (Bumbleina::default(), Save::new());
+        save.buy_set(0).unwrap();
+        put_on(&mut me, &mut save, shop::FIRST_LIGHT as usize);
+        assert_eq!((me.worn, Art::worn(&me)), (Some(shop::FIRST_LIGHT), Art::Girl));
     }
 
     #[test]
