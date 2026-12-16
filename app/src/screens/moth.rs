@@ -321,7 +321,11 @@ pub(super) fn outfit_hint(save: &Save) -> &'static str {
 /// The cart, with the starshine jars over it when they are open (#1378): the cart's taps sleep under them.
 pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Event> {
     let open = super::jars::is_open();
-    let ev = control::asleep(open, || cart(kit, me, save, day));
+    let paying = super::starlight::paying();
+    let ev = control::asleep(open || paying, || cart(kit, me, save, day));
+    if paying {
+        super::starlight::checkout(kit, save);
+    }
     if open {
         super::jars::draw(kit, save, Mock::new().p(336.0, 45.0));
     }
@@ -365,7 +369,7 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
         // no charm is shown before it unlocks (#1131): one quiet line till the first one wakes
         CartRoom::Charms if !save.satchel.unlocked.contains(&true) => Some("charms are coming"),
         CartRoom::Charms => return super::charms_room::draw(kit, &k, save, day, back),
-        CartRoom::Starlight => Some("a constellation is coming"),
+        CartRoom::Starlight => return super::starlight::draw(kit, &k, save, day).or_else(|| back.then_some(Event::Back)),
     };
     if let Some(line) = waiting {
         super::barn::tailor(k.p(195.0, 436.0), 150.0 * m, 1.0);
