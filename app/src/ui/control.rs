@@ -590,10 +590,6 @@ impl<'a> Locket<'a> {
     pub fn label(self, label: &'a str) -> Self {
         Locket { label, ..self }
     }
-    /// Holding it shows `card` (#619); its tap then lands on the lift.
-    pub fn hold(self, card: &'a str) -> Self {
-        Locket { card: Some(card), ..self }
-    }
     pub fn draw(&self, jw: &Jewels, inside: &dyn Fn(Vec2)) -> Response {
         let (Locket { c, r, gem, ring, bright, lit, dim, label, state, card }, m, now) = (*self, Mock::new().m, get_time() as f32);
         let (ring, lit) = (ring && !dim, lit && !dim);

@@ -2,7 +2,7 @@
 # This list may only shrink: draw the button with a control from ui/control.rs and lower the file's count.
 main.rs 1
 screens/apps.rs 3
-screens/barn.rs 5
+screens/barn.rs 2
 screens/break_over.rs 1
 screens/caves.rs 3
 screens/feed.rs 2

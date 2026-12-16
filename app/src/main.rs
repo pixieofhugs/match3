@@ -249,7 +249,7 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
     if pl.game.won() && !pl.credited {
         (pl.credited, save.run, pl.spare) = (true, None, pl.game.moves_left);
         pl.bonus = coven_meta::par::beaten(idx + 1, pl.spare);
-        let (s, mana) = save.level_won(idx, &pl.purse, pl.game.cleared, seed, pl.game.moves_left, pl.hard);
+        let (s, mana) = save.level_won(idx, &pl.purse, seed, pl.game.moves_left, pl.hard);
         return Some((Some(s), mana));
     }
     if pl.over() && !pl.game.won() && !pl.lost_paid {
@@ -1135,7 +1135,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
                     pop_sounds(pl.wave, &created);
                     pl.wave += 1;
                     let live = pl.fin.is_none();
-                    let gain = if live { wave_gain(pl, &cleared, &fired) } else { Default::default() };
+                    let gain = if live { wave_gain(pl, &cleared) } else { Default::default() };
                     let mut sent = [0; 6]; // the pouch motes this wave sends, per colour
                     for &(i, _) in fired.iter().filter(|_| live) {
                         let c = pl.shown[i].color().map_or(star_colour(&pl.rec.palette, i), usize::from); // a star has no colour
@@ -1381,13 +1381,10 @@ fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usiz
 }
 
 /// Banks a move's waves in the purse as the core decides them (the win pays on that frame, #485): each cleared gem at its
-/// cascade step, +1 mana for each power going off. `board` is the board the first wave cleared; never the finale's falls.
-fn bank_steps(purse: &mut coven_meta::garden::Purse, palette: &[u8], mut board: Vec<Cell>, steps: &[Step]) {
+/// cascade step (a power's popped gems pay as any gems; the power itself pays nothing, #1247). `board` is the board the first wave cleared; never the finale's falls.
+fn bank_steps(purse: &mut coven_meta::garden::Purse, _palette: &[u8], mut board: Vec<Cell>, steps: &[Step]) {
     for (k, s) in steps.iter().enumerate() {
         s.cleared.iter().filter_map(|&i| board[i].color()).for_each(|c| purse.add_gems(c, 1, k as u32 + 1));
-        for &(i, _) in &s.fired {
-            purse.add_mana(board[i].color().map_or(star_colour(palette, i), usize::from) as u8, 1);
-        }
         board.clone_from(&s.after);
     }
 }
@@ -1398,10 +1395,9 @@ fn star_colour(palette: &[u8], i: usize) -> usize {
 }
 
 /// What a wave adds to the pouch per colour, as (gems, mana): read before its cells empty.
-fn wave_gain(pl: &Play, cleared: &[usize], fired: &[(usize, Power)]) -> [(u32, u32); 6] {
+fn wave_gain(pl: &Play, cleared: &[usize]) -> [(u32, u32); 6] {
     let mut gain = [(0, 0); 6];
     cleared.iter().filter_map(|&i| pl.shown[i].color()).for_each(|c| gain[c as usize % 6].0 += 1);
-    fired.iter().for_each(|&(i, _)| gain[pl.shown[i].color().map_or(star_colour(&pl.rec.palette, i), usize::from) % 6].1 += 1);
     gain
 }
 
@@ -1712,7 +1708,7 @@ async fn main() {
     }
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = dev().garden.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
-        (0..n).for_each(|r| _ = save.garden.win_purse(&coven_meta::garden::Purse::from_level([4, 2, 3, 6, 1, 4], 0), [4, 2, 3, 6, 1, 4], r, save.progress.level(), false, false));
+        (0..n).for_each(|r| _ = save.garden.win_purse(&coven_meta::garden::Purse::from_level([4, 2, 3, 6, 1, 4], 0), r, save.progress.level(), false, false));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
@@ -1758,6 +1754,23 @@ async fn main() {
             save.barn.light(a, &mut save.garden.mana, level);
         }
         save.barn.credit(n, level);
+    }
+    // desktop testing (with SIGILS_BANK): SIGILS_ANIMALS=hen:full,cow:lit,bees homes those animals, lit and with a full basket as asked (#1263)
+    if let Some(v) = dev().animals.clone().filter(|_| test_run) {
+        use coven_meta::barn::{Animal, Stage, LIGHT_COST, SUN};
+        let level = save.progress.level().max(Animal::Hen.arrives());
+        for (name, state) in v.split(',').map(|e| e.split_once(':').unwrap_or((e, "dark"))) {
+            let Some(a) = Animal::ALL.into_iter().find(|a| a.name() == name.trim()) else { continue };
+            save.barn.stages[a as usize] = Stage::Home;
+            save.barn.greeted[a as usize] = true;
+            if state != "dark" {
+                save.garden.mana[SUN as usize] += LIGHT_COST;
+                save.barn.light(a, &mut save.garden.mana, level);
+            }
+            if state == "full" {
+                save.barn.stalls[a as usize].basket = a.basket();
+            }
+        }
     }
     if let Some(v) = dev().barn.as_deref().filter(|_| test_run) {
         screens::barn::seed_golden(&mut save, v); // SIGILS_BARN=golden|egg|hatch|shimmer-chick
@@ -3452,9 +3465,9 @@ mod tests {
         while let Some(phase) = pl.queue.pop_front() {
             match phase {
                 Phase::Swap(a, c) => (pl.wave, _) = (0, pl.shown.swap(a, c)),
-                Phase::Pop(cleared, fired, created, step) => {
+                Phase::Pop(cleared, _, created, step) => {
                     pl.wave += 1;
-                    let gain = wave_gain(&pl, &cleared, &fired);
+                    let gain = wave_gain(&pl, &cleared);
                     land_wave(&mut pl, gain, [0; 6], step);
                     cleared.iter().for_each(|&i| pl.shown[i] = Cell::Empty);
                     created.into_iter().for_each(|(i, cell)| pl.shown[i] = cell);
@@ -3504,18 +3517,6 @@ mod tests {
         let mut want = [0; 6];
         want[2] = 5;
         assert_eq!((pl.purse.mana(), pl.landed.mana(), pl.spark_mana), (want, want, want));
-    }
-
-    #[test]
-    fn a_fired_star_pays_a_colour_the_level_deals() {
-        let _serial = crate::ui::local::serial();
-        let board = vec![Cell::Special(0, Power::Star); 6];
-        let step = Step { fired: vec![(5, Power::Star)], after: board.clone(), ..Default::default() };
-        let mut purse = coven_meta::garden::Purse::default();
-        bank_steps(&mut purse, &[1, 2, 3], board, &[step]);
-        let mut want = [0; 6];
-        want[star_colour(&[1, 2, 3], 5)] = 1;
-        assert_eq!((purse.mana(), star_colour(&[1, 2, 3], 5)), (want, 3));
     }
 
     #[test]

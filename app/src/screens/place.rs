@@ -165,6 +165,36 @@ pub fn ghost(jw: &Jewels, spots: &[Vec2], e: f32, m: f32, now: f32) {
     }
 }
 
+/// Item `i` of `n` on a stage that shows every one at once (the Garden's bed #1252, the Barn's floor #1263): its foot and
+/// size, back row first, left to right. 3 make one row, 4 to 6 two, more three; each row back is 85% the size of the one in
+/// front, `lift` mock px higher so its things show over the front row's heads, and staggered half a `pitch` when it would
+/// sit straight behind. `base` is the front row's middle.
+pub fn rows(n: usize, base: Vec2, m: f32, pitch: f32, lift: f32) -> Vec<(Vec2, f32)> {
+    let rows = n.div_ceil(3).clamp(1, 3);
+    let mut spots = Vec::with_capacity(n);
+    for row in 0..rows {
+        let (count, back) = ((n + row) / rows, rows - 1 - row);
+        let sc = 0.85f32.powi(back as i32);
+        let stagger = if back > 0 && count % 2 == (n + row + 1) / rows % 2 { pitch / 2.0 * if back % 2 == 1 { -1.0 } else { 1.0 } } else { 0.0 };
+        spots.extend((0..count).map(|c| (base + vec2((c as f32 - (count - 1) as f32 / 2.0) * pitch * m + stagger * m, -lift * m * back as f32), sc)));
+    }
+    spots
+}
+
+/// An item's tap and sweep box: `[x, y, w, h]` in mock px around its foot at full size, scaled with the item.
+pub fn spot_box((c, sc): (Vec2, f32), m: f32, [x, y, w, h]: [f32; 4]) -> Rect {
+    Rect::new(c.x + x * sc * m, c.y + y * sc * m, w * sc * m, h * sc * m)
+}
+
+/// The front-most item whose box holds `p`, each box cut off at the foot of the row behind it: the back row stands over
+/// the front row's heads, so its baskets and bodies must answer for themselves (#1275). Callers filter the pick after.
+pub fn spot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32, rel: [f32; 4]) -> Option<usize> {
+    (0..spots.len()).rev().find(|&i| {
+        let behind = spots.iter().map(|s| s.0.y).filter(|&y| y < spots[i].0.y).fold(f32::NEG_INFINITY, f32::max);
+        p.y >= behind && spot_box(spots[i], m, rel).contains(p)
+    })
+}
+
 /// The plate at the bottom left, 20, 736, 252 by 52 (wide enough for "cook pumpkin soup again" at near full size), lit
 /// in `gem`, the mana it spends, and rising into place from 0.4 s after the screen opened. Shown only when there is
 /// something to do, in `state` (Normal, or Disabled when she cannot pay). True when tapped.
