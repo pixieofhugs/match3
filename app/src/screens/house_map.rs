@@ -90,6 +90,11 @@ pub(super) fn awake(name: &str, s: &coven_meta::Save) -> bool {
     }
 }
 
+/// Drawn at all (#1133): a ladder save draws only what has woken; an old save draws every spot, dotted when asleep.
+fn shown(name: &str, s: &coven_meta::Save) -> bool {
+    !s.ladder || awake(name, s)
+}
+
 static OPENED: Local<Option<f64>> = Local::new(None);
 
 fn since_open() -> f32 {
@@ -533,7 +538,7 @@ pub fn draw(s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
     star_road(jw, &k, t);
     castle(jw, &k, t);
     cottage(&k, t, s);
-    for (i, &spot) in OUTDOORS.iter().chain(&ROOMS).enumerate() {
+    for (i, &spot) in OUTDOORS.iter().chain(&ROOMS).filter(|sp| shown(sp.0, s)).enumerate() {
         place(jw, spot, ((t - 0.12 - i as f32 * 0.06) / 0.82).clamp(0., 1.), s, &mut ev);
     }
     let now = if motion::reduced() { 0.0 } else { get_time() as f32 };
@@ -631,12 +636,16 @@ mod tests {
         let legacy = coven_meta::Save::new();
         assert!(awake("wardrobe", &legacy) && awake("research", &legacy) && awake("record player", &legacy));
         let mut s = coven_meta::Save::fresh();
+        let seen = |s: &coven_meta::Save| OUTDOORS.iter().chain(&ROOMS).filter(|sp| shown(sp.0, s)).map(|sp| sp.0).collect::<Vec<_>>();
+        assert_eq!(seen(&s), [MOTH], "a fresh ladder save draws only the moth's cart (#1133, #1376)");
+        assert_eq!(seen(&legacy).len(), OUTDOORS.len() + ROOMS.len(), "old saves draw sleeping places as before");
         assert!(awake(MOTH, &s));
         assert!(!awake("table", &s));
         assert!(!awake("garden", &s));
         s.woke.extend([Wake::Garden, Wake::House]);
         assert!(awake("table", &s) && awake("garden", &s));
         assert!(!awake("wardrobe", &s));
+        assert_eq!(seen(&s), ["garden", MOTH, "table"], "no barn, caves, kitchen or the rooms upstairs");
         s.progress.xp = coven_meta::xp::xp_for(2);
         assert!(awake("kitchen", &s) && awake("wardrobe", &s));
         s.progress.xp = coven_meta::xp::xp_for(coven_meta::caves::wakes());
