@@ -216,7 +216,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
         (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
         (Main | FocusDone | Onboard(Beat::Cast) | BreakOver | Home | KitchenPlace | CavesPlace, OpenLevel, _) => (LevelStart, vec![]),
-        (Main | GardenPlace | BarnPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
+        (Main | GardenPlace | BarnPlace | KitchenPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
         (Main | FocusDone, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
         // the won board is done with, so planting moves on to the next level
@@ -293,7 +293,7 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, res
         (_, Event::OpenLevel, true) => (screen, vec![]),
         (_, Event::OpenLevel, _) if resting && shuts_on_break(screen) => (screen, vec![]),
         (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![Effect::NewPlay]), // leaving the desktop editor mustn't open Play (#70); NewPlay loads the edited level
-        (Screen::Main | Screen::GardenPlace | Screen::BarnPlace, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
+        (Screen::Main | Screen::GardenPlace | Screen::BarnPlace | Screen::KitchenPlace, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         _ => next(screen, event, desktop),
     }
 }
