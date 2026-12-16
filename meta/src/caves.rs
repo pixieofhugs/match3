@@ -18,13 +18,26 @@ pub const NOOKS: usize = 6;
 /// amethyst star charm, ruby bomb charm, sapphire moon pin, diamond comet charm, opal teacup twirl, emerald fairy swap.
 pub const CHARM_OF: [usize; 6] = [4, 2, 1, 0, 6, 3];
 
-/// Starshine each crystal melts into, in `Crystal::ALL` order (#444). Assumptions for the balance pass: amethyst 30,
-/// rarer ones more. A shimmer crystal melts into triple.
-pub const MELT: [u32; 6] = [30, 36, 42, 60, 52, 46];
+/// The forge returns one planting pour. Diamond lets the player choose any mana colour.
+pub fn forge_colour(c: Crystal) -> Option<u8> {
+    use crate::garden::{AMBER, GREEN, ROSE, SKY};
+    match c {
+        Crystal::Amethyst => Some(PURPLE),
+        Crystal::Ruby => Some(ROSE),
+        Crystal::Sapphire => Some(SKY),
+        Crystal::Emerald => Some(GREEN),
+        Crystal::Opal => Some(AMBER),
+        Crystal::Diamond => None,
+    }
+}
 
-/// Starshine crystal `c` melts into.
-pub fn melts_into(c: Crystal, shimmer: bool) -> u32 {
-    MELT[Crystal::ALL.iter().position(|&x| x == c).unwrap_or(0)] * if shimmer { 3 } else { 1 }
+/// The mana actually deposited by a forge use. The counter animates from the previous balance.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Melt {
+    pub colour: u8,
+    pub before: u32,
+    pub paid: u32,
+    pub shimmer: bool,
 }
 
 /// Whether the satchel holds enough charms that the bench rests.

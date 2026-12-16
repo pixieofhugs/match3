@@ -131,7 +131,7 @@ The magical resource that challenges pay out. It comes in the gem colours, and e
 _Avoid_: Star energy, star power
 
 **Starshine**:
-The one soft currency, for cosmetics only. A grown crystal melts into it at the moon forge in the Caves; it never expires and never goes below zero. Drawn as the **star shard**, a solid gold faceted four-point star, never a sparkle. A placeholder name kept in one constant, like **Mana**.
+The purchase-only currency for the moth tailor’s stock and decor. The balance carries forward and a purchase requires sufficient funds. Drawn as the **star shard**, a solid gold faceted four-point star, never a sparkle. A placeholder name kept in one constant, like **Mana**.
 _Avoid_: Coins, star energy, star power
 
 **Fuel**:

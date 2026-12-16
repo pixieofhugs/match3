@@ -38,7 +38,6 @@ pub struct Draw<'a> {
     pub spell_page: bool,
     pub runes_page: bool,
     pub access: &'a mut screens::focus_setup::Access,
-    pub exact: &'a mut screens::focus_setup::Access,
     pub bell: &'a mut screens::focus_setup::Access,
     pub recent: &'a [String],
     pub labels: &'a std::collections::HashMap<String, String>,
@@ -57,7 +56,7 @@ pub struct Draw<'a> {
 
 /// The screen under `mode` (and its popups), drawn; the events it reports come back after those already in `evs`.
 pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
-    let Draw { mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow, levels, idx: idx_r, rate, save_err, save, store, clock, me, bee: bee_r, lines, jw, plants, crystals, mushrooms, from, stats, fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, exact, bell, recent, labels, focus_pick, face_down, gift_preview, feed_pick, barn_home, herb, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl } = f;
+    let Draw { mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow, levels, idx: idx_r, rate, save_err, save, store, clock, me, bee: bee_r, lines, jw, plants, crystals, mushrooms, from, stats, fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels, focus_pick, face_down, gift_preview, feed_pick, barn_home, herb, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page, mut bee) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r, *bee_r);
     let art = chibi::Art::worn(me); // the wardrobe's pick, else her title's (Create's draft included)
     // the wardrobe draws its own outfits, so a change there decodes her new sprites on the way out, not mid-door (#851)
@@ -70,7 +69,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         _ if screens::break_over::resting(save, clock.now, clock.woke) => screens::break_over::rest(save, clock.now, bee),
         Screen::BodyCharms => evs.extend(screens::body_charms::draw(save, store, jw, from.last() == Some(&Screen::FocusSetup))),
         Screen::Stats { .. } => {
-            evs.extend(screens::stats::draw(stats, save.today.played_min(), dev().stats.as_deref() == Some("dev"), jw));
+            evs.extend(screens::stats::draw(stats, &save.today, dev().stats.as_deref() == Some("dev"), jw));
         }
         Screen::Gallery => {
             fx_page ^= is_key_pressed(KeyCode::F);
@@ -101,7 +100,6 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             });
             let ask = save.can_answer(today) && save.journal_declined != Some(today);
             let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, [plants, mushrooms, crystals], &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
-            screens::stop_nudge::main_line(&save.today);
             screens::reunion::bunny(save.reunion.mess);
             evs.extend(screens::focus_run::on_main(save, clock.now).or(ev));
         }
@@ -124,8 +122,8 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         Screen::FocusSetup => {
             let deep = save.deep;
             let granted = access.check(get_time(), platform::has_usage_access);
-            let ask_exact = exact.check(get_time(), platform::exact_alarm_ask);
-            let ev = screens::focus_setup::draw(focus_pick, save, clock.now, (granted, ask_exact), labels, jw, bee);
+            let bell_offer = save.bell_offer;
+            let ev = screens::focus_setup::draw(focus_pick, save, clock.now, granted, labels, jw, bee);
             if save.deep != deep {
                 store.write(save); // the mode and its first allow-list survive a kill before Begin
             }
@@ -135,16 +133,23 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             }
             // a moving task (tidy, laundry, cook, or any marked moving) can't be face-down
             let moving = save.shelf.task.is_some_and(|t| save.shelf.moving(t));
-            if face_down.poll(save.facedown && !moving, ev.is_some() || drifted, get_time()) {
+            if face_down.poll(save.facedown && !moving && focus_pick.bell == screens::focus_setup::BellGate::Idle, ev.is_some() || drifted, get_time()) {
                 face_down.stop();
-                let n = focus_pick.minutes;
-                screens::focus_setup::begin(save, n, clock.now);
+                let begin = screens::focus_setup::request_begin(focus_pick, save, clock.now, None, false);
                 screens::shelf_sheet::reset(); // a static: it must not be open on the next visit
                 platform::buzz(save.sounds[2], platform::Buzz::Fire);
-                evs.push(Event::Begin);
+                evs.extend(begin);
+            }
+            if bell_offer != save.bell_offer {
+                store.write(save); // persist Begin before handing off to the system dialogs
+                if matches!(save.bell_offer, Some(coven_meta::BellOffer::Waiting { .. })) {
+                    platform::request_bell_permissions();
+                }
             }
             evs.extend(ev);
-            screens::poke::at_with(me, { let b = screens::focus_setup::BEE; Mock::new().r(b[0], b[1], b[2], b[3]) }, &coven_meta::copy::FOCUS_POKES); // focus lines, not the garden's (#338)
+            if focus_pick.bell == screens::focus_setup::BellGate::Idle {
+                screens::poke::at_with(me, { let b = screens::focus_setup::BEE; Mock::new().r(b[0], b[1], b[2], b[3]) }, &coven_meta::copy::FOCUS_POKES);
+            }
         }
         Screen::Apps { .. } => {
             let (ev, changed) = screens::apps::draw(save, recent, labels, jw);
@@ -155,7 +160,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         }
         Screen::FocusRun => {
             let bell_on = bell.check(get_time(), platform::notifications_allowed);
-            evs.extend(screens::focus_run::draw(save, store, clock.now, bell_on, jw, bee))
+            evs.extend(screens::focus_run::draw(save, store, clock.now, bell_on, me, jw, bee))
         }
         Screen::FocusDone => {
             evs.extend(screens::focus_done::draw(save, store, clock.now, me, jw, bee, [plants, mushrooms, crystals], fresh.is_some()));
@@ -341,7 +346,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 },
                 Screen::Pause => screens::pause::draw(&mut save.sounds, gift && gift_restarts > 0, jw),
                 Screen::Win => screens::win::draw(pl, u, (save, levels.len()), paid, [plants, mushrooms, crystals], jw, bee),
-                Screen::OutOfMoves => screens::lose::draw(pl, paid.1, jw, bee),
+                Screen::OutOfMoves => screens::lose::draw(pl, paid.1, save.garden.has_visited(), jw, bee),
                 Screen::BankEmpty => screens::bank_empty::draw(jw, bee, save),
                 _ => None,
             });
@@ -502,10 +507,18 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         if mode == Screen::BodyCharms && to != mode {
             screens::body_charms::stop_typing();
         }
-        if to == Screen::GardenPlace && from.last() != Some(&Screen::GardenPlace) && mode != to {
-            screens::garden::open();
-            log::log("nav", &format!("garden_reached_from={mode:?}"));
-            garden_since = clock.now;
+        if let Some(wakes) = garden_arrival(save, mode, to, clock.now) {
+            if !wakes.is_empty() {
+                for w in wakes {
+                    log::log("wake", &format!("{w:?}"));
+                }
+                store.write(save);
+            }
+            if from.last() != Some(&Screen::GardenPlace) {
+                screens::garden::open();
+                log::log("nav", &format!("garden_reached_from={mode:?}"));
+                garden_since = clock.now;
+            }
         }
         if to == Screen::FocusSetup && mode == Screen::GardenPlace {
             log::log("nav", &format!("focus_from_garden_secs={}", clock.now.saturating_sub(garden_since)));
@@ -544,6 +557,10 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             }
         }
         if to == Screen::LevelStart && mode != Screen::LevelStart {
+            if mode == Screen::Onboard(screen::Beat::Loop) && save.loop_pending {
+                save.loop_pending = false;
+                store.write(save);
+            }
             pl.arrived = get_time() as f32; // whatever closed onto it, a quick second tap must not Cast
         }
         if to == Screen::Play && mode == Screen::LevelStart {
@@ -580,6 +597,37 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
     }
 
     (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r) = (mode, idx, seed, gift, gift_restarts, nudge, garden_since, fresh);
+}
+
+/// A real Garden transition can reach the potting screen before its first Main reveal.
+fn garden_arrival(save: &mut coven_meta::Save, from: Screen, to: Screen, now: u64) -> Option<&[coven_meta::wake::Wake]> {
+    (from != to && to == Screen::GardenPlace).then(|| {
+        let day = coven_meta::bonus::day(now, screens::focus_done::local_offset(now));
+        coven_meta::wake::enter_garden(save, day)
+    })
+}
+
+#[cfg(test)]
+mod garden_entry_tests {
+    use super::*;
+    use coven_meta::wake::{self, Moment, Wake};
+
+    #[test]
+    fn first_loss_garden_arrival_wakes_before_the_next_main_visit() {
+        let _serial = crate::ui::local::serial();
+        let mut save = coven_meta::Save::fresh();
+        let from = Screen::OutOfMoves;
+        let (to, _) = screen::next(from, screen::Event::Garden, false);
+        let now = 5 * 86400;
+        let day = coven_meta::bonus::day(now, screens::focus_done::local_offset(now));
+        assert_eq!(garden_arrival(&mut save, from, to, now).unwrap(), [Wake::Moon, Wake::Garden]);
+        let mut save = coven_meta::Save::from_json(&save.to_json()).unwrap();
+        assert_eq!(save.moon_day, Some(day));
+        assert!(garden_arrival(&mut save, Screen::FocusSetup, to, now).unwrap().is_empty());
+        assert!(garden_arrival(&mut save, to, Screen::Main, now).is_none());
+        save.garden.hay = 1;
+        assert_eq!(wake::take(&mut save, Moment::Main, day), Some(Wake::House));
+    }
 }
 
 /// The loop's state that `tick_clock` moves, borrowed from `main()` for one frame.

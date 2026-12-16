@@ -84,6 +84,7 @@ Run it with `cargo run --release --example winrate -- levels/*.txt`.
 - **Signing:** debug key only. The first install of this build replaced the old cargo-quad-apk app, which had a different key (uninstalled first).
 - **Keystore backups:** `~/.android/debug.keystore` is backed up in the Vital-Records vault (`Android Keys/match3-android-debug.keystore`) and on the homeserver (`~/backups/android/match3-android-debug.keystore`).
 - **Settings:** `minSdk 26`, `compileSdk`/`targetSdk 35`, arm64 only, package `dev.pixie.starshinesigils`.
+- **Android Auto Backup** includes only the committed game save, `files/save.json`. Android 8–11 use `res/xml/backup_rules.xml`. On Android 12 and later, `res/xml/data_extraction_rules.xml` sets the same single-file policy for cloud backup and Android device-to-device transfer. This excludes `events.log`, its rotated copy and upload watermark, temporary save files, and device-local preferences. Physical backup and restore verification is tracked in #518. [Android Auto Backup rules](https://developer.android.com/identity/data/autobackup)
 
 ### The phone (for the bell, issue #16)
 Pixel 47051FDAS0049C runs Android 17 (SDK 37). Checked by installing a build that declared both permissions:
