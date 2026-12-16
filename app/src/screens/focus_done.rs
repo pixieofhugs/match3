@@ -323,6 +323,9 @@ pub fn taught(save: &mut Save) {
     }
 }
 
+/// Today's journey line, held so it stays up for the whole break (#1470).
+static JOURNEY_LINE: Local<Option<(u64, &'static str)>> = Local::new(None);
+
 /// The journey whose full-garland question ("is one a habit now?") is up (#1085).
 static ASKING: Local<Option<Journey>> = Local::new(None);
 
@@ -444,6 +447,17 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     if let (Some(o), false) = (&offer, first) { // the first break keeps its one-time #902 line
         words = offer_line(o, ASKING.get().is_some()).to_vec();
     }
+    // Bumbleina's one line a day about the journey, when nothing else is new this moment and her cloud has nothing to say
+    let tapped_nothing = super::body_charms::said().is_none();
+    let today = JOURNEY_LINE.get().filter(|l| l.0 == day).or_else(|| {
+        let l = (offer.is_none() && !first && !wake_now && save.news().is_empty() && tapped_nothing).then(|| save.body_charms.encourage(day)).flatten()?;
+        store.write(save);
+        JOURNEY_LINE.set(Some((day, l)));
+        Some((day, l))
+    });
+    if let (Some((_, l)), None, false, true) = (today, &offer, first, tapped_nothing) {
+        words = vec![l, "what sounds good?"];
+    }
     cloud(&k, say, &words, say.y + 19.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)));
     let charms = save.session_charms();
     let suggest = save.rewards.sessions as usize % charms.len().max(1); // a new one each break
@@ -495,6 +509,10 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     let b = s.and_then(|s| s.bonus.clone()).unwrap_or_default();
     if let Some(s) = s.filter(|_| b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0) {
         if s.phase(at) == Phase::OnBreak {
+            if let Some(j) = save.body_charms.journeys.ending.filter(|_| !wake_now && save.news().is_empty()) {
+                let again = save.body_charms.journeys.done.iter().any(|d| d.0 == j && d.1 > 1);
+                return super::journey_end::draw(kit, save, j, again, coven_meta::bonus::day(at, local_offset(at))); // the constellation completes (#1470)
+            }
             let total = paid(Some(s), &b, b.roll.unwrap_or(0));
             return cue(save, store, at, total, jw, bee, wake_now);
         }
