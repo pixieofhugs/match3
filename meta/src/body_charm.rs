@@ -109,17 +109,40 @@ pub enum Glyph {
     Initial,
 }
 
+/// When a charm shows on a break list (#1471): `Morning` 5-11, `Night` 19-2, local time. No part: always.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Part {
+    Morning,
+    Night,
+}
+
+impl Part {
+    pub fn open(self, hour: u32) -> bool {
+        match self {
+            Part::Morning => (5..11).contains(&hour),
+            Part::Night => !(2..19).contains(&hour),
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct BodyCharm {
     pub name: String,
     pub glyph: Glyph,
     /// Its mana colour, a gem index (rose, amber, sun, mint, sky, violet).
     pub gem: u8,
+    /// The part of the day its break list shows it in; none = any time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Part>,
 }
 
 impl BodyCharm {
     pub fn new(name: &str, glyph: Glyph, gem: u8) -> BodyCharm {
-        BodyCharm { name: name.into(), glyph, gem }
+        BodyCharm { name: name.into(), glyph, gem, part: None }
+    }
+    pub fn at(mut self, part: Option<Part>) -> BodyCharm {
+        self.part = part;
+        self
     }
     /// Its label after the break, "what did you do?": the defaults in the past tense, any other as it is.
     pub fn past(&self) -> &str {
@@ -187,6 +210,10 @@ const STEPS: u8 = 3;
 /// How long "not now" rests every offer.
 const REST_DAYS: u64 = 7;
 const DAYS_KEPT: usize = 30;
+const WEEK: u64 = 7 * 86_400;
+/// Seconds after which "eat something" rises, and the focus sessions in a row after which stretch or the sun rise.
+const HUNGRY_SECS: u64 = 4 * 3600;
+const SESSIONS_IN_A_ROW: u8 = 3;
 
 impl Journey {
     /// The level that opens it (Body is there from the start).
@@ -250,9 +277,9 @@ impl Journey {
             Journey::Body => vec![c("water", Glyph::Drop, garden::SKY), c("eat something", Glyph::Plate, garden::GREEN), c("stretch", Glyph::Stretch, garden::SUN)],
             Journey::People => vec![c("text a friend", Glyph::Bubble, garden::PURPLE), c("say hi", Glyph::Hi, garden::ROSE), c("call someone", Glyph::Phone, garden::PURPLE)],
             // a bottle for water (the drop is Body's) and the window for the curtains
-            Journey::Mornings => vec![c("after I wake: water", Glyph::Bottle, garden::SKY), c("after I wake: brush teeth", Glyph::Tooth, garden::SKY), c("after I wake: open the curtains", Glyph::Window, garden::SUN)],
+            Journey::Mornings => vec![c("after I wake: water", Glyph::Bottle, garden::SKY), c("after I wake: brush teeth", Glyph::Tooth, garden::SKY), c("after I wake: open the curtains", Glyph::Window, garden::SUN)].into_iter().map(|c| c.at(Some(Part::Morning))).collect(),
             // the broom for tidying and the washer for laying out clothes
-            Journey::Nights => vec![c("before bed: tidy one thing", Glyph::Broom, garden::GREEN), c("before bed: lay out clothes", Glyph::Washer, garden::AMBER), c("before bed: phone down", Glyph::PhoneDown, garden::PURPLE)],
+            Journey::Nights => vec![c("before bed: tidy one thing", Glyph::Broom, garden::GREEN), c("before bed: lay out clothes", Glyph::Washer, garden::AMBER), c("before bed: phone down", Glyph::PhoneDown, garden::PURPLE)].into_iter().map(|c| c.at(Some(Part::Night))).collect(),
             Journey::Move => vec![c("walk", Glyph::Steps, garden::GREEN), c("go outside", Glyph::Sun, garden::SUN), c("dance", Glyph::Dance, garden::ROSE)],
             Journey::Rest => vec![c("breathe", Glyph::Breath, garden::AMBER), c("rest eyes", Glyph::RestEyes, garden::SKY), c("tea", Glyph::Tea, garden::AMBER)],
         }
@@ -312,6 +339,10 @@ impl Journeys {
     }
 }
 
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct BodyCharms {
     pub garland: Vec<BodyCharm>,
@@ -330,6 +361,12 @@ pub struct BodyCharms {
     /// Each day she logged, the last `DAYS_KEPT` (#1085).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     days: Vec<u64>,
+    /// Every log of the last week, (name, time) (#1471): the break list's order and the hunger rise read it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    logs: Vec<(String, u64)>,
+    /// Focus sessions begun since any charm was last logged.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    since_break: u8,
     /// Skipped while untouched, so a save that never met a journey keeps its old layout.
     #[serde(default, skip_serializing_if = "Journeys::is_default")]
     pub journeys: Journeys,
@@ -347,7 +384,7 @@ pub struct BodyCharms {
 
 impl Default for BodyCharms {
     fn default() -> BodyCharms {
-        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], journeys: Journeys::default(), dropped: vec![], owned: vec![], fresh: vec![] }
+        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], logs: vec![], since_break: 0, journeys: Journeys::default(), dropped: vec![], owned: vec![], fresh: vec![] }
     }
 }
 
@@ -364,6 +401,9 @@ impl BodyCharms {
             Some((_, k)) => *k += 1,
             None => self.today.push((c.name.clone(), 1)),
         }
+        self.logs.retain(|l| l.1 + WEEK > now);
+        self.logs.push((c.name.clone(), now));
+        self.since_break = 0;
         mana[c.gem as usize % 6] += 1 + self.glowing(c) as u32; // a journey's joined charms glow: 2x
         self.end_if_due();
     }
@@ -401,9 +441,26 @@ impl BodyCharms {
         self.garland.iter().filter(|c| self.glowing(c)).map(|c| c.name.clone()).collect()
     }
 
-    /// `charms` with the glowing ones first, the rest keeping their order.
-    pub fn glow_first(&self, mut charms: Vec<BodyCharm>) -> Vec<BodyCharm> {
-        charms.sort_by_key(|c| !self.glowing(c));
+    /// A focus session began: counts toward "3 in a row with no break charm".
+    pub fn note_session(&mut self) {
+        self.since_break = self.since_break.saturating_add(1);
+    }
+
+    /// `charms` as a break list shows them at `now` (#1471): the ones whose part of the day is closed hidden, then 1) the
+    /// journey's glowing charms, 2) "eat something" once 4+ hours since it was logged, 3) stretch or the sun after 3
+    /// sessions with no charm logged, 4) the rest, most logged this week first.
+    pub fn order(&self, mut charms: Vec<BodyCharm>, now: u64, off: i32) -> Vec<BodyCharm> {
+        let hour = ((now as i64 + off as i64).rem_euclid(86_400) / 3600) as u32;
+        charms.retain(|c| c.part.is_none_or(|p| p.open(hour)));
+        let last = |c: &BodyCharm| self.logs.iter().rev().find(|l| l.0 == c.name).map(|l| l.1);
+        let rank = |c: &BodyCharm| match c.glyph {
+            _ if self.glowing(c) => 0,
+            Glyph::Plate if last(c).is_some_and(|t| now.saturating_sub(t) >= HUNGRY_SECS) => 1,
+            Glyph::Stretch | Glyph::Sun if self.since_break >= SESSIONS_IN_A_ROW => 2,
+            _ => 3,
+        };
+        let week = |c: &BodyCharm| self.logs.iter().filter(|l| l.0 == c.name && l.1 + WEEK > now).count();
+        charms.sort_by_key(|c| (rank(c), std::cmp::Reverse(week(c))));
         charms
     }
 
@@ -899,10 +956,39 @@ mod journey_tests {
     }
 
     #[test]
+    fn break_lists_filter_by_window_and_rise_by_need() {
+        let day = 1_700_006_400; // midnight UTC
+        let (am, pm) = (day + 7 * 3600, day + 21 * 3600);
+        let mut c = BodyCharms::default();
+        c.journeys.active = None;
+        let mut list = vec![BodyCharm::new("water", Glyph::Drop, 0), BodyCharm::new("eat something", Glyph::Plate, 1), BodyCharm::new("stretch", Glyph::Stretch, 2), BodyCharm::new("coffee", Glyph::Tea, 3).at(Some(Part::Morning)), BodyCharm::new("teeth", Glyph::Tooth, 4).at(Some(Part::Night))];
+        let names = |v: Vec<BodyCharm>| v.into_iter().map(|c| c.name).collect::<Vec<_>>();
+        assert_eq!(names(c.order(list.clone(), am, 0)), ["water", "eat something", "stretch", "coffee"], "07:00 hides the night charm");
+        assert_eq!(names(c.order(list.clone(), pm, 0)), ["water", "eat something", "stretch", "teeth"], "21:00 hides the morning one");
+        // the most logged this week first; hunger needs a log 4+ hours old
+        c.log(&list[1], am, 0, &mut [0; 6]);
+        for i in 0..2 {
+            c.log(&list[2], am + i, 0, &mut [0; 6]);
+        }
+        assert_eq!(names(c.order(list.clone(), am + 3 * 3600, 0))[..3], ["stretch", "eat something", "water"]);
+        assert_eq!(names(c.order(list.clone(), am + 5 * 3600, 0))[..2], ["eat something", "stretch"], "4+ hours: eat rises");
+        // three sessions with nothing logged lift stretch over the rest
+        let mut c = BodyCharms::default();
+        c.journeys.active = None;
+        list.swap(0, 2);
+        for _ in 0..3 {
+            c.note_session();
+        }
+        assert_eq!(names(c.order(list.clone(), am, 0))[0], "stretch");
+        c.log(&list[1], am, 0, &mut [0; 6]);
+        assert_eq!(names(c.order(list, am, 0))[0], "eat something", "a log ends the run: back to most-logged");
+    }
+
+    #[test]
     fn glowing_charms_lead_and_encouragement_comes_once_a_day() {
         let mut c = BodyCharms::default(); // Body active: water glows
         let list = c.garland.iter().rev().cloned().collect::<Vec<_>>();
-        assert_eq!(c.glow_first(list)[0].name, "water");
+        assert_eq!(c.order(list, T0, 0)[0].name, "water");
         assert_eq!(c.glow_names(), ["water"]);
         assert_eq!(c.encourage(5), Some("three more stars ✨"));
         assert_eq!(c.encourage(5), None, "once a day");
@@ -1068,7 +1154,7 @@ mod journey_tests {
         s.body_charms.hang(BodyCharm::new("laundry", Glyph::Washer, 0));
         s.body_charms.hang(BodyCharm::new("cat", Glyph::Cat, 0));
         s.begin(T0, crate::focus::DEFAULT_PRESET);
-        let names = |s: &Save| s.session_charms().into_iter().map(|c| c.name).collect::<Vec<_>>();
+        let names = |s: &Save| s.session_charms(T0, 0).into_iter().map(|c| c.name).collect::<Vec<_>>();
         assert!(names(&s).contains(&"water".to_string()));
         let day = crate::bonus::day(T0, 0);
         s.body_charms.journeys.active = None;
@@ -1076,7 +1162,7 @@ mod journey_tests {
         assert_eq!(s.body_charms.take(Journey::Move, day, Some("cat")).unwrap().name, "walk");
         assert!(!names(&s).contains(&"water".to_string()));
         let mut mana = [0; 6];
-        for c in s.session_charms() {
+        for c in s.session_charms(T0, 0) {
             s.body_charms.log(&c, T0 + 60, 0, &mut mana);
         }
         assert_eq!(mana[4], 0, "water's colour");

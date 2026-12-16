@@ -3,7 +3,7 @@
 use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
-use coven_meta::body_charm::{self, BodyCharm, Glyph, MAX};
+use coven_meta::body_charm::{self, BodyCharm, Glyph, Part, MAX};
 use coven_meta::Save;
 use ui::control::{BodyLocket, Lit};
 
@@ -19,8 +19,8 @@ static RISES: Local<Vec<(usize, Vec2, f64)>> = Local::new(Vec::new());
 static SAID: Local<Option<([String; 2], f64)>> = Local::new(None);
 /// The editor's garland charm under a finger, and when the press began (a hold lifts it).
 static HELD: Local<Option<(usize, f64)>> = Local::new(None);
-/// The editor's new charm: its name, its mana, whether the name is being typed, and its icon.
-static DRAFT: Local<(String, usize, bool, Glyph)> = Local::new((String::new(), 0, false, Glyph::Initial));
+/// The editor's new charm: its name, its mana, whether the name is being typed, its icon and its part of the day (#1471).
+static DRAFT: Local<(String, usize, bool, Glyph, Option<Part>)> = Local::new((String::new(), 0, false, Glyph::Initial, None));
 
 /// Her cloud's two lines for a tap of `c`: a cheer, then what it paid.
 pub fn cheer(c: &BodyCharm) -> [String; 2] {
@@ -196,34 +196,40 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
     let card = k.r(28.0, 410.0, 334.0, 300.0);
     draw_rectangle(card.x, card.y, card.w, card.h, fade(CREAM_PALE, 0.96));
     crate::stage::draw_rectangle_lines(card.x + 5.0 * m, card.y + 5.0 * m, card.w - 10.0 * m, card.h - 10.0 * m, 1.0 * m, fade(PLUM, 0.35));
-    text(Style::Heading.px(17.0 * m).tint(PLUM), "a new charm", k.p(195.0, 446.0), 0.5);
+    text(Style::Heading.px(17.0 * m).tint(PLUM), "a new charm", k.p(195.0, 436.0), 0.5);
     let hint = Style::Small.px(11.0 * m).tint(fade(PLUM, 0.75));
-    text(hint, "name it", k.p(52.0, 480.0), 0.0);
-    dotted(&[k.p(52.0, 516.0), k.p(338.0, 516.0)], 6.0 * m, 0.6 * m, fade(PLUM, 0.4));
-    let (mut name, mut gem, typing, mut glyph) = DRAFT.with_borrow(|d| d.clone());
+    text(hint, "name it", k.p(52.0, 466.0), 0.0);
+    dotted(&[k.p(52.0, 500.0), k.p(338.0, 500.0)], 6.0 * m, 0.6 * m, fade(PLUM, 0.4));
+    let (mut name, mut gem, typing, mut glyph, mut part) = DRAFT.with_borrow(|d| d.clone());
     let pen = Style::Speech.px(18.0 * m).tint(INK);
     if typing && super::create::keys_into(&mut name, |t| t.chars().count() <= 18 && measure(pen, t) <= 270.0 * m) {
         type_name(false);
     }
-    text(pen, &name, k.p(56.0, 510.0), 0.0);
-    let caret = k.p(56.0, 510.0) + vec2(measure(pen, &name) + 3.0 * m, 0.0);
-    if TextField::new(k.r(44.0, 486.0, 302.0, 34.0), typing, caret, 18.0 * m).ink(INK).draw().tapped {
+    text(pen, &name, k.p(56.0, 494.0), 0.0);
+    let caret = k.p(56.0, 494.0) + vec2(measure(pen, &name) + 3.0 * m, 0.0);
+    if TextField::new(k.r(44.0, 470.0, 302.0, 34.0), typing, caret, 18.0 * m).ink(INK).draw().tapped {
         type_name(true);
     }
-    text(hint, &format!("its {MANA}"), k.p(52.0, 552.0), 0.0);
+    text(hint, &format!("its {MANA}"), k.p(52.0, 528.0), 0.0);
     for g in 0..6 {
         let pick = if g == gem { State::Selected } else { State::Normal };
-        if Locket::new(k.p(70.0 + 40.0 * g as f32, 584.0), 15.0 * m, g).ring(false).state(pick).draw(jw, &|c| jw.draw(g as u8, c, 9.0 * m, now as f32, 4700 + g as u32, Pose::default())).tapped {
+        if Locket::new(k.p(70.0 + 40.0 * g as f32, 558.0), 15.0 * m, g).ring(false).state(pick).draw(jw, &|c| jw.draw(g as u8, c, 9.0 * m, now as f32, 4700 + g as u32, Pose::default())).tapped {
             gem = g;
         }
     }
-    text(hint, "looks like", k.p(52.0, 632.0), 0.0);
-    let new = BodyCharm::new(name.trim(), glyph, gem as u8);
-    _ = BodyLocket::new(k.p(80.0, 662.0), 22.0 * m, &new).lit(Lit::Suggested).label("").draw(jw);
-    text(Style::Label.px(13.0 * m).tint(PLUM), "hang it", k.p(226.0, 666.0), 0.5);
-    if Locket::new(k.p(286.0, 660.0), 26.0 * m, 0).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 22.0 * m, WHITE)).tapped && hang(save, store, new, for_list) {
+    // when its break list shows it: any time, mornings (5-11) or nights (7pm-2am)
+    text(hint, "when", k.p(52.0, 602.0), 0.0);
+    let when = [None, Some(Part::Morning), Some(Part::Night)];
+    if let Some(i) = Segmented::new(k.r(100.0, 580.0, 240.0, 44.0), &["any time", "morning", "night"], when.iter().position(|w| *w == part).unwrap_or(0)).draw() {
+        part = when[i];
+    }
+    text(hint, "looks like", k.p(52.0, 646.0), 0.0);
+    let new = BodyCharm::new(name.trim(), glyph, gem as u8).at(part);
+    _ = BodyLocket::new(k.p(80.0, 672.0), 22.0 * m, &new).lit(Lit::Suggested).label("").draw(jw);
+    text(Style::Label.px(13.0 * m).tint(PLUM), "hang it", k.p(226.0, 676.0), 0.5);
+    if Locket::new(k.p(286.0, 670.0), 26.0 * m, 0).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 22.0 * m, WHITE)).tapped && hang(save, store, new, for_list) {
         name.clear();
-        glyph = Glyph::Initial;
+        (glyph, part) = (Glyph::Initial, None);
         type_name(false);
     }
     // every icon on the tray below, a row to swipe; a tap picks one
@@ -238,7 +244,7 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
         }
     });
     glyph = pick.map_or(glyph, |i| body_charm::ALL[i]);
-    DRAFT.with_borrow_mut(|d| (d.0, d.1, d.3) = (name, gem, glyph));
+    DRAFT.with_borrow_mut(|d| (d.0, d.1, d.3, d.4) = (name, gem, glyph, part));
     ev
 }
 

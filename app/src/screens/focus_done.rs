@@ -448,7 +448,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
         words = vec![l, "what sounds good?"];
     }
     cloud(&k, say, &words, say.y + 19.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)));
-    let charms = save.session_charms();
+    let charms = save.session_charms(at, off);
     let suggest = save.rewards.sessions as usize % charms.len().max(1); // a new one each break
     let done = |i: usize| save.body_charms.count(&charms[i].name, at, off);
     let logged = (0..charms.len()).any(|i| done(i) > 0);
