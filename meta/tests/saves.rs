@@ -310,3 +310,21 @@ fn a_spent_loved_boost_survives_a_save_and_load() {
     let back = Save::from_json(&s.to_json()).unwrap();
     assert_eq!((back.barn.stalls[0].boosted_day, back.garden.boosted_day.clone()), (7, vec![0, 7]));
 }
+
+#[test]
+fn the_shelf_survives_a_round_trip() {
+    let s = load("v1_current");
+    let sh = &s.shelf;
+    assert_eq!((sh.items.len(), sh.task().unwrap().name.as_str(), sh.minutes(5), sh.by_name("read").unwrap().hidden), (11, "tidy", Some(40), true));
+    assert_eq!(sh.history.len(), 3);
+    assert_eq!(Save::from_json(&s.to_json()).unwrap().shelf, s.shelf);
+}
+
+#[test]
+fn a_save_from_before_the_shelf_gets_the_starters_and_keeps_its_own_charms() {
+    let s = load("v1_no_shelf");
+    let names: Vec<&str> = s.shelf.items.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(names, ["water", "stretch", "breathe", "walk", "tidy", "laundry", "cook", "read", "make", "work", "take my meds"], "her own charm stays");
+    assert!(s.shelf.task.is_none() && s.shelf.history.is_empty() && s.shelf.items.iter().all(|i| !i.hidden));
+    assert_eq!(s.focus.as_ref().unwrap().task, None);
+}

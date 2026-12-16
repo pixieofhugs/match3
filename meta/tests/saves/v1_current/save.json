@@ -99,5 +99,22 @@
   "ladder": false,
   "woke": [],
   "luck": { "since_golden": 3, "since_perfect": 0, "since_handmade": 7, "since_crystal": 0, "perfect_held": 1, "lift": false },
-  "starshine": 12
+  "starshine": 12,
+  "shelf": {
+    "items": [
+      { "id": 1, "name": "water", "glyph": "Drop", "gem": 4, "moving": false, "hidden": false, "starter": true },
+      { "id": 2, "name": "stretch", "glyph": "Stretch", "gem": 2, "moving": false, "hidden": false, "starter": true },
+      { "id": 3, "name": "breathe", "glyph": "Breath", "gem": 1, "moving": false, "hidden": false, "starter": true },
+      { "id": 4, "name": "walk", "glyph": "Steps", "gem": 3, "moving": false, "hidden": false, "starter": true },
+      { "id": 5, "name": "tidy", "glyph": "Broom", "gem": 3, "moving": true, "hidden": false, "minutes": 40, "starter": true },
+      { "id": 6, "name": "laundry", "glyph": "Washer", "gem": 4, "moving": true, "hidden": false, "starter": true },
+      { "id": 7, "name": "cook", "glyph": "Kettle", "gem": 1, "moving": true, "hidden": false, "starter": true },
+      { "id": 8, "name": "read", "glyph": "Book", "gem": 5, "moving": false, "hidden": true, "starter": true },
+      { "id": 9, "name": "make", "glyph": "Yarn", "gem": 0, "moving": false, "hidden": false, "starter": true },
+      { "id": 10, "name": "work", "glyph": "Pencil", "gem": 2, "moving": false, "hidden": false, "starter": true },
+      { "id": 11, "name": "take my meds", "glyph": "Initial", "gem": 0, "moving": false, "hidden": false, "starter": false }
+    ],
+    "task": 5,
+    "history": [{ "item": 5, "min": 25, "day": 20599 }, { "item": null, "min": 15, "day": 20600 }, { "item": 1, "min": 1, "day": 20600 }]
+  }
 }

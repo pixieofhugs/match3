@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "bank": { "moves": 77 },
+  "focus": { "start": 1780000000, "focus_secs": 1500, "break_secs": 300, "paused": [], "paused_since": null, "ended": null, "paid_min": 25, "wandered_min": 0, "rate": 10, "bonus": null, "away": [], "awake": [[1781600, 1781660]], "welcomed": true },
+  "rewards": { "rng": 9, "since_big": 1, "sessions": 5, "last_day": null, "last_open": null, "return_due": false },
+  "bumbleina": null,
+  "gifted": true,
+  "research": { "tubes": [{ "study": "hive", "done_min": 12 }, { "study": null, "done_min": 0 }], "learned": ["coop"] },
+  "garden": {
+    "pots": [{ "plant": "tomato" }, null, { "plant": "daisy" }, null],
+    "seeds": [],
+    "mana": [0, 0, 3, 0, 0, 0],
+    "herbarium": [],
+    "shimmers": [],
+    "blooms": [],
+    "since_shimmer": 0,
+    "food": [],
+    "decorations": [],
+    "crystals": [],
+    "energy": 2,
+    "grown": [],
+    "watered": [],
+    "hay": 3,
+    "loved_day": [],
+    "boosted_day": []
+  },
+  "sounds": [true, true, false],
+  "apps": [{ "pkg": "com.example.timewaster", "on": false }],
+  "allow": [], "deep": false,
+  "practice_nudged": [],
+  "progress": { "xp": 400, "wins": 6, "reached": 6, "home_seen": false },
+  "today": { "day": null, "played_secs": 0, "focused_min": 0, "stretch_secs": 0, "nudged": false, "last_seen": null },
+  "journal": [],
+  "want": "peach",
+  "dish_want": null,
+  "reunion": { "due": false, "entry": 0, "mess": null },
+  "satchel": { "uses": [0, 0, 0, 0, 0, 0, 0], "unlocked": [false, false, false, false, false, false, false] },
+  "hints": ["welcome"],
+  "tutorial": true,
+  "brews": { "running": [], "basket": [] },
+  "calm": true,
+  "facedown": false,
+  "swiped": false,
+  "barn": {
+    "stalls": [
+      { "lit": 0, "done_min": 0, "basket": 0, "loved_day": 0, "boosted_day": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0, "loved_day": 0, "boosted_day": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0, "loved_day": 0, "boosted_day": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0, "loved_day": 0, "boosted_day": 0 }
+    ],
+    "pantry": [0, 0, 0, 0],
+    "greeted": [false, false, false, false],
+    "stages": ["empty", "home", "built", "empty"],
+    "paid": [[false, false], [true, true], [true, false], [false, false]],
+    "names": ["", "Biscuit", "", ""]
+  },
+  "caves": {
+    "nooks": [
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false },
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false },
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false },
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false },
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false },
+      { "bud": null, "grown": 0, "helped": false, "regrowing": false }
+    ]
+  },
+  "kitchen": {
+    "burners": [
+      { "dish": "pumpkin_soup", "done_min": 4 },
+      { "dish": null, "done_min": 0 },
+      { "dish": null, "done_min": 0 }
+    ],
+    "book": ["pumpkin_soup"],
+    "dishes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    "seen": 0,
+    "revealed_crops": ["corn"],
+    "revealed": ["corn_muffins"]
+  },
+  "run": {
+    "level": 13,
+    "seed": 4242,
+    "palette": [0, 1, 2, 3, 5],
+    "opening": [[24, 2, 2]],
+    "charms": [false, true, false],
+    "moves": [[0, 10, 11], [1, 30, 0]],
+    "gift": true
+  },
+  "created_ms": 1780000000000,
+  "body_charms": {
+    "garland": [{ "name": "water", "glyph": "Drop", "gem": 4 }, { "name": "take my meds", "glyph": "Initial", "gem": 0 }],
+    "day": 20600,
+    "today": [["water", 2]]
+  },
+  "told": 5,
+  "records": { "stacks": [[0, 3, 10, 11, 12, 13, 14, 15, 16, 17, 23], [1, 5, 6, 7, 18, 19, 20, 21], [2, 8, 9, 13]] },
+  "pay_rate": 10,
+  "trial": null,
+  "wins_since_place": 0,
+  "ladder": false,
+  "woke": [],
+  "luck": { "since_golden": 3, "since_perfect": 0, "since_handmade": 7, "since_crystal": 0, "perfect_held": 1, "lift": false },
+  "starshine": 12
+}
