@@ -7,6 +7,7 @@ Molly selected the clips. Most were generated on the desktop with ComfyUI (`tool
 | `music-*.ogg` | ACE-Step 1.5 XL (sft) | MIT |
 | `pour-mana.ogg` | Stable Audio Open 1.0 | Stability AI Community License: free under $1M/yr revenue |
 | `win-stinger.ogg`, `level-start.ogg`, `focus-start.ogg`, `plant-not-ready.ogg` | MuseScore General soundfont, rendered by `tools/music/stinger_render.py`, `levelstart.py`, `focusstart.py`, `notready.py` | MIT (notice below) |
+| `power-made-bomb.ogg` | Locally synthesized E-to-A wind chime | Original synthesis, no third-party samples |
 | `pet-*.ogg` | Locally synthesized animal calls and plant chime | Original synthesis, no third-party samples |
 | every other `.ogg` | Stable Audio 3 small SFX | Stability AI Community License: free under $1M/yr revenue |
 
