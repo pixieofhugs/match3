@@ -79,6 +79,8 @@ knobs! {
     exit_t = "SIGILS_EXIT_T",
     /// `SIGILS_FEED=n` harvests every bloom and sets the energy to n.
     feed = "SIGILS_FEED",
+    /// `SIGILS_TASK=tidy` gives the `SIGILS_FOCUS_MIN` session that shelf item as its task; a name not on the shelf is added as her own.
+    task = "SIGILS_TASK",
     /// `SIGILS_FOCUS_MIN=14` starts the default session that many minutes ago.
     focus_min = "SIGILS_FOCUS_MIN",
     /// `SIGILS_FOUND=1` gives the attuned session its find.
@@ -433,6 +435,12 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     // desktop testing (with SIGILS_BANK): SIGILS_FOCUS_MIN=14 starts the default session 14 minutes ago, to shoot the circle part-lit (14.9 lights a star 6s in)
     if let Some(n) = dev().focus_min.clone().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
         save.focus = Some(coven_meta::focus::Session::start(now - (n * 60.0) as u64, coven_meta::focus::DEFAULT_PRESET));
+    }
+    if let (Some(name), Some(s)) = (dev().task.clone().filter(|_| test_run), save.focus.as_mut()) {
+        if save.shelf.by_name(&name).is_none() {
+            save.shelf.add(&name, coven_meta::body_charm::Glyph::Initial, 2, false);
+        }
+        s.task = save.shelf.by_name(&name).map(|i| i.id);
     }
     // desktop testing (with SIGILS_BANK): SIGILS_GEMS=n adds n mana of every colour; SIGILS_ATTUNE=amber attunes the session
     // in play, and SIGILS_FOUND=1 gives it its find, to shoot attuned focus (#449)

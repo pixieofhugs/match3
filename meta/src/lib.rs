@@ -45,6 +45,7 @@ pub mod reunion;
 pub mod satchel;
 pub mod shelf;
 pub mod shop;
+pub mod task_lines;
 pub mod sim;
 pub mod today;
 pub mod trial;
