@@ -11,7 +11,7 @@ screens/focus_run.rs 1
 screens/focus_setup.rs 2
 screens/herbarium.rs 2
 screens/hud.rs 3
-screens/kitchen.rs 9
+screens/kitchen.rs 8
 screens/last_cast.rs 1
 screens/main_screen.rs 11
 screens/parts.rs 1
