@@ -436,10 +436,10 @@ mod main_timer_tests {
         let (pill, hit) = main_timer(&k);
         assert!(hit.contains(pill.center()) && hit.h >= 48.0);
         let play = main_screen::MAIN_PLAY;
-        assert!(!hit.overlaps(&round_hit(play, 62.0 + 10.0)));
+        assert!(hit.y > play.y + 62.0 + 10.0);
         for a in main_screen::MAIN_LOCKETS {
             let c = play + Vec2::from_angle(a.to_radians()) * main_screen::MAIN_ORBIT;
-            assert!(!hit.overlaps(&round_hit(c, 35.0 + 10.0)), "timer overlaps the locket at {a}°");
+            assert!(hit.y > c.y + 35.0 + 10.0, "timer overlaps the locket at {a}°");
         }
     }
 }
