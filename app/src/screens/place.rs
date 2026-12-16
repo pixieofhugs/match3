@@ -143,7 +143,7 @@ fn caption_in(c: Vec2, r: f32, s: &str, tint: Color, w: f32, m: f32) {
 }
 
 /// How far the ghost finger has glided (0..1) `e` seconds after the screen opened: a 1.2 s glide from 1.2 s, again every 4 s.
-fn ghost_at(e: f32) -> Option<f32> {
+pub fn ghost_at(e: f32) -> Option<f32> {
     let u = (e - 1.2).max(-1.0) % 5.2 / 1.2;
     (0.0..1.0).contains(&u).then_some(u)
 }
@@ -154,6 +154,11 @@ pub fn ghost(jw: &Jewels, spots: &[Vec2], e: f32, m: f32, now: f32) {
     let Some(u) = ghost_at(e).filter(|_| !spots.is_empty()) else { return };
     let (a, b) = spots.iter().fold((spots[0], spots[0]), |(a, b), &p| (if p.x < a.x { p } else { a }, if p.x > b.x { p } else { b }));
     let (a, b) = if a.x == b.x { (a - vec2(30.0 * m, 0.0), b + vec2(30.0 * m, 0.0)) } else { (a, b) }; // one locket: glide across it
+    ghost_between(jw, a, b, u, m, now);
+}
+
+/// The ghost finger's head and sparkles at `u` (0..1) of the way from `a` to `b`, for a gesture that is not a left-to-right sweep.
+pub fn ghost_between(jw: &Jewels, a: Vec2, b: Vec2, u: f32, m: f32, now: f32) {
     let env = (u * std::f32::consts::PI).sin();
     // one bright head (a warm glow round a white core) and two sparkles trailing it, so it reads as light, not a smear
     let at = |t: f32, i: f32| a.lerp(b, ease(t.max(0.0))) + vec2(0.0, 4.0 * m * (now * 9.0 + i).sin());

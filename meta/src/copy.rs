@@ -230,6 +230,8 @@ pub const REUNION_POKES: [&str; 5] = ["i'm so happy you're here! ✨", "you're b
 /// What she says when a wake (#1132) is introduced. Moon and Journal say nothing: the new thing speaks for itself.
 pub mod wake {
     pub const GARDEN: &str = "i found seeds while we played!";
+    /// The first Garden visit's one caption (#1431), tying the loss to the seed the ghost hand plants.
+    pub const GARDEN_INTRO: &str = "grow something to help the next spell";
     pub const HOUSE: &str = "come eat with me! ✨";
     pub const CAVES: &str = "the caves are glowing!";
     pub const WARD: &str = "want me to guard you from other apps?";
