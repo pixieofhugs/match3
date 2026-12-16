@@ -393,3 +393,19 @@ fn ladder_save_that_woke_feed_gets_the_house_on_the_next_main_take() {
     assert!(s.ladder && s.woke == [Wake::Moon, Wake::Garden, Wake::Feed]);
     assert_eq!(wake::take(&mut s, Moment::Main, 99), Some(Wake::House));
 }
+
+#[test]
+fn a_task_settled_after_six_belongs_to_the_day_it_finished() {
+    let mut save = Save::fresh();
+    let task = save.shelf.shown().next().unwrap().id;
+    assert!(save.shelf.set_task(Some(task)));
+    let six = 40 * 86400 + 6 * 3600;
+    let finish = six - 60;
+    let settled = six + 60;
+    let preset = coven_meta::focus::DEFAULT_PRESET;
+    save.begin(finish - u64::from(preset.focus_min) * 60, preset);
+    save.focus.as_mut().unwrap().recalc(settled, &mut save.bank, &[]);
+    assert!(save.settle(settled, 0));
+    let entry = save.shelf.history.last().unwrap();
+    assert_eq!((entry.item, entry.min, entry.day), (Some(task), preset.focus_min, 39));
+}

@@ -123,7 +123,8 @@ impl Species {
     pub fn many(self) -> &'static str {
         use Species::*;
         match self {
-            Edamame | Kale | Corn | BokChoy | Lavender | Moonflower | Sundew | Butterwort | Bladderwort => self.name(),
+            Edamame | Kale | Corn | BokChoy | Lavender => self.name(),
+            Moonflower => "moonflowers", Sundew => "sundews", Butterwort => "butterworts", Bladderwort => "bladderworts",
             Strawberry => "strawberries", Blueberry => "blueberries", Cherry => "cherries", Daisy => "daisies",
             Peach => "peaches", Tomato => "tomatoes", Pumpkin => "pumpkins", Watermelon => "watermelons",
             Dragonfruit => "dragonfruits", Button => "button mushrooms", Enoki => "enoki mushrooms",
@@ -390,6 +391,14 @@ impl Garden {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn countable_wish_plants_take_a_plural_and_mass_nouns_keep_their_name() {
+        use Species::*;
+        assert_eq!([Moonflower, Sundew, Butterwort, Bladderwort].map(Species::many), ["moonflowers", "sundews", "butterworts", "bladderworts"]);
+        let mass = [Edamame, Kale, Corn, BokChoy, Lavender];
+        assert_eq!(mass.map(Species::many), mass.map(Species::name));
+    }
 
     #[test]
     fn the_purse_rounds_down_per_colour_and_credits_on_win_and_loss() {

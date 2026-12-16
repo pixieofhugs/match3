@@ -232,7 +232,7 @@ fn tried((taps, wrong): (u32, u32), mix: &[Ingredient]) -> (u32, u32) {
     (taps + 1, wrong + (mix.len() > 1 && !grows) as u32)
 }
 
-/// Cooking time shown on the book page.
+/// Cooking time for a matching recipe on the stove or in the book.
 fn when(d: Dish) -> String {
     if d.minutes() == 0 { "ready now".into() } else { format!("{} focused min", d.minutes()) }
 }
@@ -328,8 +328,15 @@ fn reveal_perfect(save: &Save, perfect: bool) {
     }
 }
 
+const POT_PITCH: f32 = 93.0;
+
 fn rim(k: &Mock, i: usize) -> Vec2 {
-    k.p(102.0 + 93.0 * i as f32, 395.0)
+    k.p(102.0 + POT_PITCH * i as f32, 395.0)
+}
+
+/// The ready pot under a collecting finger, centred on its body below the rim.
+fn ready_pot(k: &Mock, ready: &[bool], pos: Vec2) -> Option<usize> {
+    over_locket(ready, pos, |i| rim(k, i) + vec2(0.0, 10.0 * k.m), 40.0 * k.m)
 }
 
 fn open_pot(save: &Save, level: u32, pots: &[Picks; MAX_BURNERS]) -> Option<usize> {
@@ -573,8 +580,7 @@ fn burner_gestures(
     let m = k.m;
     let lit = kitchen::burners(level);
     let ready: Vec<bool> = (0..lit).map(|i| save.kitchen.ready(i)).collect();
-    let centre = |i| rim(k, i) + vec2(0.0, 10.0 * m);
-    let over = |pos| over_locket(&ready, pos, centre, 40.0 * m);
+    let over = |pos| ready_pot(k, &ready, pos);
     let pos = pointer();
     let down = sweep::finger_down();
     let press = crate::pressed() && DRAG.get().is_none();
@@ -586,7 +592,7 @@ fn burner_gestures(
         }
     }
     let mut sweep = SWEEP.take();
-    let f = sweep::drive(&mut sweep, press, pos, down, 93.0 * m, over, |i| {
+    let f = sweep::drive(&mut sweep, press, pos, down, POT_PITCH * m, over, |i| {
         collect(save, store, i);
         true
     });
@@ -686,7 +692,7 @@ fn stove(
         let line = if !d.is_fallback() && !save.kitchen.book.contains(&d) {
             "? ? ? · something new".into()
         } else {
-            format!("{} · {} min", d.name(), d.minutes())
+            format!("{} · {}", d.name(), when(d))
         };
         text(Style::Label.px(14.0 * m).tint(LABEL), &line, k.p(195.0, 558.0), 0.5);
     }
@@ -1052,7 +1058,7 @@ fn crop_colour(s: coven_meta::garden::Species) -> Color {
     }
 }
 
-/// Where the pot sits on the stove, and the oven window's fire, in hero `r`.
+/// Centre of the pot rim in hero `r`, the fallback anchor for her face.
 fn pot_at(r: Rect, m: f32) -> Vec2 {
     vec2(r.center().x, r.bottom() - 176.0 * m)
 }
@@ -1168,9 +1174,7 @@ pub(super) fn recipe_book(jw: &Jewels, c: Vec2, r: f32, m: f32) {
     draw_triangle(rb, rb + vec2(6.0 * m, 0.0), rb + vec2(3.0 * m, 12.0 * m), GEMS[0]);
 }
 
-/// "I made dinner!": the lid flips off, her cloud says it toward her, the dish rises out of the pot in a swirl of
-/// steam and sparkles while the pot rattles and the fire flares, then it sails into the pantry leaving curls of steam.
-/// The oven ring then empties with a spark running round it (in `hearth`).
+/// The collected dish rises from its pot in steam and sparkles, then arcs into the pantry trailing steam.
 #[allow(clippy::too_many_arguments)]
 fn dinner_moment(jw: &Jewels, k: &Mock, pc: Vec2, pantry: Vec2, d: Dish, mix: Picks, t: f32, now: f32) {
     let m = k.m;
@@ -1379,6 +1383,25 @@ mod tests {
     }
 
     #[test]
+    fn the_book_only_reuses_the_target_pots_own_draft() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.garden.food = vec![Pumpkin];
+        save.barn.pantry[coven_meta::barn::Animal::Cow as usize] = 1;
+        let mut pots = [[None; 3]; MAX_BURNERS];
+        pots[0][0] = Some(Ingredient::Plant(Pumpkin));
+        assert!(!has_ingredients(&save, &pots, 1, Dish::PumpkinSoup));
+        pots.swap(0, 1);
+        assert!(has_ingredients(&save, &pots, 1, Dish::PumpkinSoup));
+    }
+
+    #[test]
+    fn instant_recipes_show_ready_now_and_cooked_recipes_name_focused_minutes() {
+        assert_eq!(when(Dish::KaleChips), "ready now");
+        assert_eq!(when(Dish::PumpkinSoup), "10 focused min");
+    }
+
+    #[test]
     fn flames_round_paid_minutes_to_twelfths() {
         let _serial = crate::ui::local::serial();
         assert_eq!([0, 1, 2, 5, 10, 30].map(|done| flames(done, 10)), [0, 1, 2, 6, 12, 12]);
@@ -1398,17 +1421,18 @@ mod tests {
     fn a_sweep_only_crosses_ready_lockets_and_collects_each_dinner_once() {
         let _serial = crate::ui::local::serial();
         let k = Mock { o: Vec2::ZERO, m: 1.0 };
-        let centre = |i: usize| rim(&k, i);
+        let centre = |i| rim(&k, i) + vec2(0.0, 10.0);
         let ready = [true, false, true];
-        assert_eq!(over_locket(&ready, centre(0), centre, 32.0), Some(0));
-        assert_eq!(over_locket(&ready, centre(1), centre, 32.0), None, "a cooking burner isn't crossed");
-        assert_eq!(over_locket(&ready, centre(2) + vec2(40.0, 0.0), centre, 32.0), None, "out of reach");
+        let over = |p| ready_pot(&k, &ready, p);
+        assert_eq!(over(centre(0) + vec2(0.0, 39.0)), Some(0), "lower edge of the pot");
+        assert_eq!(over(centre(1)), None, "a cooking burner isn't crossed");
+        assert_eq!(over(centre(2) + vec2(41.0, 0.0)), None, "out of reach");
         let mut kit = kitchen::Kitchen::default();
         kit.burners[0] = kitchen::Burner { dish: Some(Dish::PumpkinSoup), done_min: 99, ..Default::default() };
         kit.burners[2] = kitchen::Burner { dish: Some(Dish::Omelette), done_min: 99, ..Default::default() };
-        let mut slot = sweep::Sweep::start(centre(0), 74.0, |p| over_locket(&ready, p, centre, 32.0));
+        let mut slot = sweep::Sweep::start(centre(0), POT_PITCH, over);
         let mut got = vec![];
-        let f = sweep::drive(&mut slot, false, centre(2), true, 74.0, |p| over_locket(&ready, p, centre, 32.0), |i| {
+        let f = sweep::drive(&mut slot, false, centre(2), true, POT_PITCH, over, |i| {
             got.push((i, kit.collect(i)));
             true
         });

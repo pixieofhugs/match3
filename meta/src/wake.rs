@@ -68,9 +68,8 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
         // spends, and the Barn opens a level after the kitchen. The kitchen's level is the backstop so its level-up card never
         // lands on a House with no locket. An old ladder save that already woke Feed woke it at its first harvest.
         Wake::House => {
-            let kitchen = crate::xp::level_of(crate::xp::Unlock::Place(crate::xp::Place::Kitchen)).expect("the kitchen has an unlock row");
             let g = &save.garden;
-            woken(save, Wake::Feed) || g.hay > 0 || !g.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0) || save.progress.level() >= kitchen
+            woken(save, Wake::Feed) || g.hay > 0 || !g.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0) || save.progress.level() >= crate::kitchen::wakes()
         }
         Wake::Caves => save.caves_awake(),
         Wake::Ward => save.rewards.sessions >= 3,

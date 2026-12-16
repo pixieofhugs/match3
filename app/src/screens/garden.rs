@@ -318,6 +318,15 @@ fn line(g: &Garden, i: usize, p: &Plot) -> String {
     }
 }
 
+/// The held plot describes the plant currently growing there.
+fn plot_card(g: &Garden, i: usize, p: &Plot) -> String {
+    let mut card = format!("{}: {} ✨", p.bud.map_or_else(|| "empty plot".into(), bud_name), line(g, i, p));
+    if matches!(p.bud, Some(Bud::Plant(_))) && g.minutes_left(i).is_some() && place::loved(g.loved_day.get(i).copied().unwrap_or(0)) {
+        card += " · loved today ♡";
+    }
+    card
+}
+
 /// The colour of a bud's harvest, for the stand-in piece until the faceless harvest art lands (circle-assets item 8).
 pub(super) fn harvest_colour(bud: Bud) -> Color {
     match bud {
@@ -475,11 +484,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
         // a tap acts on the plot (a hold shows its card, #619); the sweep below harvests or waters along the bed
         let under = plot_at(&spots, crate::ui::control::press_origin().unwrap_or_else(pointer), m);
         if let Some(i) = under {
-            let p = &views[i];
-            let mut card = format!("{}: {} \u{2728}", p.bud.map_or("empty plot".to_string(), bud_name), line(&save.garden, i, &plot_now(&save.garden, i)));
-            if place::loved(save.garden.loved_day.get(i).copied().unwrap_or(0)) {
-                card += " \u{b7} loved today \u{2661}";
-            }
+            let card = plot_card(&save.garden, i, &plot_now(&save.garden, i));
             if crate::ui::control::tap_or_hold(plot_box(spots[i], m), None, Some(&card)).tapped && !place::petted() {
                 PRESSED.set((get_time(), i));
                 match act(&save.garden, i) {
@@ -1224,13 +1229,17 @@ mod tests {
         g.bloom(10, || 1);
         assert_eq!((line(&g, 0, &plot(&g, 0)), line(&g, 1, &plot(&g, 1))), ("15 focused min to bloom".into(), "plant here".into()));
         assert!(matches!(plot(&g, 0).stage(), Stage::Bud) && plot(&g, 0).frac == 0.4);
+        assert!(g.pet(2, place::today()));
+        assert!(plot_card(&g, 2, &plot(&g, 2)).contains("loved today"));
         g.bloom(15, || 1);
         let p = plot(&g, 2);
+        assert!(!plot_card(&g, 2, &p).contains("loved today"));
         assert!(p.bloomed && matches!(p.stage(), Stage::Bloom) && line(&g, 2, &p) == "tap or sweep to harvest");
         // a harvest empties the pot: a mound that says where to plant
         g.harvest(2);
         let p = plot(&g, 2);
         assert!(!p.bloomed && p.bud.is_none() && line(&g, 2, &p) == "plant here");
+        assert!(!plot_card(&g, 2, &p).contains("loved today"));
     }
 
     /// One tap along the chain: where it lands and the stack after it.
