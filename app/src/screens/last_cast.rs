@@ -17,7 +17,7 @@ fn ease_out(x: f32) -> f32 {
 use super::spell_rune_at as rune_at;
 
 /// An eight-point star: the gathered spell's knot.
-fn knot(c: Vec2, s: f32, spin: f32, col: Color) {
+pub(super) fn knot(c: Vec2, s: f32, spin: f32, col: Color) {
     jewel::sparkle(c, s, spin, col);
     jewel::sparkle(c, s * 0.62, spin + 45.0, col);
 }

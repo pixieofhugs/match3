@@ -39,7 +39,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
         text(Style::Number.px(12.0 * m).tint(LAMP), &player.to_string(), vec2(bead.x, bead.y + 4.0 * m), 0.5);
         if tapped(round_hit(lk, 24.0 * m)) {
             let to_go = coven_meta::xp::xp_for(player + 1) - progress.xp;
-            screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("moon {player}"), format!("full in {} more focus minutes", to_go.div_ceil(coven_meta::xp::XP_PER_MINUTE))], None);
+            screens::popover(lk * vec2(1.0, 0.0) + below, &[format!("level {player}"), format!("full in {} more focus minutes", to_go.div_ceil(coven_meta::xp::XP_PER_MINUTE))], None);
         }
         point(Wake::Moon, lk);
     }
