@@ -191,7 +191,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
             ev = Some(Event::OpenIsle);
         }
         for w in [Wake::Garden, Wake::House, Wake::Caves] { point(w, isle); }
-        if isle_ready {
+        if isle_ready && step == Step::Play {
             screens::notify_dot(jw, isle + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
         }
     }

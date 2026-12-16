@@ -126,6 +126,8 @@ struct Verdict {
 // A hit may act on press or on lift; retain its claim across the intervening frames.
 static CLAIMED: Local<bool> = Local::new(false);
 
+/// Call when a raw `pressed()` or `tap_now()` hit test handles input outside a kit control, so the
+/// release is counted as handled even when the action stays on this screen.
 pub(crate) fn claim_press() {
     CLAIMED.set(true);
 }
