@@ -183,6 +183,8 @@ pub enum Bud {
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Garden {
+    /// The player has opened the Garden at least once.
+    pub visited: bool,
     /// None is an empty pot.
     pub pots: Vec<Option<Bud>>,
     /// Unplanted seeds, in the order they were won.
@@ -220,7 +222,7 @@ pub struct Garden {
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![], hay: 0, loved_day: vec![], boosted_day: vec![] }
+        Garden { visited: false, pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![], hay: 0, loved_day: vec![], boosted_day: vec![] }
     }
 }
 
@@ -301,6 +303,11 @@ pub fn most(cleared: [u32; 6]) -> usize {
 }
 
 impl Garden {
+    /// A planted pot or herbarium entry also establishes a visit for saves predating the flag.
+    pub fn has_visited(&self) -> bool {
+        self.visited || self.pots.iter().any(Option::is_some) || !self.herbarium.is_empty()
+    }
+
     /// One seed from a species open at `level`, missing ones weighted up. A `hard` draw also weights the rarer ones up
     /// (dewy x2, starlit and moonkissed x5, #885), unless none is open yet, which draws as an easy one does.
     pub fn seed_for(&self, roll: u64, level: u32, hard: bool) -> Species {
@@ -394,6 +401,20 @@ impl Garden {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_garden_visit_survives_reload_and_recognises_older_planted_beds() {
+        let mut g = Garden::default();
+        assert!(!g.has_visited());
+        g.visited = true;
+        let saved = serde_json::to_string(&g).unwrap();
+        assert!(serde_json::from_str::<Garden>(&saved).unwrap().has_visited());
+        let mut older: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        older.as_object_mut().unwrap().remove("visited");
+        let mut planted: Garden = serde_json::from_value(older).unwrap();
+        planted.pots[0] = Some(Bud::Crystal(Crystal::Ruby));
+        assert!(planted.has_visited());
+    }
 
     #[test]
     fn countable_wish_plants_take_a_plural_and_mass_nouns_keep_their_name() {
