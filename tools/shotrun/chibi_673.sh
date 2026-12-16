@@ -18,7 +18,7 @@ for a in $arts; do
            "out-of-moves:SIGILS_SCREEN=play SIGILS_END=lose" "reunion:SIGILS_SCREEN=reunion SIGILS_AWAY=1" "feed:SIGILS_SCREEN=feed SIGILS_FEED=3" \
            "bloom:SIGILS_SCREEN=bloom SIGILS_SEEN=1" "garden:SIGILS_SCREEN=garden" "kitchen:SIGILS_SCREEN=kitchen SIGILS_KITCHEN=0" \
            "win:SIGILS_SCREEN=play SIGILS_END=win SIGILS_WIN_T=${WIN_T:-2.5}" "settings:SIGILS_SCREEN=settings" \
-           "create:SIGILS_SCREEN=create" "starter-gift:SIGILS_SCREEN=startergift"; do
+           "create:SIGILS_SCREEN=create" "starter-gift:SIGILS_SCREEN=cast"; do
     n=${s%%:*}; e=${s#*:}; case " ${ONLY:-$n} " in *" $n "*) ;; *) continue;; esac; f="$out/$n-$art.png"; home=$(mktemp -d); rm -f "$f"
     hyprctl -q eval "hl.exec_cmd('env HOME=$home $base $who $e SIGILS_SHOT=$f SIGILS_SHOT_AT=${SHOT_AT:-6} $bin', { workspace = 'special:shots silent', float = true, size = '405 720' })"
     for _ in $(seq 60); do [ -s "$f" ] && break; sleep 1; done
