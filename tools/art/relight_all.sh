@@ -7,7 +7,8 @@
 set -eu
 cd "$(dirname "$0")/../.."
 SRC=37b15a88 # master before any relit art (its trimmed barn animals are the source)
-OLD=c828afc  # the first relit set: the list of files to relight
+OLD=c828afc  # the list of files to relight
+RELIT=049858f7 # shipped relit images at the source pixel sizes (#677)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/out"
@@ -16,8 +17,9 @@ run() { # file color mode: relight SRC's version into $tmp/out
   git show "$SRC:$1" > "$tmp/in.png"
   mkdir -p "$tmp/out/$(dirname "$1")"
   uv run -q --with pillow --with numpy --with scipy python tools/art/relight.py --png "$tmp/in.png" "$2" "$tmp/out/$1" "$3"
-  # fine if the file is still SRC's art or already our relit output (or the last committed one); anything else was redrawn
-  git show "$SRC:$1" | cmp -s - "$1" || cmp -s "$tmp/out/$1" "$1" || git show "HEAD:$1" 2>/dev/null | cmp -s - "$1" || bad="$bad $1"
+  git show "$RELIT:$1" > "$tmp/shipped.png"
+  # A later commit may contain an artist's redraw. Accept only the source or a known relight.
+  cmp -s "$tmp/in.png" "$1" || cmp -s "$tmp/out/$1" "$1" || cmp -s "$tmp/shipped.png" "$1" || bad="$bad $1"
 }
 for set in kitchen:f0a050 plants:6fcf97 barn:f2d36b mushrooms:b58cf0 crystals:b58cf0; do
   d=app/art/${set%%:*}
