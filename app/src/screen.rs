@@ -578,6 +578,8 @@ mod tests {
         // harvest goes on to feed her
         assert_eq!(next(Reunion, Garden, false), (GardenPlace, vec![]));
         // the Garden opens Focus and a bloom's reveal
+        assert_eq!(next(KitchenPlace, OpenFocus, false), (FocusSetup, vec![]));
+        assert_eq!(route(KitchenPlace, OpenFocus, false, true, false), (FocusRun, vec![]));
         assert_eq!(next(GardenPlace, OpenFocus, false), (FocusSetup, vec![]));
     }
 

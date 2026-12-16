@@ -341,15 +341,6 @@ pub fn press(since: f64, nothing: bool) -> (f32, f32) {
     (s, if nothing && (0.0..0.4).contains(&a) { (a * 45.0).sin() * 5.0 * (1.0 - a / 0.4) } else { 0.0 })
 }
 
-/// The hero `r` as it is drawn: pressed down to 0.96 for 80 ms after a tap at `since` (`get_time()`), and, when that
-/// tap had nothing to do (`nothing`), a small wiggle for 0.4 s.
-pub fn pressed_hero(r: Rect, since: f64, nothing: bool) -> Rect {
-    let (s, dx) = press(since, nothing);
-    let dx = dx * r.w / 286.0;
-    let c = r.center();
-    Rect::new(c.x - r.w * s / 2.0 + dx, c.y - r.h * s / 2.0, r.w * s, r.h * s)
-}
-
 /// The pantry locket at `c` (radius 26 and swelling): `pic` draws a good inside (centre, width), `n` is how many it holds.
 /// `landings` are the goods flying in, each as (seconds since it landed, whether it counts): it gulps, floats a "+1" and
 /// bursts sparkles. True when tapped.

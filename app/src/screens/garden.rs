@@ -114,7 +114,7 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
         (GardenPlace | BarnPlace | BankEmpty, FocusSetup) | (FocusDone, Research) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         (KitchenPlace, GardenPlace) => !s.contains(&KitchenPlace), // the bare pantry's "to the garden" (#1276), same rule
-        (KitchenPlace, LevelStart) => true,
+        (KitchenPlace, LevelStart | FocusSetup) => true,
         _ => false,
     };
     if keep {
