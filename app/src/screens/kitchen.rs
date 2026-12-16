@@ -123,7 +123,7 @@ fn serving_for(d: Dish) -> Option<(&'static [u8], Vec2)> {
         Dish::ChanterelleScramble => serving!("chanterelle-scramble", 0.46, 0.45),
         Dish::AutumnRoast => serving!("autumn-roast", 0.50, 0.43),
         Dish::DragonSmoothie => serving!("dragon-smoothie", 0.45, 0.30),
-        Dish::CozyMess => serving!("confounding-concoction", 0.50, 0.75),
+        Dish::CozyMess => serving!("confounding-concoction", 0.50, 0.50),
         Dish::ToadstoolCandy => serving!("toadstool-candy", 0.50, 0.53),
         Dish::ToadstoolTart => serving!("toadstool-tart", 0.49, 0.42),
         Dish::StarlightPie => serving!("starlight-pie", 0.50, 0.39),
