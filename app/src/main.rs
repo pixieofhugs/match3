@@ -1629,21 +1629,7 @@ async fn main() {
     // screen transitions (#90)
     let mut flow = screen::Flow::new();
     // ghost player: SIGILS_GHOST=out.tsv taps a grid over the opening screen, resetting after each tap
-    let mut ghost_snap = None; // the board, level, clock and the rest, restored with the save after each tap
-    let mut ghost = dev().ghost.clone().filter(|_| test_run).map(|out| {
-        let step = 30.0f32;
-        let mut pts = vec![(-1.0f32, -1.0f32)]; // a no-tap probe first: what changes on its own
-        let mut y = step / 2.0;
-        while y < 844.0 {
-            let mut x = step / 2.0;
-            while x < 390.0 {
-                pts.push((x, y));
-                x += step;
-            }
-            y += step;
-        }
-        tour::Ghost { out, pts, tap: 0, phase: 0, since: get_time(), mode, save: save.clone(), sfx: 0, seen: (false, None), log: String::new(), picks: tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() } }
-    });
+    let mut ghost = tour::Ghost::from_env(test_run, mode, &save, tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() });
     let mut tour = tour::Tour::from_env(test_run);
     loop {
         if let Some(t) = tour.as_mut() {
@@ -1652,57 +1638,8 @@ async fn main() {
         fake_taps();
         ui::text::set_hand(me.hand as usize); // Create's picks show live; leaving Create unsaved puts it back
         ui::text::warm();
-        if let Some(tour::Ghost { out, pts, tap: k, phase, since: t0, mode: m0, save: s0, sfx: sfx0, seen, log: log_, picks: locals }) = ghost.as_mut() {
-            let now = get_time();
-            let idle = flow.going.is_none() && !flow.busy(mode) && !SHOWN.get().1;
-            if *phase == 0 && idle && now - *t0 > if *k == 0 { 2.5 } else { 0.35 } {
-                if *k == 0 {
-                    // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
-                    (*m0, *s0, *locals) = (mode, save.clone(), tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() });
-                    ghost_snap = Some((pl.clone(), idx, seed, clock.clone(), nudge, paid));
-                }
-                *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
-                *seen = (false, None);
-                let (x, y) = pts[*k];
-                if x >= 0.0 {
-                    FAKE.set(Some(Mock::new().p(x, y)));
-                }
-                (*phase, *t0) = (1, now);
-            } else if *phase == 1 {
-                if mode != *m0 || flow.going.is_some() {
-                    seen.0 = true;
-                }
-                if let Some(l) = screens::bubble_line() {
-                    seen.1 = Some(l);
-                }
-                if now - *t0 > 0.6 {
-                    let sound = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed) > *sfx0;
-                    let saved = save != *s0;
-                    let picked = (feed_pick.food, focus_pick, herb, me.clone()) != (locals.feed.food, locals.focus, locals.herb, locals.me.clone());
-                    let (x, y) = pts[*k];
-                    log_.push_str(&format!("{x}\t{y}\t{}\t{}\t{}\t{}\t{}\t{:?}\n", seen.0 as u8, sound as u8, seen.1.is_some() as u8, saved as u8, picked as u8, seen.1.clone().unwrap_or_default()));
-                    // reset to the opening state
-                    mode = *m0;
-                    if mode == Screen::KitchenPlace {
-                        screens::kitchen::open(s0, Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
-                    }
-                    save = s0.clone();
-                    tour::Picks { feed: feed_pick, focus: focus_pick, herb, me } = locals.clone();
-                    if let Some(s) = ghost_snap.clone() {
-                        (pl, idx, seed, clock, nudge, paid) = s;
-                        clock.rebase();
-                    }
-                    flow = screen::Flow::new();
-                    flow.since = 10.0;
-                    screens::hush();
-                    *k += 1;
-                    (*phase, *t0) = (0, now);
-                    if *k == pts.len() {
-                        std::fs::write(&*out, &*log_).unwrap();
-                        std::process::exit(0);
-                    }
-                }
-            }
+        if let Some(g) = ghost.as_mut() {
+            g.tick(tour::GhostFrame { mode: &mut mode, flow: &mut flow, save: &mut save, pl: &mut pl, idx: &mut idx, seed: &mut seed, clock: &mut clock, nudge: &mut nudge, paid: &mut paid, feed: &mut feed_pick, focus: &mut focus_pick, herb: &mut herb, me: &mut me });
         }
         control::hold_frame(pointer(), press_edge() && !screens::bubble_eats(), screens::sweep::finger_down(), get_time(), Mock::new().m);
         if control::card_opened() {
