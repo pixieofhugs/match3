@@ -56,11 +56,32 @@ pub fn open(from: &str) {
     crate::log::log("jars_open", &format!("from={from}"));
 }
 
-fn close() {
+pub fn close() {
     OPEN.set(false);
     PICK.set(None);
     HOLD.set(None);
     THANKS.set(None);
+}
+
+/// Android back over the cart or barn: the slip closes first, then the panel (or a thank-you). False when nothing was open.
+pub fn back() -> bool {
+    if !OPEN.get() {
+        return false;
+    }
+    if PICK.get().is_some() {
+        PICK.set(None);
+        HOLD.set(None);
+    } else {
+        close();
+    }
+    true
+}
+
+/// The jars never outlive a visit: arriving afresh at the cart or barn finds them shut.
+pub fn arrive(from: Screen, to: Screen) {
+    if from != to && matches!(to, Screen::MothCart | Screen::BarnPlace) {
+        close();
+    }
 }
 
 /// One frame of a hold-to-buy: `start` is when the press began, `pressing` whether it still rests on the plate. Gives the
@@ -155,10 +176,21 @@ enum Slip {
 /// height), what she gets and the price, and a plate to hold for a second. Never a copy of a store's sheet.
 fn slip(kit: &Kit, k: &Mock, item: &Item, title: &str, art: &dyn Fn(Vec2, f32)) -> Slip {
     let (jw, m, now) = (kit.jw, k.m, get_time());
+    // the paper sits tilted −1.5° (#1378); its writing stays straight
     let paper = k.r(40.0, 250.0, 310.0, 380.0);
-    rrect_fill(paper, 8.0 * m, |_| CREAM_PALE);
+    let (c, r, tilt) = (paper.center(), 8.0 * m, Vec2::from_angle(-1.5_f32.to_radians()));
+    let turn = |p: Vec2| c + tilt.rotate(p - c);
+    let (x0, y0, x1, y1) = (paper.x + r, paper.y + r, paper.right() - r, paper.bottom() - r);
+    let outline: Vec<Vec2> = [(x1, y1, 0.0), (x0, y1, PI / 2.0), (x0, y0, PI), (x1, y0, 1.5 * PI)]
+        .into_iter()
+        .flat_map(|(x, y, a)| arc(vec2(x, y), r, r, a, a + PI / 2.0, 4))
+        .map(turn)
+        .collect();
+    for i in 0..outline.len() {
+        draw_triangle(c, outline[i], outline[(i + 1) % outline.len()], CREAM_PALE);
+    }
     for y in [270.0, 607.0] {
-        dotted(&[k.p(48.0, y), k.p(342.0, y)], 6.0 * m, 1.1 * m, fade(BRASS, 0.7));
+        dotted(&[turn(k.p(48.0, y)), turn(k.p(342.0, y))], 6.0 * m, 1.1 * m, fade(BRASS, 0.7));
     }
     let ink = Style::Heading.px(23.0 * m).tint(PLUM);
     text(ink, title, k.p(195.0, 303.0), 0.5);
@@ -271,6 +303,31 @@ mod tests {
             }
         }
         bought
+    }
+
+    #[test]
+    fn back_closes_the_slip_then_the_jars() {
+        let _serial = crate::ui::local::serial();
+        open("test");
+        PICK.set(Some(1));
+        assert!(back());
+        assert!(is_open() && PICK.get().is_none(), "the slip goes first");
+        assert!(back());
+        assert!(!is_open());
+        assert!(!back(), "nothing left: the page's own back");
+    }
+
+    #[test]
+    fn arriving_afresh_at_the_cart_or_barn_finds_the_jars_shut() {
+        let _serial = crate::ui::local::serial();
+        for to in [Screen::MothCart, Screen::BarnPlace] {
+            open("test");
+            PICK.set(Some(2));
+            arrive(to, to);
+            assert!(is_open(), "staying on the page keeps them");
+            arrive(Screen::Isle, to);
+            assert!(!is_open() && PICK.get().is_none() && HOLD.get().is_none() && THANKS.get().is_none());
+        }
     }
 
     #[test]
