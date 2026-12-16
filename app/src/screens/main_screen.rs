@@ -375,7 +375,7 @@ mod tests {
                 assert!((nearest - o).length() >= super::screens::road::ORB_R, "the orb at lit {lit} overlaps her");
             }
             let head = Rect::new(x + 0.15 * w, y, 0.7 * w, h); // not her wing box: at lits 2-4 the label must pass under her wing's empty corner
-            assert!(!head.overlaps(&super::screens::road::orb_label(o, 1.0)), "the orb's label at lit {lit} runs under her head");
+            assert!(!head.overlaps(&super::screens::road::orb_label(o, 1.0, lit)), "the orb's label at lit {lit} runs under her head");
         }
         // her girl art is ~200 wide, so her tap rect reaches into the note's left edge; draw skips her line there
         let note = Rect::new(super::MAIN_NOTE.0, super::MAIN_NOTE.1, super::MAIN_NOTE.2, super::MAIN_NOTE.3);
