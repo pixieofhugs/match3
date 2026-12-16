@@ -36,6 +36,7 @@ pub mod journal;
 pub mod kitchen;
 pub mod level_pay;
 pub mod luck;
+pub mod mood;
 pub mod next;
 pub mod par;
 pub mod readout;
@@ -265,6 +266,9 @@ pub struct Save {
     /// The season's constellation path (#1380). Old files start with it dark.
     #[serde(default, skip_serializing_if = "starlight::Starlight::is_dark")]
     pub starlight: starlight::Starlight,
+    /// The opt-in mood check-in (#1472), kept locally. Old files start unasked.
+    #[serde(default, skip_serializing_if = "mood::Mood::is_default")]
+    pub mood: mood::Mood,
 }
 
 /// The record drop's own roll: salted so it is not tied to the seed's (a shared roll reached only some seeds).
@@ -318,7 +322,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, starlight: Default::default(), shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, starlight: Default::default(), mood: Default::default(), shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s.sync_shelf();
         s
@@ -361,7 +365,11 @@ impl Save {
     pub fn session_charms(&self) -> Vec<body_charm::BodyCharm> {
         let names = self.focus.as_ref().map_or(&[][..], |s| &s.charms[..]);
         let list = Some(self.body_charms.resolve(names)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.body_charms.picked());
-        self.body_charms.glow_first(list) // the journey's glowing charms lead
+        let list = self.body_charms.glow_first(list); // the journey's glowing charms lead
+        match self.focus.as_ref().and_then(|s| s.mood) {
+            Some(face) => mood::lift(list, face), // #1472: this session only, nothing saved to the garland
+            None => list,
+        }
     }
     /// Puts every charm she has on the shelf (an old save's own, one just made).
     pub fn sync_shelf(&mut self) {
@@ -425,6 +433,7 @@ impl Save {
         s.charms = self.body_charms.picked().into_iter().map(|c| c.name).filter(|n| task.as_ref() != Some(n)).collect();
         self.shelf.began(s.task, p.focus_min);
         s.deep = self.deep;
+        s.mood = self.mood.take();
         self.focus = Some(s);
         paid
     }
@@ -705,6 +714,19 @@ mod tests {
         s.focus = Some(focus::Session::start(1_000_000, focus::DEFAULT_PRESET));
         assert!(s.focus.as_ref().unwrap().charms.is_empty());
         assert_eq!(s.session_charms().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["water", "stretch", "breathe", "walk"]);
+    }
+
+    #[test]
+    fn a_sad_pick_lifts_people_for_that_session_only_and_never_touches_the_garland() {
+        let mut s = Save::new();
+        s.mood.answer(true);
+        s.mood.pick(3, mood::Feeling::Sad);
+        let garland = s.body_charms.garland.clone();
+        s.begin(1_000_000, focus::DEFAULT_PRESET);
+        assert_eq!(s.session_charms().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["text a friend", "say hi", "water", "stretch"]);
+        s.begin(2_000_000, focus::DEFAULT_PRESET); // the pick was taken by the first Begin
+        assert_eq!(s.session_charms()[0].name, "water");
+        assert_eq!(s.body_charms.garland, garland);
     }
 
     #[test]

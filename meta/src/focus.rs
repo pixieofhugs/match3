@@ -119,6 +119,9 @@ pub struct Session {
     /// What its attuned moment found when it settled, for FocusDone's third charm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub found: Option<Find>,
+    /// The face she picked for this session (#1472): it lifts people or rest charms to the top of its break list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mood: Option<crate::mood::Feeling>,
 }
 
 /// A find an attuned session settled with.
@@ -156,6 +159,7 @@ impl Session {
             deep: false,
             attune: None,
             found: None,
+            mood: None,
         }
     }
 
