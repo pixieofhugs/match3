@@ -15,6 +15,21 @@ const OLD_CART: [usize; 6] = [12, 13, 19, 20, 8, 9];
 /// Lanterns on his cart at once.
 pub const LANTERNS: usize = 4;
 
+/// The charms room (#1382): three hooks a week, each a bundle of one satchel item, (count, price in starshine) per item.
+/// Placeholder prices: the comet and star charms are the mock's, the rest 3 for 60.
+pub const HOOKS: usize = 3;
+pub const BUNDLES: [(u32, u32); crate::satchel::ITEMS] = [(2, 40), (3, 60), (3, 60), (3, 60), (3, 50), (3, 60), (3, 60)];
+
+/// Which week (Monday to Sunday) holds this local day; day 0 was a Thursday.
+pub fn week_no(day: u64) -> u64 {
+    (day + 3) / 7
+}
+
+/// The satchel items on the three hooks this week: three in a row of the seven, each week starting three along.
+pub fn week_stock(week: u64) -> [usize; HOOKS] {
+    std::array::from_fn(|i| ((week * HOOKS as u64) as usize + i) % crate::satchel::ITEMS)
+}
+
 /// Which three-night stock rotation contains this local day.
 pub fn visit_no(day: u64) -> u64 {
     day / 3
@@ -56,12 +71,15 @@ pub struct Shop {
     pub starter_library: bool,
     pub outfits: Vec<u8>,
     pub records: Vec<usize>,
+    /// The charms room: the week number and which hooks (bits) were bought in it. An older week's bits mean nothing.
+    #[serde(default)]
+    pub hooks: (u64, u8),
 }
 
 impl Shop {
     /// Nothing bought: left out of the file, so a save that never shopped keeps its old layout.
     pub fn is_empty(&self) -> bool {
-        !self.fresh && !self.bought()
+        !self.fresh && !self.bought() && self.hooks == (0, 0)
     }
 
     /// Has bought anything.
@@ -128,6 +146,28 @@ impl Save {
         self.shop.records.push(track);
         self.records.add(place_of(track), track);
         Ok(())
+    }
+
+    /// Whether hook `hook` of the week holding `day` is bought: it stays empty until Monday.
+    pub fn hook_bought(&self, day: u64, hook: usize) -> bool {
+        self.shop.hooks.0 == week_no(day) && self.shop.hooks.1 >> hook & 1 == 1
+    }
+
+    /// Buys hook `hook`'s bundle with starshine and adds its charms to the satchel; gives the item bought.
+    pub fn buy_hook(&mut self, day: u64, hook: usize) -> Result<usize, Lack> {
+        if hook >= HOOKS {
+            return Err(Lack::NotSold);
+        }
+        if self.hook_bought(day, hook) {
+            return Err(Lack::Owned);
+        }
+        let item = week_stock(week_no(day))[hook];
+        let (count, price) = BUNDLES[item];
+        self.pay(price)?;
+        let bits = if self.shop.hooks.0 == week_no(day) { self.shop.hooks.1 } else { 0 };
+        self.shop.hooks = (week_no(day), bits | 1 << hook);
+        self.satchel.uses[item] += count;
+        Ok(item)
     }
 
     fn pay(&mut self, price: u32) -> Result<(), Lack> {
@@ -267,5 +307,25 @@ mod tests {
         assert_eq!(s.buy_record(0), Err(Lack::NotSold), "only his records are sold");
         let old = Save { shop: Shop::default(), ..Save::new() };
         assert!(RECORDS.iter().all(|&t| old.owns_record(t)), "an old save already has them all");
+    }
+
+    #[test]
+    fn the_weeks_three_charms_are_stable_a_bought_hook_sleeps_till_monday_and_buying_fills_the_satchel() {
+        // days 4..=10 are the week of Monday 1970-01-05
+        assert_eq!([3, 4, 10, 11].map(week_no), [0, 1, 1, 2]);
+        assert_eq!(week_stock(week_no(4)), week_stock(week_no(10)));
+        assert_ne!(week_stock(1), week_stock(2));
+        assert!(week_stock(1).iter().all(|&k| week_stock(1).iter().filter(|&&j| j == k).count() == 1));
+        let mut s = Save::new();
+        assert_eq!(s.buy_hook(5, 0), Err(Lack::Short(BUNDLES[week_stock(1)[0]].1)));
+        s.credit_starshine(500);
+        let item = week_stock(1)[0];
+        assert_eq!(s.buy_hook(5, 0), Ok(item));
+        assert_eq!((s.starshine, s.satchel.uses[item]), (500 - BUNDLES[item].1, BUNDLES[item].0));
+        assert!(s.hook_bought(10, 0) && !s.hook_bought(10, 1));
+        assert_eq!(s.buy_hook(10, 0), Err(Lack::Owned));
+        assert!(!s.hook_bought(11, 0), "Monday refills it");
+        assert!(s.buy_hook(11, 0).is_ok());
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().shop.hooks, (2, 1));
     }
 }

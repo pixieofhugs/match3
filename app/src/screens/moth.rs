@@ -271,7 +271,7 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
     }
     let waiting = match ROOM.get() {
         CartRoom::DressUp => None,
-        CartRoom::Charms => Some("charm hooks are coming"),
+        CartRoom::Charms => return super::charms_room::draw(kit, &k, save, day, back),
         CartRoom::Well => Some("the wishing well is coming"),
         CartRoom::Starlight => Some("a constellation is coming"),
     };
