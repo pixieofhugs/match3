@@ -623,10 +623,10 @@ fn spell_slip(jw: &Jewels, k: &Mock, save: &mut Save, orb: Vec2) {
         let (c, done) = (vec2(r.x + 20.0 * m, row.center().y), mask & (1 << i) != 0);
         if done {
             jw.glow(c, 15.0 * m, fade(STAR_GOLD, 0.5));
-            draw_circle(c.x, c.y, 8.5 * m, STAR_GOLD);
+            rrect_fill(Rect::new(c.x - 8.5 * m, c.y - 8.5 * m, 17.0 * m, 17.0 * m), 8.5 * m, |_| STAR_GOLD);
             jewel::sparkle(c, 5.0 * m, 0.0, WHITE);
         } else {
-            draw_circle_lines(c.x, c.y, 8.5 * m, 1.6 * m, fade(PLUM, 0.7));
+            outline(&circle_pts(c, 8.5 * m, 24), 1.6 * m, fade(PLUM, 0.7));
         }
         let pen = Style::Handwriting.px(13.0 * m).tint(if done { fade(PLUM, 0.6) } else { INK });
         let pen = pen.fit(job, r.w - 50.0 * m);
@@ -634,7 +634,7 @@ fn spell_slip(jw: &Jewels, k: &Mock, save: &mut Save, orb: Vec2) {
         text(pen, job, vec2(x, c.y + 4.5 * m), 0.0);
         if done {
             let w = measure(pen, job);
-            draw_line(x, c.y + 0.5 * m, x + w, c.y + 0.5 * m, 1.4 * m, fade(PLUM, 0.6));
+            rrect_fill(Rect::new(x, c.y, w, 1.4 * m), 0.7 * m, |_| fade(PLUM, 0.6));
         }
         if ui::control::tap(row, None).tapped {
             new_mask ^= 1 << i;
