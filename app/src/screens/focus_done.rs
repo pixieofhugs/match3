@@ -1,5 +1,6 @@
 //! "FocusDone": the spell she finished and its last cast, one total, her moon, one message in her cloud and three
 //! Main-style lockets, the big one the place most worth tapping next (#986).
+use crate::frame::Kit;
 use crate::dev::dev;
 use super::*;
 use coven_meta::focus::Phase;
@@ -514,8 +515,8 @@ fn gate(ev: Option<Event>, from_cloud: Option<Event>, waiting: bool) -> (Option<
     if waiting { (from_cloud, ev != from_cloud) } else { (ev, false) }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_meta::copy::Bumbleina, jw: &Jewels, bee: crate::chibi::Art, art: [&crate::plants::Plants; 3], wake_now: bool) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, wake_now: bool) -> Option<Event> {
+    let Kit { store, jw, bee, art } = *kit;
     // after the cast (#301): the break begins with the cue, and once it has run out, the welcome back
     let s = save.focus.as_ref().filter(|s| s.bonus.as_ref().is_some_and(|b| !b.roll_due)); // cast, or no seal to cast
     let b = s.and_then(|s| s.bonus.clone()).unwrap_or_default();

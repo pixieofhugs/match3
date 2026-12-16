@@ -1,5 +1,6 @@
 //! "Home" (#1039): she won the last level, so the climb is done. A card once (`screen::card`, like Reunion): "home!",
 //! Bumbleina at the lit castle, the walk in numbers, and one plate to keep playing (the levels then replay).
+use crate::frame::Kit;
 use super::*;
 use coven_meta::Save;
 
@@ -17,7 +18,8 @@ fn walk(save: &Save, now_ms: u64) -> Vec<(String, &'static str)> {
     cells
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
+    let Kit { store, jw, bee, .. } = *kit;
     if !save.progress.home_seen {
         save.progress.home_seen = true;
         store.write(save);

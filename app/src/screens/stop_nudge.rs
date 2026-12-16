@@ -1,5 +1,6 @@
 //! "I'm getting sleepy" (#107): after a long play stretch, a level end asks whether to focus together. Drawn in place of
 //! Win's or OutOfMoves' popup, so it never interrupts a level.
+use crate::frame::Kit;
 use super::*;
 /// Whether arriving at `to` raises the nudge. A due card (BreakOver) already offers play or focus once, so the nudge
 /// waits until no card is due rather than asking twice.
@@ -11,7 +12,8 @@ pub fn shows(to: Screen, card: Option<Screen>, due: bool) -> bool {
 pub const PART: usize = 1;
 
 /// Some(true) = focus, Some(false) = one more.
-pub fn draw(jw: &Jewels, bee: crate::chibi::Art) -> Option<bool> {
+pub fn draw(kit: &Kit) -> Option<bool> {
+    let Kit { jw, bee, .. } = *kit;
     let k = Mock::new();
     let m = k.m;
     backdrop(SCRIM_DEEP.with_alpha(0.85));

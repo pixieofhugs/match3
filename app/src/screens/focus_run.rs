@@ -1,5 +1,6 @@
 //! "FocusRun": the spell circle, one star lit per focused minute. Also the session's clock, which runs on every
 //! screen (peeking at the garden keeps the session going, though only the circle pays) and Main's way back.
+use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -257,7 +258,8 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     tapped(hit).then_some(Event::OpenFocus)
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: bool, me: &coven_meta::copy::Bumbleina, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta::copy::Bumbleina) -> Option<Event> {
+    let Kit { store, jw, bee, .. } = *kit;
     let Some(s) = save.focus.as_ref() else { return Some(Event::Back) };
     if s.phase(now) != Phase::Focusing {
         return Some(Event::EndEarly); // the focus ran out: on to the totals and the break

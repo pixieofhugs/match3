@@ -1,4 +1,5 @@
 //! The Kitchen: swish ingredients from the shelf into a pot, close its lid to cook, and sweep ready dinners into the pantry.
+use crate::frame::Kit;
 use super::garden::grown;
 use crate::ui::local::Local;
 use super::place::{self, ease, pop, PlaceClock};
@@ -309,14 +310,15 @@ fn cook(save: &mut Save, store: &Store, i: usize, d: Dish, level: u32, via: &str
     }
 }
 
-pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3]) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
+    let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let e = CLOCK.with_borrow(PlaceClock::elapsed);
     // a desktop launch straight in below the Kitchen's level still shows its burners
     let level = save.progress.level().max(kitchen::wakes());
     PICK.set(PICK.get().min(kitchen::burners(level) - 1));
     match MODE.get() {
-        Mode::Burners => stove(save, store, jw, bee, art, &k, level, e),
+        Mode::Burners => stove(kit, save, &k, level, e),
         Mode::Book => book(save, store, jw, &k, level, e),
     }
 }
@@ -493,8 +495,8 @@ fn range(k: &Mock, lit: usize, working: bool) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn burner(jw: &Jewels, k: &Mock, art: [&Plants; 3], i: usize, save: &Save, lit: usize, picks: Picks, lid_t: Option<f32>) {
+fn burner(kit: &Kit, k: &Mock, i: usize, save: &Save, lit: usize, picks: Picks, lid_t: Option<f32>) {
+    let Kit { jw, art, .. } = *kit;
     let (m, now) = (k.m, get_time() as f32);
     let pc = rim(k, i);
     let foot = pc + vec2(0.0, 36.0 * m);
@@ -659,17 +661,8 @@ fn burner_gestures(
     None
 }
 
-#[allow(clippy::too_many_arguments)]
-fn stove(
-    save: &mut Save,
-    store: &Store,
-    jw: &Jewels,
-    bee: crate::chibi::Art,
-    art: [&Plants; 3],
-    k: &Mock,
-    level: u32,
-    e: f32,
-) -> Option<Event> {
+fn stove(kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Event> {
+    let Kit { store, jw, bee, art } = *kit;
     let (m, now) = (k.m, get_time() as f32);
     let lit = kitchen::burners(level);
     let mut ev = None;
@@ -688,7 +681,7 @@ fn stove(
     let moving = cooking(save);
     let selected = PICK.get();
     for (i, &picks) in pots.iter().enumerate() {
-        burner(jw, k, art, i, save, lit, picks, moving.filter(|(_, cook)| cook.pot == i).map(|a| a.0));
+        burner(kit, k, i, save, lit, picks, moving.filter(|(_, cook)| cook.pot == i).map(|a| a.0));
     }
     ev = burner_gestures(save, store, jw, k, e, level, &pots).or(ev);
     let drafts = DRAFTS.get();
@@ -772,7 +765,7 @@ fn stove(
         }
     }
     if let Some((t, cook)) = moving {
-        cook_moment(jw, k, big, art, cook, t, bk, now);
+        cook_moment(kit, k, big, cook, t, bk, now);
     }
     ev
 }
@@ -1236,8 +1229,8 @@ fn dinner_moment(jw: &Jewels, k: &Mock, pc: Vec2, pantry: Vec2, d: Dish, mix: Pi
 /// Cooking (about 4.6 s): each ingredient arcs from its slot and splashes into the pot, one amber rune flies from the
 /// header into the oven and the fire catches, and a new recipe pops out of the "?" (her cloud: "ooh! a new recipe!")
 /// and its page flies into the book at `bk`.
-#[allow(clippy::too_many_arguments)]
-fn cook_moment(jw: &Jewels, k: &Mock, big: Rect, art: [&Plants; 3], cook: Cooking, t: f32, bk: Vec2, now: f32) {
+fn cook_moment(kit: &Kit, k: &Mock, big: Rect, cook: Cooking, t: f32, bk: Vec2, now: f32) {
+    let Kit { jw, art, .. } = *kit;
     let Cooking { pot, picks, dish: d, new } = cook;
     let m = k.m;
     let pc = rim(k, pot);

@@ -4,6 +4,7 @@
 //! into Give, which grants it.
 pub(crate) mod parcel;
 
+use crate::frame::Kit;
 use crate::dev::dev;
 use crate::ui::motion;
 use super::*;
@@ -190,8 +191,8 @@ pub fn energy_popover(save: &Save, me: &Bumbleina, at: Vec2, button: bool) {
 }
 
 /// `pick` is kept by the caller.
-#[allow(clippy::too_many_arguments)]
-pub fn draw(pick: &mut FeedPick, save: &mut Save, store: &Store, me: &Bumbleina, lines: &Lines, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3], gift: Option<parcel::Frame>) -> Option<Event> {
+pub fn draw(kit: &Kit, pick: &mut FeedPick, save: &mut Save, me: &Bumbleina, lines: &Lines, gift: Option<parcel::Frame>) -> Option<Event> {
+    let Kit { store, jw, bee, art } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;

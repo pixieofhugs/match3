@@ -2,6 +2,7 @@
 //! her inside on a cloud, and the swish tray of outfits under it: swish one up (or tap it) and the doors swing shut,
 //! light leaks from the seam while she changes, and they swing open on the new outfit. The outfit is hers to change;
 //! her title still sets her pronouns (#809) and the wardrobe never touches them.
+use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
 use crate::chibi::{self, Act, Art};
@@ -242,7 +243,8 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
 }
 
 /// The wardrobe. A change saves at once; the doors show it.
-pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option<Event> {
+pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
+    let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let px = |x: f32, y: f32| k.p(x, y);

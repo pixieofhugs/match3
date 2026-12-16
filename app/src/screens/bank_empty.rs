@@ -1,4 +1,5 @@
 //! "BankEmpty" (#363, #406, from main.rs).
+use crate::frame::Kit;
 use super::*;
 
 /// The first ever BankEmpty's two lengths (#1254): a short win, and the normal session.
@@ -18,7 +19,8 @@ fn head_line(m: u32, rate: u16) -> String {
 
 /// "BankEmpty" (#363): the board waits under chibi Bumbleina while she asks you to focus with her. Never a fail.
 /// "Focus together" goes to FocusSetup and the garden charm to Main, both keeping the board.
-pub(crate) fn draw(jw: &Jewels, bee: crate::chibi::Art, save: &coven_meta::Save) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, save: &coven_meta::Save) -> Option<Event> {
+    let Kit { jw, bee, .. } = *kit;
     let k = Mock::new();
     let m = k.m;
     scrim(jw, &k);

@@ -1,4 +1,5 @@
 //! "Settings" (#335, #406, from main.rs).
+use crate::frame::Kit;
 use super::*;
 
 /// What a Settings row shows on its right.
@@ -24,7 +25,8 @@ pub(crate) enum Setting {
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with her bust.
 /// `deep`: the last focus mode (#899); `apps_on`: apps switched on in its list (the block-list, or deep's allow-list).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, deep: bool, name: &str, apps_on: usize, charms: usize, access: bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, deep: bool, name: &str, apps_on: usize, charms: usize, access: bool) -> Option<Event> {
+    let Kit { jw, bee, .. } = *kit;
     use Setting::*;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);

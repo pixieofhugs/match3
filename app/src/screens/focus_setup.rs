@@ -1,4 +1,5 @@
 //! "FocusSetup": wind the spell dial to the minutes to focus (5 to 60); Begin starts it at `now`.
+use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
 use coven_meta::focus::{Preset, DEFAULT_PRESET};
@@ -363,7 +364,8 @@ impl FocusPick {
 }
 
 /// `access`: usage access is granted. The shelf sheet (#1304) rides over the screen: while it is up nothing under it answers.
-pub fn draw(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub fn draw(kit: &Kit, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>) -> Option<Event> {
+    let Kit { jw, bee, .. } = *kit;
     let bell = pick.bell;
     let ev = ui::control::asleep(bell != BellGate::Idle || shelf_sheet::is_open(), || screen(pick, save, at, access, labels, jw, bee));
     match bell {
