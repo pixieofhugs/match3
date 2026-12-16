@@ -892,6 +892,7 @@ const SPARK_FLY: f32 = 0.45; // Fx::Spark's length: the gem turns when the spark
 const SPARK_HOLD: f32 = 0.35;
 const FIRE_EVERY: f32 = 0.22; // clearer to clearer: they overlap their own pops and falls
 const FIRE_REST: f32 = 0.5; // the settled board, before the Win card
+const FINALE_WAVES: usize = 8; // waves the whole finale may play (every clearer still fires its own): over 20 seeds the worst finale then ends at 10.3 s
 const CONVERT_MOST: usize = 12;
 const FINALE_MOST: f32 = 12.0; // 12 sparks, their fires and cascades at the normal pace (30 spares need 11.4 s)
 
@@ -912,11 +913,13 @@ struct Finale {
     rng: Rng,
     fire_at: f32,
     rested: bool,
+    /// Waves played so far, against FINALE_WAVES.
+    waves: usize,
 }
 
 impl Finale {
     fn new(game: &Game) -> Self {
-        Self { game: game.clone(), order: Vec::new(), landing: Vec::new(), launched: 0, thrown: Vec::new(), next_at: 0.0, rng: Rng::new(1246), fire_at: 0.0, rested: false }
+        Self { game: game.clone(), order: Vec::new(), landing: Vec::new(), launched: 0, thrown: Vec::new(), next_at: 0.0, rng: Rng::new(1246), fire_at: 0.0, rested: false, waves: 0 }
     }
 
     /// Sparks that fly: one per spare move up to CONVERT_MOST; the rest ride the last one as its burst.
@@ -932,7 +935,7 @@ impl Finale {
         if plain.is_empty() {
             return None;
         }
-        let i = plain[macroquad::rand::gen_range(0, plain.len())];
+        let i = plain[self.rng.below(plain.len() as u32) as usize];
         let Cell::Gem(c) = self.game.cells[i] else { return None };
         self.game.cells[i] = Cell::Special(c, if self.launched % 2 == 1 { Power::Row } else { Power::Col });
         self.thrown.push(c);
@@ -979,7 +982,8 @@ impl Finale {
     }
 
     fn fire(&mut self, i: usize) -> Vec<Step> {
-        let steps = self.game.finale_fire(i);
+        let steps = self.game.finale_fire(i, FINALE_WAVES.saturating_sub(self.waves).max(1));
+        self.waves += steps.len();
         for s in &steps {
             self.order.retain(|o| !s.cleared.contains(o));
             for o in &mut self.order {
@@ -3482,7 +3486,6 @@ mod tests {
     #[test]
     fn the_finales_falls_pay_nothing_per_gem_only_its_sparks_pay() {
         let _serial = crate::ui::local::serial();
-        macroquad::rand::srand(1); // the finale picks its spark cells at random; other tests move the shared seed
         let level = crate::dev::level(1);
         let mut pl = Play::new(&level, 1, 1);
         pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
@@ -3603,12 +3606,12 @@ mod tests {
     #[test]
     fn spare_sparks_fire_every_clearer_inside_the_cap_then_rest() {
         let _serial = crate::ui::local::serial();
-        macroquad::rand::srand(1); // the finale picks its spark cells at random; other tests move the shared seed
-        for spare in [12, 30, 60] { // above 12 the extras ride the last spark
+        for (spare, seed) in [12, 30, 60].into_iter().flat_map(|sp| (1..=20).map(move |s| (sp, s))) { // above 12 the extras ride the last spark
             let level = crate::dev::level(1);
             let mut pl = Play::new(&level, 1, 1);
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
             (pl.credited, pl.spare) = (true, spare);
+            pl.fin = Some(Finale { rng: Rng::new(seed), ..Finale::new(&pl.game) }); // each seed picks other cells
             let (cells, goals) = (pl.game.cells.clone(), pl.game.goals.clone());
             let (dt, mut t, mut fires, mut last_fire) = (1.0 / 60.0, 0.0, 0, 0.0);
             while !pl.sparked && t < 14.0 {
@@ -3625,9 +3628,9 @@ mod tests {
             let f = pl.fin.as_ref().unwrap();
             assert_eq!(f.launched, CONVERT_MOST as u32, "twelve sparks, the rest ride the last");
             assert!(f.order.is_empty() && !f.game.cells.iter().any(|c| matches!(c, Cell::Special(..))), "all fired ({fires} fires, {t} s, spare {spare})");
-            assert!(last_fire < FINALE_MOST - 0.5, "every clearer fires well inside the cap ({last_fire}, spare {spare})");
+            assert!(last_fire < FINALE_MOST - 0.5, "every clearer fires well inside the cap ({last_fire}, spare {spare}, seed {seed})");
             assert!(pl.sparked && t >= last_fire + FIRE_REST && t < FINALE_MOST, "then rests, without the cap ({t})");
-            assert!(pl.queue.is_empty(), "the queue empties before the cap ({t}, spare {spare})");
+            assert!(pl.queue.is_empty(), "the queue empties before the cap ({t}, spare {spare}, seed {seed})");
             assert_eq!((pl.game.cells.clone(), pl.game.goals.clone(), pl.game.moves_left), (cells, goals, 0), "the real board is untouched");
         }
     }

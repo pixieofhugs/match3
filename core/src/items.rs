@@ -16,9 +16,14 @@ impl Game {
     }
 
     /// The spare-sparks finale (#1138): sets off the piece at `i` on a won board, with no `over()` check and no unstick.
-    pub fn finale_fire(&mut self, i: usize) -> Vec<Step> {
-        let first = self.wave(vec![i], Vec::new(), false);
-        self.cascade(vec![first])
+    /// The cascade stops after `depth` waves, so a long chain cannot run the finale out of time; the finale's copy is only shown.
+    pub fn finale_fire(&mut self, i: usize, depth: usize) -> Vec<Step> {
+        let mut steps = vec![self.wave(vec![i], Vec::new(), false)];
+        while steps.len() < depth {
+            let Some(step) = self.match_wave(&[]) else { break };
+            steps.push(step);
+        }
+        steps
     }
 
     /// Fairy swap: swaps two adjacent pieces even when that makes no match. Combos go off as in `swap`.
@@ -377,7 +382,7 @@ mod tests {
         let mut fin = won.clone();
         let Cell::Gem(c) = fin.cells[24] else { panic!("a plain gem") };
         fin.cells[24] = Cell::Special(c, Power::Row);
-        let steps = fin.finale_fire(24);
+        let steps = fin.finale_fire(24, usize::MAX);
         assert!(steps[0].cleared.contains(&24) && steps[0].fired == vec![(24, Power::Row)]);
         assert!((21..28).all(|i| steps[0].cleared.contains(&i)), "the whole row goes");
         assert_eq!((won.cells, won.cleared, won.moves_left), (cells, cleared, moves));
