@@ -358,11 +358,11 @@ impl Save {
     }
     /// The body charms this session's break list holds (#898): what FocusRun hangs, the break asks about and pays.
     /// A session saved before the list existed takes the last picks.
-    /// Hidden and ordered for the hour `now` (+ `off`) falls in (#1471).
+    /// Ranked at `begin` and hidden for the hour `now` (+ `off`) falls in (#1471).
     pub fn session_charms(&self, now: u64, off: i32) -> Vec<body_charm::BodyCharm> {
         let names = self.focus.as_ref().map_or(&[][..], |s| &s.charms[..]);
         let list = Some(self.body_charms.resolve(names)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.body_charms.picked());
-        self.body_charms.order(list, now, off)
+        body_charm::open(list, now, off)
     }
     /// Puts every charm she has on the shelf (an old save's own, one just made).
     pub fn sync_shelf(&mut self) {
@@ -424,7 +424,7 @@ impl Save {
         s.task = self.shelf.task;
         // the focus task is the session's own: it is hidden from its charm row (#1304)
         let task = self.shelf.task().map(|i| i.name.clone());
-        s.charms = self.body_charms.picked().into_iter().map(|c| c.name).filter(|n| task.as_ref() != Some(n)).collect();
+        s.charms = self.body_charms.rank(self.body_charms.picked(), now).into_iter().map(|c| c.name).filter(|n| task.as_ref() != Some(n)).collect();
         self.shelf.began(s.task, p.focus_min);
         s.deep = self.deep;
         self.focus = Some(s);

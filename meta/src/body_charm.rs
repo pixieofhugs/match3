@@ -172,6 +172,13 @@ pub fn starter() -> Vec<BodyCharm> {
     defaults().into_iter().take(1).collect()
 }
 
+/// `charms` without the ones whose part of the day is closed at `now` (+ `off`).
+pub fn open(mut charms: Vec<BodyCharm>, now: u64, off: i32) -> Vec<BodyCharm> {
+    let hour = ((now as i64 + off as i64).rem_euclid(86_400) / 3600) as u32;
+    charms.retain(|c| c.part.is_none_or(|p| p.open(hour)));
+    charms
+}
+
 /// The "more charms" shelf in the editor: stretch, breathe, walk and the extras, minus any already on `garland`.
 pub fn shelf(garland: &[BodyCharm]) -> Vec<BodyCharm> {
     let all = [
@@ -449,9 +456,12 @@ impl BodyCharms {
     /// `charms` as a break list shows them at `now` (#1471): the ones whose part of the day is closed hidden, then 1) the
     /// journey's glowing charms, 2) "eat something" once 4+ hours since it was logged, 3) stretch or the sun after 3
     /// sessions with no charm logged, 4) the rest, most logged this week first.
-    pub fn order(&self, mut charms: Vec<BodyCharm>, now: u64, off: i32) -> Vec<BodyCharm> {
-        let hour = ((now as i64 + off as i64).rem_euclid(86_400) / 3600) as u32;
-        charms.retain(|c| c.part.is_none_or(|p| p.open(hour)));
+    pub fn order(&self, charms: Vec<BodyCharm>, now: u64, off: i32) -> Vec<BodyCharm> {
+        self.rank(open(charms, now, off), now)
+    }
+
+    /// `order`'s sort alone: `Save::begin` ranks the break list once, so a tap never moves a charm mid-session.
+    pub fn rank(&self, mut charms: Vec<BodyCharm>, now: u64) -> Vec<BodyCharm> {
         let last = |c: &BodyCharm| self.logs.iter().rev().find(|l| l.0 == c.name).map(|l| l.1);
         let rank = |c: &BodyCharm| match c.glyph {
             _ if self.glowing(c) => 0,
@@ -982,6 +992,35 @@ mod journey_tests {
         assert_eq!(names(c.order(list.clone(), am, 0))[0], "stretch");
         c.log(&list[1], am, 0, &mut [0; 6]);
         assert_eq!(names(c.order(list, am, 0))[0], "eat something", "a log ends the run: back to most-logged");
+    }
+
+    #[test]
+    fn a_tap_never_moves_a_charm_within_a_session() {
+        let mut s = Save::new();
+        s.body_charms.journeys.active = None;
+        s.begin(T0, crate::focus::DEFAULT_PRESET);
+        let names = |s: &Save| s.session_charms(T0 + 60, 0).into_iter().map(|c| c.name).collect::<Vec<_>>();
+        let before = names(&s);
+        assert!(before.len() >= 3);
+        for c in s.session_charms(T0 + 60, 0).into_iter().rev() {
+            s.log_charm(&c, T0 + 60, 0, true);
+            assert_eq!(names(&s), before, "{} stays put", c.name);
+        }
+    }
+
+    #[test]
+    fn a_window_survives_garland_to_shelf_and_back() {
+        let mut s = Save::new();
+        let phone = BodyCharm::new("phone down", Glyph::Phone, 0).at(Some(Part::Night));
+        assert!(s.body_charms.hang(phone));
+        s.sync_shelf();
+        s.body_charms.garland.retain(|c| c.name != "phone down"); // dragged off in the editor
+        s.sync_shelf();
+        let back = s.shelf.by_name("phone down").unwrap().charm();
+        assert_eq!(back.part, Some(Part::Night));
+        assert_eq!(s.body_charms.pool().iter().find(|c| c.name == "phone down").unwrap().part, Some(Part::Night));
+        assert!(s.body_charms.hang(back));
+        assert_eq!(s.body_charms.garland.last().unwrap().part, Some(Part::Night));
     }
 
     #[test]
