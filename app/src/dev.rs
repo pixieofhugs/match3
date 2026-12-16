@@ -234,7 +234,7 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
             save.body_charms.garland.truncate(2); // room for a whole journey
             let js = &mut save.body_charms.journeys;
             js.done.push((coven_meta::body_charm::Journey::Body, 1));
-            js.active = (n == 3).then_some(coven_meta::body_charm::Active { journey: coven_meta::body_charm::Journey::People, charms_joined: 1, spell_done: true, last_step_day: d });
+            js.active = (n == 3).then_some(coven_meta::body_charm::Active { journey: coven_meta::body_charm::Journey::People, charms_joined: 1, spell_done: true, last_step_day: d, vowed: true });
         } else if n >= 2 {
             save.body_charms.pause();
             (0..2).for_each(|_| drop(save.body_charms.take(coven_meta::body_charm::Journey::Move, d, None)));

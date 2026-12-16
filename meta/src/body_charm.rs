@@ -274,6 +274,9 @@ pub struct Active {
     pub charms_joined: u8,
     pub spell_done: bool,
     pub last_step_day: u64,
+    /// Begun by her (`begin`), not the Body journey every save starts with: only a vowed journey offers its spell (#1468).
+    #[serde(default)]
+    pub vowed: bool,
 }
 
 /// Where the journeys stand (#1465): one active, some paused with their progress, some done (and how many times walked).
@@ -292,7 +295,7 @@ pub struct Journeys {
 impl Default for Journeys {
     /// Body is active with water joined, so an old save is offered "eat something" next, never a repeat.
     fn default() -> Journeys {
-        let body = Active { journey: Journey::Body, charms_joined: 1, spell_done: false, last_step_day: 0 };
+        let body = Active { journey: Journey::Body, charms_joined: 1, spell_done: false, last_step_day: 0, vowed: false };
         Journeys { active: Some(body), paused: vec![], done: vec![], rest_until: None, offered_day: None, learned: vec![] }
     }
 }
@@ -527,7 +530,7 @@ impl BodyCharms {
             self.fits(j).then_some(())?;
         }
         self.join(c.clone()).then_some(())?;
-        self.journeys.active = Some(Active { journey: j, charms_joined: 1, spell_done: false, last_step_day: day });
+        self.journeys.active = Some(Active { journey: j, charms_joined: 1, spell_done: false, last_step_day: day, vowed: true });
         self.journeys.offered_day = Some(day);
         Some(c)
     }
@@ -777,7 +780,7 @@ mod journey_tests {
     #[test]
     fn body_is_active_on_a_new_save_with_water_on_the_garland() {
         let c = BodyCharms::default();
-        assert_eq!(c.journeys.active, Some(Active { journey: Journey::Body, charms_joined: 1, spell_done: false, last_step_day: 0 }));
+        assert_eq!(c.journeys.active, Some(Active { journey: Journey::Body, charms_joined: 1, spell_done: false, last_step_day: 0, vowed: false }));
         assert!(c.garland.iter().any(|g| g.name == "water") && c.journeys.paused.is_empty() && c.journeys.done.is_empty());
     }
 
@@ -787,7 +790,7 @@ mod journey_tests {
         c.journeys.active = None;
         assert_eq!(c.begin(Journey::People, 5, None).unwrap().name, "text a friend");
         assert!(c.garland.iter().any(|g| g.name == "text a friend") && c.picked().iter().any(|g| g.name == "text a friend"));
-        assert_eq!(c.journeys.active, Some(Active { journey: Journey::People, charms_joined: 1, spell_done: false, last_step_day: 5 }));
+        assert_eq!(c.journeys.active, Some(Active { journey: Journey::People, charms_joined: 1, spell_done: false, last_step_day: 5, vowed: true }));
         c.spell_done();
         assert!(c.journeys.active.unwrap().spell_done);
     }

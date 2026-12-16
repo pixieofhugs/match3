@@ -352,6 +352,8 @@ pub struct FocusPick {
     pub held: Option<u32>,
     /// A task's remembered length the dial is winding to (#1304); a turn of the dial drops it.
     pub glide: Option<u32>,
+    /// The next session is the journey's setting-up spell (#1468).
+    pub spell: bool,
 }
 
 impl FocusPick {
@@ -431,6 +433,25 @@ fn chip(k: &Mock, save: &Save, cy: f32) -> bool {
     ui::control::tap(r, None).tapped
 }
 
+/// The setting-up spell's dial length.
+const SPELL_MINS: u32 = 10;
+
+/// "your setting-up spell": a pill by Bumbleina, gold-lined and glowing once picked. True on a tap.
+fn spell_pill(k: &Mock, jw: &Jewels, on: bool, t: f32) -> bool {
+    let (m, r) = (k.m, k.r(150.0, 176.0, 226.0, 38.0));
+    if on {
+        jw.glow(r.center(), 120.0 * m, fade(LAMP, 0.18 + 0.06 * (t * 2.0).sin()));
+    }
+    sv(r, r.h / 2.0, m);
+    outline(&rrect_points(r, r.h / 2.0), 1.8 * m, if on { STAR_GOLD } else { fade(SILVER, 0.5) });
+    let pen = Style::Body.px(14.0 * m).tint(if on { STAR_GOLD } else { SILVER });
+    text(pen, "your setting-up spell", vec2(r.center().x + 8.0 * m, r.center().y + 5.0 * m), 0.5);
+    for (j, dx) in [(0.0, 16.0), (1.7, 211.0)] {
+        jewel::sparkle(vec2(r.x + dx * m, r.center().y + if j > 1.0 { -9.0 } else { 0.0 } * m), (5.0 + 1.5 * (t * 2.6 + j).sin()) * m, t * 25.0, if on { STAR_GOLD } else { fade(SILVER, 0.6) });
+    }
+    ui::control::tap(r, None).tapped
+}
+
 fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -490,6 +511,17 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
 
     if chip_on && chip(&k, save, lay.chip) && go {
         shelf_sheet::open(save);
+    }
+    // the journey's setting-up spell (#1468), offered until it's done: it winds the dial to 10 and tells Begin
+    if save.spell_offered() {
+        if spell_pill(&k, jw, pick.spell, now) && go {
+            pick.spell = !pick.spell;
+            if pick.spell {
+                (pick.minutes, pick.glide) = (SPELL_MINS, None);
+            }
+        }
+    } else {
+        pick.spell = false;
     }
     crate::stage::layer(reveal);
     let live = go && reveal >= 1.0; // no taps while the Ward's parts are still fading in
@@ -621,6 +653,9 @@ fn finish_bell_return(pick: &mut FocusPick, save: &mut Save, at: u64) -> Option<
 fn start_picked(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>) -> Option<Event> {
     pick.bell = BellGate::Idle;
     begin(save, pick.minutes, at);
+    if std::mem::take(&mut pick.spell) {
+        save.begin_spell();
+    }
     if let Some(g) = pour {
         save.attune(g as u8);
     }
@@ -651,6 +686,18 @@ fn sock_step((mut seen, mut start): Socks, lit: usize, now: f32) -> Socks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn begin_with_the_spell_picked_makes_the_session_the_setting_up_spell() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.body_charms.journeys.active = None;
+        save.take_journey(coven_meta::body_charm::Journey::People, 5, Some("walk")).unwrap();
+        let mut pick = FocusPick { minutes: SPELL_MINS, spell: true, ..Default::default() };
+        request_begin(&mut pick, &mut save, 1_000_000, None, false);
+        assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
+        assert!(!pick.spell, "Begin uses the pick up");
+    }
 
     #[test]
     fn a_second_bell_offer_waits_a_day_and_is_the_last_one() {
