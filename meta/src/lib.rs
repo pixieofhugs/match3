@@ -726,9 +726,9 @@ mod tests {
         s.mood.pick(3, mood::Feeling::Sad);
         let garland = s.body_charms.garland.clone();
         s.begin(1_000_000, focus::DEFAULT_PRESET);
-        assert_eq!(s.session_charms().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["text a friend", "say hi", "water", "stretch"]);
+        assert_eq!(s.session_charms(1_000_000, 0).iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["text a friend", "say hi", "water", "stretch"]);
         s.begin(2_000_000, focus::DEFAULT_PRESET); // the pick was taken by the first Begin
-        assert_eq!(s.session_charms()[0].name, "water");
+        assert_eq!(s.session_charms(1_000_000, 0)[0].name, "water");
         assert_eq!(s.body_charms.garland, garland);
     }
 
