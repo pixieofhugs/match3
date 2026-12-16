@@ -1,15 +1,23 @@
-"""The isle, round 2 (Molly 2026-12-16: "things close to each other that make sense"): a homestead with depth. The
-cut-open house at the bottom holds the indoor rooms, the garden is beside it, the barn up the hill, the caves far off
-near the castle. Drawings are cut from real Map/House shots. No game code.
+"""The isle, round 3 (Molly 2026-12-16: "make the details look really good"): a homestead with depth. The cut-open house
+at the bottom holds the indoor rooms, the garden beside it behind a little fence, the barn on the rise, the moth's cart
+on the road, the caves in the far hills under the castle. Map/House drawings are cut from real shots. No game code.
 Usage: python3 tools/design/homestead_mock.py SHOTS_DIR   (reads SHOTS_DIR/cut/a-*.png)"""
-import base64, os, subprocess, sys
+import base64, math, os, random, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import store_mock as sm
-from store_mock import t, sparkle, locket, SILVER, SILVER_LO, ROSE, GOLD, TITLE, BODY, W, H
+from store_mock import sparkle, locket, SILVER, SILVER_LO, ROSE, GOLD, TITLE, BODY, W, H
 
 OUT = os.path.abspath(sys.argv[1])
 CUT = os.path.join(OUT, "cut")
-AMBER, SKY = "#ffb45a", "#8fd0ff"
+AMBER, SKY, MINT, VIOLET, SUN = "#ffb45a", "#8fd0ff", "#8fe3b0", "#c8a8ff", "#ffe08a"
+NIGHT = "#1d1548"
+GROUND = 790
+
+
+def t(x, y, s, size=13, font=BODY, fill=SILVER, anchor="middle"):
+    """text with a soft night halo, so nothing behind it (the road, a hill line) ever cuts through the letters"""
+    return (f'<text x="{x}" y="{y}" font-family="{font}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" '
+            f'stroke="{NIGHT}" stroke-width="4" stroke-linejoin="round" paint-order="stroke">{s}</text>')
 
 
 def cut(name, cx, cy, w, op=1.0):
@@ -20,69 +28,124 @@ def cut(name, cx, cy, w, op=1.0):
     return f'<image href="{href}" x="{cx-w/2:.1f}" y="{cy-h/2:.1f}" width="{w}" height="{h:.1f}" opacity="{op}"/>'
 
 
-def lit(d, col, w=2.0, op=1.0):
-    return f'<path d="{d}" stroke="{col}" stroke-width="{w}" fill="none" stroke-linejoin="round" stroke-linecap="round" opacity="{op}" filter="url(#glow)"/>'
+def lit(d, col, w=2.0, op=1.0, glow=True):
+    g = ' filter="url(#glow)"' if glow else ""
+    return f'<path d="{d}" stroke="{col}" stroke-width="{w}" fill="none" stroke-linejoin="round" stroke-linecap="round" opacity="{op}"{g}/>'
 
 
 def label(x, y, name, status, col=SILVER_LO, size=13):
     return t(x, y, name, size, BODY, "#f4f0ff") + t(x, y + 15, status, 11, BODY, col)
 
 
-def hills():
-    s = lit("M0,262 Q70,226 150,250 T300,236 T390,248", SILVER, 1.2, .35)          # far
-    s += lit("M0,452 Q90,410 200,438 T390,420", SILVER, 1.3, .5)                       # middle
-    s += f'<path d="M0,452 Q90,410 200,438 T390,420 V844 H0 Z" fill="#2c2266" opacity=".35"/>'
-    s += f'<path d="M0,262 Q70,226 150,250 T300,236 T390,248 V844 H0 Z" fill="#2c2266" opacity=".22"/>'
-    s += lit("M0,806 H390", SILVER, 1.4, .6)                                           # the near ground
+def tuft(x, y, col=MINT, k=1.0):
+    return lit(f"M{x-4*k},{y} q1,-6 2,-7 M{x},{y} q0,-7 1,-9 M{x+4*k},{y} q-1,-5 -2,-6", col, 1.1, .6, False)
+
+
+def sky_bits():
+    s = f'<path d="M64,118 a20,20 0 1 0 14,34 a15,15 0 1 1 -14,-34" fill="#f3eaff" opacity=".9" filter="url(#glow)"/>'  # the moon
+    random.seed(4)
+    for _ in range(7):
+        s += sparkle(random.uniform(150, 370), random.uniform(90, 200), random.uniform(2.5, 4.5), .7)
     return s
 
 
-def room(x, y, w, h, icon, iw, name, status=None, col=SILVER_LO):
-    s = f'<rect x="{x+4}" y="{y+4}" width="{w-8}" height="{h-8}" rx="10" fill="#2a2060" opacity=".55" stroke="{SILVER}" stroke-opacity=".35"/>'
-    s += cut(icon, x + w / 2, y + h / 2 - 8, iw)
-    s += t(x + w / 2, y + h - 12, name, 11, BODY, "#f4f0ff")
+def hills():
+    """three soft layers; only the crests carry a thin light rim, and only where nothing sits on them"""
+    far = "M0,300 C60,268 130,262 190,286 C250,308 320,290 390,276 V844 H0 Z"
+    mid = "M0,500 C70,470 150,468 210,486 C260,500 300,458 390,452 V844 H0 Z"
+    near = f"M0,{GROUND-6} C120,{GROUND-20} 260,{GROUND-18} 390,{GROUND-8} V844 H0 Z"
+    s = f'<path d="{far}" fill="#2b2263" opacity=".55"/><path d="{mid}" fill="#30266e" opacity=".6"/><path d="{near}" fill="#352a78" opacity=".7"/>'
+    s += lit("M150,280 C200,292 250,306 320,290", SILVER, 1, .3, False) + lit("M0,500 C30,488 50,480 70,476", SILVER, 1, .35, False)
+    s += lit("M150,476 C190,480 220,492 250,488", SILVER, 1, .35, False)
+    for x, y in ((220, 300), (360, 286), (30, 296), (180, 484), (240, 492), (24, 790), (280, 786), (370, 784)):
+        s += tuft(x, y)
+    return s
+
+
+def road():
+    """stepping stones of light: the side door, the garden gate, up to the barn and the cart, the caves, the castle"""
+    d = ("M240,782 C262,786 268,790 286,786 "                 # door to the garden gate
+         "C350,760 370,620 330,520 C320,500 300,490 280,488 "  # up past the garden to the barn's rise
+         "C220,476 170,476 130,474 "                           # along the rise to the cart
+         "C50,472 22,440 22,390 C22,340 32,306 50,292 C86,280 122,282 156,286 "    # up into the far hills by the caves
+         "C230,270 270,220 296,176")                           # and on up to the castle
+    return f'<path d="{d}" stroke="{GOLD}" stroke-opacity=".6" stroke-width="2" stroke-dasharray="0.1 8" stroke-linecap="round" fill="none"/>'
+
+
+def room(x, y, w, h, icon, iw, name, status=None, col=SILVER_LO, glow=False):
+    """an arched window into a room, like the House's own"""
+    ax, aw, top = x + 8, w - 16, y + 10
+    s = ""
+    if glow:
+        s += f'<circle cx="{x+w/2}" cy="{y+h/2-8}" r="34" fill="url(#halo)" opacity=".75"/>'
+    s += f'<path d="M{ax},{y+h-6} V{top+16} a{aw/2},16 0 0 1 {aw},0 V{y+h-6} Z" fill="#241b58" fill-opacity=".7" stroke="{SILVER}" stroke-opacity=".4"/>'
+    s += cut(icon, x + w / 2, y + h / 2 - (6 if status else 2), iw)
     if status:
-        s = s.replace(t(x + w / 2, y + h - 12, name, 11, BODY, "#f4f0ff"), t(x + w / 2, y + h - 20, name, 11, BODY, "#f4f0ff") + t(x + w / 2, y + h - 8, status, 10, BODY, col))
+        s += t(x + w / 2, y + h - 20, name, 11, BODY, "#f4f0ff") + t(x + w / 2, y + h - 8, status, 9.5, BODY, col)
+    else:
+        s += t(x + w / 2, y + h - 12, name, 11, BODY, "#f4f0ff")
     return s
 
 
 def house():
-    x0, x1, top, mid, bot = 18, 238, 604, 704, 806
-    s = f'<rect x="{x0}" y="{top}" width="{x1-x0}" height="{bot-top}" fill="#1e1748" opacity=".7"/>'
-    s += lit(f"M{x0},{bot} V{top} H{x1} V{bot}", ROSE)
-    s += lit(f"M{x0-14},{top} L{(x0+x1)/2},{top-128} L{x1+14},{top} M{x0-14},{top} q-6,-8 -12,-2 M{x1+14},{top} q6,-8 12,-2", ROSE)
-    s += lit(f"M{x1-50},{top-40} V{top-84} H{x1-34} V{top-24}", ROSE, 1.6)
-    s += lit(f"M{x1-42},{top-92} q-6,-10 0,-18 q6,-8 0,-16", "#fff", 1.1, .7)
-    s += sparkle((x0 + x1) / 2, top - 136, 7)
-    s += lit(f"M{x0},{mid} H{x1} M{(x0+x1)/2},{top} V{bot}", SILVER, 1.2, .5)
+    x0, x1, top, bot = 16, 236, 614, GROUND
+    mid = (top + bot) / 2
     cx = (x0 + x1) / 2
-    s += f'<circle cx="{cx}" cy="{top-52}" r="30" fill="#2a2060" opacity=".6" stroke="{SKY}" stroke-opacity=".6"/>' + cut("tubes", cx, top - 56, 40)
-    s += t(cx, top - 10, "lab", 11, BODY, "#f4f0ff")
-    s += room(x0, top, (x1 - x0) / 2, mid - top, "wardrobe", 34, "wardrobe")
-    s += room(cx, top, (x1 - x0) / 2, mid - top, "record", 46, "records")
-    s += room(cx, mid, (x1 - x0) / 2, bot - mid, "pot", 50, "kitchen", "dinner's ready", AMBER)
-    s += room(x0, mid, (x1 - x0) / 2, bot - mid, "table", 56, "tea table")
-    s += f'<circle cx="{cx+55}" cy="{mid+40}" r="36" fill="url(#halo)" opacity=".5"/>'
+    peak = top - 104
+    s = f'<rect x="{x0}" y="{top}" width="{x1-x0}" height="{bot-top}" fill="#1e1748"/>'
+    s += f'<path d="M{x0-12},{top} L{cx},{peak} L{x1+12},{top} Z" fill="#1e1748"/>'
+    # the chimney stands behind the roof: drawn first, its foot hidden by the roof fill
+    s = (f'<path d="M{x1-58},{top-30} V{peak+18} H{x1-40} V{top-12}" fill="#1e1748"/>' + lit(f"M{x1-58},{peak+52} V{peak+18} H{x1-40} V{peak+66}", ROSE, 1.8)) + s
+    # dinner's ready: the smoke curls into a heart (#578's chimney idea)
+    s += lit(f"M{x1-49},{peak+14} q-6,-6 0,-12", "#fff", 1.2, .7)
+    s += f'<path d="M{x1-49},{peak-6} c-3,-5 -9,-1 -5,4 l5,5 5,-5 c4,-5 -2,-9 -5,-4" fill="{AMBER}" opacity=".9" filter="url(#glow)"/>'
+    s += lit(f"M{x0},{bot} V{top} H{x1} V{bot}", ROSE)
+    s += lit(f"M{x0-12},{top} L{cx},{peak} L{x1+12},{top} M{x0-12},{top} q-5,-7 -11,-2 M{x1+12},{top} q5,-7 11,-2", ROSE)
+    s += lit(f"M{x0},{mid} H{x1} M{cx},{top} V{bot}", SILVER, 1.1, .45, False)
+    # the attic: a round window with the lab's test tubes, glowing sky-blue
+    s += f'<circle cx="{cx}" cy="{top-38}" r="25" fill="#241b58" stroke="{SKY}" stroke-opacity=".7" stroke-width="1.4"/>'
+    s += lit(f"M{cx-25},{top-38} H{cx+25} M{cx},{top-63} V{top-13}", SKY, .8, .35, False) + cut("tubes", cx, top - 38, 34)
+    s += t(cx + 44, top - 34, "lab", 11, BODY, "#f4f0ff", "start")
+    w = (x1 - x0) / 2
+    s += room(x0, top, w, mid - top, "wardrobe", 32, "wardrobe")
+    s += room(cx, top, w, mid - top, "record", 42, "records")
+    s += room(x0, mid, w, bot - mid, "table", 52, "tea table")
+    s += room(cx, mid, w, bot - mid, "pot", 46, "kitchen", "dinner's ready", AMBER, glow=True)
+    # a side door toward the garden, with a doorstep star
+    s += lit(f"M{x1},{bot} V{bot-30} a9,9 0 0 1 9,-9 h2", ROSE, 1.4)
+    return s
+
+
+def fence(x0, x1, y, col=MINT):
+    s = lit(f"M{x0},{y-10} H{x1} M{x0},{y-18} H{x1}", col, 1.1, .7, False)
+    for x in range(int(x0), int(x1) + 1, 9):
+        s += lit(f"M{x},{y} V{y-22} l2,-3 2,3 V{y}", col, 1, .75, False)
     return s
 
 
 def homestead():
-    s = sm.sky(21)
+    s = sm.sky(21) + sky_bits()
     s += locket(38, 44, 20, inner=f'<path d="M41,36 l-7,8 7,8" stroke="{SILVER}" stroke-width="2.4" fill="none" stroke-linecap="round"/>')
     s += t(195, 54, "the isle", 28, TITLE, "#f4f0ff")
-    s += hills()
-    # the road: out of the door, past the garden, up to the barn and the moth, on to the caves and the castle
-    road = "M128,806 Q250,820 300,790 Q350,640 300,560 Q250,470 300,450 Q200,470 120,470 Q60,400 120,330 Q160,290 100,270 Q200,220 300,150"
-    s += f'<path d="{road}" stroke="{GOLD}" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="1 7" stroke-linecap="round" fill="none"/>'
-    # far: the castle and the caves, small and a little dim
-    s += cut("castle", 304, 132, 54, .75)
-    s += cut("caves", 96, 222, 82, .9) + label(96, 268, "caves", "ready to collect", AMBER, 12)
-    # middle: the barn on the rise, the moth's cart on the road
-    s += cut("barn", 296, 380, 86) + label(296, 436, "barn", "Pip's lantern is dark", SILVER_LO, 12.5)
-    s += cut("cart", 104, 404, 84) + t(104, 452, "the moth tailor", 12, BODY, ROSE)
-    # near: the house and the garden beside it
+    s += hills() + road()
+    # far: the castle on its cloud at the road's end; the caves set into the far hills
+    s += f'<ellipse cx="300" cy="170" rx="44" ry="9" fill="#fff" opacity=".07"/>' + cut("castle", 300, 142, 62, .9)
+    s += f'<circle cx="92" cy="262" r="46" fill="{VIOLET}" opacity=".12" filter="url(#soft)"/>' + cut("caves", 92, 258, 92)
+    s += sparkle(40, 280, 3.5, .8) + sparkle(146, 248, 3, .8)
+    s += label(92, 312, "caves", "ready to collect", AMBER, 12.5)
+    # middle: the barn on the rise with a bit of fence and hay; the moth's cart on the road
+    s += cut("barn", 304, 430, 90) + fence(352, 384, 482, SUN)
+    s += lit("M246,492 q0,-12 12,-12 q12,0 12,12 z", SUN, 1, .7, False) + lit("M250,486 h16 M252,481 h12", SUN, .8, .5, False)
+    s += label(304, 504, "barn", "Pip's lantern is dark", SILVER_LO, 12.5)
+    s += cut("cart", 84, 436, 84) + t(84, 488, "the moth tailor", 12, BODY, ROSE)
+    # near: the house, a little fence to the garden gate, the garden beside it
     s += house()
-    s += cut("garden", 314, 718, 112) + label(314, 790, "garden", "plant a seed")
+    s += fence(246, 262, GROUND)
+    s += cut("garden", 318, GROUND - 50, 108)
+    random.seed(7)
+    for _ in range(5):
+        s += f'<circle cx="{random.uniform(272, 370):.0f}" cy="{random.uniform(700, 770):.0f}" r="1.5" fill="{MINT}" opacity=".8" filter="url(#glow)"/>'
+    s += label(318, GROUND + 18, "garden", "plant a seed", SILVER_LO, 12.5)
     return s
 
 
