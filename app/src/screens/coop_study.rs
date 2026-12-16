@@ -198,7 +198,7 @@ fn footprint(jw: &Jewels, k: &Mock, now: f32) {
     let bottom_l = front(vec2(0.22, 0.86));
     let bottom_r = front(vec2(0.78, 0.86));
     let apex = front(vec2(0.50, 0.18));
-    let eave = front(vec2(0.84, 0.48));
+    let eave = front(vec2(0.84, 0.52)); // the front roof stroke's right end: gable(0.22, 0.78, 0.46, 0.18, 0.06) in art.rs
     jw.glow((bottom_l + bottom_r) * 0.5, 120.0 * k.m, fade(GEMS[Gem::SKY], 0.28));
     for (a, b) in [
         (bottom_l, bottom_l + offset),

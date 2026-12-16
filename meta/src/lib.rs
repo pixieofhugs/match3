@@ -414,14 +414,11 @@ impl Save {
             save.told = xp::old_level(save.progress.xp);
         }
         // the dragonfruit bowl grew from 10 to 25 min (#1129): in a save from before it (12 dishes then), a bowl that was ready stays ready.
-        // Once only: later saves can hold a bowl at 10..24 min on the 25-min rule
-        if v.pointer("/kitchen/bowl25").is_none() {
-            if v.pointer("/kitchen/dishes").and_then(|d| d.as_array()).is_some_and(|d| d.len() <= 12) {
-                for b in save.kitchen.burners.iter_mut().filter(|b| b.dish == Some(kitchen::Dish::DragonfruitBowl) && b.done_min >= kitchen::DISH2_MIN) {
-                    b.done_min = kitchen::Dish::DragonfruitBowl.minutes();
-                }
+        // Every save since holds all the dishes, so the gate fires once
+        if v.pointer("/kitchen/dishes").and_then(|d| d.as_array()).is_some_and(|d| d.len() <= 12) {
+            for b in save.kitchen.burners.iter_mut().filter(|b| b.dish == Some(kitchen::Dish::DragonfruitBowl) && b.done_min >= kitchen::DISH2_MIN) {
+                b.done_min = kitchen::Dish::DragonfruitBowl.minutes();
             }
-            save.kitchen.bowl25 = true;
         }
         // a curve change can lift the level with no settle, so the pots it unlocks are still missing
         let pots = xp::pots(save.progress.level());

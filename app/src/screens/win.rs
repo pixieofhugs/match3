@@ -270,9 +270,10 @@ mod loot_tests {
     }
 
     #[test]
-    fn eight_stamps_neither_overlap_nor_leave_the_frame() {
+    fn stamps_neither_overlap_nor_leave_the_frame() {
         let _serial = crate::ui::local::serial();
-        let (m, frame, n) = (1.0, Rect::new(14.0, 92.0, 362.0, 664.0), 8);
+        let (m, frame) = (1.0, Rect::new(14.0, 92.0, 362.0, 664.0));
+        for n in 2..=8 {
         let pitch = stamp_pitch(n);
         for j in 0..n {
             let x = stamp_x(j, n);
@@ -284,6 +285,7 @@ mod loot_tests {
             if j == 0 {
                 assert!(x + fit / 2.0 < stamp_x(1, n), "the seed's label reaches slot 1");
             }
+        }
         }
     }
 

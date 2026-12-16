@@ -5,9 +5,7 @@ use crate::garden::{Category, Garden, SKY};
 use crate::luck::Luck;
 use crate::research::{Research, Study};
 use serde::{Deserialize, Serialize};
-
-/// Sun mana, the colour that lights the lanterns (GEMS order: rose, amber, sun, ...).
-pub const SUN: u8 = 2;
+pub use crate::garden::SUN;
 /// Sun mana one lighting costs: the same as a pot's pour (`garden::POUR`).
 pub const LIGHT_COST: u32 = crate::garden::POUR;
 
