@@ -179,6 +179,12 @@ fn lantern_at((foot, sc): (Vec2, f32), m: f32) -> Vec2 {
     foot + vec2(0.0, -150.0) * sc * m
 }
 
+/// The stall a tap at `p` acts on: a lantern's ring (30 mock px) wins over the stall boxes, front-most first, since a
+/// front lantern hangs above `place::spot_at`'s cut for the back row (#1275).
+fn tapped_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
+    (0..spots.len()).rev().find(|&i| lantern_at(spots[i], m).distance(p) <= 30.0 * spots[i].1 * m).or_else(|| place::spot_at(spots, p, m, STALL))
+}
+
 /// Empties `a`'s basket into the pantry and sends its goods flying from `from`; the items that reached the pantry.
 fn collect(save: &mut Save, store: &Store, a: Animal, from: Vec2) -> u32 {
     let had = save.barn.stall(a).basket;
@@ -342,7 +348,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
     place::hero_frame(jw, &lancet_pts(big), SUN as usize, m, now);
 
     // a tap acts on the stall (a hold shows its card); the sweep above collects along the barn
-    if let Some(i) = place::spot_at(&spots, crate::ui::control::press_origin().unwrap_or_else(pointer), m, STALL) {
+    if let Some(i) = tapped_at(&spots, crate::ui::control::press_origin().unwrap_or_else(pointer), m) {
         let (a, s) = (awake[i], save.barn.stall(awake[i]));
         let hold = card(&save.barn, a, s, sun);
         if crate::ui::control::tap_or_hold(place::spot_box(spots[i], m, STALL), None, Some(&hold)).tapped && !swept {
@@ -888,7 +894,7 @@ mod tests {
     }
 
     #[test]
-    fn every_stall_owns_its_body_and_basket_in_one_or_two_rows() {
+    fn every_stall_owns_its_body_basket_and_lantern_in_one_or_two_rows() {
         let _serial = crate::ui::local::serial();
         for n in 2..=4 {
             let spots = place::rows(n, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
@@ -896,6 +902,9 @@ mod tests {
                 let body = spots[i].0 - vec2(0.0, 40.0 * spots[i].1);
                 assert_eq!(place::spot_at(&spots, body, 1.0, STALL), Some(i), "{n} stalls: the body of {i}");
                 assert_eq!(place::spot_at(&spots, basket_at(spots[i], 1.0), 1.0, STALL), Some(i), "{n} stalls: the basket of {i}");
+                for p in [body, basket_at(spots[i], 1.0), lantern_at(spots[i], 1.0)] {
+                    assert_eq!(tapped_at(&spots, p, 1.0), Some(i), "{n} stalls: a tap at {p} on stall {i}");
+                }
             }
         }
     }
