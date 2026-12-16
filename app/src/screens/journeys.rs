@@ -509,7 +509,7 @@ fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: V
     let s = (170.0 / w).min(150.0 / h);
     let figure = k.r(195.0 - w * s / 2.0, 270.0 - h * s / 2.0, w * s, h * s);
     let made = v.joined.is_some();
-    Figure { j, b: figure, mode: Mode::Active, lit: [made, false, made, false, false], r: 6.0 * m, t, calm, labels: None }.draw(jw);
+    Figure { j, b: figure, mode: Mode::Active, lit: [made, false, made, false, false], r: 6.0 * m, t, calm, dim: 1.0, labels: None }.draw(jw);
     let star = vec2(figure.x, figure.y) + shape(j, plan(j).0[0]) * vec2(figure.w, figure.h);
 
     // the hold star: a gold ring fills round it
