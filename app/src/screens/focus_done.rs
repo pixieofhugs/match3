@@ -107,29 +107,54 @@ pub fn moon_line(p: &Progress) -> (f32, String) {
     (p.xp.saturating_sub(from) as f32 / (to - from).max(1) as f32, format!("full in {min} focused min"))
 }
 
-/// The badge takes a curved path beside the moves total. On exit or with Calm pages it rests in its row.
-fn level_flight(since: f32, settled: bool) -> f32 {
-    if settled { 1.0 } else { motion::in_out(motion::win(since, 0.32, 0.90)) }
+/// First the star fills out into a moon. Hold it full, pop the level out, then carry both to the row.
+fn level_reveal(since: f32) -> (f32, f32, f32) {
+    let grow = motion::in_out(motion::win(since, 0.18, 0.48));
+    let pop = motion::win(since, 0.86, 0.34);
+    let travel = motion::in_out(motion::win(since, 1.76, 0.74));
+    (grow, pop, travel)
 }
 
-fn level_indicator(progress: &Progress, spell: Vec2, row: Vec2, m: f32) {
+fn level_indicator(progress: &Progress, spell: Vec2, spell_radius: f32, row: Vec2, m: f32) {
+    let (since, leaving) = motion::arrival();
+    let (grow, pop, travel) = level_reveal(if leaving || motion::reduced() { f32::INFINITY } else { since });
+    if grow == 0.0 {
+        return; // the spell's own star is still showing
+    }
+
     let (fill, remaining) = moon_line(progress);
-    let level = progress.level().to_string();
+    let level = format!("level {}", progress.level());
     let detail = format!(" · {remaining}");
     let pen = Style::Body.px(14.0 * m).tint(LAMP);
     let level_w = measure(pen, &level);
     let (radius, gap) = (8.0 * m, 6.0 * m);
     let width = 2.0 * radius + gap + level_w + measure(pen, &detail);
     let end = row + vec2(radius - width * 0.5, 0.0);
-    let (since, leaving) = motion::arrival();
-    let t = level_flight(since, leaving || motion::reduced());
-    let bend = vec2(end.x - 44.0 * m, spell.y + 10.0 * m);
-    let moon = spell.lerp(bend, t).lerp(bend.lerp(end, t), t);
-    let r = radius * (2.0 - t);
-    ui::moon::draw(moon, r, fill);
-    let numeral = pen.drop(ui::text::Drop::Mana(1.5));
-    text_mid(numeral, &level, moon + vec2(r + gap, 0.0), 0.0);
-    text_mid(pen.tint(fade(LAMP, motion::win(t, 0.84, 0.16))), &detail, end + vec2(radius + gap + level_w, 0.0), 0.0);
+
+    let bounce = (pop * std::f32::consts::PI).sin().max(0.0);
+    let reveal_radius = 0.43 * spell_radius * grow * (1.0 + 0.16 * bounce);
+    let start = spell - vec2(0.0, 8.0 * m * motion::out(pop));
+    let bend = vec2(end.x - 42.0 * m, start.y + 12.0 * m);
+    let moon = start.lerp(bend, travel).lerp(bend.lerp(end, travel), travel);
+    let r = reveal_radius + (radius - reveal_radius) * travel;
+    ui::moon::draw(moon, r, 1.0 + (fill - 1.0) * travel);
+    // Soft crater shadows give the large, fully lit disc a lunar surface.
+    if travel < 1.0 {
+        for (x, y, size) in [(-0.46, -0.22, 0.14), (-0.26, -0.40, 0.07), (0.33, 0.35, 0.18)] {
+            let c = moon + vec2(x, y) * r;
+            ui::light::dot(c + vec2(0.0, 0.025 * r), size * r, fade(CREAM, 0.32 * (1.0 - travel)));
+            ui::light::dot(c, size * r, fade(MOON_NIGHT, 0.12 * (1.0 - travel)));
+        }
+    }
+    if pop > 0.0 {
+        let up = motion::out(pop);
+        let lift = vec2(0.0, (r + 8.0 * m) * up + 5.0 * m * bounce);
+        let beside = vec2(radius + gap + level_w * 0.5, 0.0);
+        let title_size = (22.0 + 7.0 * bounce) * m;
+        let title = pen.px(title_size + (pen.size - title_size) * travel).drop(ui::text::Drop::Mana(1.5));
+        text_mid(title.tint(fade(LAMP, up)), &level, moon + lift.lerp(beside, travel), 0.5);
+    }
+    text_mid(pen.tint(fade(LAMP, motion::win(travel, 0.84, 0.16))), &detail, end + vec2(radius + gap + level_w, 0.0), 0.0);
 }
 
 /// Local UTC offset in seconds, for the 6am day start.
@@ -382,7 +407,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     let centre = k.p(195.0, 128.0);
     spell(jw, centre, 54.0 * m, n, n, Spell::Lit, t, m);
     text(Style::BigNumber.px(26.0 * m).tint(STAR_GOLD), &format!("+{total} moves"), k.p(195.0, 222.0), 0.5);
-    level_indicator(&save.progress, centre, k.p(195.0, 242.0), m);
+    level_indicator(&save.progress, centre, 54.0 * m, k.p(195.0, 242.0), m);
     chibi::draw(bee, chibi::Act::FocusDone, k.r(7.0, 260.0, 210.0, 210.0));
     let say = k.r(186.0, 256.0, 188.0, 108.0);
     let words = super::body_charms::said();
@@ -544,7 +569,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
             text(pen, &say, vec2(cx, y(353.0) + pen.size), 0.5); // one line: shrinks past the ladder (text_box would wrap) (#1176)
         }
     }
-    level_indicator(&save.progress, sc, k.p(195.0, 389.0), m);
+    level_indicator(&save.progress, sc, SPELL.2 * m, k.p(195.0, 389.0), m);
 
     // Bumbleina cheering, and one message in her cloud; it takes a tap only when its message leads somewhere
     let her = k.r(HER.0, HER.1, HER.2, HER.3);
@@ -713,13 +738,13 @@ mod tests {
     }
 
     #[test]
-    fn level_badge_leaves_the_spell_once_and_settles_for_calm_or_exit() {
+    fn level_reveal_holds_the_full_moon_before_the_label_pops_and_travels() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(level_flight(0.0, false), 0.0);
-        let midway = level_flight(0.8, false);
-        assert!(midway > 0.0 && midway < 1.0);
-        assert_eq!(level_flight(1.3, false), 1.0);
-        assert_eq!(level_flight(0.0, true), 1.0);
+        assert_eq!(level_reveal(0.0), (0.0, 0.0, 0.0));
+        assert_eq!(level_reveal(0.75), (1.0, 0.0, 0.0));
+        assert_eq!(level_reveal(1.45), (1.0, 1.0, 0.0));
+        assert_eq!(level_reveal(2.6), (1.0, 1.0, 1.0));
+        assert_eq!(level_reveal(f32::INFINITY), (1.0, 1.0, 1.0));
     }
 
     #[test]
