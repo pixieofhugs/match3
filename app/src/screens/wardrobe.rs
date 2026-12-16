@@ -308,7 +308,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
     });
     match used {
         Some(i) if OUTFITS[i].1.is_none() => why_not("still being sewn \u{2728} coming later"),
-        Some(i) if !save.owns_outfit(i as u8) => why_not("the moth tailor sells it: find his cart on the map \u{2728}"),
+        Some(i) if !save.owns_outfit(i as u8) => why_not("the moth tailor sells it: find his cart on the isle \u{2728}"),
         // a new drop waits until the doors have opened
         Some(i) if i != wear && since > DONE => {
             CHANGE.set((wear, get_time()));

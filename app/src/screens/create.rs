@@ -9,7 +9,7 @@ use coven_meta::Save;
 pub(super) static TYPING: Local<Option<usize>> = Local::new(None);
 pub(super) const TITLES: [Title; 4] = [Title::Princess, Title::Prince, Title::Royal, Title::None];
 pub(super) const BLANK: &str = "Bumbleina";
-const NOT_OWNED: &str = "the moth tailor sells it: find his cart on the map \u{2728}";
+const NOT_OWNED: &str = "the moth tailor sells it: find his cart on the isle \u{2728}";
 /// Seconds until a held Backspace deletes again.
 static REPEAT: Local<f32> = Local::new(0.0);
 

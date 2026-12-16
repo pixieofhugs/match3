@@ -562,8 +562,9 @@ mod tests {
             assert_eq!(next(Main, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
+        assert_eq!(next(Main, OpenWardrobe, false), (Wardrobe, vec![])); // garden::back_to remembers Main
         // the places live in the isle (#578), and go back there
-        for (from, ev, to) in [(Isle, OpenGarden, GardenPlace), (Isle, OpenBarn, BarnPlace), (Isle, OpenCaves, CavesPlace), (Isle, OpenMoth, MothCart), (Isle, OpenKitchen, KitchenPlace), (Main | Isle, OpenWardrobe, Wardrobe), (Isle, OpenRecords, Records), (Isle, OpenResearch, Research)] {
+        for (from, ev, to) in [(Isle, OpenGarden, GardenPlace), (Isle, OpenBarn, BarnPlace), (Isle, OpenCaves, CavesPlace), (Isle, OpenMoth, MothCart), (Isle, OpenKitchen, KitchenPlace), (Isle, OpenWardrobe, Wardrobe), (Isle, OpenRecords, Records), (Isle, OpenResearch, Research)] {
             assert_eq!(next(from, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (from, vec![]));
         }
