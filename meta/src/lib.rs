@@ -45,6 +45,7 @@ pub mod reunion;
 pub mod satchel;
 pub mod shelf;
 pub mod shop;
+pub mod starlight;
 pub mod task_lines;
 pub mod sim;
 pub mod today;
@@ -261,6 +262,9 @@ pub struct Save {
     /// What she has bought from the moth tailor (#913). Old files start with nothing bought.
     #[serde(default, skip_serializing_if = "shop::Shop::is_empty")]
     pub shop: shop::Shop,
+    /// The season's constellation path (#1380). Old files start with it dark.
+    #[serde(default, skip_serializing_if = "starlight::Starlight::is_dark")]
+    pub starlight: starlight::Starlight,
 }
 
 /// The record drop's own roll: salted so it is not tied to the seed's (a shared roll reached only some seeds).
@@ -314,7 +318,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, starlight: Default::default(), shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s.sync_shelf();
         s
@@ -491,6 +495,9 @@ impl Save {
             }
         }
         xp::grant_xp(self, min * xp::XP_PER_MINUTE);
+        if min > 0 {
+            self.starlight_credit(min, bonus::day(now, local_offset));
+        }
         if spell && min > 0 {
             self.body_charms.spell_done(); // star 2 lights whatever the tick count (#1468)
         }

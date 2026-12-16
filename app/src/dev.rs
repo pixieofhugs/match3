@@ -134,6 +134,8 @@ knobs! {
     mint = "SIGILS_MINT",
     /// `SIGILS_MOTH=n` gives n starshine, for the moth tailor's cart (`SIGILS_SCREEN=moth`; `SIGILS_DAY=3` advances his stock).
     moth = "SIGILS_MOTH",
+    /// `SIGILS_STARLIGHT=n` lights the season's path with n paid focus minutes (`SIGILS_SCREEN=moth`, then tap the starlight locket).
+    starlight = "SIGILS_STARLIGHT",
     /// `SIGILS_MOVES=n` leaves n moves on the board.
     moves = "SIGILS_MOVES",
     /// `SIGILS_NO_ACCESS=1` shows the permission cards, which desktop otherwise counts as granted.
@@ -357,6 +359,9 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     }
     if let Some(n) = num(&dev().moth) {
         save.starshine = n;
+    }
+    if let Some(n) = num(&dev().starlight) {
+        save.starlight_credit(n, today(now));
     }
     if let Some(ms) = num(&dev().melt) {
         screens::caves::pin_moment(ms as f32 / 1000.0);

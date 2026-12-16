@@ -77,6 +77,11 @@ pub fn back() -> bool {
     true
 }
 
+/// Lets go of the plate (a slip another page drew has closed or bought).
+pub(super) fn unhold() {
+    HOLD.set(None);
+}
+
 /// The jars never outlive a visit: arriving afresh at the cart or barn finds them shut.
 pub fn arrive(from: Screen, to: Screen) {
     if from != to && matches!(to, Screen::MothCart | Screen::BarnPlace) {
@@ -96,7 +101,7 @@ fn hold_step(start: Option<f64>, pressing: bool, now: f64) -> (Option<f64>, f32,
 }
 
 /// Grants `item` and writes its `pretend_spend` line: the item, its price and (the log's own stamp) the time.
-fn grant(save: &mut Save, item: &Item) {
+pub(super) fn grant(save: &mut Save, item: &Item) {
     save.credit_starshine(item.starshine);
     crate::log::log("pretend_spend", &format!("item={} price={}", item.id, price(item)));
 }
@@ -166,7 +171,7 @@ fn shelves(kit: &Kit, k: &Mock) {
 
 /// What the checkout slip did this frame.
 #[derive(PartialEq, Debug)]
-enum Slip {
+pub(super) enum Slip {
     Open,
     Closed,
     Bought,
@@ -174,7 +179,7 @@ enum Slip {
 
 /// The pretend checkout for any `item`: a cream paper slip with its name, `art` (drawn standing on a base point, given a
 /// height), what she gets and the price, and a plate to hold for a second. Never a copy of a store's sheet.
-fn slip(kit: &Kit, k: &Mock, item: &Item, title: &str, art: &dyn Fn(Vec2, f32)) -> Slip {
+pub(super) fn slip(kit: &Kit, k: &Mock, item: &Item, title: &str, art: &dyn Fn(Vec2, f32)) -> Slip {
     let (jw, m, now) = (kit.jw, k.m, get_time());
     // the paper sits tilted −1.5° (#1378); its writing stays straight
     let paper = k.r(40.0, 250.0, 310.0, 380.0);
@@ -195,10 +200,12 @@ fn slip(kit: &Kit, k: &Mock, item: &Item, title: &str, art: &dyn Fn(Vec2, f32)) 
     let ink = Style::Heading.px(23.0 * m).tint(PLUM);
     text(ink, title, k.p(195.0, 303.0), 0.5);
     art(k.p(195.0, 480.0), 130.0 * m);
-    let gold = Style::Body.px(20.0 * m).tint(BRASS_LO);
-    let x = k.p(195.0, 0.0).x - (measure(gold, &item.starshine.to_string()) + 22.0 * m) / 2.0;
-    icon::shard(vec2(x + 8.0 * m, k.p(0.0, 513.0).y), 8.0 * m, false, 1.0);
-    text_mid(gold, &item.starshine.to_string(), vec2(x + 22.0 * m, k.p(0.0, 513.0).y), 0.0);
+    if item.starshine > 0 {
+        let gold = Style::Body.px(20.0 * m).tint(BRASS_LO);
+        let x = k.p(195.0, 0.0).x - (measure(gold, &item.starshine.to_string()) + 22.0 * m) / 2.0;
+        icon::shard(vec2(x + 8.0 * m, k.p(0.0, 513.0).y), 8.0 * m, false, 1.0);
+        text_mid(gold, &item.starshine.to_string(), vec2(x + 22.0 * m, k.p(0.0, 513.0).y), 0.0);
+    }
     text(Style::Handwriting.px(34.0 * m).tint(PLUM), &price(item), k.p(195.0, 555.0), 0.5);
     text(Style::Small.px(12.0 * m).tint(fade(PLUM, 0.65)), "pretend \u{b7} no real money moves", k.p(195.0, 592.0), 0.5);
     if RoundButton::close(k.p(332.0, 246.0)).draw(jw).tapped {
