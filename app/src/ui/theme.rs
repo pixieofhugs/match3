@@ -21,6 +21,12 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
     Color::new(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1.0)
 }
 
+/// Night glass lit by its mana colour, with a pale reflection from the upper left.
+pub fn mana_glass(gem: usize, tint: f32, reflection: f32) -> Color {
+    let body = mix(NIGHT_FACE, crate::jewel::GEMS[gem], tint);
+    mix(body, crate::jewel::LIGHT[gem], reflection)
+}
+
 // Night ground and panels
 pub const NIGHT: Color = hex(0x1b1033);
 pub const TILE: Color = hex(0x2c1d52);

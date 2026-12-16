@@ -1089,7 +1089,7 @@ pub(crate) fn packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: f32, seed: cove
         let h = set.bloom_h_fit(i, 50.0 * s, 51.0 * s);
         set.draw(i, Stage::Bloom, c + vec2(0.0, 9.0 * s + h * 0.5), h);
     } else {
-        icon::draw(Icon::Seeds, c + vec2(0.0, 9.0 * s), 28.0 * s, SHEET_INK);
+        icon::draw(Icon::Seeds, c + vec2(0.0, 9.0 * s), 28.0 * s, SILVER);
     }
     crate::ui::plant_fx::packet_flap(jw, c, s, dye, foil, open);
 }

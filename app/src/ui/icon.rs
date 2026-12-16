@@ -6,7 +6,7 @@ use crate::jewel::{draw_circle, draw_circle_lines, sparkle, Jewels, GEMS, LIGHT,
 use macroquad::prelude::*;
 use crate::stage::{draw_mesh, draw_line, draw_rectangle, draw_triangle};
 use crate::ui::text::{text, Drop, Style};
-use crate::ui::theme::{fade, mix, ART_OUTLINE, CREAM, CREAM_GLOW, CREAM_PALE, GLOW_LAVENDER, LAMP, NIGHT_DISC, SHARD_FACET, SHARD_RIM, SILVER};
+use crate::ui::theme::{fade, mana_glass, mix, ART_OUTLINE, CREAM, CREAM_GLOW, CREAM_PALE, GLOW_LAVENDER, LAMP, NIGHT_DISC, SHARD_FACET, SHARD_RIM, SILVER};
 pub use coven_meta::body_charm::Glyph;
 use std::f32::consts::TAU;
 
@@ -255,14 +255,16 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
         }
     };
 
-    // A cut gem has a broad table for the glyph and a narrow bevel that catches the moon at the upper left.
+    // The broad face under the glyph is night glass. The cut edges return the gem's colour to the rim.
     jw.glow(c, r * 1.45 * k, col.with_alpha(0.7));
     let ring: Vec<Vec2> = pts.iter().map(|&p| at(p)).collect();
-    let table = |p: Vec2| c + (p - c) * 0.78 - vec2(0.025, 0.04) * r * k;
-    let shade = mix(col, ART_OUTLINE, 0.52);
+    let radius = r * k;
+    let moonward = vec2(-0.6, -0.8);
+    let table = |p: Vec2| c + (p - c) * 0.81 + moonward * (0.035 * radius);
     let face = |p: Vec2| {
-        let lightward = ((p - c) / (r * k)).dot(vec2(-0.6, -0.8));
-        mix(mix(col, ART_OUTLINE, 0.35), mix(col, light, 0.45), (0.48 + 0.48 * lightward).clamp(0.0, 1.0))
+        let pos = (p - c) / radius;
+        let lip = (0.5 + 0.5 * pos.dot(moonward)).clamp(0.0, 1.0);
+        mana_glass(g, 0.19 + 0.33 * lip, 0.32 * lip.powi(5))
     };
     let vertex = |p: Vec2, color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, color);
     let mut vertices = Vec::with_capacity(5 * n + 1);
@@ -271,14 +273,16 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
         let (a, b) = (ring[i], ring[(i + 1) % n]);
         let (ia, ib) = (table(a), table(b));
         let normal = ((a + b) * 0.5 - c).normalize_or_zero();
-        let lit = (0.5 + 0.5 * normal.dot(vec2(-0.6, -0.8))).powi(2);
-        let facet = mix(shade, light, lit * 0.9);
+        let lit = (0.5 + 0.5 * normal.dot(moonward)).powi(2);
+        let outer = mana_glass(g, 0.62, 0.12 + 0.58 * lit);
+        let inner = mana_glass(g, 0.25 + 0.48 * lit, 0.16 * lit);
         let j = vertices.len() as u16;
-        vertices.extend([vertex(a, facet), vertex(b, facet), vertex(ib, facet), vertex(ia, facet)]);
+        vertices.extend([vertex(a, outer), vertex(b, outer), vertex(ib, inner), vertex(ia, inner)]);
         indices.extend([j, j + 1, j + 2, j, j + 2, j + 3]);
     }
     let centre = vertices.len() as u16;
-    vertices.push(vertex(c, face(c)));
+    let reflection = c + moonward * (0.34 * radius);
+    vertices.push(vertex(reflection, mana_glass(g, 0.60, 0.14)));
     for (i, &p) in ring.iter().enumerate() {
         let q = table(p);
         vertices.push(vertex(q, face(q)));
@@ -286,7 +290,7 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
     }
     draw_mesh(&Mesh { vertices, indices, texture: None });
 
-    // the dark outline with a thin white rim inside it (round joins)
+    // A mana-coloured rim and a narrow silver core, as on the spell plate.
     let stroke = |poly: &[Vec2], w: f32, colr: Color, closed: bool| {
         let segs = if closed { poly.len() } else { poly.len() - 1 };
         for i in 0..segs {
@@ -297,8 +301,8 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
             draw_circle(p.x, p.y, w / 2.0, colr);
         }
     };
-    stroke(&ring, 4.0 * k, ART_OUTLINE, true);
-    stroke(&ring, 1.6 * k, WHITE.with_alpha(0.9), true);
+    stroke(&ring, 2.8 * k, mix(col, light, 0.60), true);
+    stroke(&ring, 0.95 * k, mix(light, WHITE, 0.72), true);
 
     // the glyph, bold white over a faint dark drop shadow
     let (lines, fills) = glyph(icon);

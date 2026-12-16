@@ -388,8 +388,9 @@ fn plate_glass(r: Rect, gem: usize, on: f32) {
             let y = r.y + r.h * depth;
             let distance = vec2(x - (r.x + radius), y - r.center().y).length();
             let pool = (1.0 - distance / (3.0 * radius)).clamp(0.0, 1.0);
-            let glass = mix(NIGHT_FACE, GEMS[gem], 0.035 + on * (0.08 + 0.36 * pool * pool));
-            let mut color = mix(glass, LIGHT[gem], lip * (0.06 + 0.32 * on) * (1.0 - 0.65 * u));
+            let tint = 0.035 + on * (0.08 + 0.36 * pool * pool);
+            let reflection = lip * (0.06 + 0.32 * on) * (1.0 - 0.65 * u);
+            let mut color = mana_glass(gem, tint, reflection);
             if sweeping {
                 // The arrival reflection travels under the lettering and fades out against the curved ends.
                 let centre = 1.4 * sweep - 0.2 + 0.08 * (0.5 - depth);
