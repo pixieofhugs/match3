@@ -65,11 +65,39 @@ def hills():
 def road():
     """stepping stones of light: the side door, the garden gate, up to the barn and the cart, the caves, the castle"""
     d = ("M240,782 C262,786 268,790 286,786 "                 # door to the garden gate
-         "C350,760 370,620 330,520 C320,500 300,490 280,488 "  # up past the garden to the barn's rise
+         "C384,776 384,640 344,530 C330,500 306,488 280,488 "  # up past the garden to the barn's rise
          "C220,476 170,476 130,474 "                           # along the rise to the cart
          "C50,472 22,440 22,390 C22,340 32,306 50,292 C86,280 122,282 156,286 "    # up into the far hills by the caves
          "C230,270 270,220 296,176")                           # and on up to the castle
-    return f'<path d="{d}" stroke="{GOLD}" stroke-opacity=".6" stroke-width="2" stroke-dasharray="0.1 8" stroke-linecap="round" fill="none"/>'
+    return star_path(d)
+
+
+def star_path(d, gap=15.0):
+    """little gold stars laid along the road, every `gap` px, a big and a small in turn (thin stars, never the fat starshine shard)"""
+    nums = [float(v) for v in d.replace("M", " ").replace("C", " ").replace(",", " ").split()]
+    pts = list(zip(nums[0::2], nums[1::2]))
+    samples, p0 = [], pts[0]
+    for i in range(1, len(pts), 3):
+        c1, c2, p1 = pts[i:i + 3]
+        for k in range(0, 60):
+            u = k / 60
+            samples.append(tuple((1-u)**3*a + 3*(1-u)**2*u*b + 3*(1-u)*u*u*c + u**3*e for a, b, c, e in zip(p0, c1, c2, p1)))
+        p0 = p1
+    samples.append(p0)
+    out, run, last = "", 0.0, samples[0]
+    n = 0
+    for q in samples[1:]:
+        run += math.dist(last, q)
+        last = q
+        if run >= gap:
+            run = 0.0
+            r = 4.2 if n % 2 == 0 else 2.8
+            x, y = q
+            out += (f'<path d="M{x:.1f},{y-r:.1f} L{x+r*.22:.1f},{y-r*.22:.1f} L{x+r:.1f},{y:.1f} L{x+r*.22:.1f},{y+r*.22:.1f} '
+                    f'L{x:.1f},{y+r:.1f} L{x-r*.22:.1f},{y+r*.22:.1f} L{x-r:.1f},{y:.1f} L{x-r*.22:.1f},{y-r*.22:.1f} Z" '
+                    f'fill="{GOLD}" opacity="{.9 if n % 2 == 0 else .6}"/>')
+            n += 1
+    return f'<g filter="url(#glow)">{out}</g>'
 
 
 def room(x, y, w, h, icon, iw, name, status=None, col=SILVER_LO, glow=False):
