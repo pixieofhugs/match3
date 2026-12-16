@@ -130,8 +130,8 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             evs.extend(ev);
         }
         Screen::Settings => {
-            let (on, mut teach, mut calm, mut facedown) = ((if save.deep { &save.allow } else { &save.apps }).iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
-            evs.extend(screens::settings::draw(kit, &mut save.sounds, &mut teach, &mut calm, &mut facedown, save.deep, &me.name, on, save.body_charms.garland.len(), access.check(get_time(), platform::has_usage_access)));
+            let (on, mut teach, mut calm, mut facedown, mut mood) = ((if save.deep { &save.allow } else { &save.apps }).iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown, save.mood.on == Some(true));
+            evs.extend(screens::settings::draw(kit, &mut save.sounds, &mut teach, &mut calm, &mut facedown, &mut mood, save.deep, &me.name, on, save.body_charms.garland.len(), access.check(get_time(), platform::has_usage_access)));
             if teach != save.tutorial {
                 tutorial::set(save, teach);
                 store.write(save);
@@ -144,12 +144,19 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 save.facedown = facedown;
                 store.write(save);
             }
+            if mood != (save.mood.on == Some(true)) {
+                save.mood.answer(mood);
+                store.write(save);
+            }
         }
         Screen::FocusSetup => {
             let deep = save.deep;
             let granted = access.check(get_time(), platform::has_usage_access);
-            let bell_offer = save.bell_offer;
+            let (bell_offer, mood) = (save.bell_offer, save.mood.clone());
             let ev = screens::focus_setup::draw(kit, focus_pick, save, clock.now, granted, labels);
+            if save.mood != mood {
+                store.write(save); // her answer and her pick survive a kill before Begin (#1472)
+            }
             if save.deep != deep {
                 store.write(save); // the mode and its first allow-list survive a kill before Begin
             }

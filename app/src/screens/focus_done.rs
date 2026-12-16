@@ -324,6 +324,8 @@ pub fn taught(save: &mut Save) {
 }
 
 /// Today's journey line, held so it stays up for the whole break (#1470).
+/// Her once-a-week gentle line after sad days (#1472), held for the rest of the break.
+static TRUST_LINE: Local<Option<(u64, [&'static str; 2])>> = Local::new(None);
 static JOURNEY_LINE: Local<Option<(u64, &'static str)>> = Local::new(None);
 
 /// The journey whose full-garland question ("is one a habit now?") is up (#1085).
@@ -457,6 +459,15 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     });
     if let (Some((_, l)), None, false, true) = (today, &offer, first, tapped_nothing) {
         words = vec![l, "what sounds good?"];
+    }
+    let trust = TRUST_LINE.get().filter(|l| l.0 == day).or_else(|| {
+        let l = (offer.is_none() && !first && !wake_now && save.news().is_empty() && tapped_nothing).then(|| save.mood.trust_line(day)).flatten()?;
+        store.write(save);
+        TRUST_LINE.set(Some((day, l)));
+        Some((day, l))
+    });
+    if let (Some((_, l)), None, false, true) = (trust, &offer, first, tapped_nothing) {
+        words = vec![l[0], l[1], "what sounds good?"];
     }
     cloud(&k, say, &words, say.y + 19.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)));
     let charms = save.session_charms(at, off);
