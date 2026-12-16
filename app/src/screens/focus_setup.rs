@@ -71,6 +71,8 @@ const WARD_Y: f32 = 577.0;
 /// Bumbleina at the top left, and the cloud to her right (x, y, w, h). The charm garland (#898) hangs under the ward.
 pub const BEE: [f32; 4] = [-4.0, 63.0, 134.0, 165.0];
 const CLOUD: [f32; 4] = [142.0, 112.0, 238.0, 46.0];
+/// The cloud's (y, h) when it holds two lines: it ends above the spell pill at y 176.
+const CLOUD_TWO: [f32; 2] = [108.0, 64.0];
 /// The usage-access card (x, y, w, h); its whole face opens settings.
 const CARD: [f32; 4] = [16.0, 690.0, 358.0, 72.0]; // clears the garland's labels (#1178)
 /// The seal link's baseline, in the card's slot when the card is gone.
@@ -145,10 +147,12 @@ fn ward_reveal(t: f32, reduced: bool) -> f32 {
 
 /// What each colour leans a session toward (#440), in her words, by `GEM_NAMES` order.
 const LEAN: [&str; 6] = ["a special gift", "a perfect dish", "golden eggs", "a shimmer bloom", "a bright idea", "a shimmer crystal"];
+/// The same finds as plurals, for the runes' second line: "twice the perfect dishes".
+const LEANS: [&str; 6] = ["special gifts", "perfect dishes", "golden eggs", "shimmer blooms", "bright ideas", "shimmer crystals"];
 
 /// The colour poured, if the mana for it is still there.
 fn attuned(save: &Save) -> Option<usize> {
-    ATTUNE.get().filter(|&g| woken(save, Wake::Ward) && save.garden.mana[g] >= coven_meta::garden::POUR)
+    ATTUNE.get().filter(|&g| woken(save, Wake::Runes) && save.garden.mana[g] >= coven_meta::garden::POUR)
 }
 
 /// Where slot `j` of `slots` hangs (its hook, then its charm's centre), in mock px.
@@ -354,6 +358,8 @@ pub struct FocusPick {
     pub glide: Option<u32>,
     /// The next session is the journey's setting-up spell (#1468).
     pub spell: bool,
+    /// How full the vow's held breath is (#1467); letting go keeps it.
+    pub vow: f32,
 }
 
 impl FocusPick {
@@ -436,14 +442,27 @@ fn chip(k: &Mock, save: &Save, cy: f32) -> bool {
 /// The setting-up spell's dial length.
 const SPELL_MINS: u32 = 10;
 
+/// One frame of the vow's hold: it fills while held and makes the vow when full. True the frame it is made.
+fn hold_vow(pick: &mut FocusPick, save: &mut Save, held: bool, dt: f32) -> bool {
+    pick.vow = sweep::fill_step(pick.vow, held, dt);
+    let made = pick.vow >= 1.0 && save.vow_asked();
+    if made {
+        save.vow_body();
+    }
+    made
+}
+
 /// "your setting-up spell": a pill by Bumbleina, gold-lined and glowing once picked. True on a tap.
-fn spell_pill(k: &Mock, jw: &Jewels, on: bool, t: f32, label: &str) -> bool {
+fn spell_pill(k: &Mock, jw: &Jewels, on: bool, t: f32, label: &str, fill: f32) -> bool {
     let (m, r) = (k.m, k.r(150.0, 176.0, 226.0, 38.0));
     if on {
         jw.glow(r.center(), 120.0 * m, fade(LAMP, 0.18 + 0.06 * (t * 2.0).sin()));
     }
     sv(r, r.h / 2.0, m);
-    outline(&rrect_points(r, r.h / 2.0), 1.8 * m, if on { STAR_GOLD } else { fade(SILVER, 0.5) });
+    let rim = rrect_points(r, r.h / 2.0);
+    outline(&rim, 1.8 * m, if on { STAR_GOLD } else { fade(SILVER, 0.5) });
+    // the held breath: a gold ring fills round the pill
+    crate::blockers::polyline(&rim[..((rim.len() as f32 * fill) as usize).min(rim.len())], 3.5 * m, STAR_GOLD);
     let pen = Style::Body.px(14.0 * m).tint(if on { STAR_GOLD } else { SILVER });
     text(pen, label, vec2(r.center().x + 8.0 * m, r.center().y + 5.0 * m), 0.5);
     for (j, dx) in [(0.0, 16.0), (1.7, 211.0)] {
@@ -464,21 +483,23 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     let chip_on = !simple && woken(save, Wake::Charms); // #1304: the task chip comes with the Charms locket
     let lay = lay(simple, chip_on);
     let says_ward = save.ladder && !simple && coven_meta::tutorial::due(save, "wake:ward"); // her one line, once
+    let rune_line = runes_line(save); // #1460: the picker's first visit says what a poured colour is for
     let t0 = says_ward.then(|| WARD_IN.get().unwrap_or(now));
     WARD_IN.set(t0);
     let reveal = t0.map_or(1.0, |t0| ward_reveal(now - t0, crate::ui::motion::reduced()));
     let mut ev = (header(jw, &k, "focus", true, None) && go).then_some(Event::Back);
     // Bumbleina hovering at the top, her cloud under her
     chibi::draw(bee, chibi::Act::FocusSetup, k.r(BEE[0], BEE[1], BEE[2], BEE[3]));
-    let cloud_r = k.r(CLOUD[0], CLOUD[1], CLOUD[2], CLOUD[3]);
     let pour = attuned(save);
     let lean = pour.map(|g| format!("let's focus for {}!", LEAN[g]));
-    let line = if says_ward {
-        coven_meta::copy::wake::WARD
-    } else {
-        lean.as_deref().unwrap_or(if save.deep { "only the good stuff, okay?" } else { "let's focus together!" })
+    let lines: Vec<&str> = match &rune_line {
+        _ if says_ward => vec![coven_meta::copy::wake::WARD],
+        Some(l) if pour.is_none() => l.iter().map(String::as_str).collect(),
+        _ => vec![lean.as_deref().unwrap_or(if save.deep { "only the good stuff, okay?" } else { "let's focus together!" })],
     };
-    super::cloud(&k, cloud_r, &[line], cloud_r.y + 12.0 * m, super::her_face().unwrap_or(k.p(60.0, 130.0)));
+    let (cy, ch) = if lines.len() > 1 { (CLOUD_TWO[0], CLOUD_TWO[1]) } else { (CLOUD[1], CLOUD[3]) }; // two lines grow the cloud
+    let cloud_r = k.r(CLOUD[0], cy, CLOUD[2], ch);
+    super::cloud(&k, cloud_r, &lines, cloud_r.y + 12.0 * m, super::her_face().unwrap_or(k.p(60.0, 130.0)));
 
     // the spell to come, unlit: a full turn is an hour, one waiting star a minute clockwise from the top
     let (sc, rad) = (k.p(195.0, DIAL_Y), 104.0 * m);
@@ -486,7 +507,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     // a drag starts only on a real press in the ring band (not a finger still down from the tap that opened this
     // screen); macroquad keeps the emulated mouse down after a cancelled touch, so no touches means lifted
     let down = is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty());
-    let on_rune = !simple && (0..6).any(|i| (pointer() - parts::spell_rune_at(sc, rad, i)).length() < 26.0 * m);
+    let on_rune = woken(save, Wake::Runes) && (0..6).any(|i| (pointer() - parts::spell_rune_at(sc, rad, i)).length() < 26.0 * m);
     pick.turning = down && (pick.turning || pressed() && go && !on_rune && (0.55..1.45).contains(&(d.length() / rad)));
     if pick.turning {
         control::claim_press();
@@ -503,8 +524,8 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
         start.map(|s| (1.0 - (now - s) / POP_SECS).max(0.0))
     });
     parts::spell(jw, sc, rad, n as usize, 0, parts::Spell::Dial { socks: lit, pop }, now, m);
-    if !simple {
-        runes(jw, save, sc, rad, go, now, m); // the attune picker waits for the Ward too (#1134)
+    if woken(save, Wake::Runes) {
+        runes(jw, save, sc, rad, go, now, m); // the attune picker waits for her first lucky moment (#1460)
     }
     // the break: one moon a minute, no words
     waning_moons(k.p(195.0, lay.moons), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
@@ -514,13 +535,14 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     }
     // the journey's setting-up spell (#1468), offered until it's done: it winds the dial to 10 and tells Begin
     if save.vow_asked() {
-        // #1469: the first focus asks Body's vow; it arms that focus as the setting-up spell. shortcut: a tap until #1467's hold
-        if spell_pill(&k, jw, false, now, "I'll notice my body") && go {
-            save.vow_body();
+        // #1469: the first focus asks Body's vow, held like a journey's (#1467); it arms that focus as the setting-up spell
+        let held = go && sweep::held_on(k.r(150.0, 176.0, 226.0, 38.0).center(), 70.0 * m);
+        spell_pill(&k, jw, false, now, if pick.vow > 0.0 { "keep holding..." } else { "hold: I'll notice my body" }, pick.vow);
+        if hold_vow(pick, save, held, get_frame_time()) {
             (pick.spell, pick.minutes, pick.glide) = (true, SPELL_MINS, None);
         }
     } else if save.spell_offered() {
-        if spell_pill(&k, jw, pick.spell, now, "your setting-up spell") && go {
+        if spell_pill(&k, jw, pick.spell, now, "your setting-up spell", 0.0) && go {
             pick.spell = !pick.spell;
             if pick.spell {
                 (pick.minutes, pick.glide) = (SPELL_MINS, None);
@@ -587,8 +609,21 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
         if says_ward {
             coven_meta::tutorial::seen(save, "wake:ward");
         }
+        if rune_line.is_some() {
+            coven_meta::tutorial::seen(save, "wake:runes");
+        }
     }
     ev
+}
+
+/// Her one line the first time the picker shows: what pouring the colour of her first lucky moment makes likelier.
+fn runes_line(save: &Save) -> Option<[String; 2]> {
+    let g = save.luck.first_lucky(!save.garden.shimmers.is_empty())? as usize;
+    (save.ladder && woken(save, Wake::Runes) && coven_meta::tutorial::due(save, "wake:runes")).then(|| rune_words(g))
+}
+
+fn rune_words(g: usize) -> [String; 2] {
+    [format!("a focus poured with {}", coven_meta::garden::name(g as u8)), format!("twice the {} \u{2728}", LEANS[g])]
 }
 
 /// The six runes as the picker (#449): unattuned ones breathe a faint ring, the poured one glows and the empty glass
@@ -602,6 +637,7 @@ fn runes(jw: &Jewels, save: &Save, sc: Vec2, rad: f32, taps: bool, now: f32, m: 
         let p = parts::spell_rune_at(sc, rad, i);
         if poured == Some(i) {
             parts::attuned_rune(jw, p, i, m, now);
+            crate::ui::icon::reward(jw, i, p + (p - sc).normalize_or_zero() * 50.0 * m, 17.0 * m, now);
         } else if poured.is_none() {
             let b = 0.5 + 0.5 * (now * 1.6 + i as f32 * 0.9).sin();
             outline(&circle_pts(p, (23.0 + 3.0 * b) * m, 32), 1.2 * m, fade(GEMS[i], 0.35 + 0.3 * b));
@@ -716,6 +752,19 @@ mod tests {
     }
 
     #[test]
+    fn the_vow_needs_a_full_hold_and_letting_go_keeps_the_fill() {
+        let _serial = crate::ui::local::serial();
+        let (mut save, mut pick) = (Save::new(), FocusPick::default());
+        assert!(save.vow_asked());
+        assert!(!hold_vow(&mut pick, &mut save, true, sweep::HOLD_SECS / 2.0), "half a hold is no vow");
+        assert!(!hold_vow(&mut pick, &mut save, false, 9.0), "letting go keeps the fill, makes nothing");
+        assert!((pick.vow - 0.5).abs() < 1e-6);
+        assert!(save.vow_asked());
+        assert!(hold_vow(&mut pick, &mut save, true, sweep::HOLD_SECS / 2.0));
+        assert!(!save.vow_asked() && save.spell_offered());
+    }
+
+    #[test]
     fn a_fresh_save_that_taps_plain_begin_still_gets_bodys_setting_up_spell() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
@@ -780,16 +829,38 @@ mod tests {
     }
 
     #[test]
-    fn the_simple_screen_pours_nothing_until_the_ward_wakes() {
+    fn nothing_pours_until_the_runes_wake() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.garden.mana = [9; 6];
         save.ladder = true;
         ATTUNE.set(Some(1)); // a pour left over from a picker she cannot see yet
-        assert_eq!(attuned(&save), None, "no rune, no \u{b7} cost, no lean line while simple");
-        save.woke.push(Wake::Ward);
+        assert_eq!(attuned(&save), None, "no rune, no \u{b7} cost, no lean line before her first lucky moment");
+        save.woke.push(Wake::Runes);
         assert_eq!(attuned(&save), Some(1));
         ATTUNE.set(None);
+    }
+
+    #[test]
+    fn the_runes_wake_after_the_first_lucky_moment_and_say_its_colour() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::fresh();
+        let day = 10;
+        assert!(!coven_meta::wake::due(&save, Wake::Runes, day), "hidden before the first lucky moment");
+        assert!(runes_line(&save).is_none());
+        assert!(save.luck.roll_perfect(0), "a roll of 0 always lands");
+        assert!(coven_meta::wake::due(&save, Wake::Runes, day));
+        assert!(!woken(&save, Wake::Runes), "due is not woken: the ladder still hides the runes");
+        save.woke.push(Wake::Runes);
+        let line = runes_line(&save).unwrap().join(" ");
+        assert!(line.contains(coven_meta::garden::name(1)) && line.contains(LEANS[1]));
+        // shortcut: 7 px a char stands in for Speech at 14 px (fonts need a GL context; the widest hand averages 6.4); re-measure if a hand is swapped
+        for w in (0..6).flat_map(rune_words) {
+            assert!(w.chars().count() as f32 * 7.0 <= CLOUD[2] * 0.85, "{w:?} overflows the cloud");
+        }
+        const { assert!(CLOUD_TWO[0] + CLOUD_TWO[1] < 176.0, "the two-line cloud clears the spell pill") };
+        coven_meta::tutorial::seen(&mut save, "wake:runes");
+        assert!(runes_line(&save).is_none(), "said once");
     }
 
     #[test]

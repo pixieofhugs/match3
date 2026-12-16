@@ -9,6 +9,17 @@ pub fn ran_out(prev: Option<Phase>, now: Phase, ended: bool) -> bool {
     prev == Some(Phase::Focusing) && now != Phase::Focusing && !ended
 }
 
+/// Stars a `mins`-minute spell weaves per focused minute (#1525): a short spell lights one every 30 s so its star
+/// still looks good, from 15 minutes up one a minute. Visual only: pay stays per minute.
+pub fn stars_per_min(mins: usize) -> usize {
+    if mins < 15 { 2 } else { 1 }
+}
+
+/// Stars in a `mins`-minute spell: the fewest any spell has is 10.
+pub fn stars_for(mins: usize) -> usize {
+    mins.max(1) * stars_per_min(mins)
+}
+
 /// A frame gap long enough that the app was backgrounded, not just slow (#105).
 pub fn backgrounded(last: u64, now: u64) -> bool {
     now.saturating_sub(last) > 2
@@ -191,6 +202,17 @@ impl Session {
         self.paused_since.is_some() && self.ended.is_none()
     }
 
+    /// The spell's star count (`stars_for` its minutes).
+    pub fn stars(&self) -> usize {
+        stars_for((self.focus_secs / 60) as usize)
+    }
+
+    /// Stars lit so far: one per 30 s of focus on a short spell, one per minute on a longer one.
+    pub fn lit_stars(&self, now: u64) -> usize {
+        let step = 60 / stars_per_min((self.focus_secs / 60) as usize) as u64;
+        ((self.active_secs(now).min(self.focus_secs) / step) as usize).min(self.stars())
+    }
+
     /// Whole focused minutes so far (breaks add nothing).
     pub fn earned_min(&self, now: u64) -> u32 {
         (self.active_secs(now).min(self.focus_secs) / 60) as u32
@@ -360,6 +382,14 @@ mod tests {
 
     const T0: u64 = 1_000_000;
     const P: Preset = DEFAULT_PRESET;
+
+    #[test]
+    fn a_30s_tick_lights_the_next_star_on_a_short_spell() {
+        let mut s = Session::start(T0, Preset { focus_min: 5, break_min: 1 });
+        assert_eq!((s.stars(), s.lit_stars(T0 + 29), s.lit_stars(T0 + 30), s.lit_stars(T0 + 60)), (10, 0, 1, 2));
+        s.focus_secs = 15 * 60;
+        assert_eq!((s.stars(), s.lit_stars(T0 + 59), s.lit_stars(T0 + 60), s.lit_stars(T0 + 99_999)), (15, 0, 1, 15));
+    }
 
     #[test]
     fn setting_the_clock_back_keeps_the_earned_minutes() {

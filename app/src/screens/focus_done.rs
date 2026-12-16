@@ -265,13 +265,24 @@ fn cloud_says(leveled: &[Row], caves_up: bool, blooms: usize, early: bool, task_
 }
 
 /// What an attuned focus found (#449) as its charm, ringed and lit in its colour; veiled like the lockets until the seal (#1135).
-fn find_charm(found: Option<(coven_meta::focus::Find, u8)>, waiting: bool, c: Vec2, r: f32) -> Option<(Locket<'static>, icon::Stars, Event)> {
+fn find_charm<'a>(found: Option<(coven_meta::focus::Find, u8)>, label: &'a str, waiting: bool, c: Vec2, r: f32) -> Option<(Locket<'a>, icon::Stars, Event)> {
     let (find, g) = found?;
-    let (label, face, go) = match find {
-        coven_meta::focus::Find::Bloom => ("shimmer bloom!", icon::Stars::Leaf, Event::Garden),
-        coven_meta::focus::Find::Study => ("bright idea!", icon::Stars::House, Event::OpenResearch),
+    let (face, go) = match find {
+        coven_meta::focus::Find::Bloom => (icon::Stars::Leaf, Event::Garden),
+        coven_meta::focus::Find::Study => (icon::Stars::House, Event::OpenResearch),
     };
     Some((Locket::new(c, r, g as usize).lit(true).dim(waiting).label(label), face, go))
+}
+
+/// The find charm's caption names the colour poured: "mint shimmer bloom!" (#1460).
+fn find_label(found: Option<(coven_meta::focus::Find, u8)>) -> String {
+    found.map_or(String::new(), |(find, g)| {
+        let what = match find {
+            coven_meta::focus::Find::Bloom => "shimmer bloom!",
+            coven_meta::focus::Find::Study => "bright idea!",
+        };
+        format!("{} {what}", coven_meta::garden::name(g))
+    })
 }
 
 /// The big centre locket (#986): a place that just woke, else Play (none).
@@ -407,7 +418,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     let s = save.focus.as_ref()?;
-    let n = (s.focus_secs / 60).max(1) as usize;
+    let n = s.stars();
     let (brk, left) = (s.break_secs, (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at)));
     let centre = k.p(195.0, 128.0);
     spell(jw, centre, 54.0 * m, n, n, Spell::Lit, t, m);
@@ -532,7 +543,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     text(Style::Body.px(17.0 * m).tint(SILVER), &bank.moves.to_string(), k.p(351.0, 51.0), 0.0);
 
     // the hero: the spell she just cast, its gathered magic waiting in the centre for the last cast (none after an early finish or a mostly-wandered session, #128)
-    let n = session.map_or(25, |s| (s.focus_secs / 60).max(1)) as usize;
+    let n = session.map_or(25, |s| s.stars());
     let (mins, wandered) = session.map_or((0, 0), |s| (s.paid_min, s.wandered_min));
     let pinned = dev().sealt.is_some();
     let waiting = (b.roll_due && b.roll.is_none()) || pinned; // the seal not cast yet: dim runes, an empty orb
@@ -540,7 +551,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     // a first-timer's uncast seal: after 1.5 s the guide hand taps it and it breathes in time (#902)
     let nudged = NUDGED.get().is_some_and(|t| now - t < 2.0);
     let beat = if nudged || waited(0, seal_due && waiting, now, 1.5) { (now * 2.5).sin().abs() } else { 0.0 };
-    spell(jw, sc, SPELL.2 * m * (1.0 + 0.06 * beat), n, (mins as usize).min(n), if waiting { Spell::Unlit(None) } else { Spell::Lit }, now, m);
+    spell(jw, sc, SPELL.2 * m * (1.0 + 0.06 * beat), n, (mins as usize * session.map_or(1, |s| coven_meta::focus::stars_per_min((s.focus_secs / 60) as usize))).min(n), if waiting { Spell::Unlit(None) } else { Spell::Lit }, now, m);
     let (mut land, mut landed_ago) = (1.0, None);
     if motion::arrival().0 < 0.05 {
         SKIPPED.set(false);
@@ -649,7 +660,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
         ev = Some(Event::OpenFocus);
     }
     // what an attuned focus found (#449): a third charm opposite the bank; a tap opens that place
-    if let Some((charm, face, go)) = find_charm(found, waiting, k.p(56.0, 52.0), 26.0 * m) {
+    if let Some((charm, face, go)) = find_charm(found, &find_label(found), waiting, k.p(56.0, 52.0), 26.0 * m) {
         if charm.draw(jw, &|c| icon::stars(face, c, 0.7 * m)).tapped {
             ev = Some(go);
         }
@@ -801,13 +812,14 @@ mod tests {
     fn the_find_charm_waits_for_the_seal() {
         let _serial = crate::ui::local::serial();
         let found = Some((coven_meta::focus::Find::Bloom, 2));
-        assert!(find_charm(found, true, Vec2::ZERO, 26.0).unwrap().0.is_dim(), "veiled before the seal");
-        let (charm, _, go) = find_charm(found, false, Vec2::ZERO, 26.0).unwrap();
+        assert!(find_charm(found, "", true, Vec2::ZERO, 26.0).unwrap().0.is_dim(), "veiled before the seal");
+        let (charm, _, go) = find_charm(found, "", false, Vec2::ZERO, 26.0).unwrap();
         assert!(!charm.is_dim(), "lit after it");
         assert_eq!(go, Event::Garden);
-        let (_, _, study) = find_charm(Some((coven_meta::focus::Find::Study, 2)), false, Vec2::ZERO, 26.0).unwrap();
+        let (_, _, study) = find_charm(Some((coven_meta::focus::Find::Study, 2)), "", false, Vec2::ZERO, 26.0).unwrap();
         assert_ne!(next(Screen::FocusDone, study, false).0, Screen::FocusDone, "every find leads off FocusDone (#1331)");
-        assert!(find_charm(None, false, Vec2::ZERO, 26.0).is_none());
+        assert!(find_charm(None, "", false, Vec2::ZERO, 26.0).is_none());
+        assert!(find_label(found).contains(coven_meta::garden::name(2)), "the caption names the colour");
     }
 
     #[test]

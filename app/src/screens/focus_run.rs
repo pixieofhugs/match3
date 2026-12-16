@@ -244,7 +244,6 @@ pub struct Status {
 /// `None` unless a spell is running (play locked).
 pub fn status(save: &Save, now: u64) -> Option<Status> {
     let s = save.focus.as_ref().filter(|s| s.play_locked(now))?;
-    let n = (s.focus_secs / 60).max(1) as usize;
     let (say, waiting) = if s.is_paused() {
         ("focus paused · back".to_string(), true)
     } else if s.away_since.is_some() {
@@ -252,7 +251,7 @@ pub fn status(save: &Save, now: u64) -> Option<Status> {
     } else {
         (format!("focusing · {}", clock_text(s.focus_secs.saturating_sub(s.active_secs(now)))), false)
     };
-    Some(Status { say, waiting, n, lit: (s.earned_min(now) as usize).min(n) })
+    Some(Status { say, waiting, n: s.stars(), lit: s.lit_stars(now) })
 }
 
 /// The status line centred on `at`: a moon (dim while waiting), the words, a chevron. Returns its tap box.
@@ -303,8 +302,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
     }
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
-    let n = (s.focus_secs / 60).max(1) as usize;
-    let lit = (s.earned_min(now) as usize).min(n);
+    let (n, lit) = (s.stars(), s.lit_stars(now));
     let f = lit as f32 / n as f32;
 
     jw.glow(k.p(195.0, 300.0), 280.0 * m, GLOW_DAWN.with_alpha(0.05 + 0.3 * f));
@@ -328,6 +326,8 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
     let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", coven_meta::focus::moves_for(s.paid_min, s.rate)));
     let attune = s.attune.map(usize::from);
     spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)), tint: attune }, t, m);
+    let goals = parts::spell_goals(save.goal_minutes(), coven_meta::focus::stars_per_min((s.focus_secs / 60) as usize), n);
+    parts::spell_goal_marks(jw, c, 150.0 * m, n, lit, age, &goals, t, m);
     if let Some(t) = s.task.and_then(|id| save.shelf.item(id)) {
         task_in_orb(t, c, 150.0 * m);
     }

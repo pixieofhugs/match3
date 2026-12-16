@@ -86,6 +86,8 @@ knobs! {
     task = "SIGILS_TASK",
     /// `SIGILS_FOCUS_MIN=14` starts the default session that many minutes ago.
     focus_min = "SIGILS_FOCUS_MIN",
+    /// `SIGILS_FOCUS_LEN=5` makes the `SIGILS_FOCUS_MIN` session that many minutes long (default 25).
+    focus_len = "SIGILS_FOCUS_LEN",
     /// `SIGILS_FOUND=1` gives the attuned session its find.
     found = "SIGILS_FOUND",
     /// `SIGILS_FRAMES=out.tsv` walks every screen through its real transitions, logs each frame to out, then quits (`tools/perf/guard.sh`).
@@ -222,6 +224,9 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     }
     if let Some(v) = dev().woke.clone().filter(|_| test_run) {
         save.woke = coven_meta::wake::ORDER.into_iter().filter(|w| v.split(',').any(|n| format!("{w:?}").eq_ignore_ascii_case(n.trim()))).collect(); // desktop testing: SIGILS_WOKE=moon,garden with SIGILS_LADDER=1
+        if save.woke.contains(&coven_meta::wake::Wake::Runes) {
+            save.luck.first = Some(coven_meta::garden::AMBER); // the lucky moment that woke them: a perfect dish
+        }
     }
     if let Some(n) = num(&dev().charms) {
         // desktop testing: a busy week on the Charms page (#1306): sessions on some tasks, ticks on some charms
@@ -476,7 +481,7 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     }
     // desktop testing (with SIGILS_BANK): SIGILS_FOCUS_MIN=14 starts the default session 14 minutes ago, to shoot the circle part-lit (14.9 lights a star 6s in)
     if let Some(n) = dev().focus_min.clone().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
-        save.focus = Some(coven_meta::focus::Session::start(now - (n * 60.0) as u64, coven_meta::focus::DEFAULT_PRESET));
+        save.focus = Some(coven_meta::focus::Session::start(now - (n * 60.0) as u64, coven_meta::focus::Preset { focus_min: num(&dev().focus_len).unwrap_or(25), break_min: 5 }));
     }
     if let (Some(name), Some(s)) = (dev().task.clone().filter(|_| test_run), save.focus.as_mut()) {
         if save.shelf.by_name(&name).is_none() {
