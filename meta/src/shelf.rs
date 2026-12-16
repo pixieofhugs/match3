@@ -2,6 +2,7 @@
 //! charms and tasks are the same thing. Also the per-item history: every session and every ticked charm, forever.
 use crate::body_charm::{BodyCharm, BodyCharms, Glyph};
 use crate::bonus::day;
+use crate::garden;
 use serde::{Deserialize, Serialize};
 
 /// The most items the shelf holds.
@@ -56,17 +57,17 @@ pub struct Shelf {
 /// The starters, in shelf order: (id, name, glyph, gem, moving). Ids are explicit and never shift: 1 and 3 were water and
 /// breathe, which are ordinary items now (#1317), so old saves keep them; the three new starters took 11-13.
 const STARTERS: [(u32, &str, Glyph, u8, bool); 11] = [
-    (2, "stretch", Glyph::Stretch, 2, false),
-    (4, "walk", Glyph::Steps, 3, false),
-    (5, "tidy", Glyph::Broom, 3, true),
-    (6, "laundry", Glyph::Washer, 4, true),
-    (7, "cook", Glyph::Kettle, 1, true),
-    (8, "read", Glyph::Book, 5, false),
-    (9, "make", Glyph::Yarn, 0, false),
-    (10, "work", Glyph::Pencil, 2, false),
-    (11, "meditate", Glyph::Meditate, 4, false),
-    (12, "study", Glyph::Journal, 0, false),
-    (13, "socialize", Glyph::Phone, 1, false),
+    (2, "stretch", Glyph::Stretch, garden::SUN, false),
+    (4, "walk", Glyph::Steps, garden::GREEN, false),
+    (5, "tidy", Glyph::Broom, garden::GREEN, true),
+    (6, "laundry", Glyph::Washer, garden::SKY, true),
+    (7, "cook", Glyph::Kettle, garden::AMBER, true),
+    (8, "read", Glyph::Book, garden::PURPLE, false),
+    (9, "make", Glyph::Yarn, garden::ROSE, false),
+    (10, "work", Glyph::Pencil, garden::SUN, false),
+    (11, "meditate", Glyph::Meditate, garden::SKY, false),
+    (12, "study", Glyph::Journal, garden::ROSE, false),
+    (13, "socialize", Glyph::Phone, garden::AMBER, false),
 ];
 
 /// True while a starter still wears its own name: a renamed one is her own task now (#1315).
@@ -128,9 +129,16 @@ impl Shelf {
         self.items.iter_mut().find(|i| i.id == id).map(f).is_some()
     }
 
-    /// Adds her own item; false when the shelf is full, the name is empty or taken.
+    /// Adds her own item; false when the shelf is full, the name is empty or taken. A name a *hidden* item has shows
+    /// that item again instead (its own icon and colour stay), so typing "kitchen" is never a dead end.
     pub fn add(&mut self, name: &str, glyph: Glyph, gem: u8, moving: bool) -> bool {
-        self.shown().count() < CAP && self.put(name, glyph, gem, moving, false)
+        if self.shown().count() >= CAP {
+            return false;
+        }
+        match self.by_name(name.trim()).map(|i| (i.id, i.hidden)) {
+            Some((id, true)) => self.edit(id, |i| i.hidden = false),
+            _ => self.put(name, glyph, gem, moving, false),
+        }
     }
     /// `add` without the cap: what absorb uses, so no charm she can tap is ever left off.
     fn put(&mut self, name: &str, glyph: Glyph, gem: u8, moving: bool, hidden: bool) -> bool {
@@ -226,12 +234,14 @@ impl Shelf {
 
     /// Makes sure every charm she can tap is on the shelf (an old save's own, a learned one, a break-list extra, one
     /// just made), so every tick reaches the history: added by name, past the cap, all hidden but her own garland charms.
-    pub fn absorb(&mut self, b: &BodyCharms) {
+    /// `fresh` names just hung on the garland: an item already there hidden (a pool extra) is shown, since she can tap it now.
+    pub fn absorb(&mut self, b: &BodyCharms, fresh: &[String]) {
         let pool = b.pool();
         let extra = b.journeys.learned.iter().chain(&pool).map(|c| (c, true));
         for (c, hidden) in b.garland.iter().map(|c| (c, false)).chain(extra) {
             self.put(&c.name, c.glyph, c.gem, false, hidden);
         }
+        self.items.iter_mut().filter(|i| fresh.contains(&i.name)).for_each(|i| i.hidden = false);
     }
 }
 
@@ -306,10 +316,73 @@ mod tests {
         b.garland.push(BodyCharm::new("dishes", Glyph::Plate, 0));
         b.journeys.learned.push(BodyCharm::new("tea", Glyph::Tea, 1));
         let mut s = Shelf::default();
-        s.absorb(&b);
-        s.absorb(&b);
+        s.absorb(&b, &[]);
+        s.absorb(&b, &[]);
         assert_eq!(s.items.len(), 19, "no repeats: 11 starters, water, breathe, dishes, tea, 4 break-list extras");
         assert!(s.by_name("tea").unwrap().hidden && !s.by_name("dishes").unwrap().hidden);
+    }
+
+    #[test]
+    fn a_journey_charm_that_was_a_hidden_extra_shows_when_it_lands_on_the_garland() {
+        let mut s = crate::Save::new();
+        assert!(s.shelf.by_name("text a friend").unwrap().hidden);
+        s.take_journey(crate::body_charm::Journey::People, 1, None);
+        let back = crate::Save::from_json(&s.to_json()).unwrap(); // the app closes before any other sync
+        assert!(!back.shelf.by_name("text a friend").unwrap().hidden, "shown after a reload");
+        assert!(!s.shelf.by_name("text a friend").unwrap().hidden);
+        let id = s.shelf.by_name("text a friend").unwrap().id;
+        s.shelf.set_hidden(id, true);
+        s.sync_shelf();
+        assert!(s.shelf.by_name("text a friend").unwrap().hidden, "her own hide on a garland charm sticks");
+        s.body_charms.journeys.learned.push(BodyCharm::new("tea", Glyph::Tea, 1));
+        s.sync_shelf();
+        assert!(s.shelf.by_name("tea").unwrap().hidden && s.relearn("tea"));
+        let back = crate::Save::from_json(&s.to_json()).unwrap();
+        assert!(!back.shelf.by_name("tea").unwrap().hidden, "a relearned charm is shown after a reload too");
+    }
+
+    #[test]
+    fn adding_a_hidden_name_shows_it_again_unless_the_shelf_is_full() {
+        let mut s = Shelf::default();
+        let id = s.by_name("work").unwrap().id;
+        s.set_hidden(id, true);
+        assert!(s.add("work", Glyph::Star, 0, false) && !s.item(id).unwrap().hidden && s.items.len() == 11);
+        assert!(!s.add("work", Glyph::Star, 0, false), "shown already: taken");
+    }
+
+    #[test]
+    fn rename_and_remove_follow_the_garland_so_they_stay_done() {
+        let mut s = crate::Save::new();
+        let id = s.shelf.by_name("water").unwrap().id;
+        assert!(s.rename_item(id, "sip"));
+        s.sync_shelf();
+        assert!(s.shelf.by_name("water").is_none() && s.body_charms.garland[0].name == "sip");
+        let c = s.body_charms.garland[0].clone();
+        s.log_charm(&c, T0, 0, true);
+        assert_eq!(s.shelf.last7(T0, 0), [(id, 1)], "the tap lands on the renamed item");
+        assert!(s.remove_item(id));
+        s.sync_shelf();
+        assert!(s.shelf.item(id).is_none() && s.body_charms.garland.iter().all(|c| c.name != "sip"));
+        let back = crate::Save::from_json(&s.to_json()).unwrap();
+        assert!(back.shelf.by_name("sip").is_none() && back.shelf.by_name("water").is_none(), "gone after a reload");
+    }
+
+    #[test]
+    fn a_deleted_or_renamed_pool_extra_stays_gone() {
+        let mut s = crate::Save::new();
+        let kitchen = s.shelf.by_name("kitchen").unwrap().id;
+        assert!(s.remove_item(kitchen));
+        s.sync_shelf();
+        assert!(s.shelf.by_name("kitchen").is_none() && s.body_charms.pool().iter().all(|c| c.name != "kitchen"));
+        let back = crate::Save::from_json(&s.to_json()).unwrap();
+        assert!(back.shelf.by_name("kitchen").is_none(), "gone after a reload");
+        let hi = s.shelf.by_name("say hi").unwrap().id;
+        assert!(s.rename_item(hi, "wave"));
+        s.sync_shelf();
+        assert!(s.shelf.by_name("say hi").is_none() && s.shelf.item(hi).unwrap().name == "wave", "no duplicate under the old name");
+        assert!(s.body_charms.hang(BodyCharm::new("kitchen", Glyph::Kettle, 1)), "hanging it again brings it back");
+        s.sync_shelf();
+        assert!(!s.shelf.by_name("kitchen").unwrap().hidden);
     }
 
     #[test]
