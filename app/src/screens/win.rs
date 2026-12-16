@@ -65,6 +65,10 @@ pub(crate) fn draw(pl: &Play, board_unit: f32, (save, levels): (&coven_meta::Sav
     win_cast(jw, from, k.p(195.0, 226.0), 96.0 * m, if motion::reduced() { 99.0 } else { t }, now, m);
     stage::part(1, k.r(60.0, 340.0, 270.0, 44.0));
     text(Style::PopupTitle, "spell cast!", k.p(195.0, 372.0), 0.5);
+    if let Some(track) = pl.found_record {
+        let name = screens::records::record(track).1;
+        text(Style::Small.px(14.0 * m).tint(GLOW_GOLD), &format!("found a record · {name}"), k.p(195.0, 398.0), 0.5);
+    }
     // what it made: the seed as a seed packet in its rarity ring, each paid mana colour, and the spare sparks its leftover moves paid as bonus mana (#853)
     let mut loot: Vec<(Option<u8>, String)> = Vec::new();
     if let Some(s) = paid.0 {

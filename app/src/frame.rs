@@ -459,8 +459,9 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         for e in effects {
             if e == Effect::NewLevel {
                 idx = (idx + 1) % levels.len();
-                // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
-                if let Some(p) = playing.take_if(|p| save.records.stack(records::LEVELS).contains(p)) {
+                // A single record can keep looping across the win. A larger stack advances on the next challenge.
+                let stack = save.records.stack(records::LEVELS);
+                if let Some(p) = playing.take_if(|p| stack.len() > 1 && stack.contains(p)) {
                     audio::stop_sound(track(music, p).await);
                 }
             }
@@ -739,7 +740,7 @@ pub async fn music(m: Music<'_>) {
         if let Some(w) = want {
             audio::play_sound(track(music, w).await, audio::PlaySoundParams { looped: true, volume: if test_run { 0.0 } else if mode == Screen::FocusRun { 0.45 } else { 0.6 } });
         }
-        let name = want.map_or(String::from("-"), |w| format!("{w} file={}", TRACK_NAMES[w]));
+        let name = want.map_or(String::from("-"), |w| format!("{w} file={}", TRACKS[w].expect("active recording").0));
         log::log("music", &format!("slot={name} screen={mode:?}"));
         playing = want;
     } else if music_on && !flow.busy(mode) && (!board || mode == Screen::Win) && mode != Screen::FocusRun {

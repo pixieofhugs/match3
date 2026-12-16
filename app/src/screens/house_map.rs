@@ -275,7 +275,10 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
             None => "all quiet".into(),
         },
         "wardrobe" => format!("wearing {}", super::wardrobe::name_of(chibi::Art::worn(&s.bumbleina.clone().unwrap_or_default()))),
-        "record player" => format!("{} records", s.records.stack(coven_meta::records::HOME).len()),
+        "record player" => {
+            let owned = (0..coven_meta::records::TRACK_COUNT).filter(|&track| s.owns_record(track)).count();
+            format!("{owned} records")
+        },
         _ => "all quiet".into(),
     }
 }
@@ -579,7 +582,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut s = coven_meta::Save::new();
         assert_eq!(status("wardrobe", &s, false), "wearing star dress");
-        assert_eq!(status("record player", &s, false), "9 records", "a new save starts without the two records only the moth tailor sells for home");
+        assert_eq!(status("record player", &s, false), "3 records", "one starter for each place");
         assert_eq!(status("kitchen", &s, false), "all quiet");
         s.kitchen.burners[0].dish = Some(coven_meta::kitchen::Dish::ALL[0]);
         assert_eq!(status("kitchen", &s, false), "1 cooking");

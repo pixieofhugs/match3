@@ -23,17 +23,15 @@ const KEYS: usize = 6;
 pub(super) const RUNE0: usize = 7;
 
 /// Every record she has: its music track, its name, its cover picture and its colour. Names are placeholders until a
-/// sound session names the tracks; they live only here. The boss tracks (4, 22) stay fixed on hard levels, so no record.
-pub(super) const RECORDS: [(usize, &str, usize, usize); 22] = [
+/// sound session names the tracks; they live only here. The boss track (22) stays fixed on hard levels, so no record.
+pub(super) const RECORDS: [(usize, &str, usize, usize); 18] = [
     (0, "lantern light", LANTERN, Gem::AMBER),
     (1, "sigil dance", SIGIL, Gem::ROSE),
     (2, "quiet stars", STARS, Gem::SKY),
     (3, "hearth glow", LANTERN, Gem::AMBER),
     (5, "storm sigils", STORM, Gem::VIOLET),
     (6, "spell reel", SIGIL, Gem::ROSE),
-    (7, "thunder waltz", STORM, Gem::VIOLET),
     (8, "moon hush", STARS, Gem::SKY),
-    (9, "still night", STARS, Gem::VIOLET),
     (10, "star choir", KEYS, Gem::SUN),
     (11, "storybook", LANTERN, Gem::AMBER),
     (12, "storybook ii", LANTERN, Gem::ROSE),
@@ -42,11 +40,9 @@ pub(super) const RECORDS: [(usize, &str, usize, usize); 22] = [
     (15, "rainy day", RAIN, Gem::MINT),
     (16, "starry night", STARS, Gem::SKY),
     (17, "night garden", STARS, Gem::MINT),
-    (18, "spark jig", SIGIL, Gem::SUN),
     (19, "glimmer step", SIGIL, Gem::ROSE),
-    (20, "storm dance", STORM, Gem::VIOLET),
-    (21, "wand waltz", SIGIL, Gem::AMBER),
     (23, "dreamy keys", KEYS, Gem::SUN),
+    (coven_meta::records::BOARD_8, "storm dance", STORM, Gem::VIOLET), // legacy owners only
 ];
 
 /// The picked place and its latest sleeve drop.
@@ -380,19 +376,20 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
 
     // the tray: every record she has; swish one up onto the platter and it joins this place's turns, playing now
     let target = Rect::new(pc.x - 150.0 * m, pc.y - 150.0 * m, 300.0 * m, 300.0 * m);
-    let used = swish::tray(jw, &k, 22, RECORDS.len(), target, &|i| save.owns_record(RECORDS[i].0), &|i, c, a, held| {
-        sleeve(jw, c, if held { a } else { 1.0 }, if held { 1.0 } else { a }, RECORDS[i].0, !held && stack.contains(&RECORDS[i].0), m);
+    let tray = if save.owns_record(coven_meta::records::BOARD_8) { &RECORDS[..] } else { &RECORDS[..RECORDS.len() - 1] };
+    let used = swish::tray(jw, &k, 22, tray.len(), target, &|i| save.owns_record(tray[i].0), &|i, c, a, held| {
+        sleeve(jw, c, if held { a } else { 1.0 }, if held { 1.0 } else { a }, tray[i].0, !held && stack.contains(&tray[i].0), m);
         if !held && a > 0.0 {
-            let own = save.owns_record(RECORDS[i].0);
-            text(Style::Small.px(11.0 * m).fit(RECORDS[i].1, 72.0 * m).tint(if own { CREAM } else { LABEL }), if own { RECORDS[i].1 } else { "moth tailor" }, c + vec2(0.0, 42.0 * m), 0.5);
+            let own = save.owns_record(tray[i].0);
+            text(Style::Small.px(11.0 * m).fit(tray[i].1, 72.0 * m).tint(if own { CREAM } else { LABEL }), if own { tray[i].1 } else { "find or buy" }, c + vec2(0.0, 42.0 * m), 0.5);
         }
     });
-    if let Some(i) = used.filter(|&i| !save.owns_record(RECORDS[i].0)) {
-        why_not(&format!("{} is the moth tailor's: find his cart on the isle \u{2728}", RECORDS[i].1));
+    if let Some(i) = used.filter(|&i| !save.owns_record(tray[i].0)) {
+        why_not(&format!("{}: find it after a challenge or at the moth tailor \u{2728}", tray[i].1));
     } else if let Some(i) = used {
-        save.records.add(place, RECORDS[i].0);
+        save.records.add(place, tray[i].0);
         store.write(save);
-        DROP.set(Some(RecordDrop { place, previous: top, record: RECORDS[i].0, started: get_time(), arm_from: swing }));
+        DROP.set(Some(RecordDrop { place, previous: top, record: tray[i].0, started: get_time(), arm_from: swing }));
     }
     back.then_some(Event::Back)
 }
@@ -423,8 +420,10 @@ mod tests {
     #[test]
     fn every_track_in_a_stack_is_one_record() {
         let _serial = crate::ui::local::serial();
+        assert_eq!(RECORDS.last().unwrap().0, coven_meta::records::BOARD_8, "the tray hides this last sleeve for new players");
         let r = Records::default();
         let mut tracks: Vec<usize> = (0..3).flat_map(|p| r.stack(p).to_vec()).collect();
+        tracks.push(coven_meta::records::BOARD_8); // still available to existing owners
         tracks.sort();
         let mut have: Vec<usize> = RECORDS.iter().map(|r| r.0).collect();
         have.sort();

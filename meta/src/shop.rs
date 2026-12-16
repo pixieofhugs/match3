@@ -12,8 +12,10 @@ const CYCLE: u64 = HERE + AWAY;
 pub const OUTFITS: usize = 3;
 pub const OUTFIT_PRICE: u32 = 120;
 pub const RECORD_PRICE: u32 = 60;
-/// The records only he sells: two per place. A new save starts without them; an old save already holds them in its stacks.
-pub const RECORDS: [usize; 6] = [12, 13, 19, 20, 8, 9];
+/// All available non-starter keepers rotate through the cart and can also be found after a win.
+pub const RECORDS: [usize; 14] = [10, 12, 13, 8, 5, 11, 3, 19, 14, 15, 6, 16, 17, 23];
+/// Records that cost starshine before the one-per-place starter library.
+const OLD_CART: [usize; 6] = [12, 13, 19, 20, 8, 9];
 /// Lanterns on his cart at once.
 pub const LANTERNS: usize = 3;
 
@@ -41,9 +43,9 @@ pub fn outfit_stock(visit_no: u64) -> [usize; OUTFITS] {
     std::array::from_fn(|i| (i + visit_no as usize) % OUTFITS)
 }
 
-/// The records on his lanterns this visit: three of his six, the other three next visit.
+/// The records on his lanterns this visit: three at a time, advancing each visit.
 pub fn record_stock(visit_no: u64) -> [usize; LANTERNS] {
-    std::array::from_fn(|i| RECORDS[(i + LANTERNS * visit_no as usize) % RECORDS.len()])
+    std::array::from_fn(|i| RECORDS[(i + LANTERNS * (visit_no % RECORDS.len() as u64) as usize) % RECORDS.len()])
 }
 
 /// The outfit her title wears until the wardrobe changes it (she/her star dress, he/him prince coat, else overalls).
@@ -62,6 +64,9 @@ pub struct Shop {
     /// True only for a save made after the shop: it starts with its title's outfit and without his records. A save from
     /// before (the flag absent) owns every outfit and record it could use, so it never loses one.
     pub fresh: bool,
+    /// New players start with one recording per place. Older players keep their previously free library.
+    #[serde(default)]
+    pub starter_library: bool,
     pub outfits: Vec<u8>,
     pub records: Vec<usize>,
 }
@@ -95,7 +100,20 @@ impl Save {
 
     /// Hers to play: not one of his, or bought; an old save owns them all.
     pub fn owns_record(&self, track: usize) -> bool {
-        !self.shop.fresh || !RECORDS.contains(&track) || self.shop.records.contains(&track)
+        records::playable_record(track) && (records::STARTERS.contains(&track)
+            || self.shop.records.contains(&track) || self.records.found.contains(&track)
+            || !self.shop.fresh || (!self.shop.starter_library && !OLD_CART.contains(&track)))
+    }
+
+    /// A 1-in-32 win reward, uniformly selected from the remaining eligible recordings.
+    pub(crate) fn find_record(&mut self, roll: u64) {
+        if !roll.is_multiple_of(32) { return; }
+        let missing: Vec<_> = RECORDS.into_iter().filter(|&track| !self.owns_record(track)).collect();
+        if !missing.is_empty() {
+            let track = missing[((roll / 32) % missing.len() as u64) as usize];
+            self.records.found.push(track);
+            self.records.add(place_of(track), track);
+        }
     }
 
     /// Buys outfit `i` with starshine; the wardrobe has it from now on.
@@ -143,12 +161,64 @@ mod tests {
         assert_eq!((visit_no(4), visit_no(5)), (0, 1));
         assert_ne!(record_stock(0), record_stock(1), "the records change each visit");
         assert_ne!(outfit_stock(0), outfit_stock(1));
-        let mut seen: Vec<usize> = (0..2).flat_map(record_stock).collect();
+        let mut seen: Vec<usize> = (0..RECORDS.len() as u64).flat_map(record_stock).collect();
         seen.sort_unstable();
+        seen.dedup();
         let mut all = RECORDS.to_vec();
         all.sort_unstable();
         assert_eq!(seen, all, "every record comes back");
-        assert_eq!(record_stock(0), record_stock(2));
+        assert_eq!(record_stock(0), record_stock(RECORDS.len() as u64));
+    }
+
+    #[test]
+    fn new_and_legacy_record_libraries_keep_their_entitlements() {
+        use records::{BOARD_8, FOCUS, HOME, LEVELS, RETIRED};
+        let mut fresh = Save::new();
+        assert_eq!(fresh.records.stacks, [vec![0], vec![1], vec![2]]);
+        assert!(RECORDS.iter().all(|&r| !fresh.owns_record(r)));
+        for track in RETIRED.into_iter().chain([BOARD_8]) {
+            assert!(!fresh.owns_record(track));
+            assert_eq!(fresh.buy_record(track), Err(Lack::NotSold));
+        }
+
+        // A save from before the changed cart, including two purchases and a hand-picked levels stack.
+        let json = r#"{"version":1,"bank":{"moves":1},"shop":{"fresh":true,"outfits":[],"records":[9,20]},"records":{"stacks":[[],[7,5,20,18,19,21],[9,4,999]]}}"#;
+        let mut old = Save::from_json(json).unwrap();
+        assert!(old.owns_record(10), "the previously free choir stays owned even off every stack");
+        assert!(old.owns_record(BOARD_8));
+        assert_eq!(old.records.stack(LEVELS).as_ref(), [5, 20, 19]);
+        assert_eq!(old.records.stack(FOCUS).as_ref(), [2]);
+        assert_eq!(old.records.stack(HOME), fresh.records.stack(HOME));
+        for track in RETIRED {
+            assert!(!old.owns_record(track));
+            old.records.add(LEVELS, track);
+        }
+        assert_eq!(old.records.stack(LEVELS).as_ref(), [5, 20, 19]);
+        assert_eq!(Save::from_json(&old.to_json()).unwrap().shop.records, [9, 20], "purchase history survives");
+    }
+
+    #[test]
+    fn a_rare_win_finds_an_unowned_record_and_keeps_it_after_removal() {
+        let mut s = Save::new();
+        let purse = crate::garden::Purse::default();
+        let win = |s: &mut Save, roll: u64| s.level_won(0, &purse, roll, 0, false);
+        let miss = (0..100).find(|&r| !crate::garden::mix(r).is_multiple_of(32)).unwrap();
+        let hit = (0..1000).find(|&r| crate::garden::mix(r).is_multiple_of(32)).unwrap();
+        win(&mut s, miss);
+        assert!(s.records.found.is_empty());
+        s.credit_starshine(RECORD_PRICE);
+        s.buy_record(RECORDS[0]).unwrap();
+        for _ in 1..RECORDS.len() { win(&mut s, hit); }
+        assert_eq!(s.records.found.len(), RECORDS.len() - 1);
+        assert!(RECORDS.iter().all(|&slot| s.owns_record(slot) && s.records.stack(place_of(slot)).contains(&slot)));
+        win(&mut s, hit);
+        assert_eq!(s.records.found.len(), RECORDS.len() - 1, "no duplicate or exhausted-pool reward");
+        let found = s.records.found[0];
+        let place = place_of(found);
+        let at = s.records.stack(place).iter().position(|&r| r == found).unwrap();
+        assert!(s.records.remove(place, at));
+        assert!(Save::from_json(&s.to_json()).unwrap().owns_record(found));
+        assert_eq!(s.shop.records, [RECORDS[0]], "only a purchase creates a receipt");
     }
 
     #[test]
