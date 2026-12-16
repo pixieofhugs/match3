@@ -291,8 +291,8 @@ fn fit_size(want: f32, step: f32) -> f32 {
     step.min(want)
 }
 
-/// The two symbols the faces lack, drawn instead: (char, advance per px of size).
-const SYMBOLS: [(char, f32); 2] = [('\u{2728}', 1.1), ('\u{2713}', 0.6)];
+/// The symbols the faces lack, drawn instead: (char, advance per px of size).
+const SYMBOLS: [(char, f32); 3] = [('\u{2728}', 1.1), ('\u{2713}', 0.6), ('\u{2661}', 0.8)];
 
 fn symbol(c: char) -> Option<f32> {
     SYMBOLS.iter().find(|s| s.0 == c).map(|s| s.1)
@@ -439,9 +439,14 @@ fn line(p: Pen, s: &str, at: Vec2, col: Color) {
     });
 }
 
-/// ✨ is a sparkle and ✓ a stroked tick, centred at `c.x`, sitting on the baseline `c.y`.
+/// ✨ is a sparkle, ✓ a stroked tick and ♡ a little heart, centred at `c.x`, sitting on the baseline `c.y`.
 fn draw_symbol(ch: char, c: Vec2, size: f32, col: Color) {
-    if ch == '\u{2713}' {
+    if ch == '\u{2661}' {
+        let (r, c) = (0.26 * size, c - vec2(0.0, 0.42 * size));
+        crate::stage::draw_ellipse(c.x - r * 0.5, c.y - r * 0.35, r * 0.62, r * 0.62, 0.0, col);
+        crate::stage::draw_ellipse(c.x + r * 0.5, c.y - r * 0.35, r * 0.62, r * 0.62, 0.0, col);
+        crate::stage::draw_triangle(vec2(c.x - r * 1.07, c.y - r * 0.1), vec2(c.x + r * 1.07, c.y - r * 0.1), vec2(c.x, c.y + r * 1.15), col);
+    } else if ch == '\u{2713}' {
         icon::draw(Icon::Tick, c - vec2(0.0, size / 3.0), size, col);
     } else {
         icon::draw(Icon::Sparkle, c - vec2(0.0, 0.3 * size), 1.1 * size, col);

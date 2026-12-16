@@ -156,7 +156,7 @@ fn tend(save: &mut Save, sc: &Scenario, c: &mut Circle) {
     for a in save.barn.living(level).collect::<Vec<_>>() {
         save.barn.light(a, &mut save.garden.mana, level);
         if save.barn.stall(a).basket > 0 {
-            save.collect_barn(a);
+            save.collect_barn(a, 0);
             if save.barn.offer {
                 c.golden += 1;
                 save.barn.decide(false); // sent to the pantry; keeping it would hatch a second hen, which the sim doesn't follow

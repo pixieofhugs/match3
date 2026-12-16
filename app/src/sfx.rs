@@ -10,6 +10,7 @@ macro_rules! clips {
 }
 
 pub const POUR_MANA: &str = "pour-mana";
+pub const PET_PLANT: &str = "pet-plant";
 
 const CLIPS: [(&str, &[u8]); 46] = clips!(
     "swap-1", "swap-2", "swap-back", "pop-0", "pop-1", "pop-2", "pop-3", "pop-4", "reshuffle",
@@ -21,6 +22,9 @@ const CLIPS: [(&str, &[u8]); 46] = clips!(
     "create-confirm", "starter-gift", "reunion", "bloom-reveal", "land",
     "pour-mana", "plant-not-ready", "tap-reaction",
 );
+
+/// Clips the sound agent has not made yet (#1250's pet sounds): asking for one is silent, not an error.
+const PENDING: [&str; 4] = ["pet-hen", "pet-cow", "pet-bee", PET_PLANT];
 
 static ON: Local<bool> = Local::new(true);
 thread_local! {
@@ -48,6 +52,6 @@ pub fn play(name: &str) {
     }
     SOUNDS.with(|m| match m.borrow().get(name) {
         Some(s) => play_sound(s, PlaySoundParams { looped: false, volume: 0.8 }),
-        None => debug_assert!(false, "no sfx {name}"),
+        None => debug_assert!(PENDING.contains(&name), "no sfx {name}"),
     });
 }

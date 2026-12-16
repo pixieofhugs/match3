@@ -408,12 +408,30 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     }
     let crop_from = |i: usize| (body(i), 80.0 * spots[i].1);
     if idle {
+        // a slow rub on a plot pets it (#1250): hearts, a squash, a thirsty plant is watered, and its shimmer roll is doubled today
+        if let Some(i) = place::rub(pointer(), sweep::finger_down(), 80.0 * m, |p| plot_at(&spots, p, m)) {
+            SWEEP.set(None); // a rub is no sweep
+            let loved = save.garden.pet(i, place::today());
+            if save.garden.water(i) {
+                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
+                sfx::play("pour-mana");
+                WATERED.with_borrow_mut(|w| w.push((get_time(), i)));
+            }
+            place::pet(i, body(i), save.sounds[2]);
+            sfx::play(sfx::PET_PLANT);
+            if loved {
+                store.write(save);
+            }
+        }
         // a tap acts on the plot (a hold shows its card, #619); the sweep below harvests or waters along the bed
         let under = plot_at(&spots, crate::ui::control::press_origin().unwrap_or_else(pointer), m);
         if let Some(i) = under {
             let p = &views[i];
-            let card = format!("{}: {} \u{2728}", p.bud.map_or("empty plot".to_string(), bud_name), line(&save.garden, i, &plot_now(&save.garden, i)));
-            if crate::ui::control::tap_or_hold(plot_box(spots[i], m), None, Some(&card)).tapped {
+            let mut card = format!("{}: {} \u{2728}", p.bud.map_or("empty plot".to_string(), bud_name), line(&save.garden, i, &plot_now(&save.garden, i)));
+            if place::loved(save.garden.loved_day.get(i).copied().unwrap_or(0)) {
+                card += " \u{b7} loved today \u{2661}";
+            }
+            if crate::ui::control::tap_or_hold(plot_box(spots[i], m), None, Some(&card)).tapped && !place::petted() {
                 PRESSED.set((get_time(), i));
                 match act(&save.garden, i) {
                     Act::Focus => {
@@ -483,6 +501,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
         store.write(save); // the hint must not replay if she is killed before some later write
     }
     SWEEP.set(sweep);
+    place::hearts(m);
     place::first_tap(CLOCK.with_borrow(|c| c.open), spots.iter().map(|&(c, sc)| (c - vec2(0.0, 40.0 * sc * m), 40.0 * sc * m)), m);
     if let (Some(lv), grow) = (sleeping, pop(e, 0.55, 0.35)) {
         if grow > 0.0 {
@@ -771,6 +790,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, art: [&Plants; 3
         let wu = ((get_time() - WIGGLED.get().0) / 0.4) as f32;
         let wiggle = if WIGGLED.get().1 == v.i && (0.0..1.0).contains(&wu) { (wu * TAU * 3.0).sin() * 5.0 * m * (1.0 - wu) } else { 0.0 };
         let press = if PRESSED.get().1 == v.i && get_time() - PRESSED.get().0 < 0.08 { 0.96 } else { 1.0 }; // a plot is a button (#701)
+        let press = press * (1.0 - place::pet_squash(v.i)); // a pet squashes its plant
         // Hold on the planted seed for a beat before the rain starts.
         let drop_age = v.planting.map(|t| t - RAIN_START).or(v.watered).filter(|t| (0.0..WATER_END).contains(t));
         let spring = v.planting.map_or(1.0, |t| {

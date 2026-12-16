@@ -132,6 +132,8 @@ knobs! {
     page_t = "SIGILS_PAGE_T",
     /// `SIGILS_PAUSED=1` marks saving paused, to shoot Main's notice.
     paused = "SIGILS_PAUSED",
+    /// `SIGILS_PET=n` pets the Barn's stall or the Garden's plot n (one that exists) 11.8 s in, and freezes its hearts and squash 0.45 s in, for a shot at 12 s (#1250).
+    pet = "SIGILS_PET",
     /// `SIGILS_PLANTS=1|2|3|4` previews every plant, crystal, mushroom, or the garden teacups.
     plants = "SIGILS_PLANTS",
     /// `SIGILS_PLANT_T=ms` holds every planting that many ms in.

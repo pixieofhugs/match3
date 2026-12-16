@@ -47,6 +47,44 @@ impl Sweep {
     }
 }
 
+/// A slow rub (#1250): the finger going back and forth in place. It counts direction changes along either axis, each after
+/// at least `step` of travel, and fires on the second inside `RUB_WINDOW` seconds. A sweep is one direction, so it never
+/// fires; strokes small enough to stay inside the sweep's `THRESHOLD` never start one either.
+pub struct Rub {
+    edge: [f32; 2],
+    dir: [i8; 2],
+    turns: Vec<f64>,
+}
+
+const RUB_WINDOW: f64 = 1.2;
+
+impl Rub {
+    pub fn new(at: Vec2) -> Rub {
+        Rub { edge: at.to_array(), dir: [0; 2], turns: vec![] }
+    }
+
+    /// The finger is at `at` at time `now`. True when this makes the second turn in the window (then the count starts over).
+    pub fn feed(&mut self, at: Vec2, now: f64, step: f32) -> bool {
+        for a in 0..2 {
+            let d = at[a] - self.edge[a];
+            if d.abs() < step {
+                continue;
+            }
+            let s = d.signum() as i8;
+            if self.dir[a] != 0 && s != self.dir[a] {
+                self.turns.push(now);
+            }
+            (self.dir[a], self.edge[a]) = (s, at[a]);
+        }
+        self.turns.retain(|&t| now - t <= RUB_WINDOW);
+        let done = self.turns.len() >= 2;
+        if done {
+            self.turns.clear();
+        }
+        done
+    }
+}
+
 /// The locket under `p` that counts (`on[i]`: a ready dinner, a full basket); `centre(i)` is locket i's middle.
 pub fn over_locket(on: &[bool], p: Vec2, centre: impl Fn(usize) -> Vec2, reach: f32) -> Option<usize> {
     (0..on.len()).find(|&i| on[i] && p.distance(centre(i)) <= reach)
@@ -90,6 +128,20 @@ pub fn drive(slot: &mut Option<Sweep>, press: bool, at: Vec2, down: bool, cell: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rub_is_two_turns_inside_a_second_or_so_and_a_sweep_or_a_slow_wander_is_not() {
+        let _serial = crate::ui::local::serial();
+        let rub = |pts: &[(f32, f64)]| {
+            let mut r = Rub::new(vec2(0.0, 0.0));
+            pts.iter().any(|&(x, t)| r.feed(vec2(x, 0.0), t, 10.0))
+        };
+        assert!(rub(&[(15.0, 0.1), (0.0, 0.3), (15.0, 0.5)]), "out, back, out again: two turns");
+        assert!(!rub(&[(15.0, 0.1), (0.0, 0.3)]), "one turn is only a flick");
+        assert!(!rub(&[(100.0, 0.1), (200.0, 0.3), (300.0, 0.5)]), "a sweep keeps one direction");
+        assert!(!rub(&[(15.0, 0.1), (0.0, 0.9), (15.0, 2.2)]), "turns more than 1.2 s apart do not add up");
+        assert!(!rub(&[(3.0, 0.1), (0.0, 0.3), (3.0, 0.5)]), "jitter under the step is no stroke");
+    }
 
     // lockets 0..5 on a row, 100 px apart; 2 is not ready
     fn over(p: Vec2) -> Option<usize> {

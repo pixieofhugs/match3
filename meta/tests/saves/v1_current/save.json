@@ -20,7 +20,8 @@
     "energy": 2,
     "grown": [],
     "watered": [],
-    "hay": 3
+    "hay": 3,
+    "loved_day": []
   },
   "sounds": [true, true, false],
   "apps": [{ "pkg": "com.example.timewaster", "on": false }],
@@ -41,10 +42,10 @@
   "swiped": false,
   "barn": {
     "stalls": [
-      { "lit": 0, "done_min": 0, "basket": 0 },
-      { "lit": 0, "done_min": 0, "basket": 0 },
-      { "lit": 0, "done_min": 0, "basket": 0 },
-      { "lit": 0, "done_min": 0, "basket": 0 }
+      { "lit": 0, "done_min": 0, "basket": 0, "loved_day": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0, "loved_day": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0, "loved_day": 0 },
+      { "lit": 0, "done_min": 0, "basket": 0, "loved_day": 0 }
     ],
     "pantry": [0, 0, 0, 0],
     "greeted": [false, false, false, false],
