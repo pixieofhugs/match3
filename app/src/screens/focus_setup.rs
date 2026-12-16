@@ -642,6 +642,7 @@ mod tests {
 
     #[test]
     fn a_second_bell_offer_waits_a_day_and_is_the_last_one() {
+        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.bell_offer = next_offer(None, 42);
         let saved = Save::from_json(&save.to_json()).unwrap();
