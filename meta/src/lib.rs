@@ -423,9 +423,10 @@ impl Save {
         self.focus = Some(s);
         paid
     }
-    /// Whether FocusSetup offers the setting-up spell (#1468): a journey is active and its star 2 isn't lit. Never expires.
+    /// Whether FocusSetup offers the setting-up spell (#1468): once Charms wakes, a journey she began is active and its star 2
+    /// isn't lit. Never expires.
     pub fn spell_offered(&self) -> bool {
-        self.body_charms.journeys.active.is_some_and(|a| !a.spell_done)
+        wake::woken(self, wake::Wake::Charms) && self.body_charms.journeys.active.is_some_and(|a| a.vowed && !a.spell_done)
     }
     /// Makes the session just begun the setting-up spell, when one is offered. #1469 hook: the face-down job rides on this.
     pub fn begin_spell(&mut self) {
@@ -619,7 +620,7 @@ mod tests {
     #[test]
     fn the_setting_up_spells_end_lights_star_two_and_a_plain_focus_does_not() {
         let (start, end) = (1_000_000, 1_000_000 + 50 * 60);
-        let mut s = Save::new();
+        let mut s = Save::fresh();
         let run = |s: &mut Save, spell: bool| {
             s.begin(start, focus::PRESETS[2]);
             if spell {
@@ -628,6 +629,11 @@ mod tests {
             s.focus.as_mut().unwrap().recalc(end, &mut s.bank, &[]);
             assert!(s.settle(end, 0));
         };
+        assert!(!s.spell_offered(), "a new save's Body journey is no vow");
+        s.body_charms.journeys.active = None;
+        s.take_journey(body_charm::Journey::People, 5, None).unwrap();
+        assert!(!s.spell_offered(), "asleep until Charms wakes");
+        s.woke.push(wake::Wake::Charms);
         assert!(s.spell_offered());
         run(&mut s, false);
         assert!(s.spell_offered(), "a plain focus leaves the spell offered");

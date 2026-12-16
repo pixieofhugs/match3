@@ -688,6 +688,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn begin_with_the_spell_picked_makes_the_session_the_setting_up_spell() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.body_charms.journeys.active = None;
+        save.take_journey(coven_meta::body_charm::Journey::People, 5, Some("walk")).unwrap();
+        let mut pick = FocusPick { minutes: SPELL_MINS, spell: true, ..Default::default() };
+        request_begin(&mut pick, &mut save, 1_000_000, None, false);
+        assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
+        assert!(!pick.spell, "Begin uses the pick up");
+    }
+
+    #[test]
     fn a_second_bell_offer_waits_a_day_and_is_the_last_one() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
