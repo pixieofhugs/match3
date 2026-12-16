@@ -306,8 +306,8 @@ pub fn header(jw: &Jewels, k: &Mock, title: &str, back: bool, counter: Option<(u
 }
 
 /// The starshine chip (#444): the shop balance beside its shard on a pill, faded to
-/// `a`, with a one-off `glow` (0 to 1) as it settles. It appears where purchases happen.
-pub fn starshine_chip(jw: &Jewels, c: Vec2, m: f32, shown: u32, glow: f32, a: f32) {
+/// `a`, with a one-off `glow` (0 to 1) as it settles. It appears where purchases happen. Returns its rect for balance taps.
+pub fn starshine_chip(jw: &Jewels, c: Vec2, m: f32, shown: u32, glow: f32, a: f32) -> Rect {
     let r = Rect::new(c.x - 48.0 * m, c.y - 13.0 * m, 96.0 * m, 26.0 * m);
     if glow > 0.0 {
         jw.glow(c, 70.0 * m, fade(LAMP, 0.5 * glow * a));
@@ -316,6 +316,7 @@ pub fn starshine_chip(jw: &Jewels, c: Vec2, m: f32, shown: u32, glow: f32, a: f3
     crate::ui::frame::outline(&crate::ui::frame::rrect_points(r, r.h / 2.0), 1.5 * m, fade(SILVER_PALE, a));
     icon::shard(vec2(r.x + 24.0 * m, c.y), 7.0 * m, false, a);
     text(Style::Body.px(18.0 * m).tint(fade(SILVER, a)), &shown.to_string(), vec2(r.x + 66.0 * m, c.y + 0.5 * m), 0.5);
+    r
 }
 
 /// Back and Close: the blue gem locket (#431) with the icon on its face, one size everywhere. Back sits at the left of
