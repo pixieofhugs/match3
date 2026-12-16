@@ -119,6 +119,19 @@ impl Species {
     pub fn name(self) -> &'static str {
         self.info().0
     }
+    /// The plural a want line reads: "strawberries". Mass nouns (corn, kale) keep their name.
+    pub fn many(self) -> &'static str {
+        use Species::*;
+        match self {
+            Edamame | Kale | Corn | BokChoy | Lavender | Moonflower | Sundew | Butterwort | Bladderwort => self.name(),
+            Strawberry => "strawberries", Blueberry => "blueberries", Cherry => "cherries", Daisy => "daisies",
+            Peach => "peaches", Tomato => "tomatoes", Pumpkin => "pumpkins", Watermelon => "watermelons",
+            Dragonfruit => "dragonfruits", Button => "button mushrooms", Enoki => "enoki mushrooms",
+            Chanterelle => "chanterelles", Morel => "morels", Toadstool => "toadstools", Glowcap => "glowcaps",
+            Tulip => "tulips", Sunflower => "sunflowers", Rose => "roses", PitcherPlant => "pitcher plants",
+            CobraLily => "cobra lilies", VenusFlytrap => "venus flytraps",
+        }
+    }
     /// The species a test env var names: its name with `_` for spaces ("bok_choy").
     pub fn from_slug(slug: &str) -> Option<Species> {
         let name = slug.replace('_', " ");
@@ -245,7 +258,7 @@ impl Purse {
     }
 
     /// `spare` finale sparks split by each colour's share of `cleared`, the rounding remainder to the most-cleared (as the old win pay did).
-    fn add_spare(&mut self, cleared: [u32; 6], spare: u32) {
+    pub fn add_spare(&mut self, cleared: [u32; 6], spare: u32) {
         let total: u32 = cleared.iter().sum();
         let mut left = spare;
         for (c, &k) in cleared.iter().enumerate() {

@@ -39,30 +39,43 @@ pub fn log(event: &str, fields: &str) {
 static LAST_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// ApplicationExitInfo.REASON_* as the name logged on an `exit` line (#1047).
-fn exit_name(reason: i64) -> &'static str {
-    match reason {
+fn exit_name(reason: i64) -> String {
+    let name = match reason {
         4 => "crash",
         5 => "crash_native",
         6 => "anr",
         3 => "low_memory",
         10 => "user_requested",
         9 => "excessive_resource_usage",
-        _ => "other",
-    }
+        1 => "exit_self",
+        2 => "signaled",
+        7 => "init_failure",
+        8 => "permission_change",
+        11 => "user_stopped",
+        12 => "dependency_died",
+        13 => "other",
+        14 => "freezer",
+        15 => "package_state_change",
+        16 => "package_updated",
+        n => return format!("reason_{n}"),
+    };
+    name.into()
 }
 
-/// The `exit` field strings for each `<reason> <status> <ms>` line of `platform::new_exits`; malformed lines are skipped.
+/// The `exit` field strings for each `<reason> <status> <ms> <importance>` line of `platform::new_exits`; malformed lines are skipped.
+/// `fg=1` marks an exit whose importance was foreground or visible (<= 200), so an update that hit mid-play is one line (#1339).
 fn exit_fields(text: &str) -> Vec<String> {
     text.lines()
         .filter_map(|l| {
             let p: Vec<i64> = l.split_whitespace().filter_map(|s| s.parse().ok()).collect();
-            let [r, status, at] = p[..] else { return None };
-            Some(format!("reason={} status={status} at={at}", exit_name(r)))
+            let [r, status, at, importance] = p[..] else { return None };
+            let fg = if importance <= 200 { " fg=1" } else { "" };
+            Some(format!("reason={} status={status} at={at}{fg}", exit_name(r)))
         })
         .collect()
 }
 
-/// Log one `exit` line per `<reason> <status> <ms>` line from `platform::new_exits`.
+/// Log one `exit` line per `<reason> <status> <ms> <importance>` line from `platform::new_exits`.
 pub fn log_exits(text: &str) {
     exit_fields(text).iter().for_each(|f| log("exit", f));
 }
@@ -70,7 +83,10 @@ pub fn log_exits(text: &str) {
 #[test]
 fn log_exits_formats_one_line_per_good_row() {
     let _serial = crate::ui::local::serial();
-    assert_eq!(exit_fields("5 6 123\nbad\n"), ["reason=crash_native status=6 at=123"]);
+    assert_eq!(
+        exit_fields("5 6 123 400\nbad\n16 0 9 100\n99 0 8 200\n"),
+        ["reason=crash_native status=6 at=123", "reason=package_updated status=0 at=9 fg=1", "reason=reason_99 status=0 at=8 fg=1"]
+    );
 }
 
 /// Strictly increasing per run, so the receiver's (ms, event, fields) dedupe never merges two real lines (#1038).
@@ -432,7 +448,7 @@ pub struct Stats {
 pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
     let day = |ms: u64| coven_meta::bonus::day(ms / 1000, offset);
     let (mut play_ms, mut last, mut opens) = (0, 0, 0);
-    let (mut starts, mut wins, mut losses, mut near) = (0, 0, 0, 0);
+    let (mut starts, mut wins, mut losses, mut near, mut given_up, mut updates) = (0, 0, 0, 0, 0, 0);
     let (mut best_cascade, mut best_today, mut panics, mut killed) = (0, 0u32, 0, 0);
     let mut levels: Vec<(u64, u32, u32)> = Vec::new(); // level, attempts, wins
     for line in text.lines() {
@@ -461,6 +477,7 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
             "exit" => match parts.iter().find_map(|p| p.strip_prefix("reason=")) {
                 Some("crash" | "crash_native" | "anr") => panics += 1,
                 Some("excessive_resource_usage" | "low_memory") => killed += 1,
+                Some("package_updated") => updates += 1,
                 _ => {}
             },
             "swap" => {
@@ -470,6 +487,7 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
                     best_today = best_today.max(c as u32);
                 }
             }
+            "end" if parts.iter().any(|p| p.starts_with("gave_up=")) => given_up += today as u32,
             "end" if field(&parts, "won") == Some(1) => {
                 wins += today as u32;
                 if let Some(l) = levels.iter_mut().find(|l| l.0 == lvl) {
@@ -487,13 +505,14 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
     let mut out = vec![
         "last 24 hours".to_string(),
         format!("{} min played · {opens} opens", play_ms / 60_000),
-        format!("{starts} levels started · {wins} won · {losses} lost"),
+        format!("{starts} levels started · {wins} won · {losses} lost · {given_up} given up"),
         String::new(),
         "all time".to_string(),
         format!("near-miss losses (3 or fewer goals left): {near}"),
         format!("biggest cascade: {best_cascade}"),
         format!("crashes: {panics}"),
         format!("killed by Android: {killed}"),
+        format!("app updates: {updates}"),
         "level: wins / attempts".to_string(),
     ];
     out.extend(levels.iter().map(|(l, a, w)| format!("{l}: {w} / {a}  ({}%)", w * 100 / a)));
@@ -522,23 +541,24 @@ fn summary_counts() {
     assert_eq!((s.won, s.best_today), (1, 4));
     let s = s.dev;
     assert_eq!(s[1], "3 min played · 1 opens");
-    assert_eq!(s[2], "2 levels started · 1 won · 1 lost");
+    assert_eq!(s[2], "2 levels started · 1 won · 1 lost · 0 given up");
     assert_eq!(s[5], "near-miss losses (3 or fewer goals left): 1");
     assert_eq!(s[6], "biggest cascade: 4");
     assert_eq!(s[7], "crashes: 1");
     assert_eq!(s[8], "killed by Android: 0");
-    assert_eq!(s[10], "1: 1 / 3  (33%)");
+    assert_eq!(s[11], "1: 1 / 3  (33%)");
 }
 
 #[test]
 fn exits_count_as_crashes_or_kills() {
     let _serial = crate::ui::local::serial();
     let log = "5 panic boom\n6 exit reason=crash_native status=6 at=1\n7 exit reason=crash_native status=6 at=2\n\
-               8 exit reason=low_memory status=0 at=3\n9 exit reason=user_requested status=0 at=4\n";
+               8 exit reason=low_memory status=0 at=3\n9 exit reason=user_requested status=0 at=4\n\
+               9 exit reason=package_updated status=0 at=5 fg=1\n10 end level=2 won=0 moves_left=4 par=9 goals_left=2 gave_up=restart\n";
     let s = summary(log, 10, 0, 0).dev;
-    assert_eq!((s[7].as_str(), s[8].as_str()), ("crashes: 3", "killed by Android: 1"));
-    let names: Vec<_> = [4, 5, 6, 3, 10, 9, 99].map(exit_name).to_vec();
-    assert_eq!(names, ["crash", "crash_native", "anr", "low_memory", "user_requested", "excessive_resource_usage", "other"]);
+    assert_eq!((s[2].as_str(), s[7].as_str(), s[8].as_str(), s[9].as_str()), ("0 levels started · 0 won · 0 lost · 1 given up", "crashes: 3", "killed by Android: 1", "app updates: 1"));
+    let names: Vec<_> = [4, 5, 6, 3, 10, 9, 2, 16, 99].map(exit_name).to_vec();
+    assert_eq!(names, ["crash", "crash_native", "anr", "low_memory", "user_requested", "excessive_resource_usage", "signaled", "package_updated", "reason_99"]);
 }
 
 #[test]

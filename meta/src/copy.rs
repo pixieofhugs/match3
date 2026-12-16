@@ -239,6 +239,7 @@ pub mod wake {
 /// The shelf sheet's lines (#1304).
 pub mod shelf {
     pub const PLENTY: &str = "4 is plenty! ✨";
+    pub const HABIT: &str = "that one's a habit now~";
 }
 
 /// First launch's story (#603), beat by beat. Draft: Molly's copy pass changes it here.
@@ -269,11 +270,17 @@ pub mod onboard {
 }
 
 /// What she says when tapped on first launch's Cast, over the gift (#470).
-pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "i saved every spark for you", "one minute of focus, one move ✨", "ready when you are, star-friend", "that's a whole spell of moves!"];
+pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "i saved every spark for you", "every focused minute turns into moves ✨", "ready when you are, star-friend", "that's a whole spell of moves!"];
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gift_pokes_name_no_pay_rate() {
+        // the hidden pay trial (#906) varies the rate, so no poke may promise one (#1357)
+        assert!(GIFT_POKES.iter().all(|l| !l.contains("one move")));
+    }
 
     #[test]
     fn each_title_sets_its_pronouns() {
