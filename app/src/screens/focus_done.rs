@@ -60,7 +60,7 @@ pub fn unlock_name(u: Unlock, form: Form) -> String {
     }
 }
 
-/// The level-up card's words (#856): the first place that woke leads ("the kitchen woke!"), else her moon (#879); the rest of
+/// The level-up card's words (#856): the first place that woke leads ("the kitchen woke!"), else her level number; the rest of
 /// the rows follow. With the place's event for its button, if a place woke. `caves_up` false (#1133: no satchel item yet)
 /// drops the Caves row, so nothing names or opens the Caves with every nook asleep.
 pub fn level_up_words(all: &[Row], caves_up: bool) -> (String, Vec<String>, Option<(Place, &'static str)>) {
@@ -71,7 +71,7 @@ pub fn level_up_words(all: &[Row], caves_up: bool) -> (String, Vec<String>, Opti
     });
     let title = match place {
         Some((_, p)) => format!("the {p} woke!"),
-        None => format!("moon {}!", all.last().map_or(1, |r| r.0)),
+        None => format!("level {}!", all.last().map_or(1, |r| r.0)),
     };
     let rest = news.iter().filter(|r| place.is_none_or(|(p, _)| r.1 != Unlock::Place(p))).map(|r| unlock_name(r.1, Form::Short)).collect();
     (title, rest, place)
@@ -99,12 +99,37 @@ pub fn level_up(news: &[Row], caves_up: bool, k: &Mock, r: Rect, toward: Vec2) -
     (place.map_or("yay!".to_string(), |(_, p)| format!("open the {p}")), place.map(|(p, _)| p.event()))
 }
 
-/// Her moon line (#879): the moon's fill toward the next one, and "moon 5 · full in 40 focused min" (one XP a focused minute).
+/// The moon’s fill and the time until the next player level. The badge draws the level number separately.
 pub fn moon_line(p: &Progress) -> (f32, String) {
     let lv = p.level();
     let (from, to) = (xp::xp_for(lv), xp::xp_for(lv + 1));
     let min = to.saturating_sub(p.xp).div_ceil(xp::XP_PER_MINUTE);
-    (p.xp.saturating_sub(from) as f32 / (to - from).max(1) as f32, format!("moon {lv} · full in {min} focused min"))
+    (p.xp.saturating_sub(from) as f32 / (to - from).max(1) as f32, format!("full in {min} focused min"))
+}
+
+/// The badge takes a curved path beside the moves total. On exit or with Calm pages it rests in its row.
+fn level_flight(since: f32, settled: bool) -> f32 {
+    if settled { 1.0 } else { motion::in_out(motion::win(since, 0.32, 0.90)) }
+}
+
+fn level_indicator(progress: &Progress, spell: Vec2, row: Vec2, m: f32) {
+    let (fill, remaining) = moon_line(progress);
+    let level = progress.level().to_string();
+    let detail = format!(" · {remaining}");
+    let pen = Style::Body.px(14.0 * m).tint(LAMP);
+    let level_w = measure(pen, &level);
+    let (radius, gap) = (8.0 * m, 6.0 * m);
+    let width = 2.0 * radius + gap + level_w + measure(pen, &detail);
+    let end = row + vec2(radius - width * 0.5, 0.0);
+    let (since, leaving) = motion::arrival();
+    let t = level_flight(since, leaving || motion::reduced());
+    let bend = vec2(end.x - 44.0 * m, spell.y + 10.0 * m);
+    let moon = spell.lerp(bend, t).lerp(bend.lerp(end, t), t);
+    let r = radius * (2.0 - t);
+    ui::moon::draw(moon, r, fill);
+    let numeral = pen.drop(ui::text::Drop::Mana(1.5));
+    text_mid(numeral, &level, moon + vec2(r + gap, 0.0), 0.0);
+    text_mid(pen.tint(fade(LAMP, motion::win(t, 0.84, 0.16))), &detail, end + vec2(radius + gap + level_w, 0.0), 0.0);
 }
 
 /// Local UTC offset in seconds, for the 6am day start.
@@ -354,8 +379,10 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     let Some(s) = save.focus.as_ref() else { return };
     let n = (s.focus_secs / 60).max(1) as usize;
     let (brk, left) = (s.break_secs, (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at)));
-    spell(jw, k.p(195.0, 128.0), 54.0 * m, n, n, Spell::Lit, t, m);
+    let centre = k.p(195.0, 128.0);
+    spell(jw, centre, 54.0 * m, n, n, Spell::Lit, t, m);
     text(Style::BigNumber.px(26.0 * m).tint(STAR_GOLD), &format!("+{total} moves"), k.p(195.0, 222.0), 0.5);
+    level_indicator(&save.progress, centre, k.p(195.0, 242.0), m);
     chibi::draw(bee, chibi::Act::FocusDone, k.r(7.0, 260.0, 210.0, 210.0));
     let say = k.r(186.0, 256.0, 188.0, 108.0);
     let words = super::body_charms::said();
@@ -448,7 +475,6 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     }
     let seal_due = coven_meta::tutorial::due(save, "focus:seal");
     let leveled = save.news();
-    let (fill, moon) = moon_line(&save.progress);
     let next = save.next_step();
     let garden_woke = coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden); // the first break has no place to go (#1135)
     let caves_up = save.caves_awake();
@@ -518,12 +544,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
             text(pen, &say, vec2(cx, y(353.0) + pen.size), 0.5); // one line: shrinks past the ladder (text_box would wrap) (#1176)
         }
     }
-    // her moon line (#879): the moon at its fill, then its words in lamp gold, centred as one
-    let pen = Style::Body.px(14.0 * m).tint(LAMP);
-    let (mr, gap) = (8.0 * m, 10.0 * m);
-    let x0 = cx - (2.0 * mr + gap + measure(pen, &moon)) / 2.0;
-    ui::moon::draw(vec2(x0 + mr, y(389.0)), mr, fill);
-    text(pen, &moon, vec2(x0 + 2.0 * mr + gap, y(394.0)), 0.0);
+    level_indicator(&save.progress, sc, k.p(195.0, 389.0), m);
 
     // Bumbleina cheering, and one message in her cloud; it takes a tap only when its message leads somewhere
     let her = k.r(HER.0, HER.1, HER.2, HER.3);
@@ -688,7 +709,17 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let s = moon_6();
         let (title, _, place) = level_up_words(s.news(), s.caves_awake());
-        assert_eq!((title.as_str(), place), ("moon 6!", None));
+        assert_eq!((title.as_str(), place), ("level 6!", None));
+    }
+
+    #[test]
+    fn level_badge_leaves_the_spell_once_and_settles_for_calm_or_exit() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(level_flight(0.0, false), 0.0);
+        let midway = level_flight(0.8, false);
+        assert!(midway > 0.0 && midway < 1.0);
+        assert_eq!(level_flight(1.3, false), 1.0);
+        assert_eq!(level_flight(0.0, true), 1.0);
     }
 
     #[test]
@@ -696,9 +727,9 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let p = Progress { xp: xp::xp_for(5) + 135, ..Default::default() }; // moon 5 runs 275..450
         let (fill, line) = moon_line(&p);
-        assert_eq!(line, "moon 5 · full in 40 focused min");
+        assert_eq!(line, "full in 40 focused min");
         assert!((fill - 135.0 / 175.0).abs() < 1e-6);
-        assert_eq!(moon_line(&Progress::default()), (0.0, "moon 1 · full in 10 focused min".to_string()));
+        assert_eq!(moon_line(&Progress::default()), (0.0, "full in 10 focused min".to_string()));
     }
 
     #[test]
@@ -716,7 +747,7 @@ mod tests {
         asleep.satchel.unlocked.iter_mut().for_each(|u| *u = false);
         assert!(!asleep.caves_awake());
         let (title, rest, place) = level_up_words(&caves, asleep.caves_awake());
-        assert_eq!((title.as_str(), rest.is_empty(), place), ("moon 4!", true, None));
+        assert_eq!((title.as_str(), rest.is_empty(), place), ("level 4!", true, None));
         assert_eq!(cloud_says(&caves, asleep.caves_awake(), 0, false).1, None, "her cloud does not open the Caves");
         for p in [Place::Kitchen, Place::Caves, Place::Barn] {
             assert_eq!(next(Screen::FocusDone, p.event(), false).0, [Screen::KitchenPlace, Screen::CavesPlace, Screen::BarnPlace][p as usize]);
@@ -762,7 +793,7 @@ mod tests {
         assert_eq!(said[0], format!("25 min focused · 3 wandered · +15 first ever · +5 first today · +12 cast · +2 {} each in 2 colours", coven_meta::garden::MANA));
         assert_eq!(said[1], "", "nothing happened: no line");
         for t in &said {
-            for no in ["xp", "bank", "focused today", "played today", "level"] {
+            for no in ["xp", "bank", "focused today", "played today", "moon "] {
                 assert!(!t.to_lowercase().contains(no), "{t:?} says {no:?}");
             }
         }
