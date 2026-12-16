@@ -215,7 +215,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, BankRanOut, _) => (BankEmpty, vec![]),
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
         (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
-        (Main | FocusDone | Onboard(Beat::Cast) | BreakOver | Home, OpenLevel, _) => (LevelStart, vec![]),
+        (Main | FocusDone | Onboard(Beat::Cast) | BreakOver | Home | KitchenPlace, OpenLevel, _) => (LevelStart, vec![]),
         (Main | GardenPlace | BarnPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
         (Main | FocusDone, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
@@ -492,6 +492,7 @@ mod tests {
     fn play_loop_main_level_start_board_and_back() {
         let _serial = crate::ui::local::serial();
         assert_eq!(next(Main, OpenLevel, false), (LevelStart, vec![]));
+        assert_eq!(next(KitchenPlace, OpenLevel, false), (LevelStart, vec![]), "the amber plate (#1345)");
         assert_eq!(next(LevelStart, Back, false), (Main, vec![]));
         // the board on hand is played (kept from a pause or bank-empty visit to the garden)
         assert_eq!(next(LevelStart, StartLevel, false), (Play, vec![]));
