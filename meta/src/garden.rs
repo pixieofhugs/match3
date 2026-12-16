@@ -245,7 +245,7 @@ impl Purse {
     }
 
     /// `spare` finale sparks split by each colour's share of `cleared`, the rounding remainder to the most-cleared (as the old win pay did).
-    fn add_spare(&mut self, cleared: [u32; 6], spare: u32) {
+    pub fn add_spare(&mut self, cleared: [u32; 6], spare: u32) {
         let total: u32 = cleared.iter().sum();
         let mut left = spare;
         for (c, &k) in cleared.iter().enumerate() {
