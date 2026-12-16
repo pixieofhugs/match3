@@ -433,6 +433,11 @@ impl Save {
         if (v.get("progress").is_none() || (v.get("told").is_none() && open)) && (g.mana[garden::PURPLE as usize] > 0 || crystal) {
             save.progress.xp = save.progress.xp.max(xp::xp_for(xp::level_of(xp::Unlock::Colour(garden::PURPLE)).unwrap_or(2)));
         }
+        for (old, new) in save.shelf.migrate() {
+            if let Some(f) = save.focus.as_mut().filter(|f| f.task == Some(old)) {
+                f.task = Some(new);
+            }
+        }
         save.sync_shelf();
         if v.get("told").is_none() {
             save.told = xp::old_level(save.progress.xp);

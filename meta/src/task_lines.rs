@@ -1,28 +1,29 @@
 //! What Bumbleina says about the session's task (#1305): a start line, an end line and, in about 1 session in 3, one
-//! mid-session care line. Only the ten starters have their own; everything else gets the generic set. Every line is
+//! mid-session care line. Only the starters have their own; everything else gets the generic set. Every line is
 //! written here, so nothing the player typed (a custom task's name, or a renamed starter's) can ever reach her bubble.
 use crate::shelf::Item;
 
 type Set = [&'static str; 3]; // start, end, care
 
-/// By starter id - 1, in shelf order: water, stretch, breathe, walk, tidy, laundry, cook, read, make, work.
-const PRESET: [Set; 10] = [
-    ["a water spell, how lovely~", "sip, sip! that was well done", "bring your cup closer, i'll wait"],
-    ["time to unfold~ i'll stretch too", "mmm, your shoulders thank you", "roll your neck, nice and slow"],
-    ["slow breaths, in and out~", "see? so calm now", "one big breath, let it all go"],
-    ["off we go, i'll fly beside you", "what a lovely wander", "look up, look far. the sky's there"],
-    ["a tidy spell, one corner at a time", "ooh, so fresh and clear in here", "just one small spot, no rush"],
-    ["fresh and fluffy, here we go~", "everything smells like clouds now", "a stretch between folds?"],
-    ["something yummy's coming, i can tell", "it smells so good in here!", "take a little taste? i trust you"],
-    ["a story! i'll sit right here with you", "what a good chapter", "rest your eyes a moment, then back in"],
-    ["let's make something sweet~", "look what your hands made!", "shake out your fingers, they're working hard"],
-    ["one thing at a time, i'm with you", "you did it, i'm proud of you", "water? shoulders? small kindnesses count"],
+/// By starter id (see `shelf::STARTERS`).
+const PRESET: [(u32, Set); 11] = [
+    (2, ["time to unfold~ i'll stretch too", "mmm, your shoulders thank you", "roll your neck, nice and slow"]),
+    (4, ["off we go, i'll fly beside you", "what a lovely wander", "look up, look far. the sky's there"]),
+    (5, ["a tidy spell, one corner at a time", "ooh, so fresh and clear in here", "just one small spot, no rush"]),
+    (6, ["fresh and fluffy, here we go~", "everything smells like clouds now", "a stretch between folds?"]),
+    (7, ["something yummy's coming, i can tell", "it smells so good in here!", "take a little taste? i trust you"]),
+    (8, ["a story! i'll sit right here with you", "what a good chapter", "rest your eyes a moment, then back in"]),
+    (9, ["let's make something sweet~", "look what your hands made!", "shake out your fingers, they're working hard"]),
+    (10, ["one thing at a time, i'm with you", "you did it, i'm proud of you", "water? shoulders? small kindnesses count"]),
+    (11, ["let's sit still together~", "mmm, so quiet and soft now", "let your shoulders drop, i'm here"]),
+    (12, ["ooh, learning! i'll keep you company", "look how much you took in", "a tiny stretch, then back to it"]),
+    (13, ["a friend's voice, how lovely~", "your heart's a little fuller now", "take your time, i'm cheering quietly"]),
 ];
 const GENERIC: Set = ["i'm right here with you", "you did it, i'm proud of you", "how's your body? a little sip, a little stretch"];
 
 /// Her lines for this task: the starter's own, else the generic set.
 fn set(item: &Item) -> &'static Set {
-    PRESET.get((item.id as usize).wrapping_sub(1)).filter(|_| item.starter).unwrap_or(&GENERIC)
+    PRESET.iter().find(|p| p.0 == item.id && item.starter).map_or(&GENERIC, |p| &p.1)
 }
 
 /// The seconds each line stays up.
@@ -64,7 +65,7 @@ mod tests {
             assert_eq!(say(it, 0, 1500, 750), Some(s[2]), "start 0 is a care session");
             assert_eq!(say(it, 60, 1500, 750), None, "start 60 is not");
         }
-        assert_eq!(seen.len(), 10);
+        assert_eq!(seen.len(), 11);
     }
 
     #[test]

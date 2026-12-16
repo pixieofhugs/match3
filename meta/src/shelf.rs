@@ -53,28 +53,25 @@ pub struct Shelf {
     pub history: Vec<Entry>,
 }
 
-/// The ten starters, in shelf order: (name, glyph, gem, moving). The first four are the old body charms.
-const STARTERS: [(&str, Glyph, u8, bool); 10] = [
-    ("water", Glyph::Drop, 4, false),
-    ("stretch", Glyph::Stretch, 2, false),
-    ("breathe", Glyph::Breath, 1, false),
-    ("walk", Glyph::Steps, 3, false),
-    ("tidy", Glyph::Broom, 3, true),
-    ("laundry", Glyph::Washer, 4, true),
-    ("cook", Glyph::Kettle, 1, true),
-    ("read", Glyph::Book, 5, false),
-    ("make", Glyph::Yarn, 0, false),
-    ("work", Glyph::Pencil, 2, false),
+/// The starters, in shelf order: (id, name, glyph, gem, moving). Ids are explicit and never shift: 1 and 3 were water and
+/// breathe, which are ordinary items now (#1317), so old saves keep them; the three new starters took 11-13.
+const STARTERS: [(u32, &str, Glyph, u8, bool); 11] = [
+    (2, "stretch", Glyph::Stretch, 2, false),
+    (4, "walk", Glyph::Steps, 3, false),
+    (5, "tidy", Glyph::Broom, 3, true),
+    (6, "laundry", Glyph::Washer, 4, true),
+    (7, "cook", Glyph::Kettle, 1, true),
+    (8, "read", Glyph::Book, 5, false),
+    (9, "make", Glyph::Yarn, 0, false),
+    (10, "work", Glyph::Pencil, 2, false),
+    (11, "meditate", Glyph::Meditate, 4, false),
+    (12, "study", Glyph::Journal, 0, false),
+    (13, "socialize", Glyph::Phone, 1, false),
 ];
 
 fn starter_item(i: usize) -> Item {
-    let (name, glyph, gem, moving) = STARTERS[i];
-    Item { id: i as u32 + 1, name: name.into(), glyph, gem, moving, hidden: false, minutes: None, starter: true }
-}
-
-/// The four charms a save has always started with, now read off the shelf.
-pub fn old_charms() -> Vec<BodyCharm> {
-    (0..4).map(|i| starter_item(i).charm()).collect()
+    let (id, name, glyph, gem, moving) = STARTERS[i];
+    Item { id, name: name.into(), glyph, gem, moving, hidden: false, minutes: None, starter: true }
 }
 
 impl Default for Shelf {
@@ -84,6 +81,33 @@ impl Default for Shelf {
 }
 
 impl Shelf {
+    /// Brings an old save's shelf to the current starters (#1317): water and breathe (ids 1, 3) stay, history and all, as
+    /// ordinary items; each missing starter is added (past the cap), and an item sitting on its id moves to a free one.
+    /// Returns the (old, new) id moves, so the caller can follow a running session's task.
+    pub fn migrate(&mut self) -> Vec<(u32, u32)> {
+        let mut moved = vec![];
+        for i in self.items.iter_mut().filter(|i| i.id == 1 || i.id == 3) {
+            i.starter = false;
+        }
+        for k in 0..STARTERS.len() {
+            let new = starter_item(k);
+            if self.items.iter().any(|i| i.id == new.id && i.starter) || self.by_name(&new.name).is_some_and(|i| i.id != new.id) {
+                continue; // there already, or her own item has the name (it keeps it)
+            }
+            if self.items.iter().any(|i| i.id == new.id) {
+                let free = self.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+                self.items.iter_mut().filter(|i| i.id == new.id).for_each(|i| i.id = free);
+                self.history.iter_mut().filter(|e| e.item == Some(new.id)).for_each(|e| e.item = Some(free));
+                if self.task == Some(new.id) {
+                    self.task = Some(free);
+                }
+                moved.push((new.id, free));
+            }
+            self.items.push(new);
+        }
+        moved
+    }
+
     pub fn item(&self, id: u32) -> Option<&Item> {
         self.items.iter().find(|i| i.id == id)
     }
@@ -213,35 +237,39 @@ mod tests {
     const DAY: u64 = 86_400;
 
     #[test]
-    fn ten_starters_the_first_four_are_the_old_charms() {
+    fn eleven_starters_with_ids_that_never_shift() {
         let s = Shelf::default();
-        assert_eq!(s.items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["water", "stretch", "breathe", "walk", "tidy", "laundry", "cook", "read", "make", "work"]);
+        let got: Vec<_> = s.items.iter().map(|i| (i.id, i.name.as_str())).collect();
+        assert_eq!(got, [(2, "stretch"), (4, "walk"), (5, "tidy"), (6, "laundry"), (7, "cook"), (8, "read"), (9, "make"), (10, "work"), (11, "meditate"), (12, "study"), (13, "socialize")]);
         assert_eq!(s.items.iter().filter(|i| i.moving).map(|i| i.name.as_str()).collect::<Vec<_>>(), ["tidy", "laundry", "cook"]);
-        assert_eq!(old_charms(), crate::body_charm::defaults());
+        assert_eq!((s.by_name("meditate").unwrap().glyph, s.by_name("study").unwrap().glyph, s.by_name("socialize").unwrap().glyph), (Glyph::Meditate, Glyph::Journal, Glyph::Phone));
     }
 
     #[test]
     fn add_rename_hide_remove_and_the_cap() {
         let mut s = Shelf::default();
-        assert!(!s.add("water", Glyph::Drop, 0, false) && !s.add("  ", Glyph::Drop, 0, false));
-        assert!(s.add("plants", Glyph::Sprout, 3, false) && s.add("cat", Glyph::Cat, 0, false));
+        assert!(!s.add("walk", Glyph::Drop, 0, false) && !s.add("  ", Glyph::Drop, 0, false));
+        assert!(s.add("plants", Glyph::Sprout, 3, false));
         assert!(!s.add("one more", Glyph::Star, 0, false), "full at 12");
         let id = s.by_name("plants").unwrap().id;
-        assert!(s.rename(id, "watering plants") && !s.rename(id, "water") && !s.rename(id, ""));
+        assert!(s.rename(id, "watering plants") && !s.rename(id, "walk") && !s.rename(id, ""));
         assert!(s.set_task(Some(id)) && s.set_hidden(id, true) && s.task.is_none(), "hiding the task clears it");
         assert!(!s.set_task(Some(id)), "hidden: not pickable");
-        assert!(!s.remove(1) && s.remove(id) && s.item(id).is_none());
+        assert!(!s.remove(2) && s.remove(id) && s.item(id).is_none());
     }
 
     #[test]
-    fn a_new_save_takes_two_of_her_own_then_is_full() {
+    fn a_new_save_hangs_water_and_breathe_as_plain_items_past_the_cap() {
         let mut s = crate::Save::new();
-        assert!(s.shelf.items.len() > 12, "hidden extras are on it");
-        assert!(s.shelf.add("plants", Glyph::Sprout, 3, false) && s.shelf.add("cat", Glyph::Cat, 0, false));
-        assert!(!s.shelf.add("one more", Glyph::Star, 0, false), "12 shown: full");
+        assert!(s.shelf.shown().count() > CAP, "11 starters + the garland's water and breathe");
+        assert!(s.shelf.items.iter().all(|i| i.starter == (i.id >= 2 && i.id != 3 && i.id <= 13)), "water and breathe are not starters");
+        assert!(!s.shelf.add("plants", Glyph::Sprout, 3, false), "over the cap: add is refused");
+        let (water, breathe) = (s.shelf.by_name("water").unwrap().id, s.shelf.by_name("breathe").unwrap().id);
         let hi = s.shelf.by_name("say hi").unwrap().id;
-        assert!(!s.shelf.set_hidden(hi, false), "showing a 13th is refused");
-        assert!(s.shelf.set_hidden(1, true) && s.shelf.set_hidden(hi, false), "room once one is hidden");
+        assert!(!s.shelf.set_hidden(hi, false), "showing another is refused");
+        assert!(s.shelf.set_hidden(water, true) && s.shelf.set_hidden(breathe, true));
+        assert!(s.shelf.add("plants", Glyph::Sprout, 3, false) && !s.shelf.add("cat", Glyph::Cat, 0, false), "room for one");
+        assert!(s.shelf.remove(water), "water is deletable");
     }
 
     #[test]
@@ -249,7 +277,7 @@ mod tests {
         let mut s = Shelf::default();
         assert!(s.set_task(Some(5)) && !s.set_task(Some(99)));
         s.began(s.task, 40);
-        assert_eq!((s.task().unwrap().name.as_str(), s.minutes(5), s.minutes(1)), ("tidy", Some(40), None));
+        assert_eq!((s.task().unwrap().name.as_str(), s.minutes(5), s.minutes(2)), ("tidy", Some(40), None));
         assert!(s.set_task(None) && s.task().is_none());
     }
 
@@ -261,10 +289,10 @@ mod tests {
         s.record_session(Some(5), 25, d - 6);
         s.record_session(Some(5), 10, d);
         s.record_session(None, 25, d); // just focus: no item
-        s.record_tick("water", d);
-        s.record_tick("water", d - 1);
+        s.record_tick("stretch", d);
+        s.record_tick("stretch", d - 1);
         s.record_tick("nope", d);
-        assert_eq!(s.last7(T0, 0), [(1, 2), (5, 35)]);
+        assert_eq!(s.last7(T0, 0), [(2, 2), (5, 35)]);
         assert!(s.last7(T0 + 7 * DAY, 0).is_empty(), "a week on, all of it has rolled off");
     }
 
@@ -276,7 +304,7 @@ mod tests {
         let mut s = Shelf::default();
         s.absorb(&b);
         s.absorb(&b);
-        assert_eq!(s.items.len(), 16, "no repeats: 10 starters, dishes, tea, 4 break-list extras");
+        assert_eq!(s.items.len(), 19, "no repeats: 11 starters, water, breathe, dishes, tea, 4 break-list extras");
         assert!(s.by_name("tea").unwrap().hidden && !s.by_name("dishes").unwrap().hidden);
     }
 
@@ -327,8 +355,9 @@ mod tests {
     fn a_tick_outside_focus_logs_but_pays_nothing() {
         let mut s = crate::Save::new();
         let water = s.body_charms.garland[0].clone();
+        let id = s.shelf.by_name("water").unwrap().id;
         s.log_charm(&water, T0, 0, false);
-        assert_eq!((s.garden.mana, s.body_charms.count("water", T0, 0), s.shelf.last7(T0, 0)), ([0; 6], 1, vec![(1, 1)]));
+        assert_eq!((s.garden.mana, s.body_charms.count("water", T0, 0), s.shelf.last7(T0, 0)), ([0; 6], 1, vec![(id, 1)]));
         s.log_charm(&water, T0, 0, true);
         assert_eq!(s.garden.mana[4], 1, "a paid tap still pays");
     }

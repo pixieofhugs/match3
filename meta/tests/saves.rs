@@ -322,7 +322,7 @@ fn a_spent_loved_boost_survives_a_save_and_load() {
 fn the_shelf_survives_a_round_trip() {
     let s = load("v1_current");
     let sh = &s.shelf;
-    assert_eq!((sh.items.len(), sh.task().unwrap().name.as_str(), sh.minutes(5), sh.by_name("read").unwrap().hidden), (15, "tidy", Some(40), true));
+    assert_eq!((sh.items.len(), sh.task().unwrap().name.as_str(), sh.minutes(5), sh.by_name("read").unwrap().hidden), (18, "tidy", Some(40), true));
     assert_eq!(sh.history.len(), 3);
     assert_eq!(Save::from_json(&s.to_json()).unwrap().shelf, s.shelf);
 }
@@ -331,9 +331,24 @@ fn the_shelf_survives_a_round_trip() {
 fn a_save_from_before_the_shelf_gets_the_starters_and_keeps_its_own_charms() {
     let s = load("v1_no_shelf");
     let names: Vec<&str> = s.shelf.shown().map(|i| i.name.as_str()).collect();
-    assert_eq!(names, ["water", "stretch", "breathe", "walk", "tidy", "laundry", "cook", "read", "make", "work", "take my meds"], "her own charm stays");
+    assert_eq!(names, ["stretch", "walk", "tidy", "laundry", "cook", "read", "make", "work", "meditate", "study", "socialize", "water", "take my meds"], "her own charm stays");
     let pool = s.body_charms.pool();
     assert!(pool.iter().all(|c| s.shelf.by_name(&c.name).is_some()), "every break-list charm is on the shelf, extras hidden");
     assert!(s.shelf.task.is_none() && s.shelf.history.is_empty());
     assert_eq!(s.focus.as_ref().unwrap().task, None);
+}
+
+#[test]
+fn a_ten_starter_save_keeps_water_and_breathe_as_plain_items_and_gains_the_three_new_starters() {
+    let s = load("v1_ten_starters");
+    let sh = &s.shelf;
+    for n in ["water", "breathe"] {
+        assert!(!sh.by_name(n).unwrap().starter, "{n} is deletable now");
+    }
+    assert_eq!((sh.by_name("water").unwrap().id, sh.by_name("breathe").unwrap().id, sh.task), (1, 3, Some(5)), "ids and the task stay");
+    assert_eq!(sh.history[2].item, Some(1), "her water tick still points at water");
+    let ids = ["meditate", "study", "socialize"].map(|n| sh.by_name(n).map(|i| (i.id, i.starter)));
+    assert_eq!(ids, [Some((11, true)), Some((12, true)), Some((13, true))]);
+    assert_eq!(sh.by_name("take my meds").unwrap().id, 16, "the item that sat on id 11 moved");
+    assert_eq!(Save::from_json(&s.to_json()).unwrap().shelf, s.shelf, "migrating twice changes nothing");
 }
