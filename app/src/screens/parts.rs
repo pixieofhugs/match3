@@ -616,6 +616,15 @@ impl Shelf {
         let i = ((p.x - self.area.x + self.off) / self.pitch).floor();
         (self.area.contains(p) && i >= 0.0 && (i as usize) < self.n).then_some(i as usize)
     }
+    /// Turns the row to the page holding item `i` when its centre is out of view, so a float home lands where it shows.
+    pub fn turn_to(&self, i: usize) {
+        let x = self.x(i);
+        if x < self.area.x || x > self.area.right() {
+            let mut s = SHELF.get();
+            s.page = (i / shelf_per(self.area.w, self.pitch)).min(shelf_pages(self.n, self.area.w, self.pitch) - 1);
+            SHELF.set(s);
+        }
+    }
     /// Item `i`'s centre x.
     pub fn x(&self, i: usize) -> f32 {
         self.area.x + (i as f32 + 0.5) * self.pitch - self.off
@@ -699,6 +708,17 @@ mod shelf_tests {
         let _serial = crate::ui::local::serial();
         assert_eq!(shelf_slack(2, 358.0, 104.0), 75.0);
         assert_eq!(shelf_slack(9, 358.0, 104.0), 0.0); // paging rows rest on their pages
+    }
+
+    #[test]
+    fn a_float_home_off_view_turns_to_its_page() {
+        let _serial = crate::ui::local::serial();
+        let row = Shelf { area: Rect::new(0.0, 0.0, 330.0, 100.0), pitch: 78.0, n: 17, off: 0.0, tap: None };
+        SHELF.set(ShelfState { page: 0, ..SHELF.get() });
+        row.turn_to(2); // in view: stays
+        assert_eq!(SHELF.get().page, 0);
+        row.turn_to(9); // four per page: page 2
+        assert_eq!(SHELF.get().page, 2);
     }
 }
 
