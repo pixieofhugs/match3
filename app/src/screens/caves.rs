@@ -152,31 +152,25 @@ fn open_nook(save: &Save, mushroom: bool, aim: Option<usize>) -> Option<usize> {
     })
 }
 
-/// Takes the actual packet and its violet only after an eligible seat has been found.
-fn grow_from_tray(save: &mut Save, spore: Option<Species>, aim: Option<usize>, roll: u64) -> Option<usize> {
-    let i = open_nook(save, spore.is_some(), aim)?;
-    save.caves.plant_with(i, spore, &mut save.garden, roll, save.progress.level(), &save.satchel.unlocked).map(|_| i)
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum TrayAction {
+    Planted(usize),
+    Open(Event),
+    Refused,
 }
 
-fn start_nook(save: &mut Save, store: &Store, spore: Option<Species>, aim: Option<usize>, from: Vec2) -> bool {
-    let roll = (miniquad::date::now() * 1000.0) as u64;
-    if let Some(i) = grow_from_tray(save, spore, aim, roll) {
-        sfx::play("pour-mana");
-        store.write(save);
-        PLANTED.set(Some((get_time(), i, from)));
-        PICK.set(i);
-        true
-    } else {
-        if let Some(i) = aim.filter(|&i| save.caves.sleeps_till(i, save.progress.level(), &save.satchel.unlocked).is_some()) {
-            why_not(&nook_note(save, i));
-        } else if open_nook(save, spore.is_some(), aim).is_none() {
-            why_not(if spore.is_some() { "spores need an empty patch of moss" } else { "the flask needs an empty crystal crevice" });
-        } else {
-            crate::log::log("plate_refused", "reason=short_on_pour");
-            ui::voice::why_not_go(&format!("this nook needs {POUR} {} {MANA}", colour_name(PURPLE)), Some(("play", Event::OpenLevel)), "swap-back");
-        }
-        false
+/// A packet reserves its species. A short pour sends her to a level without taking that packet.
+fn grow_from_tray(save: &mut Save, spore: Option<Species>, aim: Option<usize>, roll: u64) -> TrayAction {
+    let Some(i) = open_nook(save, spore.is_some(), aim) else { return TrayAction::Refused };
+    if spore.is_some_and(|s| !save.garden.seeds.contains(&s)) {
+        return TrayAction::Refused;
     }
+    if save.garden.mana[VIOLET] < POUR {
+        return TrayAction::Open(Event::OpenLevel);
+    }
+    save.caves
+        .plant_with(i, spore, &mut save.garden, roll, save.progress.level(), &save.satchel.unlocked)
+        .map_or(TrayAction::Refused, |_| TrayAction::Planted(i))
 }
 
 fn flask(c: Vec2, m: f32, amount: u32, alpha: f32) {
@@ -207,7 +201,7 @@ fn spore_packet(art: [&Plants; 3], c: Vec2, m: f32, seed: Species) {
     text(Style::Handwriting.px(10.0 * m).fit("spores", 31.0 * m).tint(INK), "spores", c + vec2(-3.0 * m, 18.0 * m), 0.5);
 }
 
-fn spore_tray(save: &mut Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], store: &Store, idle: bool) {
+fn spore_tray(save: &mut Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], store: &Store, idle: bool) -> Option<Event> {
     let spores: Vec<_> = Species::ALL.into_iter().filter(|s| s.grows_in_caves() && save.garden.seeds.contains(s)).collect();
     let mana = save.garden.mana[VIOLET];
     let slots = 1 + spores.len();
@@ -230,19 +224,42 @@ fn spore_tray(save: &mut Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], store: 
             text(Style::Small.px(11.0 * scale).tint(SILVER), &count.to_string(), badge + vec2(0.0, 4.0 * scale), 0.5);
         }
     };
-    let used = super::swish::tray_rows(jw, k, 3, slots, area, k.r(54.0, 250.0, 282.0, 248.0), true, 1, (k.p(0.0, 626.0).y, 0.0, pitch * k.m), &|_| idle, &item);
+    let used =
+        super::swish::tray_rows(jw, k, 3, slots, area, k.r(54.0, 250.0, 282.0, 248.0), true, 1, (k.p(0.0, 626.0).y, 0.0, pitch * k.m), &|_| idle, &item, 0);
     if spores.is_empty() {
         text(Style::Handwriting.px(14.0 * k.m).tint(LABEL), "no spores yet", k.p(180.0, 633.0), 0.5);
     }
     if let Some((i, from, dragged)) = used.filter(|_| idle) {
         let aim = if dragged { nook_at(k, from + vec2(0.0, 34.0 * k.m)).or_else(|| nook_at(k, from)) } else { None };
         let source = if i == 0 { k.p(34.0, 605.0) } else { from };
-        if !start_nook(save, store, i.checked_sub(1).map(|j| spores[j]), aim, source) && dragged {
-            super::swish::float_home(i, from);
+        let packet = i.checked_sub(1).map(|j| spores[j]);
+        let roll = (miniquad::date::now() * 1000.0) as u64;
+        match grow_from_tray(save, packet, aim, roll) {
+            TrayAction::Planted(nook) => {
+                sfx::play("pour-mana");
+                store.write(save);
+                PLANTED.set(Some((get_time(), nook, source)));
+                PICK.set(nook);
+            }
+            TrayAction::Open(event) => {
+                crate::log::log("plate_refused", "reason=short_on_pour");
+                return Some(event);
+            }
+            TrayAction::Refused => {
+                if let Some(nook) = aim.filter(|&j| save.caves.sleeps_till(j, save.progress.level(), &save.satchel.unlocked).is_some()) {
+                    why_not(&nook_note(save, nook));
+                } else {
+                    why_not(if packet.is_some() { "spores need an empty patch of moss" } else { "the flask needs an empty crystal crevice" });
+                }
+                if dragged {
+                    super::swish::float_home(i, from);
+                }
+            }
         }
     } else if !idle {
         super::parts::shelf_cancel();
     }
+    None
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -409,6 +426,13 @@ fn nook_input(save: &mut Save, store: &Store, k: &Mock, press: bool) {
         if save.caves.ready(i) {
             LIFTED.set(Some(i));
         } else {
+            if i >= CRYSTAL_NOOKS
+                && save.caves.nooks[i].bud.is_none()
+                && save.progress.level() >= caves::mushrooms_wake()
+                && !save.garden.seeds.iter().any(|s| s.grows_in_caves())
+            {
+                crate::log::log("plate_refused", "reason=no_seed");
+            }
             why_not(&nook_note(save, i));
         }
     }
@@ -510,8 +534,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
             crate::log::log("crystal_ready_locked", &format!("n={locked}"));
         }
     }
-    let moving = moment(save, PICK.get());
-    let melting = melt_t();
+    let mut moving = moment(save, PICK.get());
+    let mut melting = melt_t();
     let revealing = super::recipe_reveal::showing() && !SWEEPING.get() && CROPS.with_borrow(Vec::is_empty);
     let idle = moving.is_none() && melting.is_none() && !revealing;
     let lifted = LIFTED.get();
@@ -523,6 +547,8 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let press = idle && crate::pressed();
     if let Some(i) = lifted {
         use_lifted(save, store, &k, i, press);
+        moving = moment(save, PICK.get());
+        melting = melt_t();
         ev = None;
     } else if idle {
         nook_input(save, store, &k, press);
@@ -541,7 +567,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     }
     let actions = idle && lifted.is_none() && crystal.is_none();
     stage::part(2, k.r(0.0, 580.0, 390.0, 111.0));
-    spore_tray(save, jw, &k, art, store, actions);
+    ev = spore_tray(save, jw, &k, art, store, actions).or(ev);
     let pantry = k.p(350.0, 629.0);
     if CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, save.garden.food.len(), None, m)) && actions {
         ev = Some(Event::OpenFeed);
@@ -1065,13 +1091,33 @@ mod tests {
             let before = s.garden.mana[VIOLET];
             for (j, i) in indices.into_iter().enumerate() {
                 let aim = (j == 1).then_some(i);
-                assert_eq!(grow_from_tray(&mut s, seed, aim, 0), Some(i));
+                assert_eq!(grow_from_tray(&mut s, seed, aim, 0), TrayAction::Planted(i));
             }
             assert_eq!(s.garden.mana[VIOLET], before - POUR * 3);
             let inventory = s.garden.clone();
-            assert_eq!(grow_from_tray(&mut s, seed, None, 0), None);
+            assert_eq!(grow_from_tray(&mut s, seed, None, 0), TrayAction::Refused);
             assert_eq!(s.garden, inventory);
         }
+    }
+
+    #[test]
+    fn seeded_mushroom_nook_opens_play_when_short_and_plants_when_paid() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.progress.xp = coven_meta::xp::xp_for(caves::mushrooms_wake());
+        let spore = Species::Morel;
+        let target = Some(5);
+        save.garden.mana[VIOLET] = 0;
+        assert_eq!(grow_from_tray(&mut save, Some(spore), target, 0), TrayAction::Refused, "no seed has no Play route");
+        save.garden.seeds.push(spore);
+        let before = save.to_json();
+        assert_eq!(grow_from_tray(&mut save, Some(spore), target, 0), TrayAction::Open(Event::OpenLevel));
+        assert_eq!(save.to_json(), before, "keep the packet while she plays");
+        save.garden.mana[VIOLET] = POUR;
+        assert_eq!(grow_from_tray(&mut save, Some(spore), target, 0), TrayAction::Planted(5));
+        assert_eq!(save.caves.nooks[5].bud, Some(Bud::Plant(spore)));
+        assert_eq!(save.garden.mana[VIOLET], 0);
+        assert!(!save.garden.seeds.contains(&spore));
     }
 
     #[test]
