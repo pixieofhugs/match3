@@ -336,7 +336,9 @@ impl Save {
     pub fn sync_shelf(&mut self) {
         self.shelf.absorb(&self.body_charms);
         let b = &self.body_charms;
-        let owned = self.shelf.shown().map(|i| i.charm()).filter(|c| b.garland.iter().chain(&b.journeys.learned).all(|g| g.name != c.name)).collect();
+        // before Charms wakes, her items stay off the break list (#1131's one new thing); an old save counts as woken
+        let on = wake::woken(self, wake::Wake::Charms);
+        let owned = self.shelf.shown().map(|i| i.charm()).filter(|c| on && b.garland.iter().chain(&b.journeys.learned).all(|g| g.name != c.name)).collect();
         self.body_charms.owned = owned; // a learned habit stays off the break list
     }
     /// Logs a tap on charm `c` (#301) and puts one minute of it on its item's history. `paid` false is a tick outside a

@@ -139,6 +139,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 face_down.stop();
                 let n = focus_pick.minutes;
                 screens::focus_setup::begin(save, n, clock.now);
+                screens::shelf_sheet::reset(); // a static: it must not be open on the next visit
                 platform::buzz(save.sounds[2], platform::Buzz::Fire);
                 evs.push(Event::Begin);
             }
@@ -435,7 +436,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
         log::log("wish_card", &format!("go={go}"));
     }
-    if is_key_pressed(KeyCode::Back) {
+    if is_key_pressed(KeyCode::Back) && !(mode == Screen::FocusSetup && screens::shelf_sheet::back(save)) { // the shelf sheet's card, then the sheet, go first
         evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
     }
     if let Some((to, effects)) = flow.step(mode, exit_dt(flow, get_frame_time()), evs, card, route) {

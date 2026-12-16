@@ -239,7 +239,7 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via
         } else {
             _ = BodyLocket::new(c, 22.0 * m * a, &avail[i - 1]).lit(Lit::Suggested).draw(jw);
         }
-    });
+    }, 0);
     match used {
         Some((0, _, _)) => ev = Some(Event::OpenBodyCharms),
         Some((i, _, _)) => _ = save.body_charms.add_pick(&avail[i - 1].name),
@@ -734,9 +734,11 @@ mod tests {
         assert_eq!((p.minutes, p.glide), (10, None), "her finger wins");
         p.glide = Some(40);
         p.turning = false;
-        p.minutes = 40;
-        glide(&mut p, 0.016, false);
-        assert_eq!(p.glide, None, "arrived");
+        p.minutes = 10;
+        glide(&mut p, 0.125, false);
+        assert!(p.minutes > 10 && p.minutes < 40 && p.glide == Some(40), "it winds a minute at a time");
+        glide(&mut p, 5.0, false);
+        assert_eq!((p.minutes, p.glide), (40, None), "arrived");
     }
 
     #[test]

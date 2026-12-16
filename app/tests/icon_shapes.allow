@@ -25,4 +25,3 @@ screens/stats.rs 2
 screens/win.rs 6
 ui/frame.rs 8
 ui/voice.rs 4
-screens/shelf_sheet.rs 4

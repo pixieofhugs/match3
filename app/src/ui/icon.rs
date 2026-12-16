@@ -336,6 +336,13 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
     }
 }
 
+/// A round badge on a tile's corner: a disc of `fill`, a `ring` of `(colour, width)`, and `glyph` drawn on it.
+pub fn badge(c: Vec2, r: f32, fill: Color, ring: (Color, f32), glyph: impl FnOnce(Vec2)) {
+    draw_circle(c.x, c.y, r, fill);
+    draw_circle_lines(c.x, c.y, r, ring.1, ring.0);
+    glyph(c);
+}
+
 /// The kit tick, written heel first at constant speed along its two strokes.
 pub fn tick(c: Vec2, size: f32, col: Color, progress: f32) {
     let k = size / 24.0;

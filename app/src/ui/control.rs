@@ -185,10 +185,24 @@ pub struct HoldTap {
 
 /// Whether this press's hold has already fired, so it fires once and its lift is no tap.
 static FIRED: Local<bool> = Local::new(false);
+/// Set when a sheet opens on a press: `hold_or_tap` ignores that press, to its lift, so it can't land on a tile under the finger.
+static SWALLOW: Local<bool> = Local::new(false);
+
+/// The press in flight (the one that opened a sheet, or skipped its tutorial) is no hold or tap for `hold_or_tap`.
+pub fn swallow_press() {
+    SWALLOW.set(true);
+    FIRED.set(false);
+}
 
 /// A tile with two answers: a quick tap, or a hold of `HOLD_S` that fires while the finger is still down. A press that
 /// moves past `HOLD_MOVE` is neither (a swipe). It ticks on the tap only; the caller buzzes and sparkles the hold.
 pub fn hold_or_tap(r: Rect) -> HoldTap {
+    if SWALLOW.get() {
+        if TRACK.get().is_none() {
+            SWALLOW.set(false); // the lift (or no press at all)
+        }
+        return HoldTap::default();
+    }
     let on = |v: &Verdict| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * Mock::new().m).contains(v.from);
     let Some(v) = VERDICT.get().filter(on) else { return HoldTap::default() };
     let mut out = HoldTap::default();
@@ -212,11 +226,6 @@ static PULLED: Local<bool> = Local::new(false);
 pub fn pulled_down(r: Rect, dist: f32) -> bool {
     let Some(t) = TRACK.get().filter(|_| !ASLEEP.get()) else { PULLED.set(false); return false };
     r.contains(t.from) && pointer().y - t.from.y > dist * Mock::new().m && !PULLED.replace(true)
-}
-
-/// A tap on the dim behind a sheet (`r`, the part of the screen the sheet doesn't cover): closes it.
-pub fn scrim(r: Rect) -> bool {
-    tap(r, None).tapped
 }
 
 /// The shared hold detector: shows `card` while the press that began on `r` rests; gives that press's phase.
@@ -1325,6 +1334,21 @@ mod tests {
         assert_eq!(phase(0.2, 30.0, true, false), Phase::Drag); // strayed first: a drag
         assert_eq!(phase(2.0, 30.0, true, false), Phase::Drag); // and a long drag is never a hold
         assert_eq!(phase(0.9, 30.0, false, true), Phase::Drag); // a card that was strayed from is no tap either
+    }
+
+    #[test]
+    fn the_press_that_opened_a_sheet_is_no_hold_and_no_tap() {
+        let _serial = crate::ui::local::serial();
+        std::env::set_var("SIGILS_STEP", "0.016"); // a fixed clock, so no GL context is needed
+        let (r, at, t) = (Rect::new(0.0, 0.0, 100.0, 100.0), vec2(50.0, 50.0), get_time());
+        FIRED.set(false);
+        hold_frame(at, true, true, t, 1.0);
+        swallow_press(); // the sheet opened on it
+        hold_frame(at, false, true, t + HOLD_S + 0.5, 1.0);
+        assert_eq!(hold_or_tap(r), HoldTap::default(), "held past HOLD_S: no task");
+        hold_frame(at, false, false, t + HOLD_S + 0.6, 1.0);
+        assert_eq!(hold_or_tap(r), HoldTap::default(), "and its lift is no tap");
+        assert!(!SWALLOW.get(), "the next press is its own");
     }
 
     #[test]
