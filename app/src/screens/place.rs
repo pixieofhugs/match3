@@ -171,12 +171,19 @@ pub fn ghost(jw: &Jewels, spots: &[Vec2], e: f32, m: f32, now: f32) {
 /// sit straight behind. `base` is the front row's middle.
 pub fn rows(n: usize, base: Vec2, m: f32, pitch: f32, lift: f32) -> Vec<(Vec2, f32)> {
     let rows = n.div_ceil(3).clamp(1, 3);
+    let row_of = |row: usize| ((n + row) / rows, rows - 1 - row);
+    let stagger = |row: usize| {
+        let (count, back) = row_of(row);
+        if back > 0 && count % 2 == (n + row + 1) / rows % 2 { pitch / 2.0 * if back % 2 == 1 { -1.0 } else { 1.0 } } else { 0.0 }
+    };
+    // the stagger is shared out so no row leans alone: 4 plots sit at -20 and +20, not -40 and 0
+    let mean = (0..rows).map(stagger).sum::<f32>() / rows as f32;
     let mut spots = Vec::with_capacity(n);
     for row in 0..rows {
-        let (count, back) = ((n + row) / rows, rows - 1 - row);
+        let (count, back) = row_of(row);
         let sc = 0.85f32.powi(back as i32);
-        let stagger = if back > 0 && count % 2 == (n + row + 1) / rows % 2 { pitch / 2.0 * if back % 2 == 1 { -1.0 } else { 1.0 } } else { 0.0 };
-        spots.extend((0..count).map(|c| (base + vec2((c as f32 - (count - 1) as f32 / 2.0) * pitch * m + stagger * m, -lift * m * back as f32), sc)));
+        let shift = stagger(row) - mean;
+        spots.extend((0..count).map(|c| (base + vec2((c as f32 - (count - 1) as f32 / 2.0) * pitch * m + shift * m, -lift * m * back as f32), sc)));
     }
     spots
 }

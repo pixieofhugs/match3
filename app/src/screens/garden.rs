@@ -189,9 +189,7 @@ fn harvest(save: &mut Save, store: &Store, i: usize, from: Vec2, height: f32) ->
         PickedCrop::record(v, bud, from, height);
         // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
         let pop = if rare(bud) { "bloom-reveal" } else if v.len() > 1 { "pop-2" } else { "pop-1" };
-        if let Some(c) = v.last_mut() {
-            c.pop = Some(pop);
-        }
+        PickedCrop::pop_last(v, pop);
     });
     true
 }
@@ -581,6 +579,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
 }
 
 impl PickedCrop {
+    /// Sets the sound the crop just recorded plays as it lifts.
+    pub(super) fn pop_last(crops: &mut [Self], sound: &'static str) {
+        if let Some(c) = crops.last_mut() {
+            c.pop = Some(sound);
+        }
+    }
+
     pub(super) fn record(crops: &mut Vec<Self>, bud: Bud, from: Vec2, height: f32) {
         let time = crops.last().map_or(get_time(), |c| get_time().max(c.time + CROP_GAP));
         let previous = crops.last().filter(|c| time - c.time <= 0.48 && matches!(c.bud, Bud::Plant(_)));
@@ -1587,6 +1592,20 @@ mod tests {
         // a row is centred on the bed, left to right in plot order
         let spots = bed_plots(3, vec2(200.0, 400.0), 1.0);
         assert_eq!(spots.iter().map(|s| s.0.x).collect::<Vec<_>>(), [120.0, 200.0, 280.0]);
+        // staggered rows lean evenly: the rows' middles average on the bed's middle
+        for n in 4..=7 {
+            let mut mids: Vec<(f32, f32, usize)> = vec![];
+            for &(c, _) in &bed_plots(n, vec2(200.0, 400.0), 1.0) {
+                match mids.last_mut().filter(|r| r.0 == c.y) {
+                    Some(r) => (r.1, r.2) = (r.1 + c.x, r.2 + 1),
+                    None => mids.push((c.y, c.x, 1)),
+                }
+            }
+            let mids: Vec<f32> = mids.iter().map(|r| r.1 / r.2 as f32).collect();
+            assert!((mids.iter().sum::<f32>() / mids.len() as f32 - 200.0).abs() < 0.01, "{n}: {mids:?}");
+        }
+        let four = bed_plots(4, vec2(200.0, 400.0), 1.0);
+        assert_eq!(four.iter().map(|s| s.0.x).collect::<Vec<_>>(), [140.0, 220.0, 180.0, 260.0]);
     }
 
     #[test]
