@@ -18,6 +18,8 @@ pub enum Screen {
     Settings,
     /// "your charms" (#301): the body charm garland's editor, from Settings.
     BodyCharms,
+    /// "her magic" (#1306): her week of charms and tasks, from Main's Charms locket.
+    Charms,
     Edit,
     /// Play-log numbers for tuning (S key, three-finger tap, or Settings). Back returns to where it opened.
     Stats { from_settings: bool },
@@ -128,6 +130,8 @@ pub enum Event {
     OpenStats,
     /// Settings' "your charms" row (#301).
     OpenBodyCharms,
+    /// Main's Charms locket (#1306).
+    OpenCharms,
     /// FocusSetup's ward, or the Settings "Distraction apps" row.
     OpenApps,
     /// Main's Focus locket, BankEmpty's focus plates, the stop nudge's focus plate, FocusDone's "Focus again".
@@ -240,6 +244,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (House | FocusDone, OpenResearch, _) => (Research, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
+        (Main, OpenCharms, _) => (Charms, vec![]),
         (Main | FocusDone, OpenPotBloom(_), _) => (GardenPlace, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
@@ -247,7 +252,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BodyCharms, Back, _) => (Settings, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | Research | MothCart | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | Research | MothCart | Feed | Herbarium | Journal | Charms, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (GardenPlace, vec![]),
         (Settings, OpenCreate, _) => (Create, vec![]),
         (Create, Meet | Back, _) => (Settings, vec![]),
@@ -258,7 +263,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (GardenPlace | BarnPlace | CavesPlace | MothCart, Back, _) => (Map, vec![]),
         (KitchenPlace | Wardrobe | Records | Research, Back, _) => (House, vec![]),
         (Feed, Back, _) => (House, vec![]), // an opener (Main, a place) takes it back through `garden::back_to`
-        (FocusSetup | FocusRun | FocusDone | House | Map | Herbarium | Journal | Reunion | Home, Back, _) => (Main, vec![]),
+        (FocusSetup | FocusRun | FocusDone | House | Map | Herbarium | Journal | Charms | Reunion | Home, Back, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart | BreakOver, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
@@ -427,7 +432,7 @@ mod tests {
         let all = [
             LevelStart, Pause, Win, OutOfMoves, Settings, BodyCharms, Stats { from_settings: false }, Stats { from_settings: true },
             BankEmpty, FocusSetup, Apps { from_settings: false }, Apps { from_settings: true }, FocusRun, FocusDone,
-            Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, House, Wardrobe, Records, Research, MothCart, Map, Journal,
+            Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, House, Wardrobe, Records, Research, MothCart, Map, Journal, Charms,
             Reunion, Create, BreakOver, Home,
         ];
         for s in all {
@@ -558,7 +563,7 @@ mod tests {
     fn main_opens_every_home_and_care_screen_and_each_goes_back() {
         let _serial = crate::ui::local::serial();
         assert_eq!(next(Main, OpenPot, false), (GardenPlace, vec![]), "planting opens the Garden's seed tray (#656)");
-        for (ev, to) in [(OpenFocus, FocusSetup), (OpenHouse, House), (OpenMap, Map), (OpenJournal, Journal)] {
+        for (ev, to) in [(OpenFocus, FocusSetup), (OpenHouse, House), (OpenMap, Map), (OpenJournal, Journal), (OpenCharms, Charms)] {
             assert_eq!(next(Main, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
