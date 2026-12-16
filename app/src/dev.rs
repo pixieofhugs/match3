@@ -46,6 +46,8 @@ knobs! {
     bloom = "SIGILS_BLOOM",
     /// `SIGILS_BODY_SWAP=1` loads the Body face from the first handwriting.
     body_swap = "SIGILS_BODY_SWAP",
+    /// `SIGILS_WEATHER=nice|rain` is the fake forecast (#1473) and turns the sky peek on, already asked.
+    weather = "SIGILS_WEATHER",
     /// `SIGILS_BREAK=cue|rest[:seconds]|back` starts a 15+3 session at the break, cast, or run out.
     r#break = "SIGILS_BREAK",
     /// `SIGILS_BTNOFF=1` draws every button plate unavailable.
@@ -58,7 +60,7 @@ knobs! {
     cleared = "SIGILS_CLEARED",
     /// `SIGILS_COLLECT=ms` holds the Barn's collect moment that many ms in.
     collect = "SIGILS_COLLECT",
-    /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars, `3` seeds the sky (Body done, People active), `4` the same with none active, `5` the same plus soft nights just ended (its completion on FocusDone's break), `6` Body and Mornings done, People active, `7` a morning and a night charm on the garland (#1471).
+    /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars, `3` seeds the sky (Body done, People active), `4` the same with none active, `5` the same plus soft nights just ended (its completion on FocusDone's break), `6` Body and Mornings done, People active, `7` a morning and a night charm on the garland (#1471), `8` water, walk, go outside, stretch (#1473).
     charms = "SIGILS_CHARMS",
     /// `SIGILS_FEEL=1` (with `SIGILS_SCREEN=main`) is Main as she arrives from the board after earned play: the day's "how did play feel?" check-in (#1453).
     feel = "SIGILS_FEEL",
@@ -243,6 +245,10 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
             save.luck.first = Some(coven_meta::garden::AMBER); // the lucky moment that woke them: a perfect dish
         }
     }
+    // desktop testing: SIGILS_WEATHER=nice|rain (#1473) is the fake forecast and turns the sky peek on, already asked
+    if dev().weather.is_some() {
+        (save.weather.asked, save.weather.on) = (true, true);
+    }
     if let Some(n) = num(&dev().charms) {
         // desktop testing: a busy week on the Charms page (#1306): sessions on some tasks, ticks on some charms
         let d = coven_meta::bonus::day(now, crate::screens::focus_done::local_offset(now));
@@ -255,6 +261,10 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
             // 7: a break list with a morning and a night charm (#1471); shoot with TZ set to pick the hour
             use coven_meta::body_charm::{BodyCharm, Glyph, Part};
             save.body_charms.garland = vec![BodyCharm::new("water", Glyph::Drop, 4), BodyCharm::new("after I wake: water", Glyph::Bottle, 4).at(Some(Part::Morning)), BodyCharm::new("before bed: phone down", Glyph::PhoneDown, 5).at(Some(Part::Night)), BodyCharm::new("stretch", Glyph::Stretch, 2)];
+        } else if n == 8 {
+            // 8: a garland with "go outside" for the weather nudge (#1473); shoot with TZ=UTC for daytime and SIGILS_WEATHER=nice|rain
+            use coven_meta::body_charm::{BodyCharm, Glyph};
+            save.body_charms.garland = vec![BodyCharm::new("water", Glyph::Drop, 4), BodyCharm::new("walk", Glyph::Steps, 3), BodyCharm::new("go outside", Glyph::Sun, 2), BodyCharm::new("stretch", Glyph::Stretch, 2)];
         } else if n >= 3 {
             // the sky: Body done, People walked two stars (4: none active), the rest open (SIGILS_XP=300 for level 5)
             save.body_charms.garland.truncate(2); // room for a whole journey

@@ -188,6 +188,8 @@ const LINE_SECS: u64 = 90;
 /// The widest a line runs inside the FocusRun cloud, and the most rows it holds before it crowds the garland.
 const CLOUD_TEXT_W: f32 = 162.0; // 0.78 of the cloud rect (208): the puff body inside its rim (#850)
 const CLOUD_ROWS: usize = 3;
+/// ✨ not ☀️: the fonts have no sun, and ✨ is drawn as a symbol.
+const SKY_ASK: &str = "can i peek at the weather where you are? then i'll tell you when it's sunny ✨";
 
 /// What she says as the spell builds, one per fifth of the session.
 fn spell_lines() -> [String; 5] {
@@ -368,7 +370,21 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
     lines.truncate(CLOUD_ROWS); // the test keeps every line inside this
     let r = k.r(160.0, 478.0, 208.0, 70.0_f32.max(25.0 + 19.0 * lines.len() as f32));
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
-    if !bubble_up() && s.spell.is_none() {
+    // the weather nudge's one ask (#1473), where "go outside" hangs: a longer cloud and yes / not now
+    let ask = !paused && cheer.is_none() && s.spell.is_none() && !bubble_up() && crate::sky::ask_due(save, now, super::focus_done::local_offset(now));
+    let mut sky = None;
+    if ask {
+        let r = k.r(160.0, 436.0, 208.0, 108.0);
+        let lines = wrap(pen, SKY_ASK, CLOUD_TEXT_W * m);
+        cloud(&k, r, &lines.iter().map(String::as_str).collect::<Vec<_>>(), r.y + 15.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)));
+        for (x, label, yes) in [(172.0, "yes", true), (272.0, "not now", false)] {
+            let pill = k.r(x, 552.0, 92.0, 36.0);
+            if yes { Pill::primary(pill, label) } else { Pill::secondary(pill, label) }.scale(0.8).paint();
+            if control::tap(pill, None).tapped {
+                sky = Some(yes);
+            }
+        }
+    } else if !bubble_up() && s.spell.is_none() {
         cloud(&k, r, &words, r.y + 15.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)));
     }
 
@@ -387,7 +403,10 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
         }
     };
     let count = |i: usize| save.body_charms.count(&charms[i].name, now, off);
-    let tapped = super::body_charms::row_at(jw, &k, 616.0, true, &charms, &look, &|i| charms[i].name.clone(), &count);
+    let tapped = super::body_charms::row_at(jw, &k, 616.0, true, &charms, &look, &|i| charms[i].label().to_string(), &count);
+    if let Some(yes) = sky {
+        crate::sky::answer(save, store, yes);
+    }
     spell_slip(jw, &k, save, c);
     let Some(s) = save.focus.as_mut() else { return ev };
     // pause / resume and end early: round lockets like Main's

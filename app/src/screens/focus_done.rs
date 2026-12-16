@@ -360,7 +360,7 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
     let (m, asking) = (k.m, ASKING.get());
     let opts: Vec<(Journey, coven_meta::body_charm::BodyCharm, String)> = match offer {
         Offer::Open(js) => js.iter().filter_map(|&j| Some((j, save.body_charms.charm_for(j)?, j.name().to_string()))).collect(),
-        Offer::Walk(j) => save.body_charms.charm_for(*j).map(|c| (*j, c.clone(), c.name)).into_iter().collect(),
+        Offer::Walk(j) => save.body_charms.charm_for(*j).map(|c| (*j, c.clone(), c.label().to_string())).into_iter().collect(),
     };
     let kind = if asking.is_some() { "graduate" } else if matches!(offer, Offer::Open(_)) { "open" } else { "walk" };
     let at = |i: usize, n: usize| k.p(offer_at(i, n).0, offer_at(i, n).1);
@@ -475,7 +475,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     let done = |i: usize| save.body_charms.count(&charms[i].name, at, off);
     let logged = (0..charms.len()).any(|i| done(i) > 0);
     let look = |i: usize| if done(i) > 0 { Lit::Done } else if i == suggest { Lit::Suggested } else { Lit::Idle };
-    if let Some((i, c)) = super::body_charms::row(jw, &k, CHARMS_Y, &charms, &look, &|i| charms[i].name.clone(), &done) {
+    if let Some((i, c)) = super::body_charms::row(jw, &k, CHARMS_Y, &charms, &look, &|i| charms[i].label().to_string(), &done) {
         super::body_charms::log(save, store, &charms[i], c, at);
         coven_meta::tutorial::seen(save, "focus:break");
     }
