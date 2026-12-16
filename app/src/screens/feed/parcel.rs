@@ -161,7 +161,7 @@ impl Frame {
     pub(crate) fn thought(self) -> &'static str {
         match self.reveal().map(|(gift, _)| gift) {
             None => "i made you|something!",
-            Some(Gift::One) => "for your|next level!",
+            Some(Gift::One) => "for your|next challenge!",
             Some(Gift::Two) => "two! i got|carried away",
             Some(Gift::Rare) => "ooh, a|shiny one!",
             Some(Gift::Handmade) => "i sewed this|just for you!!",

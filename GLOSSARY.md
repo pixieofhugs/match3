@@ -1,6 +1,6 @@
 # Starshine Sigils
 
-A cozy match-3 game where focusing in real life earns moves, and the levels grow a garden that takes care of Princess Bumbleina.
+A cozy match-3 game where focusing in real life earns moves, and the challenges grow a garden that takes care of Princess Bumbleina.
 
 ## Modules
 Code words for how games are built (`docs/adr/0003-game-modules.md`).
@@ -12,7 +12,7 @@ A part that turns real life into earned minutes: focus, active minutes. A game c
 The game that spends moves: match-3 today, word puzzles later.
 
 **Meta**:
-What earned minutes and won levels build: Starshine's grow, cook, feed and gifts circle.
+What earned minutes and won challenges build: Starshine's grow, cook, feed and gifts circle.
 
 **Skin**:
 Everything seen, heard or read in one game: names, art, audio, fonts, copy, the character.
@@ -33,32 +33,32 @@ _Avoid_: Turn
 **Move bank**:
 The player's saved-up moves, filled by focus sessions and drawn down by every swap.
 
-**Level**:
-One match-3 board with its own move limit and goals; in the story, one spell Bumbleina casts (in part 1, to grow and cook).
+**Challenge**:
+One match-3 board with its own move limit and goals, named “Challenge 1”, “Challenge 2” and so on. In the story it is one spell Bumbleina casts.
 
 **Blocker**:
-A board element that gets in the way and is usually a goal: gloom cloud, frost, hex ribbon (on screen: "Hex chain"), mana jar, hex stone, hex bramble, invader tower (part 2 only, from level 101). In part 1 blockers are weather or stray wild magic, never a villain's work. Rules in `design/levels.md`.
+A board element that gets in the way and is usually a goal: gloom cloud, frost, hex ribbon (on screen: "Hex chain"), mana jar, hex stone, hex bramble, invader tower (part 2 only, from Challenge 101). In part 1 blockers are weather or stray wild magic, never a villain's work. Rules in `design/levels.md`.
 _Avoid_: Obstacle
 
 **Star seed**:
 A colourless piece the player brings to the bottom of the board; not a garden **Seed**.
 
-**Hard level**:
-A level labelled hard on its start screen; it pays a better seed.
+**Hard challenge**:
+A challenge labelled hard on its start screen; it pays a better seed.
 
 **Satchel**:
-The bag of **magic items** the player can take into a level (3 pre-level slots) or use during one (4 slots). No level needs them.
+The bag of **magic items** the player can take into a challenge (3 slots before play) or use during one (4 slots). No challenge needs them.
 _Avoid_: Booster (fine in research notes)
 
 **Magic item**:
 One satchel item, such as the moon pin or a comet charm.
 
 **Robo-wizards**:
-The comic villains who took the Cloud Kingdom and drove Bumbleina out. They appear only in part 2 (level 101 on).
+The comic villains who took the Cloud Kingdom and drove Bumbleina out. They appear only in part 2 (Challenge 101 on).
 _Avoid_: Invaders, evil wizards
 
 **Kingdom progress**:
-How many levels the player has won, each one a step up the sky road home to the Cloud Kingdom; shown as beads on Main and the Win card.
+How many challenges the player has won, each one a step up the sky road home to the Cloud Kingdom; shown as beads on Main and the Win card.
 
 ## Real life
 
@@ -79,9 +79,9 @@ Ambiguous on its own, so say which: a **body charm**, a **magic item** such as t
 **Wandered minutes**:
 Minutes of a focus session spent in a distraction app, or in the game on any screen but the spell circle.
 
-**Moon** (the player level):
-Her moon, earned by focus minutes: it waxes from a crescent to full, and full is the next moon. Each moon unlocks one thing (a pot, seeds, a mana colour, a place). The player level indicator pairs the moon icon with a label such as "level 5".
-_Avoid_: "level" for the player level (a level is a match-3 board); "XP" on screen. The code keeps `Progress::level()` and `xp`.
+**Level** (player progress):
+Focused minutes grow her level and unlock pots, seeds, mana colours and places. On Main a moon waxes from crescent to full, with the level number on its bead. On FocusDone the full moon bursts and the level label appears on its own, for example “level 5”.
+_Avoid_: “moon 5” and “XP” on screen.
 
 **XP**:
 The code's count behind her moon: one per focused minute (later, daily questions too). Never shown to the player.
@@ -103,7 +103,7 @@ One growing spot in the garden; several grow at once.
 _Avoid_: Plot, slot
 
 **Seed**:
-A level reward planted in a pot; it decides the plant's species.
+A challenge reward planted in a pot; it decides the plant's species.
 
 **Rarity**:
 A species' tier: common, dewy, starlit or moonkissed (placeholder names).
@@ -127,7 +127,7 @@ A rare variant of a plant that a bloom can turn out to be.
 _Avoid_: Shiny, rare
 
 **Mana**:
-The magical resource that levels pay out. It comes in the gem colours, and each colour has two jobs, **fuel** and **attunement** (below). A placeholder name until a fancier one is chosen.
+The magical resource that challenges pay out. It comes in the gem colours, and each colour has two jobs, **fuel** and **attunement** (below). A placeholder name until a fancier one is chosen.
 _Avoid_: Star energy, star power
 
 **Starshine**:

@@ -57,8 +57,8 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewe
             let face = Rect::new(r.x, r.y + n, r.w, page.y - r.y - n);
             State::Moon { at }.lock_mark(face, m);
             blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &match (at, cat) {
-                (Some(lv), None) => format!("the barn wakes at moon {lv} ✨"),
-                (Some(lv), _) => format!("{label} are napping till moon {lv} ✨"),
+                (Some(lv), None) => format!("the barn wakes at level {lv} ✨"),
+                (Some(lv), _) => format!("{label} are napping till level {lv} ✨"),
                 _ => format!("{label} are still growing ✨"),
             });
         }
@@ -92,7 +92,7 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewe
                 }
             });
         };
-        let hint = format!("not found yet! {}; it's a {} one \u{2728}", if s.grows_in_caves() { "mushrooms grow in the caves" } else { "win levels for seeds, then grow it in the garden" }, s.rarity().name());
+        let hint = format!("not found yet! {}; it's a {} one \u{2728}", if s.grows_in_caves() { "mushrooms grow in the caves" } else { "win challenges for seeds, then grow it in the garden" }, s.rarity().name());
         let tile = Tile::new(k.r(28.0 + (i % 3) as f32 * 114.0, 156.0 + (i / 3) as f32 * 176.0, 106.0, 160.0), i == sel[1]);
         if (if found { tile } else { tile.hold(&hint) }).draw(jw, &specimen).tapped {
             sel[1] = i;

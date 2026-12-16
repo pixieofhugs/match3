@@ -5,7 +5,7 @@ use coven_meta::wake::{self, Wake};
 
 /// The castle's popover, on Main and on the Isle (#975, #983): one meaning for the castle, no count (its label has it).
 pub(crate) fn way_home_lines() -> [String; 2] {
-    ["the way home".to_string(), "each level you win is a step closer".to_string()]
+    ["the way home".to_string(), "each challenge you win is a step closer".to_string()]
 }
 
 /// Main shows the player's level, move bank, kingdom progress (wins and total levels) and the level to play.
@@ -69,7 +69,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let hit = circles.iter().position(|&(c, r)| tapped(round_hit(c, r)));
     let on_road = hit.is_some();
     match (hit, orb) {
-        (Some(0), Some((c, level))) => screens::popover(vec2(c.x, c.y + 24.0 * m), &[format!("a new spell waits at level {level} ✨")], None),
+        (Some(0), Some((c, level))) => screens::popover(vec2(c.x, c.y + 24.0 * m), &[format!("a new spell waits at Challenge {level} ✨")], None),
         (Some(_), _) => {
             screens::popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 112.0).y), &way_home_lines(), None);
         }
@@ -206,7 +206,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     // Play: the same locket, bigger, holding the spell as its Door (#600); a pink halo marks it the main way in
     let pr = 62.0 * m;
     jw.glow(pc, (150.0 + 12.0 * (now * 1.4).sin()) * m, GLOW_PINK.with_alpha(0.22));
-    if Locket::new(pc, pr, Gem::VIOLET).label(&format!("play · {level}")).draw(jw, &|c| {
+    if Locket::new(pc, pr, Gem::VIOLET).label(&format!("play · Challenge {level}")).draw(jw, &|c| {
         screens::spell(jw, c, pr / 1.08, 10, 0, screens::Spell::Door, now, m); // its outer ring on the locket's
     }).tapped {
         ev = Some(Event::OpenLevel);
@@ -257,7 +257,7 @@ pub(crate) const MAIN_LOCKETS: [f32; 3] = [210.0, 30.0, 330.0];
 
 /// Her ask while the wish's seed waits on mana; the colour and resource words come in from the name table (#383).
 pub(crate) fn plant_line(colour: &str, mana: &str) -> String {
-    format!("we need {} {colour} {mana} to plant it! a level makes more ✨", coven_meta::garden::POUR)
+    format!("we need {} {colour} {mana} to plant it! a challenge makes more ✨", coven_meta::garden::POUR)
 }
 
 /// The wish card (#236, #694): the wish, one line in her voice for the step you're on, and that step's button.
@@ -267,7 +267,7 @@ pub(crate) fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_m
     let (n, cave) = (w.name(), w.grows_in_caves());
     let colour = screens::colour_name(if cave { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN });
     let (line, go) = match step {
-        NoWish | Seed => (format!("can we win a level? i'd love a {n} seed ✨"), ("play", Event::OpenLevel)),
+        NoWish | Seed => (format!("can we win a challenge? i'd love a {n} seed ✨"), ("play", Event::OpenLevel)),
         Plant { mana: false } => (plant_line(colour, screens::MANA), ("play", Event::OpenLevel)),
         Plant { mana: true } => (format!("can we plant the {n} seed? ✨"), ("plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
         Focus => ("it needs one more focus to bloom!".into(), ("start a focus", Event::OpenFocus)),
@@ -288,7 +288,7 @@ mod wish_card_tests {
     #[test]
     fn the_plant_line_follows_the_name_table() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(plant_line("moss", "energy"), "we need 3 moss energy to plant it! a level makes more ✨");
+        assert_eq!(plant_line("moss", "energy"), "we need 3 moss energy to plant it! a challenge makes more ✨");
         assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", coven_meta::garden::GEM_NAMES[3], screens::MANA)));
     }
 

@@ -50,10 +50,10 @@ const ORB_AT: [Vec2; 7] = [
     vec2(0.0, 76.0),
     vec2(0.0, 76.0),
     vec2(52.0, 132.0),
-    vec2(62.0, -63.0),
-    vec2(57.0, -11.0),
-    vec2(12.0, -75.0),
-    vec2(-10.0, -50.0),
+    vec2(122.0, -149.0),
+    vec2(117.0, -97.0),
+    vec2(12.0, -71.0),
+    vec2(-10.0, -22.0),
 ];
 
 /// The sealed orb's centre over `isle` at rest (no bob, no drift), `lit` isles walked.
@@ -62,11 +62,11 @@ pub(crate) fn orb_at(isle: Vec2, lit: usize, m: f32) -> Vec2 {
     isle + (HERE_AT + ORB_AT[lit.min(6)]) * m
 }
 
-/// The "level N" label's box under the orb centred on `c` (50 px: "level 64" measures 48, pinned by a test).
+/// The full Challenge name sits under the orb, or above it on the upper bend.
 pub(crate) fn orb_label(c: Vec2, m: f32, lit: usize) -> Rect {
-    // On the middle bend, tuck the label left to clear her head.
-    let inset = if matches!(lit, 3 | 4) { 7.0 } else { 0.0 };
-    Rect::new(c.x - (25.0 + inset) * m, c.y + (ORB_R + 3.0) * m, 50.0 * m, 15.0 * m)
+    let dx = if lit <= 1 { 12.0 } else { 0.0 };
+    let dy = if lit >= 5 { -37.0 } else { ORB_R + 3.0 };
+    Rect::new(c.x + (dx - 42.0) * m, c.y + dy * m, 84.0 * m, 15.0 * m)
 }
 
 /// A sealed spell ahead on the road (#868): a night locket holding a dashed star, tied to the wish-star `from` by a dotted thread.
@@ -76,7 +76,7 @@ fn sealed_orb(c: Vec2, from: Vec2, level: u32, m: f32, lit: usize, jw: &Jewels) 
     jw.glow(c, r * 1.8, fade(LAMP, 0.25));
     crate::ui::light::sealed_orb(c, r, m);
     let label = orb_label(c, m, lit);
-    text(Style::Label.px(13.0 * m).tint(SILVER), &format!("level {level}"), vec2(label.center().x, label.y + 12.0 * m), 0.5);
+    text(Style::Label.px(13.0 * m).tint(SILVER), &format!("Challenge {level}"), vec2(label.center().x, label.y + 12.0 * m), 0.5);
 }
 
 /// The way home on Main: ten isles and the castle, one isle lit per tenth of the levels won. Returns the sealed orb's
@@ -195,16 +195,14 @@ mod tests {
         for lit in 0..=6usize {
             let o = orb_at(at[lit.saturating_sub(1)], lit, 1.0);
             let tap = Rect::new(o.x - ORB_R - 4.0, o.y - ORB_R - 4.0, 2.0 * (ORB_R + 4.0), 2.0 * (ORB_R + 4.0));
-            assert!(o.x - 25.0 >= 0.0, "lit {lit}: the label runs off the left edge");
             let (here, l) = (at[lit.saturating_sub(1)] + HERE_AT, orb_label(o, 1.0, lit));
+            assert!(l.x >= 1.5, "lit {lit}: the drifting label runs off the left edge");
             let nearest = vec2(here.x.clamp(l.x, l.right()), here.y.clamp(l.y, l.bottom()));
             assert!((nearest - here).length() >= 12.0, "lit {lit}: the label runs under the wish-star");
             for i in 0..10 {
                 let mut isle = art(&at, i);
-                if lit <= 4 {
-                    // Allow both isles' drift (±1.5 x, ±2.5 y) plus the wish-star's 2.5 px bob.
-                    isle = Rect::new(isle.x - 3.0, isle.y - 7.5, isle.w + 6.0, isle.h + 15.0);
-                }
+                // Allow both isles' drift (±1.5 x, ±2.5 y) plus the wish-star's 2.5 px bob.
+                isle = Rect::new(isle.x - 3.0, isle.y - 7.5, isle.w + 6.0, isle.h + 15.0);
                 assert!(!isle.overlaps(&l), "lit {lit}: the label touches isle {i}");
                 assert!(!isle.overlaps(&tap), "lit {lit}: the orb's square touches isle {i}'s art");
             }
@@ -214,8 +212,11 @@ mod tests {
     #[test]
     fn the_orb_label_box_holds_its_widest_text() {
         let _serial = crate::ui::local::serial();
-        let w = crate::ui::text::measure_offscreen(Style::Label, 13.0, "level 64");
-        assert!(w <= orb_label(Vec2::ZERO, 1.0, 0).w, "\"level 64\" is {w} px wide");
+        for intro in coven_meta::tutorial::INTROS {
+            let label = format!("Challenge {}", intro.level);
+            let w = crate::ui::text::measure_offscreen(Style::Label, 13.0, &label);
+            assert!(w <= orb_label(Vec2::ZERO, 1.0, 0).w, "{label} is {w} px wide");
+        }
     }
 
     #[test]

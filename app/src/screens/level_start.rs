@@ -18,16 +18,16 @@ pub(crate) fn used_up_names_the_bench_only_for_bench_made_items() {
 
 /// The popup's title: once she is home the boards come round again, and say so (#1039).
 pub(crate) fn title(level: usize, replay: bool) -> String {
-    if replay { format!("replay · level {level}") } else { format!("level {level}") }
+    if replay { format!("replay · Challenge {level}") } else { format!("Challenge {level}") }
 }
 
 #[test]
 pub(crate) fn a_replayed_level_says_so() {
     let _serial = crate::ui::local::serial();
     let mut p = coven_meta::xp::Progress { reached: 100, ..Default::default() };
-    assert_eq!(title(p.start(100) + 1, p.home(100)), "replay · level 1");
+    assert_eq!(title(p.start(100) + 1, p.home(100)), "replay · Challenge 1");
     p.reached = 99;
-    assert_eq!(title(p.start(100) + 1, p.home(100)), "level 100");
+    assert_eq!(title(p.start(100) + 1, p.home(100)), "Challenge 100");
 }
 
 /// The orb's caption: with an empty bank the level's limit isn't what gates play (#981).
@@ -139,7 +139,7 @@ pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &J
             let ch = CHARMS[i];
             let (hook, r, phase) = (gp(0.5 + (n as f32 - (open.len() as f32 - 1.0) / 2.0) * 0.3), 27.0 * m, i as f32 * 0.85);
             // a resumed board: charms only drop onto a fresh one
-            let why = if pl.touched { Some("charms join at the very start! try one on your next level ✨") } else { (satchel.uses[ch] == 0).then(|| used_up(ch)) };
+            let why = if pl.touched { Some("charms join at the very start! try one on your next challenge ✨") } else { (satchel.uses[ch] == 0).then(|| used_up(ch)) };
             // taken in: the rose pick look, the same ring and glow as every other pick (#404)
             let state = match why {
                 Some(why) => State::Disabled { why },

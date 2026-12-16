@@ -592,7 +592,7 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
     let mut out = vec![
         "last 24 hours".to_string(),
         format!("{} min played · {opens} opens", play_ms / 60_000),
-        format!("{starts} levels started · {wins} won · {losses} lost · {given_up} given up"),
+        format!("{starts} challenges started · {wins} won · {losses} lost · {given_up} given up"),
         String::new(),
         "all time".to_string(),
         format!("near-miss losses (3 or fewer goals left): {near}"),
@@ -600,7 +600,7 @@ pub fn summary(text: &str, now: u64, since: u64, offset: i32) -> Stats {
         format!("crashes: {panics}"),
         format!("killed by Android: {killed}"),
         format!("app updates: {updates}"),
-        "level: wins / attempts".to_string(),
+        "challenge: wins / attempts".to_string(),
     ];
     out.extend(levels.iter().map(|(l, a, w)| format!("{l}: {w} / {a}  ({}%)", w * 100 / a)));
     Stats { won: wins, best_today, levels, dev: out }
@@ -628,7 +628,7 @@ fn summary_counts() {
     assert_eq!((s.won, s.best_today), (1, 4));
     let s = s.dev;
     assert_eq!(s[1], "3 min played · 1 opens");
-    assert_eq!(s[2], "2 levels started · 1 won · 1 lost · 0 given up");
+    assert_eq!(s[2], "2 challenges started · 1 won · 1 lost · 0 given up");
     assert_eq!(s[5], "near-miss losses (3 or fewer goals left): 1");
     assert_eq!(s[6], "biggest cascade: 4");
     assert_eq!(s[7], "crashes: 1");
@@ -643,7 +643,7 @@ fn exits_count_as_crashes_or_kills() {
                8 exit reason=low_memory status=0 at=3\n9 exit reason=user_requested status=0 at=4\n\
                9 exit reason=package_updated status=0 at=5 fg=1\n10 end level=2 won=0 moves_left=4 par=9 goals_left=2 gave_up=restart\n";
     let s = summary(log, 10, 0, 0).dev;
-    assert_eq!((s[2].as_str(), s[7].as_str(), s[8].as_str(), s[9].as_str()), ("0 levels started · 0 won · 0 lost · 1 given up", "crashes: 3", "killed by Android: 1", "app updates: 1"));
+    assert_eq!((s[2].as_str(), s[7].as_str(), s[8].as_str(), s[9].as_str()), ("0 challenges started · 0 won · 0 lost · 1 given up", "crashes: 3", "killed by Android: 1", "app updates: 1"));
     let names: Vec<_> = [4, 5, 6, 3, 10, 9, 2, 16, 99].map(exit_name).to_vec();
     assert_eq!(names, ["crash", "crash_native", "anr", "low_memory", "user_requested", "excessive_resource_usage", "signaled", "package_updated", "reason_99"]);
 }

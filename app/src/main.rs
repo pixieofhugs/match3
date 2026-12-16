@@ -1492,7 +1492,7 @@ fn charm_hint(pl: &Play, level: u32, save: &mut coven_meta::Save, store: &crate:
     }
 }
 
-const CHARM_HINT: &str = "your new charm! tap it to take it into this level ✨";
+const CHARM_HINT: &str = "your new charm! tap it to take it into this challenge ✨";
 
 /// The hint's say-once half (no drawing): not while the charm's `item:<k>` card is still due, nor once seen.
 fn charm_hint_say(level: u32, save: &mut coven_meta::Save, at: Vec2) -> bool {

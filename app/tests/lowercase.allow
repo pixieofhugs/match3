@@ -1,4 +1,4 @@
-# Proper names a UI line may capitalise (#598): pets, her name, the player's name. One word per line.
+# Proper names a UI line may capitalise (#598): characters, places and numbered challenges. One word per line.
 Bumbleina
 Pip
 Clover
@@ -14,3 +14,4 @@ Honeydew
 Buzzbean
 Cirrus
 Puffin
+Challenge

@@ -249,7 +249,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
     let (name, desc, price) = if tab == 0 {
         (OUTFITS[it].0, ["for starry evenings", "comfy for garden days", "a coat fit for a prince"][it], OUTFIT_PRICE)
     } else {
-        (record(it).1, ["for home", "for levels", "for focus"][shop::place_of(it)], RECORD_PRICE)
+        (record(it).1, ["for home", "for challenges", "for focus"][shop::place_of(it)], RECORD_PRICE)
     };
     text(Style::Heading.px(24.0 * m).tint(WHITE), name, mid(716.0), 0.5);
     text(Style::Label.px(13.0 * m).tint(LABEL), desc, mid(738.0), 0.5);

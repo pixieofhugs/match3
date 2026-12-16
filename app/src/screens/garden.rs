@@ -563,7 +563,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     place::first_tap(CLOCK.with_borrow(|c| c.open), spots.iter().map(|&(c, sc)| (c - vec2(0.0, 40.0 * sc * m), 40.0 * sc * m)), m);
     if let (Some(lv), grow) = (sleeping, pop(e, 0.55, 0.35)) {
         if grow > 0.0 {
-            place::sleeping(jw, k.p(195.0, 630.0), 22.0 * m * grow, &format!("moon {lv}"), true, &format!("this plot is napping till moon {lv} \u{2728}"), m);
+            place::sleeping(jw, k.p(195.0, 630.0), 22.0 * m * grow, &format!("level {lv}"), true, &format!("this plot is napping till level {lv} \u{2728}"), m);
         }
     }
 
@@ -998,7 +998,7 @@ fn toss(over: Option<usize>, empty: &[bool]) -> Toss {
 fn plant_in(save: &mut Save, pot: usize, seed: Species) -> bool {
     let level = save.progress.level();
     if save.garden.pour_at(pot, Some(seed), GREEN, 0, level).is_none() {
-        why_not(&if save.garden.pots.get(pot).is_some_and(Option::is_some) { "this plot is growing already \u{2728}".to_string() } else { format!("we need more {0} {MANA}! matching {0} gems in a level makes it \u{2728}", colour_name(GREEN)) });
+        why_not(&if save.garden.pots.get(pot).is_some_and(Option::is_some) { "this plot is growing already \u{2728}".to_string() } else { format!("we need more {0} {MANA}! matching {0} gems in a challenge makes it \u{2728}", colour_name(GREEN)) });
         return false;
     }
     LEAD.set(None);
@@ -1067,7 +1067,7 @@ fn seed_tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, spots: &[(Ve
     let m = k.m;
     let seeds = tray_seeds(save);
     if seeds.is_empty() {
-        let s = "no seeds yet! win a level to find one \u{2728}";
+        let s = "no seeds yet! win a challenge to find one \u{2728}";
         // fitted to x 12..232, clear of the herbarium locket at 243 (#901)
         text(Style::Label.px(13.0 * m).fit(s, 220.0 * m).tint(LABEL), s, k.p(122.0, 770.0), 0.5);
         return;

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
 /// The places a stack plays: home (Main, the House, the Map and the places), levels (the board), focus (the timer).
-pub const PLACES: [&str; 3] = ["home", "levels", "focus"];
+pub const PLACES: [&str; 3] = ["home", "challenges", "focus"];
 pub const HOME: usize = 0;
 pub const LEVELS: usize = 1;
 pub const FOCUS: usize = 2;

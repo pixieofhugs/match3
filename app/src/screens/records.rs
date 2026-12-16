@@ -339,9 +339,10 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option
 
     // what's playing, and the stack as small discs (the playing one glows gold); tap one to take it off
     text(Style::Heading.px(22.0 * m).tint(WHITE), record(top).1, px(195.0, 548.0), 0.5);
+    let when = ["at home", "during challenges", "during focus"][place];
     let line = match stack.len() {
-        1 => format!("plays at {}", PLACES[place]),
-        n => format!("{n} records take turns at {}", PLACES[place]),
+        1 => format!("plays {when}"),
+        n => format!("{n} records take turns {when}"),
     };
     text(Style::Label.px(13.0 * m).tint(LABEL), &line, px(195.0, 570.0), 0.5);
     let n = stack.len();

@@ -144,14 +144,14 @@ pub(crate) fn draw(pl: &Play, board_unit: f32, (save, levels): (&coven_meta::Sav
     stage::part(7, k.r(14.0, 560.0, 362.0, 200.0));
     // 6 px below the spec's 560, so the road's count (baseline 543) isn't crowded by the plate (#366, #660)
     let next = k.r(36.0, 566.0, 318.0, 62.0);
-    // an empty bank can't cast the next level, so focus is the main plate and "next level" a link under it (#981);
+    // an empty bank can't cast the next level, so focus is the main plate and "next challenge" a link under it (#981);
     // so is a place worth a visit (#904), though Win's own plant locket already offers planting
     let step = Some(save.win_step()).filter(|&s| s != Step::Plant).unwrap_or(Step::Play);
     let need = coven_meta::par::cost((pl.rec.level + 1) % levels + 1); // the next board's likely cost (#1325)
     let (plate, plate_ev) = main_plate(save.bank.moves, need, step);
     let displaced = plate_ev != Event::NextLevel;
     let next = Plate::new(next, plate, Gem::VIOLET).draw(jw);
-    let later = displaced && Link::new("next level", k.p(350.0, 652.0), 13.0 * m, 1.0).draw().tapped;
+    let later = displaced && Link::new("next challenge", k.p(350.0, 652.0), 13.0 * m, 1.0).draw().tapped;
 
     // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
@@ -203,12 +203,12 @@ pub(crate) fn draw(pl: &Play, board_unit: f32, (save, levels): (&coven_meta::Sav
     lockets.into_iter().find(|(r, _, why)| control::tap(*r, why.as_deref()).tapped).map(|(_, e, _)| e)
 }
 
-/// Win's main plate: "next level", or with a bank under what the next level likely costs (`need`; Cast would only say
+/// Win's main plate: "next challenge", or with a bank under what the next level likely costs (`need`; Cast would only say
 /// "out of moves", #981, #1325) BankEmpty's "focus together", or the place `step` leads to (#904).
 pub(crate) fn main_plate(bank: u32, need: u32, step: Step) -> (&'static str, Event) {
     match (bank, step) {
         (b, _) if b == 0 || b < need => ("focus together", Event::OpenFocus),
-        (_, Step::Play) => ("next level", Event::NextLevel),
+        (_, Step::Play) => ("next challenge", Event::NextLevel),
         _ => screens::house_map::step_plate(step),
     }
 }
@@ -220,7 +220,7 @@ pub(crate) fn plant_gate(g: &coven_meta::garden::Garden) -> Option<(String, Stri
     let mint = colour_name(GREEN);
     let have = g.mana[GREEN as usize];
     if have < POUR {
-        return Some((format!("{} more {mint}", POUR - have), format!("we need more {mint} {MANA}! matching {mint} gems in a level makes it \u{2728}")));
+        return Some((format!("{} more {mint}", POUR - have), format!("we need more {mint} {MANA}! matching {mint} gems in a challenge makes it \u{2728}")));
     }
     g.free_pot().is_none().then(|| ("plots full".to_string(), "this plot is growing already \u{2728}".to_string()))
 }
@@ -266,9 +266,9 @@ mod loot_tests {
     fn an_empty_bank_makes_focus_the_main_plate() {
         let _serial = crate::ui::local::serial();
         assert_eq!(main_plate(0, 0, Step::Harvest(0)), ("focus together", Event::OpenFocus));
-        assert_eq!(main_plate(1, 0, Step::Play), ("next level", Event::NextLevel));
+        assert_eq!(main_plate(1, 0, Step::Play), ("next challenge", Event::NextLevel));
         assert_eq!(main_plate(5, 13, Step::Play), ("focus together", Event::OpenFocus), "a few moves can't finish the next level (#1325)");
-        assert_eq!(main_plate(13, 13, Step::Play), ("next level", Event::NextLevel));
+        assert_eq!(main_plate(13, 13, Step::Play), ("next challenge", Event::NextLevel));
     }
 
     #[test]
@@ -278,7 +278,7 @@ mod loot_tests {
         s.garden.pots = vec![Some(coven_meta::garden::Bud::Plant(coven_meta::garden::Species::Daisy))];
         s.garden.blooms.push(coven_meta::bloom::Bloom { pot: 0, shimmer: false, new: false, seen: false });
         s.wins_since_place = 2;
-        assert_eq!(main_plate(5, 0, s.win_step()), ("next level", Event::NextLevel));
+        assert_eq!(main_plate(5, 0, s.win_step()), ("next challenge", Event::NextLevel));
         s.wins_since_place = 3;
         assert_eq!(main_plate(5, 0, s.win_step()), ("harvest", Event::OpenPotBloom(0)));
     }

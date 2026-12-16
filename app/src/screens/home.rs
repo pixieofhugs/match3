@@ -10,7 +10,7 @@ pub fn due(save: &Save, levels: usize) -> Option<Screen> {
 
 /// The walk: levels won, focus minutes and the days since the save began (none for a save too old to know).
 fn walk(save: &Save, now_ms: u64) -> Vec<(String, &'static str)> {
-    let mut cells = vec![(save.progress.wins.to_string(), "levels won"), ((save.progress.xp.saturating_sub(save.journal.len() as u32 * coven_meta::journal::DAILY_XP) / coven_meta::xp::XP_PER_MINUTE).to_string(), "focus minutes")];
+    let mut cells = vec![(save.progress.wins.to_string(), "challenges won"), ((save.progress.xp.saturating_sub(save.journal.len() as u32 * coven_meta::journal::DAILY_XP) / coven_meta::xp::XP_PER_MINUTE).to_string(), "focus minutes")];
     if save.created_ms > 0 {
         cells.push((((now_ms.saturating_sub(save.created_ms)) / 86_400_000 + 1).to_string(), "days"));
     }
@@ -67,7 +67,7 @@ mod tests {
         (save.progress.wins, save.progress.xp, save.created_ms) = (104, 900, 1_000);
         save.journal = (0..10).map(|day| coven_meta::journal::Page { day, question: String::new(), answer: String::new() }).collect(); // journal XP isn't focus
         let cells = walk(&save, 1_000 + 3 * 86_400_000);
-        assert_eq!(cells, vec![("104".to_string(), "levels won"), ("800".to_string(), "focus minutes"), ("4".to_string(), "days")]);
+        assert_eq!(cells, vec![("104".to_string(), "challenges won"), ("800".to_string(), "focus minutes"), ("4".to_string(), "days")]);
         save.created_ms = 0;
         assert_eq!(walk(&save, 5).len(), 2);
     }
