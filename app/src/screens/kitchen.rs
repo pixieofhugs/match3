@@ -718,7 +718,7 @@ fn stove(kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Eve
     let lands: Vec<_> = servings.iter().map(|s| ((get_time() - s.3) as f32 - DINNER_LAND, true)).collect();
     let face = servings.last().map(|s| s.1).or(save.kitchen.book.last().copied()).unwrap_or(Dish::PumpkinSoup);
     let count = save.kitchen.dishes.iter().sum::<u32>().saturating_sub(lands.iter().filter(|(age, _)| *age < 0.0).count() as u32);
-    if place::pantry_locket(jw, pantry, count, &lands, m, now, &|c, w| {
+    if coven_meta::wake::woken(save, coven_meta::wake::Wake::Table) && place::pantry_locket(jw, pantry, count, &lands, m, now, &|c, w| {
         dish_fit(face, c + vec2(0.0, w * 0.6), w * 1.9, w * 1.5, 1.0)
     }) {
         ev = Some(Event::OpenFeed);

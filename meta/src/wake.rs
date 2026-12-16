@@ -95,7 +95,8 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
         Wake::Caves => save.caves_awake(),
         // shortcut: #1378's starshine jars aren't built, so the cart never wakes; make this `woken(save, Wake::House)` when they land.
         Wake::Cart => false,
-        Wake::Table => woken(save, Wake::House) && save.kitchen.dishes.iter().any(|&n| n > 0),
+        // the book remembers the first dish even if it was fed before a spaced Main visit; a fallback dish never enters it
+        Wake::Table => woken(save, Wake::House) && (!save.kitchen.book.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0)),
         Wake::Study => woken(save, Wake::Table) && save.progress.level() >= STUDY_LEVEL,
         Wake::Records => woken(save, Wake::Study) && !save.records.found.is_empty(),
         Wake::Wardrobe => woken(save, Wake::Records),
@@ -340,5 +341,14 @@ mod tests {
             order.extend(take(&mut s, Moment::Main, 5));
         }
         assert_eq!(order, [Wake::House, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe]);
+    }
+
+    #[test]
+    fn a_dish_fed_before_the_next_visit_still_wakes_the_table() {
+        let mut s = Save::fresh();
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
+        assert!(!due(&s, Wake::Table, 5));
+        s.kitchen.book.push(crate::kitchen::Dish::NoodleBowl); // cooked, collected and fed: no dish left in the pantry
+        assert!(due(&s, Wake::Table, 5));
     }
 }
