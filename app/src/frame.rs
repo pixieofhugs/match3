@@ -154,7 +154,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         }
         Screen::FocusRun => {
             let bell_on = bell.check(get_time(), platform::notifications_allowed);
-            evs.extend(screens::focus_run::draw(save, store, clock.now, bell_on, jw, bee))
+            evs.extend(screens::focus_run::draw(save, store, clock.now, bell_on, me, jw, bee))
         }
         Screen::FocusDone => {
             evs.extend(screens::focus_done::draw(save, store, clock.now, me, jw, bee, [plants, mushrooms, crystals], fresh.is_some()));
