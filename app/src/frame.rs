@@ -370,7 +370,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 Screen::Pause => screens::pause::draw(&mut save.sounds, gift && gift_restarts > 0, jw),
                 Screen::Win => screens::win::draw(kit, pl, u, (save, levels.len()), paid),
                 Screen::OutOfMoves => screens::lose::draw(kit, pl, paid.1, save.garden.has_visited()),
-                Screen::BankEmpty => screens::bank_empty::draw(kit, save),
+                Screen::BankEmpty => screens::bank_empty::draw(kit, save, clock.now),
                 _ => None,
             });
             if mode == Screen::BankEmpty && !nudge {

@@ -16,6 +16,7 @@ pub mod create;
 pub mod dish_wish;
 pub mod editor;
 pub mod feed;
+pub mod feel;
 pub mod focus_done;
 pub mod focus_run;
 pub mod focus_setup;
