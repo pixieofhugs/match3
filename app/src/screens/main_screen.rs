@@ -107,7 +107,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) && !card.is_some_and(|c| c.contains(pointer())) {
         // her clothes are in the House's wardrobe once it is there; before that she only giggles, no mention of one (#1347)
-        let wardrobe = screens::house_map::shown("wardrobe", save);
+        let wardrobe = wardrobe_open(save);
         if ui::control::tap(glass, (!wardrobe).then_some("hehe, that tickles ✨")).tapped {
             ev = Some(Event::OpenWardrobe);
         }
@@ -235,6 +235,11 @@ fn dish_card(save: &coven_meta::Save, line: Option<&str>) -> Option<coven_meta::
     save.dish_want.filter(|_| line.is_none() && wake::woken(save, Wake::House) && (!save.ladder || save.progress.level() >= coven_meta::kitchen::wakes())) // the House wakes before the kitchen (#1303)
 }
 
+/// A tap on her opens the wardrobe: only once the House has woken and its wardrobe is there (#1347).
+fn wardrobe_open(save: &coven_meta::Save) -> bool {
+    wake::woken(save, Wake::House) && screens::house_map::shown("wardrobe", save)
+}
+
 /// Her wish line was tapped (not while a wake line stands in for her thoughts).
 fn wish_tapped(tapped: Option<usize>, wish: &str, line: Option<&str>) -> bool {
     tapped == Some(0) && !wish.is_empty() && line.is_none()
@@ -353,6 +358,18 @@ mod tests {
         assert!(dish_card(&s, None).is_some() && wish_tapped(Some(0), "corn", None));
         let line = Some("a new thing");
         assert!(dish_card(&s, line).is_none() && !wish_tapped(Some(0), "corn", line));
+    }
+
+    #[test]
+    fn her_tap_opens_the_wardrobe_only_once_the_house_wakes() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::new();
+        s.ladder = true;
+        s.progress.xp = coven_meta::xp::xp_for(2);
+        assert!(super::screens::house_map::shown("wardrobe", &s), "level 2 has the wardrobe's level");
+        assert!(!wardrobe_open(&s), "the House is still hidden: she giggles");
+        s.woke.push(Wake::House);
+        assert!(wardrobe_open(&s));
     }
 
     #[test]
