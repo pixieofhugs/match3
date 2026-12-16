@@ -83,6 +83,22 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
 /// moment waits for its own screen. On FocusDone, call it only while `save.news()` is empty (the level-up card goes first).
 pub fn take(save: &mut Save, moment: Moment, day: u64) -> Option<Wake> {
     let w = ORDER.into_iter().find(|&w| w.moment() == moment && !woken(save, w) && due(save, w, day))?;
+    mark(save, w, day);
+    Some(w)
+}
+
+/// Entering the Garden can precede a Main visit. Return just the wakes reached on this entry, in reveal order.
+pub fn enter_garden(save: &mut Save, day: u64) -> &[Wake] {
+    let before = save.woke.len();
+    for w in [Wake::Moon, Wake::Garden] {
+        if !woken(save, w) {
+            mark(save, w, day);
+        }
+    }
+    &save.woke[before..]
+}
+
+fn mark(save: &mut Save, w: Wake, day: u64) {
     save.woke.push(w);
     if w == Wake::Moon {
         save.moon_day = Some(day);
@@ -90,7 +106,6 @@ pub fn take(save: &mut Save, moment: Moment, day: u64) -> Option<Wake> {
     if w == Wake::Charms {
         save.sync_shelf(); // her items join the break list now
     }
-    Some(w)
 }
 
 #[cfg(test)]
@@ -101,6 +116,15 @@ mod tests {
         let mut s = Save::fresh();
         s.rewards.sessions = 1;
         s
+    }
+
+    #[test]
+    fn garden_entry_respects_an_existing_moon_and_a_pre_ladder_save() {
+        let mut s = after_one_session();
+        assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Moon));
+        assert_eq!(enter_garden(&mut s, 6), [Wake::Garden]);
+        assert_eq!(s.moon_day, Some(5));
+        assert!(enter_garden(&mut Save::new(), 6).is_empty());
     }
 
     #[test]

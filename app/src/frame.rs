@@ -501,10 +501,18 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         if mode == Screen::BodyCharms && to != mode {
             screens::body_charms::stop_typing();
         }
-        if to == Screen::GardenPlace && from.last() != Some(&Screen::GardenPlace) && mode != to {
-            screens::garden::open();
-            log::log("nav", &format!("garden_reached_from={mode:?}"));
-            garden_since = clock.now;
+        if let Some(wakes) = garden_arrival(save, mode, to, clock.now) {
+            if !wakes.is_empty() {
+                for w in wakes {
+                    log::log("wake", &format!("{w:?}"));
+                }
+                store.write(save);
+            }
+            if from.last() != Some(&Screen::GardenPlace) {
+                screens::garden::open();
+                log::log("nav", &format!("garden_reached_from={mode:?}"));
+                garden_since = clock.now;
+            }
         }
         if to == Screen::FocusSetup && mode == Screen::GardenPlace {
             log::log("nav", &format!("focus_from_garden_secs={}", clock.now.saturating_sub(garden_since)));
@@ -579,6 +587,37 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
     }
 
     (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r) = (mode, idx, seed, gift, gift_restarts, nudge, garden_since, fresh);
+}
+
+/// A real Garden transition can reach the potting screen before its first Main reveal.
+fn garden_arrival(save: &mut coven_meta::Save, from: Screen, to: Screen, now: u64) -> Option<&[coven_meta::wake::Wake]> {
+    (from != to && to == Screen::GardenPlace).then(|| {
+        let day = coven_meta::bonus::day(now, screens::focus_done::local_offset(now));
+        coven_meta::wake::enter_garden(save, day)
+    })
+}
+
+#[cfg(test)]
+mod garden_entry_tests {
+    use super::*;
+    use coven_meta::wake::{self, Moment, Wake};
+
+    #[test]
+    fn first_loss_garden_arrival_wakes_before_the_next_main_visit() {
+        let _serial = crate::ui::local::serial();
+        let mut save = coven_meta::Save::fresh();
+        let from = Screen::OutOfMoves;
+        let (to, _) = screen::next(from, screen::Event::Garden, false);
+        let now = 5 * 86400;
+        let day = coven_meta::bonus::day(now, screens::focus_done::local_offset(now));
+        assert_eq!(garden_arrival(&mut save, from, to, now).unwrap(), [Wake::Moon, Wake::Garden]);
+        let mut save = coven_meta::Save::from_json(&save.to_json()).unwrap();
+        assert_eq!(save.moon_day, Some(day));
+        assert!(garden_arrival(&mut save, Screen::FocusSetup, to, now).unwrap().is_empty());
+        assert!(garden_arrival(&mut save, to, Screen::Main, now).is_none());
+        save.garden.hay = 1;
+        assert_eq!(wake::take(&mut save, Moment::Main, day), Some(Wake::House));
+    }
 }
 
 /// The loop's state that `tick_clock` moves, borrowed from `main()` for one frame.
