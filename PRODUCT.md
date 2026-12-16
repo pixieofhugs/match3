@@ -26,7 +26,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
 3. **Lean.** One puzzle mode plus one meta. Every system has to earn its place. The anti-reference is Township's sprawl.
 4. **Cheerful, never guilty.** Bumbleina is never harmed, sad at you, or in debt. You feel absence through what she saved up to share with you, never through damage. No HP loss, no wilting, no fragile streaks. (Evidence: `research/neglect.md`, Habitica lesson §6.)
 5. **Hand-made levels.** Molly designs the levels herself, so the tooling has to make that fast and pleasant.
-6. **Moves are never sold.** If money ever enters (phase 3), it buys cosmetics or the like, never moves. Selling moves would cut the focus = play link.
+6. **Moves are never sold.** If money ever enters (phase 3), it buys cosmetics or the like, never moves. Selling moves would cut the focus = play link. Money never buys output. Extra Kitchen burners and Barn stalls come only from levelling up.
 
 ## 4. Theme and story
 - **Aesthetic:** cute magical girls, a night sky, stars, moons. Visual and voice cues are taken from **Cozy Coven** in World Zero (`WorldZeroPlayground/docs/adr/0050-wow-and-coven-visual-identity.md`):
@@ -107,16 +107,15 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
 
   - Attunement raises odds and speeds that moment's pity. It never guarantees anything, and the odds sheet shows the attuned odds. Numbers (strength) are tracked on #453.
   - One colour per session, picked on Focus setup; skipping is fine.
-  - A win pays the colours you cleared most, so what you match on the board is what you are building toward. Mana is earned only on the board and by body charms (§6), so this ties the board to the focus side without letting play replace focus.
+  - Match the colour for the job you want to do. Body charms (§6) also earn mana of their colour.
 - **Level rewards:**
-  - A win pays 1 seed plus mana. The mana colours are the gem colours you cleared most in that level: what you clear is what you build toward (see mana jobs).
+  - Each cleared gem fills its colour in the HUD mana pouch (#1247), including gems cleared by powers. Every 17 gems of one colour earn 1 mana. The first cascade step counts at 1×, the second at 1.25×, the third at 1.5×, up to a cap of 2×.
+  - At level end she keeps every whole mana in the pouch, rounded down per colour, even on a loss. On a win she also gets one seed. Each move left at the win stays in the bank and pays one extra mana as a spare spark (#853). The finale’s own cascades are for show.
   - Seeds are drawn from unlocked species, weighted toward ones missing from the herbarium.
 - **Seed rarity:** 4 tiers, **common · dewy · starlit · moonkissed** (placeholder names, kept separate from the praise ladder). Rarity belongs to the species.
   - Rare seeds come from effort: labelled hard levels give better odds, the full-session bonus can roll a rarer seed, and Bumbleina's full-energy gift is a charm (#436), or a starlit-or-better seed before any charm unlocks.
   - A rare seed gets its own reveal (packet, glow, sound) before the bloom reveal.
   - Seed rarity and shimmer stack: a shimmering moonkissed is the jackpot. The herbarium tracks both.
-  - A loss pays a little consolation mana.
-  - Leftover moves stay in the bank: each swap draws one move, so a win's unused moves never left it. Each one also pays a spare spark: one bonus mana, split by the colours cleared (#853).
   - Amounts are tuned together with the move economy.
 - **Progression:** levels form one linear sequence through the kingdom. Each win is one step up the sky road home to the Cloud Kingdom, and Main shows how far you've climbed (kingdom progress measures the puzzle).
 - **Her moon measures you:** XP in the code, never on screen; she sees a moon that waxes with her focused minutes (and daily questions). Each moon (player level) unlocks something: another pot, a seed species, a mana colour's use, later outfits.
@@ -170,9 +169,9 @@ Card collections, adventure/expedition modes, live-ops events and timers, clans,
 ## 10. Open decisions
 - Shimmer rates and N: starting at 1 in 30, 1 in 10 after 50+ focused minutes, N = 40 (`meta/src/bloom.rs`); with the pity the effective rate is about 1 in 22.5, a third above §5's "about 1 in 30". Tune with the month sim.
 - Bloom threshold: any session with ≥1 paid minute, stopped early included; revisit if it is gamed.
-- Starshine (#444, built in part): the one soft currency: cosmetics (outfits, hair, BGM, decor, coop and kitchen niceties that change no output), plus the store's charms (#1256). A grown crystal melts into it in the Caves (amethyst 30, rarer more, shimmer triple; `meta/src/caves.rs` `MELT`, assumptions for the month sim). Still to wire: the herbarium and recipe-book milestones and a rare heart gift as sources, and the moth tailor (#913) and shop as sinks. Never bought with moves (pillar 6). The balance shows only where it is earned or spent, never on Main or as a HUD item. The name is a placeholder, one constant (`garden::STARSHINE_NAME`).
+- Starshine (#444, built in part): the one soft currency: cosmetics (outfits, hair, BGM, decor, coop and kitchen niceties that change no output), plus the store's charms (#1256). A grown crystal melts into it in the Caves (amethyst 30, rarer more, shimmer triple; `meta/src/caves.rs` `MELT`, assumptions for the month sim). Still to wire: the herbarium and recipe-book milestones and a rare heart gift as sources. The moth tailor’s cart already sells outfits and records (#913) and will house the full shop (#1256). Never bought with moves (pillar 6). The balance shows only where it is earned or spent, never on Main or as a HUD item. The name is a placeholder, one constant (`garden::STARSHINE_NAME`).
 - Notifications: a separate pass and research topic.
-- Store (#1256, decided 2026-12-15): the full shop ships in "for me" mode, priced in starshine, with pretend real-money prices and a pretend checkout that grants the item (no wallet) and logs it. Charms are sold with a weekly cap, never on a loss screen. Never sold: moves, quickening, focus skips, energy refills, pity resets, anything on Bumbleina's wellbeing. Commercial mode (phase 3) swaps in a real checkout.
+- Store (#1256, decided 2026-12-15): the full shop ships in "for me" mode, priced in starshine, with pretend real-money prices and a pretend checkout that grants the item (no wallet) and logs it. The cosmetic-only founder's pack contains an exclusive outfit, a record and a decor set. Charms are sold with a weekly cap, never on a loss screen. Never sold: moves, quickening, focus skips, energy refills, pity resets, anything on Bumbleina's wellbeing. Commercial mode (phase 3) swaps in a real checkout.
 - The addiction design: near-misses, variable rewards, plant reveals. Planned as its own session.
 - Later: what habits pay.
 - The v1 level-count target (the level format is settled: plain text, see ARCHITECTURE.md). Levels 1–100 are drafted in `design/levels.md`.
