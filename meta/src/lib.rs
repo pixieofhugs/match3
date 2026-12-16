@@ -437,7 +437,7 @@ impl Save {
     pub fn vow_asked(&self) -> bool {
         self.rewards.sessions == 0 && self.body_charms.journeys.active.is_some_and(|a| a.journey == body_charm::Journey::Body && !a.vowed)
     }
-    /// She holds Body's vow (#1469). shortcut: a tap stands in until #1467's vow hold lands; swap the call, not this.
+    /// She holds Body's vow (#1469).
     pub fn vow_body(&mut self) {
         let asked = self.vow_asked();
         if let Some(a) = self.body_charms.journeys.active.as_mut().filter(|_| asked) {

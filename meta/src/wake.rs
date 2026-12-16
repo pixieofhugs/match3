@@ -34,6 +34,8 @@ pub enum Wake {
     Ward,
     /// The "we're doing" task chip on FocusSetup and the Charms locket on Main (#1304, #1306), at the next Main visit after the Ward.
     Charms,
+    /// The rune picker on FocusSetup (#1460), once her first lucky moment has shown what a poured colour is for.
+    Runes,
 }
 
 /// Where `take` is being asked. Only these two screens introduce anything.
@@ -43,8 +45,8 @@ pub enum Moment {
     FocusDone,
 }
 
-pub const ORDER: [Wake; 12] = [
-    Wake::Moon, Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe, Wake::Journal, Wake::Caves, Wake::Ward, Wake::Charms,
+pub const ORDER: [Wake; 13] = [
+    Wake::Moon, Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe, Wake::Journal, Wake::Caves, Wake::Ward, Wake::Charms, Wake::Runes,
 ];
 
 /// The player level the study wakes at.
@@ -66,7 +68,7 @@ impl Wake {
     }
     /// A place wake: it waits for the spacing since the last one (#1441).
     fn spaced(self) -> bool {
-        matches!(self, Wake::House | Wake::Cart | Wake::Table | Wake::Study | Wake::Records | Wake::Wardrobe | Wake::Caves)
+        matches!(self, Wake::House | Wake::Cart | Wake::Table | Wake::Study | Wake::Records | Wake::Wardrobe | Wake::Caves | Wake::Runes)
     }
     fn moment(self) -> Moment {
         if self == Wake::Ward { Moment::FocusDone } else { Moment::Main }
@@ -102,6 +104,7 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
         Wake::Ward => save.rewards.sessions >= 3,
         // after the 3rd full session, once the Ward has come out: the next Main visit
         Wake::Charms => save.rewards.sessions >= 3 && woken(save, Wake::Ward),
+        Wake::Runes => save.luck.first_lucky(!save.garden.shimmers.is_empty()).is_some(),
     }
 }
 

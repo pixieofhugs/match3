@@ -58,7 +58,7 @@ knobs! {
     cleared = "SIGILS_CLEARED",
     /// `SIGILS_COLLECT=ms` holds the Barn's collect moment that many ms in.
     collect = "SIGILS_COLLECT",
-    /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars, `3` seeds the sky (Body done, People active), `4` the same with none active, `5` the same plus soft nights just ended (its completion on FocusDone's break).
+    /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars, `3` seeds the sky (Body done, People active), `4` the same with none active, `5` the same plus soft nights just ended (its completion on FocusDone's break), `6` Body and Mornings done, People active.
     charms = "SIGILS_CHARMS",
     /// `SIGILS_NOSPARK=1` (design prototype) hides loose sparkles; stars that mean something stay lit.
     nospark = "SIGILS_NOSPARK",
@@ -224,6 +224,9 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     }
     if let Some(v) = dev().woke.clone().filter(|_| test_run) {
         save.woke = coven_meta::wake::ORDER.into_iter().filter(|w| v.split(',').any(|n| format!("{w:?}").eq_ignore_ascii_case(n.trim()))).collect(); // desktop testing: SIGILS_WOKE=moon,garden with SIGILS_LADDER=1
+        if save.woke.contains(&coven_meta::wake::Wake::Runes) {
+            save.luck.first = Some(coven_meta::garden::AMBER); // the lucky moment that woke them: a perfect dish
+        }
     }
     if let Some(n) = num(&dev().charms) {
         // desktop testing: a busy week on the Charms page (#1306): sessions on some tasks, ticks on some charms
@@ -244,7 +247,10 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
                 js.done.push((Nights, 1));
                 (js.ending, js.pending_settle) = (Some(Nights), Some(Nights));
             }
-            js.active = (n == 3).then_some(coven_meta::body_charm::Active { journey: coven_meta::body_charm::Journey::People, charms_joined: 1, spell_done: true, last_step_day: d, vowed: true });
+            if n == 6 {
+                js.done.push((coven_meta::body_charm::Journey::Mornings, 1)); // 6: two done, People active: Main's sky (#1480)
+            }
+            js.active = (n == 3 || n == 6).then_some(coven_meta::body_charm::Active { journey: coven_meta::body_charm::Journey::People, charms_joined: 1, spell_done: true, last_step_day: d, vowed: true });
         } else if n >= 2 {
             save.body_charms.pause();
             (0..2).for_each(|_| drop(save.body_charms.take(coven_meta::body_charm::Journey::Move, d, None)));
