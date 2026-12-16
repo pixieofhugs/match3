@@ -1508,6 +1508,19 @@ mod tests {
     }
 
     #[test]
+    fn every_plot_owns_its_pot_and_plant_in_every_bed() {
+        let _serial = crate::ui::local::serial();
+        for n in 1..=7 {
+            let spots = bed_plots(n, vec2(200.0, 400.0), 1.0);
+            for (i, &(c, sc)) in spots.iter().enumerate() {
+                for up in [8.0, 50.0] {
+                    assert_eq!(plot_at(&spots, c - vec2(0.0, up * sc), 1.0), Some(i), "{n} plots: plot {i}, {up} up");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn names_are_lowercase() {
         let _serial = crate::ui::local::serial();
         assert_eq!(bud_name(Bud::Plant(Species::BokChoy)), "bok choy");

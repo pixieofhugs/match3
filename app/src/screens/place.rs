@@ -186,9 +186,13 @@ pub fn spot_box((c, sc): (Vec2, f32), m: f32, [x, y, w, h]: [f32; 4]) -> Rect {
     Rect::new(c.x + x * sc * m, c.y + y * sc * m, w * sc * m, h * sc * m)
 }
 
-/// The front-most item whose box holds `p`; a sweep counts the ones it filters in.
+/// The front-most item whose box holds `p`, each box cut off at the foot of the row behind it: the back row stands over
+/// the front row's heads, so its baskets and bodies must answer for themselves (#1275). Callers filter the pick after.
 pub fn spot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32, rel: [f32; 4]) -> Option<usize> {
-    (0..spots.len()).rev().find(|&i| spot_box(spots[i], m, rel).contains(p))
+    (0..spots.len()).rev().find(|&i| {
+        let behind = spots.iter().map(|s| s.0.y).filter(|&y| y < spots[i].0.y).fold(f32::NEG_INFINITY, f32::max);
+        p.y >= behind && spot_box(spots[i], m, rel).contains(p)
+    })
 }
 
 /// The plate at the bottom left, 20, 736, 252 by 52 (wide enough for "cook pumpkin soup again" at near full size), lit

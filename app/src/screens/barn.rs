@@ -888,6 +888,29 @@ mod tests {
     }
 
     #[test]
+    fn every_stall_owns_its_body_and_basket_in_one_or_two_rows() {
+        let _serial = crate::ui::local::serial();
+        for n in 2..=4 {
+            let spots = place::rows(n, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
+            for i in 0..n {
+                let body = spots[i].0 - vec2(0.0, 40.0 * spots[i].1);
+                assert_eq!(place::spot_at(&spots, body, 1.0, STALL), Some(i), "{n} stalls: the body of {i}");
+                assert_eq!(place::spot_at(&spots, basket_at(spots[i], 1.0), 1.0, STALL), Some(i), "{n} stalls: the basket of {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_sweep_along_the_back_row_s_baskets_collects_them_past_the_front_row() {
+        let _serial = crate::ui::local::serial();
+        let spots = place::rows(4, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
+        let full = [true, true, false, false]; // the back row's baskets wait; the front row's are empty
+        let over = |p: Vec2| place::spot_at(&spots, p, 1.0, STALL).filter(|&i| full[i]);
+        let mut sweep = Sweep::start(basket_at(spots[0], 1.0), PITCH, over).unwrap();
+        assert_eq!(sweep.feed(basket_at(spots[1], 1.0), over), [0, 1]);
+    }
+
+    #[test]
     fn only_awake_animals_get_a_stall() {
         let _serial = crate::ui::local::serial();
         let mut barn = Barn::default();
