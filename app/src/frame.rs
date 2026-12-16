@@ -234,7 +234,9 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 store.write(save); // an item's unlock level: its 3 free uses
             }
             if live {
+                let before = pl.landed.mana();
                 step_play(pl, &b, h, u, &save.satchel, save.tutorial);
+                crown_pulses(&mut pl.pouch_pulse, before, pl.landed.mana(), get_frame_time());
                 if swipe_dismisses_intro(pl, save) {
                     store.write(save); // the swap is the card's okay (#427)
                 }
@@ -338,7 +340,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                     }
                 },
                 Screen::Pause => screens::pause::draw(&mut save.sounds, gift && gift_restarts > 0, jw),
-                Screen::Win => screens::win::draw(pl, &b, (save, levels.len()), paid, [plants, mushrooms, crystals], jw, bee),
+                Screen::Win => screens::win::draw(pl, u, (save, levels.len()), paid, [plants, mushrooms, crystals], jw, bee),
                 Screen::OutOfMoves => screens::lose::draw(pl, paid.1, jw, bee),
                 Screen::BankEmpty => screens::bank_empty::draw(jw, bee, save),
                 _ => None,

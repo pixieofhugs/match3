@@ -44,7 +44,7 @@ mod stamp_sound_tests {
 
 /// "Win" (#363): the spell draws itself and goes off at `t` 0.45, what it made stamps into its socket, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `levels` is how many there are.
-pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub(crate) fn draw(pl: &Play, board_unit: f32, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), art: [&plants::Plants; 3], jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     // before the Garden wakes only the spare sparks show and the plant locket waits: the seed and mana are still credited (#1136)
@@ -59,8 +59,8 @@ pub(crate) fn draw(pl: &Play, b: &Board, (save, levels): (&coven_meta::Save, usi
     let frame = k.r(14.0, 92.0, 362.0, 664.0);
     popup_frame(frame, m);
     stage::part(8, Rect::new(0.0, 0.0, w, h));
-    // one cell per column band, at a hashed row, spread over the board, for the gather
-    let from = std::array::from_fn(|i| b.center((jewel::hash(i as u32, 40) * pl.game.h as f32) as usize * b.w + (i * b.w / 6 + b.w / 12).min(b.w - 1)));
+    let hud = Board::play(w, h, pl.game.w, pl.game.h).hud;
+    let from = std::array::from_fn(|c| crown_socket(hud, 540.0 / 390.0 * board_unit, c));
     // reduced motion skips the gather and burst: the spell rests lit, its star full size
     win_cast(jw, from, k.p(195.0, 226.0), 96.0 * m, if motion::reduced() { 99.0 } else { t }, now, m);
     stage::part(1, k.r(60.0, 340.0, 270.0, 44.0));
