@@ -307,7 +307,7 @@ mod tests {
         let mut s = Save::new();
         s.rewards.rng = 3;
         s.luck.since_perfect = PERFECT_PITY;
-        s.kitchen.burners[0] = crate::kitchen::Burner { dish: Some(Dish::FruitCup), done_min: Dish::FruitCup.minutes() };
+        s.kitchen.burners[0] = crate::kitchen::Burner { dish: Some(Dish::FruitCup), done_min: Dish::FruitCup.minutes(), ..Default::default() };
         assert_eq!(s.collect_dish(0), Some((Dish::FruitCup, true)), "pity makes it perfect");
         assert_eq!(s.collect_dish(0), None);
         assert_eq!(s.luck.perfect_held, 1);

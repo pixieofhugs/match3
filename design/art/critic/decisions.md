@@ -52,3 +52,4 @@ Comparing its predictions with her real verdicts shows how far it can be trusted
 
 ## Critic predictions vs her verdicts
 Filled in after each blind round: see `critic-log.md`.
+| 2026-12-15 | kitchen | confounding concoction | picked C4 (cauldron bubbling over, heart steam, star) | "It's adorable!" | rejected: cm1 stew pots (faces, lids) |
