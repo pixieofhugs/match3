@@ -1292,6 +1292,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         pl.press = b.at(m, h).map(|i| (i, m));
         // moon pin, shooting star and teacup twirl go off on the tap itself
         if let (Some(k @ (1 | 5 | 6)), Some((i, _))) = (pl.armed, pl.press) {
+            control::claim_press();
             let width = b.cs * b.w as f32;
             let (steps, fx) = match k {
                 1 => (pl.game.pin(i), effects::Fx::Pin),
