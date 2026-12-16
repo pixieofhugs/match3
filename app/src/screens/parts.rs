@@ -350,8 +350,59 @@ fn spell_thread(stars: usize, i: usize) -> Option<(usize, usize)> {
     }
 }
 
-/// The spell filling radius `rad` about `c`, in `state`: its rings, `n` stars in a single circuit with the first `lit`
-/// woven, the six runes in sockets and the focus-mana orb. Everything inside scales with `rad` (FocusRun's 150 is
+/// Where star `i` of an `n`-star spell sits on the rim.
+fn spell_star(c: Vec2, rad: f32, n: usize, i: usize) -> Vec2 {
+    c + Vec2::from_angle(spell_node(n, i) as f32 / n as f32 * TAU - TAU / 4.0) * rad
+}
+
+/// A place's goal on the spell (#1442): the star where it completes (`at`, 1-based and may be past the last) and its look.
+#[derive(Clone, Copy)]
+pub struct Goal {
+    pub at: usize,
+    pub place: usize, // 0 garden, 1 caves, 2 kitchen
+}
+
+/// Whether a goal beyond this spell sits as a glyph just past the end star (#1442), or is left out.
+const GOALS_PAST_END: bool = true;
+
+/// The goals of a spell of `n` stars with `per` stars a minute: each place's remaining minutes (`Save::goal_minutes`;
+/// growth is credited when the spell settles, so they count from its start) laid onto the stars. At most one per place, three in all.
+pub fn spell_goals(left: [Option<u32>; 3], per: usize, n: usize) -> Vec<Goal> {
+    (0..3).filter_map(|place| left[place].map(|l| Goal { at: l as usize * per, place })).filter(|g| g.at <= n || GOALS_PAST_END).collect()
+}
+
+/// Draws the goals' glyphs on the rim of the spell `spell` just drew: faint silver at rest, in the place's colour once
+/// the weave (`lit` stars, the newest `age` seconds old) has reached it. Outside the rings, so never over a rune socket.
+#[allow(clippy::too_many_arguments)]
+pub fn spell_goal_marks(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, age: f32, goals: &[Goal], t: f32, m: f32) {
+    let su = (rad / 150.0).max(0.55 * m);
+    for (k, g) in goals.iter().enumerate() {
+        let past = g.at > n;
+        let node = g.at.clamp(1, n) - 1;
+        let beyond = goals[..k].iter().filter(|o| o.at.clamp(1, n) == g.at.clamp(1, n)).count() as f32;
+        let a = (spell_node(n, node) as f32 / n as f32 + (past as u8 as f32 * 0.5 + beyond) / n as f32 * 0.8) * TAU - TAU / 4.0;
+        let p = c + Vec2::from_angle(a) * rad * 1.17;
+        let done = !past && lit >= g.at;
+        let col = [GEMS[Gem::MINT], GEMS[Gem::VIOLET], GEMS[Gem::AMBER]][g.place];
+        let (ink, size) = if done {
+            let pop = if lit == g.at { super::focus_run::back_out((age / 0.5).min(1.0)) } else { 1.0 };
+            jw.glow(p, 20.0 * su * pop, col.with_alpha(0.55));
+            (col, 9.5 * su * pop.max(0.6) * (1.0 + 0.05 * (t * 2.4).sin()))
+        } else {
+            (fade(SILVER, if past { 0.35 } else { 0.6 }), 8.5 * su)
+        };
+        let q = |x: f32, y: f32| p + vec2(x, y) * size / 6.0;
+        let path = |pts: &[(f32, f32)]| pts.windows(2).for_each(|w| crate::ui::light::line(q(w[0].0, w[0].1), q(w[1].0, w[1].1), 1.5 * m, ink));
+        match g.place {
+            0 => path(&[(-3.0, 6.0), (-4.5, 0.0), (0.0, -6.0), (4.5, 0.0), (0.0, 4.0), (-3.0, 6.0), (0.0, -6.0), (0.0, 4.0)]), // a leaf on its stem
+            1 => path(&[(-3.0, -2.0), (-1.5, -6.0), (1.5, -6.0), (3.0, -2.0), (0.0, 6.0), (-3.0, -2.0), (3.0, -2.0), (1.5, -6.0), (0.0, 6.0), (-1.5, -6.0)]), // a faceted crystal
+            _ => path(&[(-6.0, -4.0), (6.0, -4.0), (4.0, -4.0), (3.5, 5.0), (-3.5, 5.0), (-4.0, -4.0), (-6.0, -6.0), (6.0, -6.0), (-6.0, -4.0)]), // a lidded pot
+        }
+    }
+}
+
+/// The spell filling radius `rad` about `c`, in `state`: its rings, `n` stars in one circuit, or two for 4 (a cross) and 6
+/// (a hexagram) (see `spell_stride`), with the first `lit` woven, the six runes in sockets and the focus-mana orb. Everything inside scales with `rad` (FocusRun's 150 is
 /// 1:1), so it is the same circle at every size; `m` only sets the hairlines.
 #[allow(clippy::too_many_arguments)]
 pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell, t: f32, m: f32) {
@@ -366,7 +417,10 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
     let turn = t * TAU / 240.0; // the dotted ring turns once every four minutes
     dotted_ring(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * rad * 1.047).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SILVER, 0.5));
     draw_circle_lines(c.x, c.y, rad, 10.0 * u, fade(SILVER, 0.12));
-    let star = |i: usize| c + Vec2::from_angle(spell_node(n, i) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
+    let dial = matches!(state, Spell::Dial { .. });
+    let minutes = n; // the dial winds minutes, every other spell is already stars
+    let n = if dial { coven_meta::focus::stars_for(n) } else { n };
+    let star = |i: usize| spell_star(c, rad, n, i);
     let charging = matches!(state, Spell::Charging { .. });
     for i in 1..lit {
         let Some((a, b)) = spell_thread(n, i) else { continue };
@@ -424,16 +478,16 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
     if let Spell::Dial { .. } = state {
         // the wound part of the dial: a soft rose track from the top round to the handle, one waiting star a minute
         let at_turn = |f: f32| c + Vec2::from_angle(f * TAU - TAU / 4.0) * rad;
-        draw_arc(c.x, c.y, 96, rad - 3.0 * m, -90.0, 6.0 * m, n as f32 * 6.0, fade(PINK, 0.28));
-        draw_arc(c.x, c.y, 96, rad - 0.8 * m, -90.0, 1.6 * m, n as f32 * 6.0, fade(BLUSH, 0.7));
-        for i in 0..n {
+        draw_arc(c.x, c.y, 96, rad - 3.0 * m, -90.0, 6.0 * m, minutes as f32 * 6.0, fade(PINK, 0.28));
+        draw_arc(c.x, c.y, 96, rad - 0.8 * m, -90.0, 1.6 * m, minutes as f32 * 6.0, fade(BLUSH, 0.7));
+        for i in 0..minutes {
             let q = at_turn(i as f32 / 60.0);
             let tw = 0.7 + 0.3 * (t * 1.3 + i as f32 * 2.1).sin();
             jw.glow(q, 10.0 * m, STAR_BLUE.with_alpha(0.35 * tw));
             jewel::sparkle(q, if i % 5 == 0 { 7.0 } else { 5.0 } * m, 0.0, fade(STAR_PALE, tw));
         }
         // the wand-tip handle where the stars stop: the bit you turn
-        let h = at_turn(n as f32 / 60.0);
+        let h = at_turn(minutes as f32 / 60.0);
         let pulse = 0.8 + 0.2 * (t * 2.4).sin();
         jw.glow(h, 26.0 * m, fade(PINK, 0.45 * pulse));
         draw_circle(h.x, h.y, 11.0 * m, OUTLINE);
@@ -443,7 +497,7 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
     jw.glow(c, rad * (0.6 + 0.47 * f + 0.2 * surge), ORB_HALO.with_alpha(0.3));
     mana_orb(c, 74.0 * u, f, t, surge, None, if let Spell::Charging { tint, .. } = state { tint } else { None }, u);
     // what the orb says: white with a mana drop over light mana, cream over the empty glass
-    let mins = n.to_string();
+    let mins = minutes.to_string();
     let dark = |big: &str, small: &str| {
         text(Style::BigNumber.px(0.33 * rad).tint(CREAM), big, vec2(c.x, c.y + 0.08 * rad), 0.5);
         text(Style::Caption.px(0.115 * rad).tint(SILVER), small, vec2(c.x, c.y + 0.25 * rad), 0.5);
@@ -771,6 +825,17 @@ mod spell_tests {
             let k = spell_stride(n);
             assert!(![1, n - 1].contains(&(k % n)), "{n} stars walk the rim, stride {k}");
         }
+    }
+
+    #[test]
+    fn short_spells_have_two_stars_a_minute_and_goals_land_on_them() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::focus::{stars_for, stars_per_min};
+        assert_eq!((stars_for(5), stars_for(14), stars_for(15), stars_for(25)), (10, 28, 15, 25));
+        assert_eq!((stars_per_min(14), stars_per_min(15)), (2, 1));
+        // 8 min spell (16 stars): a bloom 5 min off completes with star 10; a dish 9 min off is past the end
+        let g = super::spell_goals([Some(5), None, Some(9)], 2, 16);
+        assert_eq!((g[0].place, g[0].at, g[1].place, g[1].at), (0, 10, 2, 18));
     }
 
     #[test]
