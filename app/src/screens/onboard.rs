@@ -240,9 +240,9 @@ pub fn draw(kit: &Kit, beat: Beat, me: &mut Bumbleina, save: &mut Save) -> Optio
                 save.loop_pending = true;
                 store.write(save);
             }
-            let held = !cast && st.breaths < 3 && sweep::finger_down() && control::press_origin().is_some_and(|p| p.distance(c) < 90.0 * m);
+            let held = !cast && st.breaths < 3 && sweep::held_on(c, 90.0 * m);
             if held {
-                st.fill = (st.fill + get_frame_time() / 4.0).min(1.0);
+                st.fill = sweep::fill_step(st.fill, true, get_frame_time());
                 st.held = true;
             } else if st.fill >= 1.0 {
                 (st.breaths, st.fill, st.breathed) = (st.breaths + 1, 0.0, now);
