@@ -128,7 +128,11 @@ fn sheet(k: &Mock, top: f32) {
 /// That leans on `tap_now()` in main.rs holding taps while `SHOWN.get().1` (a transition is busy); change one, check the other.
 /// Taps in `keep` (screen px, e.g. Bumbleina's poke area) don't count.
 fn outside_tap(k: &Mock, top: f32, mid_edit: bool, keep: Rect) -> bool {
-    !mid_edit && pressed() && outside(pointer(), k.p(0.0, top).y, keep)
+    let hit = !mid_edit && pressed() && outside(pointer(), k.p(0.0, top).y, keep);
+    if hit {
+        crate::ui::control::claim_press();
+    }
+    hit
 }
 
 fn outside(p: Vec2, sheet_y: f32, keep: Rect) -> bool {

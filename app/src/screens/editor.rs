@@ -36,6 +36,7 @@ pub(crate) fn draw(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f
     let mut changed = false;
     if is_mouse_button_pressed(MouseButton::Left) {
         if let Some(i) = b.at(mouse_position().into(), l.h) {
+            control::claim_press();
             l.cells[i] = if l.cells[i] == Cell::Hole { Cell::Empty } else { Cell::Hole };
             changed = true;
         }

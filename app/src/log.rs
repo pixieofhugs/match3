@@ -1,5 +1,7 @@
 //! Play log: one line per event, `unix_ms event key=value ...`, appended to a file on the device.
 //! Pull it from the phone with `adb exec-out run-as dev.pixie.starshinesigils cat files/events.log.1 files/events.log`.
+use crate::screen::{Event, Screen};
+use crate::ui::local::Local;
 use std::io::{Read, Write};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -34,6 +36,91 @@ pub fn install_panic_hook() {
 
 pub fn log(event: &str, fields: &str) {
     log_to(crate::store::test_bank().is_some(), &path(), event, fields);
+}
+
+// The bubble handler runs inside screen drawing and has no route argument.
+static SCREEN: Local<Option<Screen>> = Local::new(None);
+
+/// Keep only the enum variant on the wire, even when a route carries an index or other payload.
+fn variant_name(value: impl std::fmt::Debug) -> String {
+    let mut name = format!("{value:?}");
+    if let Some(fields) = name.find(['(', ' ', '{']) {
+        name.truncate(fields);
+    }
+    name
+}
+
+fn screen_name(screen: Screen) -> String {
+    match screen {
+        Screen::Onboard(beat) => format!("Onboard({})", variant_name(beat)),
+        _ => variant_name(screen),
+    }
+}
+
+pub(crate) struct Visit {
+    screen: Screen,
+    since: f64,
+    last_dead: Option<f64>,
+}
+
+impl Visit {
+    pub(crate) fn new(screen: Screen, now: f64) -> Self {
+        SCREEN.set(Some(screen));
+        Self { screen, since: now, last_dead: None }
+    }
+
+    pub(crate) fn enter(&mut self, to: Screen, now: f64) -> Option<String> {
+        if to == self.screen { return None; }
+        let fields = format!("from={} to={} secs={}", screen_name(self.screen), screen_name(to), (now - self.since) as u64);
+        self.screen = to;
+        self.since = now;
+        SCREEN.set(Some(to));
+        Some(fields)
+    }
+
+    pub(crate) fn dead_tap(&mut self, at: macroquad::prelude::Vec2, now: f64) -> Option<String> {
+        if self.screen == Screen::Play || self.screen.motion() == crate::ui::motion::Motion::Sheet || self.last_dead.is_some_and(|last| now - last < 1.0) {
+            return None;
+        }
+        self.last_dead = Some(now);
+        Some(format!("screen={} x={:.0} y={:.0}", screen_name(self.screen), at.x, at.y))
+    }
+}
+
+fn why_fields(reason: &str, screen: Screen, go: Option<Event>) -> String {
+    let action = go.map_or_else(|| "-".into(), variant_name);
+    format!("text={reason:?} screen={} go={action}", screen_name(screen))
+}
+
+pub(crate) fn why_not(reason: &str, go: Option<Event>) {
+    if let Some(screen) = SCREEN.get() {
+        log("why_not", &why_fields(reason, screen, go));
+    }
+}
+
+#[test]
+fn navigation_explanations_and_dead_taps_describe_the_visit() {
+    let _serial = crate::ui::local::serial();
+    use crate::screen::{next, Beat};
+    use macroquad::prelude::vec2;
+    assert_eq!(screen_name(Screen::Stats { from_settings: true }), "Stats");
+    assert_eq!(screen_name(Screen::Onboard(Beat::Name)), "Onboard(Name)");
+    let mut visit = Visit::new(Screen::Main, 3.0);
+    let same = next(Screen::Main, Event::Resume, false).0;
+    assert_eq!(visit.enter(same, 4.0), None);
+    let to = next(Screen::Main, Event::OpenSettings, false).0;
+    assert_eq!(visit.enter(to, 8.5).as_deref(), Some("from=Main to=Settings secs=5"));
+    let at = vec2(12.2, 45.7);
+    assert_eq!(visit.dead_tap(at, 10.0).as_deref(), Some("screen=Settings x=12 y=46"));
+    assert_eq!(visit.dead_tap(at, 10.99), None);
+    assert!(visit.dead_tap(at, 11.0).is_some());
+    assert_eq!(visit.enter(Screen::Play, 13.0).as_deref(), Some("from=Settings to=Play secs=4"));
+    assert_eq!(visit.dead_tap(at, 15.0), None);
+    visit.enter(Screen::Feed, 16.0);
+    assert_eq!(visit.dead_tap(at, 17.0), None);
+    assert_eq!(why_fields("needs \"sky\"\nfirst", to, None), r#"text="needs \"sky\"\nfirst" screen=Settings go=-"#);
+    assert_eq!(why_fields("plant one", to, Some(Event::OpenPotBloom(4))), r#"text="plant one" screen=Settings go=OpenPotBloom"#);
+    SCREEN.set(None);
 }
 
 static LAST_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

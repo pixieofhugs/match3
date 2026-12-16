@@ -63,6 +63,7 @@ pub fn draw(jw: &Jewels, k: &Mock, art: [&Plants; 3], pantry: Vec2) {
     let fly = if still { f32::INFINITY } else { FLY_AT };
     let live = PINNED.get().is_none();
     if live && t > GUARD && ui::control::any_tap() {
+        ui::control::claim_press();
         match tap(t, still) {
             Some(at) => START.set(get_time() - at as f64),
             None => next(),

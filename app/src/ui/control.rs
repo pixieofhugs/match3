@@ -121,6 +121,17 @@ struct Verdict {
     ate: bool,
 }
 
+// A hit may act on press or on lift; retain its claim across the intervening frames.
+static CLAIMED: Local<bool> = Local::new(false);
+
+pub(crate) fn claim_press() {
+    CLAIMED.set(true);
+}
+
+pub(crate) fn unclaimed_tap() -> Option<Vec2> {
+    VERDICT.get().filter(|v| v.phase == Phase::Tap && !CLAIMED.get()).map(|v| v.from)
+}
+
 static TRACK: Local<Option<Track>> = Local::new(None);
 static VERDICT: Local<Option<Verdict>> = Local::new(None);
 static CARD_UP: Local<bool> = Local::new(false);
@@ -131,6 +142,7 @@ static OPENED: Local<bool> = Local::new(false);
 pub fn hold_frame(at: Vec2, pressed: bool, down: bool, now: f64, m: f32) {
     let mut t = TRACK.get();
     if pressed {
+        CLAIMED.set(false);
         t = Some(Track { from: at, t0: now, far: 0.0, shown: false });
         SWALLOW.set(false); // a new press is its own; a sheet opening on it swallows it after this
     }
@@ -1366,5 +1378,25 @@ mod tests {
         hold_frame(at, true, true, 1.0, 1.0);
         hold_frame(at, false, false, 1.1, 1.0);
         assert!(!hold_ended() && VERDICT.get().unwrap().phase == Phase::Tap);
+    }
+
+    #[test]
+    fn dead_taps_exclude_control_hits_holds_and_drags() {
+        let _serial = crate::ui::local::serial();
+        let at = vec2(30.0, 40.0);
+        hold_frame(at, true, true, 0.0, 1.0);
+        state::press_at(at, 0.0);
+        hold_frame(at, false, false, 0.1, 1.0);
+        assert_eq!(unclaimed_tap(), None);
+        hold_frame(at, true, true, 1.0, 1.0);
+        hold_frame(at + vec2(20.0, 0.0), false, true, 1.1, 1.0);
+        hold_frame(at, false, false, 1.2, 1.0);
+        assert_eq!(unclaimed_tap(), None);
+        hold_frame(at, true, true, 2.0, 1.0);
+        hold_frame(at, false, true, 2.6, 1.0);
+        hold_frame(at, false, false, 2.7, 1.0);
+        assert_eq!(unclaimed_tap(), None);
+        hold_frame(at, true, false, 3.0, 1.0);
+        assert_eq!(unclaimed_tap(), Some(at));
     }
 }

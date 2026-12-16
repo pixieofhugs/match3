@@ -580,6 +580,7 @@ fn burner_gestures(
     let press = crate::pressed() && DRAG.get().is_none();
     if press && !down {
         if let Some(i) = over(pos) {
+            control::claim_press();
             collect(save, store, i);
             return None;
         }
@@ -613,8 +614,10 @@ fn burner_gestures(
         }
         let pc = rim(k, i);
         if press && round_hit(pc - vec2(0.0, 46.0 * m), 26.0 * m).contains(pos) {
+            control::claim_press();
             LID_PRESS.set(Some((i, pos, pos)));
         } else if press && round_hit(pc, 27.0 * m).contains(pos) {
+            control::claim_press();
             DRAFTS.with_borrow_mut(|v| {
                 if let Some(last) = v[i].iter_mut().rfind(|s| s.is_some()) {
                     *last = None;
@@ -1412,6 +1415,23 @@ mod tests {
         assert_eq!(got, [(0, Some(Dish::PumpkinSoup)), (2, Some(Dish::Omelette))]);
         assert_eq!(kit.collect(0), None, "once");
         assert_eq!(f.lifted, None);
+    }
+
+    #[test]
+    fn a_tap_that_collects_a_dinner_is_not_a_dead_tap() {
+        let _serial = crate::ui::local::serial();
+        let k = Mock { o: Vec2::ZERO, m: 1.0 };
+        let centre = |i: usize| rim(&k, i);
+        let ready = [true, false];
+        let tap = |at: Vec2| {
+            control::hold_frame(at, true, true, 0.0, 1.0);
+            let mut slot = None;
+            sweep::drive(&mut slot, true, at, true, 74.0, |p| over_locket(&ready, p, centre, 32.0), |_| true);
+            control::hold_frame(at, false, false, 0.1, 1.0);
+            control::unclaimed_tap()
+        };
+        assert_eq!(tap(centre(0)), None, "collecting a ready dinner claims the tap");
+        assert_eq!(tap(centre(1)), Some(centre(1)), "a cooking burner's locket does nothing");
     }
 
     #[test]

@@ -220,6 +220,7 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via
     if !open {
         return None;
     }
+    control::claim_press(); // the tray covers the page while raised
     // the tray: a panel rising from the bottom, two rows of the charms not picked yet, scrolling sideways
     let top = k.p(0.0, TRAY_TOP).y;
     let panel = Rect::new(10.0, top, screen_width() - 20.0, k.o.y + 844.0 * m - top + 40.0 * m);
@@ -424,6 +425,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, (access, ask_exact): (
     let on_rune = !simple && (0..6).any(|i| (pointer() - parts::spell_rune_at(sc, rad, i)).length() < 26.0 * m);
     pick.turning = down && (pick.turning || pressed() && go && !on_rune && (0.55..1.45).contains(&(d.length() / rad)));
     if pick.turning {
+        control::claim_press();
         pick.minutes = dial(pick.minutes, &mut pick.held, turn_at(d));
     } else {
         pick.held = None;
