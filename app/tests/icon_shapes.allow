@@ -6,7 +6,6 @@ screens/barn.rs 26
 screens/board.rs 7
 screens/caves.rs 8
 screens/feed.rs 15
-screens/focus_run.rs 1
 screens/focus_setup.rs 1
 screens/garden.rs 13
 screens/herbarium.rs 1

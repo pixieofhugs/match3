@@ -27,7 +27,7 @@ fn line(first: bool) -> [String; 2] {
 
 /// Draws the ending of `j` over the break (`again`: it was walked before). Done when she taps; the plate offers the
 /// next open journey's card (`Event::OpenCharms`) once, "not now" just closes.
-pub fn draw(kit: &Kit, save: &mut Save, j: Journey, again: bool) -> Option<Event> {
+pub fn draw(kit: &Kit, save: &mut Save, j: Journey, again: bool, day: u64) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     let (k, now) = (Mock::new(), get_time());
     let m = k.m;
@@ -85,6 +85,9 @@ pub fn draw(kit: &Kit, save: &mut Save, j: Journey, again: bool) -> Option<Event
         let close = next.is_some() && Link::new("not now", k.p(195.0, 810.0), 14.0 * m, 0.5).draw().tapped;
         if taken || close {
             save.body_charms.journeys.ending = None;
+            if close {
+                save.body_charms.rest_offers(day); // "not now" answers today's offer too, so the cue doesn't ask again
+            }
             START.set(None);
             store.write(save);
             if let (true, Some(n)) = (taken, next) {

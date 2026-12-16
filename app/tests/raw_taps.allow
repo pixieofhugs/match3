@@ -7,7 +7,6 @@ screens/break_over.rs 1
 screens/caves.rs 1
 screens/feed.rs 2
 screens/focus_done.rs 1
-screens/focus_run.rs 1
 screens/focus_setup.rs 2
 screens/herbarium.rs 2
 screens/hud.rs 3
