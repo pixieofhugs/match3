@@ -331,7 +331,7 @@ fn the_shelf_survives_a_round_trip() {
 fn a_save_from_before_the_shelf_gets_the_starters_and_keeps_its_own_charms() {
     let s = load("v1_no_shelf");
     let names: Vec<&str> = s.shelf.shown().map(|i| i.name.as_str()).collect();
-    assert_eq!(names, ["stretch", "walk", "tidy", "laundry", "cook", "read", "make", "work", "meditate", "study", "socialize", "water", "take my meds"], "her own charm stays");
+    assert_eq!(names, ["stretch", "walk", "tidy", "laundry", "cook", "read", "make", "work", "meditate", "study", "socialize", "take my meds"], "her own charm stays; water and breathe are hidden");
     let pool = s.body_charms.pool();
     assert!(pool.iter().all(|c| s.shelf.by_name(&c.name).is_some()), "every break-list charm is on the shelf, extras hidden");
     assert!(s.shelf.task.is_none() && s.shelf.history.is_empty());
@@ -343,7 +343,8 @@ fn a_ten_starter_save_keeps_water_and_breathe_as_plain_items_and_gains_the_three
     let s = load("v1_ten_starters");
     let sh = &s.shelf;
     for n in ["water", "breathe"] {
-        assert!(!sh.by_name(n).unwrap().starter, "{n} is deletable now");
+        let i = sh.by_name(n).unwrap();
+        assert!(!i.starter && i.hidden, "{n} is a hidden, deletable item now");
     }
     assert_eq!((sh.by_name("water").unwrap().id, sh.by_name("breathe").unwrap().id, sh.task), (1, 3, Some(5)), "ids and the task stay");
     assert_eq!(sh.history[2].item, Some(1), "her water tick still points at water");
