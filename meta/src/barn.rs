@@ -705,6 +705,14 @@ mod tests {
     }
 
     #[test]
+    fn owned_decor_survives_a_save() {
+        let mut b = Barn::default();
+        b.decor[Animal::Hen as usize][Decor::Rug as usize] = true;
+        let back: Barn = serde_json::from_str(&serde_json::to_string(&b).unwrap()).unwrap();
+        assert_eq!(back, b);
+    }
+
+    #[test]
     fn each_animal_says_hello_once() {
         let mut b = Barn::default();
         for a in Animal::ALL {

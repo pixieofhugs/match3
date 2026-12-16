@@ -94,7 +94,7 @@ impl Garden {
 }
 
 impl Save {
-    /// Feeds Bumbleina one `food`. When that fills the meter she gifts a starlit-or-better seed and the meter starts again.
+    /// Feeds Bumbleina one `food`. When that fills the meter she hands over a charm (a seed before any charm unlocks) and the meter starts again.
     pub fn feed(&mut self, food: Species) -> Fed {
         let g = &mut self.garden;
         let Some(at) = g.food.iter().position(|&f| f == food) else { return Fed::NoFood };
@@ -324,6 +324,35 @@ mod tests {
             let Fed::Gift(Pack::Seed(seed)) = s.feed(Species::Kale) else { panic!("a full meter gifts a seed before charms unlock") };
             assert!(rare(seed) && drawn(seed), "{seed:?}");
         }
+    }
+
+    /// Gifts until a rare one (two charms) comes back; the nooks must not have moved.
+    fn rare_gift_leaves_the_nooks(mut s: Save) {
+        s.satchel.unlock(12);
+        let before = s.caves.clone();
+        let got = (0..400).find_map(|_| {
+            s.garden.energy = FULL;
+            match s.gifted() { Fed::Gift(Pack::Charms(t, a, Some(b))) if t >= Tier::Rare => Some((a, b)), _ => None }
+        });
+        assert!(got.is_some(), "a rare or handmade gift turns up in 400, as two charms");
+        assert_eq!(s.caves, before);
+    }
+
+    #[test]
+    fn a_rare_gift_is_two_charms_while_the_caves_sleep() {
+        let s = Save::new();
+        assert!(s.progress.level() < crate::caves::wakes());
+        rare_gift_leaves_the_nooks(s);
+    }
+
+    #[test]
+    fn a_rare_gift_is_two_charms_when_every_crystal_nook_is_planted() {
+        let mut s = Save::new();
+        s.progress.xp = 1_000_000;
+        for c in crate::garden::Crystal::ALL.into_iter().take(crate::caves::CRYSTAL_NOOKS) {
+            assert!(s.caves.receive(c));
+        }
+        rare_gift_leaves_the_nooks(s);
     }
 
     #[test]
