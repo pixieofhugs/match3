@@ -569,3 +569,131 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
 
     (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r) = (mode, idx, seed, gift, gift_restarts, nudge, garden_since, fresh);
 }
+
+/// The loop's state that `tick_clock` moves, borrowed from `main()` for one frame.
+pub struct Tick<'a> {
+    pub mode: Screen,
+    pub keys: bool,
+    pub test_run: bool,
+    pub stay_awake: bool,
+    pub noted_day: &'a mut u64,
+    pub save: &'a mut coven_meta::Save,
+    pub store: &'a store::Store,
+    pub clock: &'a mut screens::focus_run::Clock,
+}
+
+/// Runs the clocks (today's play, the focus session, the away/return bookkeeping) and the bell; true when the session ran out and wants `EndEarly`.
+pub fn tick_clock(t: Tick<'_>) -> bool {
+    let Tick { mode, keys, test_run, stay_awake, noted_day, save, store, clock } = t;
+    let played = save.today.tick(clock.now, screens::focus_done::local_offset(clock.now), mode == Screen::Play);
+    if clock.tick(save, keys, mode == Screen::FocusRun) | screens::focus_done::settle(save, clock.now) | played {
+        store.write(save);
+    }
+    clock.woke &= !stay_awake;
+    if coven_meta::focus::backgrounded(clock.prev, clock.now) {
+        note_day(save, clock.now, test_run, noted_day);
+    }
+    // coming back after days away: the return gift and Reunion, as at launch (#488); the card line below routes `reunion.due`
+    if resume_return(save, clock.prev, clock.now) {
+        store.write(save);
+    }
+    // last_open follows the clock about once a minute, so only a real absence counts as one (#504)
+    if refresh_last_open(save, clock.now) {
+        store.write(save);
+    }
+    clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
+    platform::bell_tick(get_time());
+    if std::mem::take(&mut clock.break_out) {
+        sfx::play("focus-complete"); // until a break-over take exists (#903)
+        platform::buzz(save.sounds[2], platform::Buzz::Bell);
+    }
+    clock.ran_out
+}
+
+/// The loop's state the face-down watch reads or writes, borrowed from `main()` for one frame.
+pub struct Watch<'a> {
+    pub mode: Screen,
+    pub save: &'a coven_meta::Save,
+    pub clock: &'a mut screens::focus_run::Clock,
+    pub face_down: &'a mut platform::FaceDown,
+    pub life: &'a mut log::Life,
+    pub touch0: &'a mut Option<Vec2>,
+    pub drifted: &'a mut bool,
+    pub missed_logged: &'a mut bool,
+}
+
+/// The accelerometer runs on FocusSetup (#726), and the whole session, cast or not: face down, the break counts (#301, #1030). Returns whether she is on the break.
+pub fn watch_face_down(w: Watch<'_>) -> bool {
+    let Watch { mode, save, clock, face_down, life, touch0, drifted, missed_logged } = w;
+    let on_break = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) == coven_meta::focus::Phase::OnBreak);
+    let in_session = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) != coven_meta::focus::Phase::Done);
+    let touching = screens::sweep::finger_down();
+    let p = pointer();
+    let began = touching && touch0.is_none(); // a tap counts as moving even if it drifts under 12 px (#1030)
+    *drifted = touching && (*drifted || p.distance(*touch0.get_or_insert(p)) > 12.0 * Mock::new().m);
+    *touch0 = touch0.filter(|_| touching);
+    if in_session && mode != Screen::FocusSetup {
+        clock.down = face_down.poll(true, *drifted || began, get_time());
+        if on_break && !*missed_logged && face_down.missed(get_time()) {
+            *missed_logged = true; // once per break
+            let cast = save.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| !b.roll_due);
+            log::log("face_down_missed", &format!("cast={}", u8::from(cast)));
+        }
+    } else if mode != Screen::FocusSetup {
+        (clock.down, _) = (false, face_down.stop());
+        *missed_logged = false;
+    }
+    for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms().len()) {
+        log::log(ev, &fields);
+    }
+    on_break
+}
+
+/// The loop's state the music reads or writes, borrowed from `main()` for one frame.
+pub struct Music<'a> {
+    pub mode: Screen,
+    pub board: bool,
+    pub test_run: bool,
+    pub idx: usize,
+    pub save: &'a coven_meta::Save,
+    pub flow: &'a screen::Flow,
+    pub levels: &'a [Level],
+    pub playing: &'a mut Option<usize>,
+    pub music: &'a mut [Option<audio::Sound>; TRACKS.len()],
+    pub turns: &'a mut Turns,
+}
+
+/// Picks the track this screen wants, swaps to it, warms the next one and drops the ones no longer needed.
+pub async fn music(m: Music<'_>) {
+    let Music { mode, board, test_run, idx, save, flow, levels, playing: playing_r, music, turns } = m;
+    let mut playing = *playing_r;
+    let music_on = save.sounds[0] && !test_run;
+    let taste = screens::moth::listening().filter(|_| mode == Screen::MothCart); // a record's 30 s taste at the moth tailor (#913)
+    let want = music_on.then(|| match mode {
+        Screen::Records => screens::records::platter(&save.records), // the room plays the record on its platter (#852)
+        _ => taste.unwrap_or_else(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, turns, &save.records)),
+    });
+    if want != playing {
+        if let Some(p) = playing {
+            audio::stop_sound(track(music, p).await);
+        }
+        if let Some(w) = want {
+            audio::play_sound(track(music, w).await, audio::PlaySoundParams { looped: true, volume: if test_run { 0.0 } else if mode == Screen::FocusRun { 0.45 } else { 0.6 } });
+        }
+        let name = want.map_or(String::from("-"), |w| format!("{w} file={}", TRACK_NAMES[w]));
+        log::log("music", &format!("slot={name} screen={mode:?}"));
+        playing = want;
+    } else if music_on && !flow.busy(mode) && (!board || mode == Screen::Win) && mode != Screen::FocusRun {
+        if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, turns, &save.records).iter().find(|&&s| music[s].is_none()) {
+            track(music, next).await;
+        }
+    }
+    // keep only what plays or is next, so RSS stays near launch instead of climbing to every track decoded
+    let keep = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, turns, &save.records);
+    for (s, t) in music.iter_mut().enumerate() {
+        if playing != Some(s) && !keep.contains(&s) {
+            *t = None;
+        }
+    }
+    *playing_r = playing;
+}

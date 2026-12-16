@@ -3,6 +3,7 @@
 //! has every knob unset, so a stray variable can never change what a real save shows. Each value is the raw string; the code
 //! that uses a knob parses it. A screen's own doc comment says more about the knobs it uses; this is the list.
 
+use crate::screen::{self, Screen};
 use crate::screens;
 use std::sync::OnceLock;
 
@@ -79,6 +80,8 @@ knobs! {
     exit_t = "SIGILS_EXIT_T",
     /// `SIGILS_FEED=n` harvests every bloom and sets the energy to n.
     feed = "SIGILS_FEED",
+    /// `SIGILS_TASK=tidy` gives the `SIGILS_FOCUS_MIN` session that shelf item as its task; a name not on the shelf is added as her own.
+    task = "SIGILS_TASK",
     /// `SIGILS_FOCUS_MIN=14` starts the default session that many minutes ago.
     focus_min = "SIGILS_FOCUS_MIN",
     /// `SIGILS_FOUND=1` gives the attuned session its find.
@@ -434,6 +437,12 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     if let Some(n) = dev().focus_min.clone().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
         save.focus = Some(coven_meta::focus::Session::start(now - (n * 60.0) as u64, coven_meta::focus::DEFAULT_PRESET));
     }
+    if let (Some(name), Some(s)) = (dev().task.clone().filter(|_| test_run), save.focus.as_mut()) {
+        if save.shelf.by_name(&name).is_none() {
+            save.shelf.add(&name, coven_meta::body_charm::Glyph::Initial, 2, false);
+        }
+        s.task = save.shelf.by_name(&name).map(|i| i.id);
+    }
     // desktop testing (with SIGILS_BANK): SIGILS_GEMS=n adds n mana of every colour; SIGILS_ATTUNE=amber attunes the session
     // in play, and SIGILS_FOUND=1 gives it its find, to shoot attuned focus (#449)
     if let Some(n) = num(&dev().gems) {
@@ -448,6 +457,135 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
         save.want = Some(s);
     }
     test_seed
+}
+
+/// Desktop testing (needs a numeric SIGILS_BANK): `SIGILS_LEVEL=n` plays level n (with SIGILS_SCREEN=play).
+pub fn pick_level(levels: usize, test_run: bool) -> Option<usize> {
+    dev().level.clone().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels).contains(&n)).filter(|_| test_run)
+}
+
+/// Desktop testing (with SIGILS_BANK): `SIGILS_AWAY=1` makes this launch a return after 4 days; `SIGILS_AWAY=seen` skips its reunion, to shoot the cloud-bunny.
+pub fn away(save: &mut coven_meta::Save, now: u64, test_run: bool) {
+    if let Some(v) = dev().away.clone().filter(|_| test_run) {
+        save.meet(Default::default());
+        save.rewards.last_open = Some(now - 4 * 86_400);
+        save.open(now);
+        save.reunion.due = v != "seen";
+    }
+}
+
+/// Desktop testing: `SIGILS_SCREEN` opens on a screen. `first` is where a real launch would open, for no knob or one that needs a test bank.
+pub fn pick_mode(test_run: bool, first: Screen) -> Screen {
+    match dev().screen.as_deref() {
+        Some("main") => Screen::Main,
+        Some("levelstart") => Screen::LevelStart,
+        Some("saveunreadable") if test_run => Screen::SaveUnreadable, // only on a test bank: its "play without saving" must never reach a real save
+        Some("play") => Screen::Play,
+        Some("pause") => Screen::Pause,
+        Some("settings") => Screen::Settings,
+        Some("bodycharms") => Screen::BodyCharms,
+        Some("focussetup") => Screen::FocusSetup,
+        Some("apps") => Screen::Apps { from_settings: false },
+        Some("focusrun") => Screen::FocusRun,
+        Some("focusdone") => Screen::FocusDone,
+        Some("feed") => Screen::Feed,
+        Some("herbarium") => Screen::Herbarium,
+        Some("garden") => Screen::GardenPlace,
+        Some("barn") => Screen::BarnPlace,
+        Some("caves") => Screen::CavesPlace,
+        Some("kitchen") => Screen::KitchenPlace,
+        Some("house") => Screen::House,
+        // SIGILS_SWISH="i@t" uses tray item i t seconds in (#851)
+        Some("wardrobe") => Screen::Wardrobe,
+        Some("research") => Screen::Research, // SIGILS_STUDY=n starts the coop with n focus minutes done (50 learns it), SIGILS_POUR=n adds sky
+        Some("records") => Screen::Records, // SIGILS_ROLE=0|1|2 picks home, levels or focus (#852)
+        Some("map") => Screen::Map,
+        Some("moth") => Screen::MothCart, // SIGILS_MOTH=n gives n starshine
+        Some("journal") => Screen::Journal,
+        // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
+        Some("reunion") => Screen::Reunion,
+        Some("create") if test_run => Screen::Create, // these write the save: only on a test bank
+        Some("bankempty") => Screen::BankEmpty,
+        Some("breakover") => Screen::BreakOver,
+        Some("home") => Screen::Home, // with SIGILS_WINS=100 (#1039)
+        Some("edit") if test_run => Screen::Edit,
+        // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast), with a fresh SIGILS_BANK save
+        Some(b) if test_run && screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
+            Screen::Onboard(screen::Beat::ALL.into_iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(b)).unwrap_or(screen::Beat::Sky))
+        }
+        _ => first,
+    }
+}
+
+/// `SIGILS_MOVES=n` leaves n moves on the board: shots of the finale, the stamps and the orb against par.
+/// `SIGILS_END=win|lose` (needs a numeric `SIGILS_BANK`) opens on the board as it ends.
+pub fn end_board(pl: &mut crate::Play, mode: &mut Screen, test_run: bool) {
+    if let Some(n) = dev().moves.clone().and_then(|v| v.parse().ok()).filter(|_| test_run) {
+        pl.game.moves_left = n;
+    }
+    match end_hook(test_run, dev().end.clone()) {
+        Some(true) => {
+            pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
+            pl.game.clear_blocker_goals(); // clouds, frost and the rest, so Win shots work at any level
+            pl.deal.clear(); // and the HUD's goal counts with them
+            // SIGILS_CLEARED=a,b,c,.. the gems cleared per colour: shots of the finale and the stamps
+            for (c, n) in dev().cleared.iter().flat_map(|v| v.split(',')).enumerate().take(6) {
+                pl.game.cleared[c] = n.parse().unwrap_or(0);
+            }
+            *mode = Screen::Play;
+        }
+        Some(false) => {
+            (pl.game.moves_left, *mode) = (0, Screen::Play);
+        }
+        None => {}
+    }
+}
+
+/// SIGILS_END: Some(true) win, Some(false) lose; the payout lands in the save, so only on a test bank
+pub fn end_hook(test_run: bool, val: Option<String>) -> Option<bool> {
+    match val.as_deref() {
+        Some("win") if test_run => Some(true),
+        Some("lose") if test_run => Some(false),
+        _ => None,
+    }
+}
+
+/// BankEmpty needs an empty bank, or BankRefilled leaves it at once; only a SIGILS_BANK save, never the real one
+pub fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run: bool) {
+    if mode == Screen::BankEmpty && test_run {
+        save.bank.moves = 0;
+    }
+}
+
+/// Desktop testing (with SIGILS_BANK): `SIGILS_THEY=1` / `SIGILS_HE=1` make Bumbleina they/them or he/him, to shoot copy that fills
+/// pronouns and the boy art; `SIGILS_HAND=n` writes her lines in hand n (#647), to shoot each handwriting.
+pub fn tweak_me(me: &mut coven_meta::copy::Bumbleina, save: &mut coven_meta::Save, test_run: bool) {
+    if test_run && dev().they.is_some() {
+        me.pronouns = coven_meta::copy::Pronouns::they_them();
+        save.bumbleina = Some(me.clone());
+    }
+    if let Some(n) = dev().hand.clone().and_then(|n| n.parse().ok()).filter(|_| test_run) {
+        me.hand = n;
+        save.bumbleina = Some(me.clone());
+    }
+    if test_run && dev().he.is_some() {
+        me.pronouns = coven_meta::copy::Pronouns::he_him();
+        save.bumbleina = Some(me.clone());
+    }
+}
+
+/// Desktop testing: `SIGILS_EDIT=n` opens the editor on level n, `SIGILS_STATS` the play stats, `SIGILS_GALLERY` the board-element gallery.
+pub fn open_on(levels: usize, test_run: bool, mode: &mut Screen, idx: &mut usize, stats: &mut crate::log::Stats, save: &coven_meta::Save, now: u64) {
+    if let Some(n) = dev().edit.clone().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels).contains(&n)).filter(|_| test_run) {
+        (*mode, *idx) = (Screen::Edit, n - 1);
+    }
+    if dev().stats.is_some() {
+        *mode = Screen::Stats { from_settings: false };
+        *stats = crate::log::summary(&crate::log::read_all(&crate::log::path()), crate::log::now_ms(), save.created_ms, screens::focus_done::local_offset(now));
+    }
+    if dev().gallery.is_some() {
+        *mode = Screen::Gallery;
+    }
 }
 
 fn parse_bank(v: &str) -> Option<u32> {

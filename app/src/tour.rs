@@ -53,6 +53,104 @@ pub struct Ghost {
     /// (screen changed, bubble line) seen since the tap.
     pub seen: (bool, Option<String>),
     pub log: String,
+    /// The board, level, clock and the rest, restored with the save after each tap.
+    snap: Option<(crate::Play, usize, u64, crate::screens::focus_run::Clock, bool, Paid)>,
+}
+
+/// What the last level paid into the garden.
+type Paid = (Option<coven_meta::garden::Species>, [u32; 6]);
+
+/// The loop's state the ghost reads and resets, borrowed from `main()` for one frame.
+pub struct GhostFrame<'a> {
+    pub mode: &'a mut Screen,
+    pub flow: &'a mut Flow,
+    pub save: &'a mut coven_meta::Save,
+    pub pl: &'a mut crate::Play,
+    pub idx: &'a mut usize,
+    pub seed: &'a mut u64,
+    pub clock: &'a mut crate::screens::focus_run::Clock,
+    pub nudge: &'a mut bool,
+    pub paid: &'a mut Paid,
+    pub feed: &'a mut crate::screens::feed::FeedPick,
+    pub focus: &'a mut crate::screens::focus_setup::FocusPick,
+    pub herb: &'a mut [usize; 2],
+    pub me: &'a mut coven_meta::copy::Bumbleina,
+}
+
+impl Ghost {
+    /// SIGILS_GHOST=out.tsv on a test run: a 30 px grid of taps, after a no-tap probe of what changes on its own.
+    pub fn from_env(test_run: bool, mode: Screen, save: &coven_meta::Save, picks: Picks) -> Option<Ghost> {
+        dev().ghost.clone().filter(|_| test_run).map(|out| {
+            let step = 30.0f32;
+            let mut pts = vec![(-1.0f32, -1.0f32)]; // a no-tap probe first: what changes on its own
+            let mut y = step / 2.0;
+            while y < 844.0 {
+                let mut x = step / 2.0;
+                while x < 390.0 {
+                    pts.push((x, y));
+                    x += step;
+                }
+                y += step;
+            }
+            Ghost { out, pts, tap: 0, phase: 0, since: crate::get_time(), mode, save: save.clone(), sfx: 0, seen: (false, None), log: String::new(), picks, snap: None }
+        })
+    }
+
+    /// One frame of the ghost: taps the next point when the screen is idle, then logs what the tap did and resets to the opening state.
+    pub fn tick(&mut self, f: GhostFrame) {
+        let GhostFrame { mode, flow, save, pl, idx, seed, clock, nudge, paid, feed, focus, herb, me } = f;
+        let Ghost { out, pts, tap: k, phase, since: t0, mode: m0, save: s0, sfx: sfx0, seen, log: log_, picks: locals, snap } = self;
+        let now = crate::get_time();
+        let idle = flow.going.is_none() && !flow.busy(*mode) && !crate::SHOWN.get().1;
+        if *phase == 0 && idle && now - *t0 > if *k == 0 { 2.5 } else { 0.35 } {
+            if *k == 0 {
+                // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
+                (*m0, *s0, *locals) = (*mode, save.clone(), Picks { feed: *feed, focus: *focus, herb: *herb, me: me.clone() });
+                *snap = Some((pl.clone(), *idx, *seed, clock.clone(), *nudge, *paid));
+            }
+            *sfx0 = crate::sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
+            *seen = (false, None);
+            let (x, y) = pts[*k];
+            if x >= 0.0 {
+                crate::FAKE.set(Some(crate::ui::frame::Mock::new().p(x, y)));
+            }
+            (*phase, *t0) = (1, now);
+        } else if *phase == 1 {
+            if *mode != *m0 || flow.going.is_some() {
+                seen.0 = true;
+            }
+            if let Some(l) = crate::screens::bubble_line() {
+                seen.1 = Some(l);
+            }
+            if now - *t0 > 0.6 {
+                let sound = crate::sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed) > *sfx0;
+                let saved = *save != *s0;
+                let picked = (feed.food, *focus, *herb, me.clone()) != (locals.feed.food, locals.focus, locals.herb, locals.me.clone());
+                let (x, y) = pts[*k];
+                log_.push_str(&format!("{x}\t{y}\t{}\t{}\t{}\t{}\t{}\t{:?}\n", seen.0 as u8, sound as u8, seen.1.is_some() as u8, saved as u8, picked as u8, seen.1.clone().unwrap_or_default()));
+                // reset to the opening state
+                *mode = *m0;
+                if *mode == Screen::KitchenPlace {
+                    crate::screens::kitchen::open(s0, Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
+                }
+                *save = s0.clone();
+                Picks { feed: *feed, focus: *focus, herb: *herb, me: *me } = locals.clone();
+                if let Some(s) = snap.clone() {
+                    (*pl, *idx, *seed, *clock, *nudge, *paid) = s;
+                    clock.rebase();
+                }
+                *flow = Flow::new();
+                flow.since = 10.0;
+                crate::screens::hush();
+                *k += 1;
+                (*phase, *t0) = (0, now);
+                if *k == pts.len() {
+                    std::fs::write(&*out, &*log_).unwrap();
+                    std::process::exit(0);
+                }
+            }
+        }
+    }
 }
 
 pub struct Tour {
