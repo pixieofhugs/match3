@@ -102,7 +102,7 @@
   "starshine": 12,
   "shelf": {
     "items": [
-      { "id": 1, "name": "water", "glyph": "Drop", "gem": 4, "moving": false, "hidden": true, "starter": false },
+      { "id": 1, "name": "water", "glyph": "Drop", "gem": 4, "moving": false, "hidden": false, "starter": false },
       { "id": 2, "name": "stretch", "glyph": "Stretch", "gem": 2, "moving": false, "hidden": false, "starter": true },
       { "id": 3, "name": "breathe", "glyph": "Breath", "gem": 1, "moving": false, "hidden": true, "starter": false },
       { "id": 4, "name": "walk", "glyph": "Steps", "gem": 3, "moving": false, "hidden": false, "starter": true },

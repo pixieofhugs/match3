@@ -331,7 +331,7 @@ fn the_shelf_survives_a_round_trip() {
 fn a_save_from_before_the_shelf_gets_the_starters_and_keeps_its_own_charms() {
     let s = load("v1_no_shelf");
     let names: Vec<&str> = s.shelf.shown().map(|i| i.name.as_str()).collect();
-    assert_eq!(names, ["stretch", "walk", "tidy", "laundry", "cook", "read", "make", "work", "meditate", "study", "socialize", "take my meds"], "her own charm stays; water and breathe are hidden");
+    assert_eq!(names, ["stretch", "walk", "tidy", "laundry", "cook", "read", "make", "work", "meditate", "study", "socialize", "water", "take my meds"], "her garland charms stay shown; breathe is hidden");
     let pool = s.body_charms.pool();
     assert!(pool.iter().all(|c| s.shelf.by_name(&c.name).is_some()), "every break-list charm is on the shelf, extras hidden");
     assert!(s.shelf.task.is_none() && s.shelf.history.is_empty());
@@ -342,14 +342,36 @@ fn a_save_from_before_the_shelf_gets_the_starters_and_keeps_its_own_charms() {
 fn a_ten_starter_save_keeps_water_and_breathe_as_plain_items_and_gains_the_three_new_starters() {
     let s = load("v1_ten_starters");
     let sh = &s.shelf;
-    for n in ["water", "breathe"] {
-        let i = sh.by_name(n).unwrap();
-        assert!(!i.starter && i.hidden, "{n} is a hidden, deletable item now");
-    }
+    let (water, breathe) = (sh.by_name("water").unwrap(), sh.by_name("breathe").unwrap());
+    assert!(!water.starter && !water.hidden, "water hangs on her garland: a shown, deletable item");
+    assert!(!breathe.starter && breathe.hidden, "breathe is off her garland: hidden");
     assert_eq!((sh.by_name("water").unwrap().id, sh.by_name("breathe").unwrap().id, sh.task), (1, 3, Some(5)), "ids and the task stay");
     assert_eq!(sh.history[2].item, Some(1), "her water tick still points at water");
     let ids = ["meditate", "study", "socialize"].map(|n| sh.by_name(n).map(|i| (i.id, i.starter)));
     assert_eq!(ids, [Some((11, true)), Some((12, true)), Some((13, true))]);
     assert_eq!(sh.by_name("take my meds").unwrap().id, 16, "the item that sat on id 11 moved");
     assert_eq!(Save::from_json(&s.to_json()).unwrap().shelf, s.shelf, "migrating twice changes nothing");
+}
+
+/// A #1309 save (ten starters, garland water, stretch and her own "Dance", a few ticks) after #1317's migration.
+#[test]
+fn a_1309_save_with_water_on_the_garland_keeps_it_shown_and_every_tick() {
+    let p = format!("{}/tests/saves/v1_ten_starters/save.json", env!("CARGO_MANIFEST_DIR"));
+    let json = std::fs::read_to_string(p).unwrap().replace("take my meds", "Dance").replace(
+        r#"{ "name": "water", "glyph": "Drop", "gem": 4 }, "#,
+        r#"{ "name": "water", "glyph": "Drop", "gem": 4 }, { "name": "stretch", "glyph": "Stretch", "gem": 2 }, "#,
+    );
+    let json = json.replace(r#"{ "item": 1, "min": 1, "day": 20600 }]"#, r#"{ "item": 1, "min": 1, "day": 20600 }, { "item": 11, "min": 1, "day": 20600 }, { "item": 3, "min": 1, "day": 20600 }, { "item": 2, "min": 1, "day": 20600 }]"#);
+    let mut s = Save::from_json(&json).unwrap();
+    assert_eq!(s.body_charms.garland.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["water", "stretch", "Dance"]);
+    let sh = &s.shelf;
+    let water = sh.by_name("water").unwrap();
+    assert!(!water.hidden && water.id == 1, "on her garland: water stays shown");
+    assert!(sh.by_name("breathe").unwrap().hidden, "breathe isn't on her garland: hidden");
+    let had = ["water", "stretch", "breathe", "walk", "tidy", "laundry", "cook", "read", "make", "work", "Dance", "say hi", "kitchen", "sunshine", "text a friend"];
+    assert!(had.iter().all(|n| sh.by_name(n).is_some()), "nothing she had is lost");
+    let ticks: Vec<Option<&str>> = sh.history.iter().map(|e| e.item.map(|id| sh.item(id).unwrap().name.as_str())).collect();
+    assert_eq!(ticks, [Some("tidy"), None, Some("water"), Some("Dance"), Some("breathe"), Some("stretch")], "every tick still names its item");
+    assert_eq!(sh.shown().count(), 12);
+    assert!(s.shelf.add("plants", coven_meta::body_charm::Glyph::Sprout, 3, false), "room to add");
 }

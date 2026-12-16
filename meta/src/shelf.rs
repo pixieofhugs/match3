@@ -5,7 +5,7 @@ use crate::bonus::day;
 use serde::{Deserialize, Serialize};
 
 /// The most items the shelf holds.
-pub const CAP: usize = 12;
+pub const CAP: usize = 16;
 /// How many days "recent" looks back, today included.
 pub const WEEK: u64 = 7;
 
@@ -82,12 +82,13 @@ impl Default for Shelf {
 
 impl Shelf {
     /// Brings an old save's shelf to the current starters (#1317): water and breathe (ids 1, 3) stay, history and all, as
-    /// hidden, ordinary items; each missing starter is added (past the cap), and an item sitting on its id moves to a free one.
-    /// Returns the (old, new) id moves, so the caller can follow a running session's task.
-    pub fn migrate(&mut self) -> Vec<(u32, u32)> {
+    /// ordinary items, hidden unless they hang on `garland`; each missing starter is added (past the cap), and an item
+    /// sitting on its id moves to a free one. Returns the (old, new) id moves, so the caller can follow a running session's task.
+    pub fn migrate(&mut self, garland: &[BodyCharm]) -> Vec<(u32, u32)> {
         let mut moved = vec![];
         for i in self.items.iter_mut().filter(|i| (i.id == 1 || i.id == 3) && i.starter) {
-            (i.starter, i.hidden) = (false, true); // off the task shelf, still there to unhide
+            i.starter = false;
+            i.hidden |= garland.iter().all(|c| c.name != i.name); // off the task shelf unless she hangs it, still there to unhide
         }
         for k in 0..STARTERS.len() {
             let new = starter_item(k);
@@ -219,11 +220,11 @@ impl Shelf {
     }
 
     /// Makes sure every charm she can tap is on the shelf (an old save's own, a learned one, a break-list extra, one
-    /// just made), so every tick reaches the history: added by name, past the cap, all hidden but her own garland charms (water and breathe leave the task shelf, #1317).
+    /// just made), so every tick reaches the history: added by name, past the cap, all hidden but her own garland charms.
     pub fn absorb(&mut self, b: &BodyCharms) {
         let pool = b.pool();
         let extra = b.journeys.learned.iter().chain(&pool).map(|c| (c, true));
-        for (c, hidden) in b.garland.iter().map(|c| (c, matches!(c.name.as_str(), "water" | "breathe"))).chain(extra) {
+        for (c, hidden) in b.garland.iter().map(|c| (c, false)).chain(extra) {
             self.put(&c.name, c.glyph, c.gem, false, hidden);
         }
     }
@@ -249,8 +250,8 @@ mod tests {
     fn add_rename_hide_remove_and_the_cap() {
         let mut s = Shelf::default();
         assert!(!s.add("walk", Glyph::Drop, 0, false) && !s.add("  ", Glyph::Drop, 0, false));
-        assert!(s.add("plants", Glyph::Sprout, 3, false));
-        assert!(!s.add("one more", Glyph::Star, 0, false), "full at 12");
+        assert!(["plants", "cat", "tea", "bath", "bed"].iter().all(|n| s.add(n, Glyph::Sprout, 3, false)));
+        assert!(!s.add("one more", Glyph::Star, 0, false), "full at 16");
         let id = s.by_name("plants").unwrap().id;
         assert!(s.rename(id, "watering plants") && !s.rename(id, "walk") && !s.rename(id, ""));
         assert!(s.set_task(Some(id)) && s.set_hidden(id, true) && s.task.is_none(), "hiding the task clears it");
@@ -259,15 +260,15 @@ mod tests {
     }
 
     #[test]
-    fn a_new_save_shows_the_eleven_starters_and_takes_one_of_her_own() {
-        let mut s = crate::Save::new();
-        assert_eq!(s.shelf.shown().count(), 11, "water and breathe hang as body charms, hidden on the shelf");
+    fn a_fresh_save_shows_water_hides_breathe_and_takes_her_own() {
+        let mut s = crate::Save::fresh();
+        assert_eq!(s.shelf.shown().count(), 12, "the eleven starters and water, her one garland charm");
         let (water, breathe) = (s.shelf.by_name("water").unwrap(), s.shelf.by_name("breathe").unwrap());
-        assert!(water.hidden && breathe.hidden && !water.starter && !breathe.starter);
+        assert!(!water.hidden && breathe.hidden && !water.starter && !breathe.starter, "breathe is off the garland, so hidden");
         let id = water.id;
-        assert!(s.shelf.add("plants", Glyph::Sprout, 3, false) && !s.shelf.add("cat", Glyph::Cat, 0, false), "room for one");
-        assert!(!s.shelf.set_hidden(id, false), "full: water stays hidden");
+        assert!(s.shelf.add("plants", Glyph::Sprout, 3, false), "room under the cap");
         assert!(s.shelf.remove(id), "water is deletable");
+        assert!(crate::Save::new().shelf.shown().count() <= CAP, "a new save's whole garland fits");
     }
 
     #[test]

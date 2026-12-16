@@ -296,8 +296,8 @@ impl Save {
     /// A real first launch (#1131): `new`, walking the wake ladder. `new` stays ladder-free so tests and shots see the whole game.
     pub fn fresh() -> Save {
         let mut s = Save::new();
-        (s.ladder, s.body_charms.garland) = (true, body_charm::starter());
-        s.sync_shelf();
+        (s.ladder, s.body_charms.garland, s.shelf) = (true, body_charm::starter(), Default::default());
+        s.sync_shelf(); // a fresh shelf, so breathe and the rest of `new`'s garland come back hidden
         s
     }
     /// Saves who she is (first launch's Who, or Create from Settings). A new save's first meet keeps the outfit she
@@ -433,7 +433,7 @@ impl Save {
         if (v.get("progress").is_none() || (v.get("told").is_none() && open)) && (g.mana[garden::PURPLE as usize] > 0 || crystal) {
             save.progress.xp = save.progress.xp.max(xp::xp_for(xp::level_of(xp::Unlock::Colour(garden::PURPLE)).unwrap_or(2)));
         }
-        for (old, new) in save.shelf.migrate() {
+        for (old, new) in save.shelf.migrate(&save.body_charms.garland) {
             if let Some(f) = save.focus.as_mut().filter(|f| f.task == Some(old)) {
                 f.task = Some(new);
             }
