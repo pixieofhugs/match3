@@ -1012,6 +1012,8 @@ fn plant_in(save: &mut Save, pot: usize, seed: Species) -> bool {
         return false;
     }
     LEAD.set(None);
+    // a plant ends the intro even when it leaves no seed or plot for `intro()` to run and mark it (the caller writes the save)
+    coven_meta::tutorial::seen(save, INTRO);
     true
 }
 
@@ -1276,6 +1278,18 @@ mod tests {
         coven_meta::tutorial::set(&mut save, false);
         coven_meta::tutorial::set(&mut save, true);
         assert!(intro_shows(&save), "the tutorial switch brings it back");
+    }
+
+    #[test]
+    fn planting_the_last_seed_before_the_intro_times_out_marks_it_seen() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::fresh();
+        save.garden.pots = vec![None];
+        save.garden.seeds = vec![Species::Kale];
+        save.garden.mana[GREEN as usize] = 10;
+        assert!(intro_shows(&save));
+        assert!(plant_in(&mut save, 0, Species::Kale));
+        assert!(!coven_meta::tutorial::due(&save, INTRO), "no seed or plot left, but the intro is still done");
     }
 
     #[test]
