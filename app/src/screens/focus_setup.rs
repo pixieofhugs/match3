@@ -371,7 +371,7 @@ pub fn draw(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels
             let k = Mock::new();
             backdrop(SCRIM.with_alpha(0.78));
             popup_frame(k.r(22.0, 345.0, 346.0, 150.0), k.m);
-            text(Style::Label.px(16.0 * k.m).tint(SILVER), "can I ring you when it's time?", k.p(195.0, 390.0), 0.5);
+            text(Style::Label.px(16.0 * k.m).tint(SILVER), "can i ring you when it's time?", k.p(195.0, 390.0), 0.5);
             let allow = Plate::new(k.r(38.0, 420.0, 148.0, 50.0), "allow", Gem::SKY).draw(jw).tapped;
             let later = k.r(204.0, 420.0, 148.0, 50.0);
             Pill::secondary(later, "not now").paint();
