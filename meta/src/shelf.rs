@@ -100,11 +100,15 @@ impl Shelf {
 
     /// Adds her own item; false when the shelf is full, the name is empty or taken.
     pub fn add(&mut self, name: &str, glyph: Glyph, gem: u8, moving: bool) -> bool {
+        self.items.len() < CAP && self.put(name, glyph, gem, moving, false)
+    }
+    /// `add` without the cap: what absorb uses, so no charm she can tap is ever left off.
+    fn put(&mut self, name: &str, glyph: Glyph, gem: u8, moving: bool, hidden: bool) -> bool {
         let name = name.trim();
-        let ok = self.items.len() < CAP && !name.is_empty() && self.by_name(name).is_none();
+        let ok = !name.is_empty() && self.by_name(name).is_none();
         if ok {
             let id = self.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
-            self.items.push(Item { id, name: name.into(), glyph, gem, moving, hidden: false, minutes: None, starter: false });
+            self.items.push(Item { id, name: name.into(), glyph, gem, moving, hidden, minutes: None, starter: false });
         }
         ok
     }
@@ -170,7 +174,7 @@ impl Shelf {
     }
     /// Records one ticked charm: 1 minute of that item.
     pub fn record_tick(&mut self, name: &str, day: u64) {
-        if let Some(id) = self.by_name(name).map(|i| i.id) {
+        if let Some(id) = self.by_name(name.trim()).map(|i| i.id) {
             self.history.push(Entry { item: Some(id), min: 1, day });
         }
     }
@@ -187,14 +191,13 @@ impl Shelf {
         per
     }
 
-    /// Makes sure every charm she already has is on the shelf (an old save's own, a learned one, one just made): added
-    /// by name, learned ones hidden, until the shelf is full.
+    /// Makes sure every charm she can tap is on the shelf (an old save's own, a learned one, a break-list extra, one
+    /// just made), so every tick reaches the history: added by name, past the cap, all but the garland's hidden.
     pub fn absorb(&mut self, b: &BodyCharms) {
-        let learned = b.journeys.learned.iter().map(|c| (c, true));
-        for (c, hidden) in b.garland.iter().map(|c| (c, false)).chain(learned) {
-            if self.add(&c.name, c.glyph, c.gem, false) && hidden {
-                self.items.last_mut().expect("just added").hidden = true;
-            }
+        let pool = b.pool();
+        let extra = b.journeys.learned.iter().chain(&pool).map(|c| (c, true));
+        for (c, hidden) in b.garland.iter().map(|c| (c, false)).chain(extra) {
+            self.put(&c.name, c.glyph, c.gem, false, hidden);
         }
     }
 }
@@ -259,8 +262,38 @@ mod tests {
         let mut s = Shelf::default();
         s.absorb(&b);
         s.absorb(&b);
-        assert_eq!(s.items.len(), 12, "no repeats");
+        assert_eq!(s.items.len(), 16, "no repeats: 10 starters, dishes, tea, 4 break-list extras");
         assert!(s.by_name("tea").unwrap().hidden && !s.by_name("dishes").unwrap().hidden);
+    }
+
+    #[test]
+    fn thirteen_learned_charms_all_land_and_the_13th_records_a_tick() {
+        let mut s = crate::Save::new();
+        for n in 0..14 {
+            s.body_charms.journeys.learned.push(BodyCharm::new(&format!("learned {n}"), Glyph::Star, 0));
+        }
+        s.sync_shelf();
+        assert!((0..14).all(|n| s.shelf.by_name(&format!("learned {n}")).is_some_and(|i| i.hidden)), "past the cap, hidden");
+        let c = s.body_charms.journeys.learned[12].clone();
+        s.log_charm(&c, T0, 0, true);
+        assert_eq!(s.shelf.last7(T0, 0), [(s.shelf.by_name("learned 12").unwrap().id, 1)]);
+    }
+
+    #[test]
+    fn every_charm_the_break_list_can_hold_records_a_tick() {
+        let mut s = crate::Save::new();
+        s.body_charms.garland = ["water", "eat something", "stretch", "go outside", "dance", "text a friend"].map(|n| BodyCharm::new(n, Glyph::Star, 0)).to_vec();
+        s.body_charms.journeys.learned.push(BodyCharm::new("tea", Glyph::Tea, 1));
+        let pool = s.body_charms.pool();
+        assert!(pool.iter().any(|c| c.name == "say hi"), "has pool extras");
+        for c in &pool {
+            s.log_charm(c, T0, 0, true);
+        }
+        let ids: Vec<u32> = pool.iter().map(|c| s.shelf.by_name(&c.name).unwrap().id).collect();
+        let got = s.shelf.last7(T0, 0);
+        assert!(ids.iter().all(|id| got.contains(&(*id, 1))), "{got:?}");
+        assert_eq!(got.len(), pool.len());
+        assert!(s.shelf.by_name("say hi").unwrap().hidden && !s.shelf.by_name("dance").unwrap().hidden);
     }
 
     #[test]

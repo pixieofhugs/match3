@@ -289,12 +289,14 @@ impl Save {
     pub fn new() -> Save {
         let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, ladder: false, woke: vec![], moon_day: None, luck: Default::default(), starshine: 0, shop: shop::Shop { fresh: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
+        s.sync_shelf();
         s
     }
     /// A real first launch (#1131): `new`, walking the wake ladder. `new` stays ladder-free so tests and shots see the whole game.
     pub fn fresh() -> Save {
         let mut s = Save::new();
         (s.ladder, s.body_charms.garland) = (true, body_charm::starter());
+        s.sync_shelf();
         s
     }
     /// Saves who she is (first launch's Who, or Create from Settings). A new save's first meet keeps the outfit she

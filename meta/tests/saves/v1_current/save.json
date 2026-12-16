@@ -112,7 +112,11 @@
       { "id": 8, "name": "read", "glyph": "Book", "gem": 5, "moving": false, "hidden": true, "starter": true },
       { "id": 9, "name": "make", "glyph": "Yarn", "gem": 0, "moving": false, "hidden": false, "starter": true },
       { "id": 10, "name": "work", "glyph": "Pencil", "gem": 2, "moving": false, "hidden": false, "starter": true },
-      { "id": 11, "name": "take my meds", "glyph": "Initial", "gem": 0, "moving": false, "hidden": false, "starter": false }
+      { "id": 11, "name": "take my meds", "glyph": "Initial", "gem": 0, "moving": false, "hidden": false, "starter": false },
+      { "id": 12, "name": "say hi", "glyph": "Hi", "gem": 0, "moving": false, "hidden": true, "starter": false },
+      { "id": 13, "name": "kitchen", "glyph": "Kettle", "gem": 1, "moving": false, "hidden": true, "starter": false },
+      { "id": 14, "name": "sunshine", "glyph": "Sun", "gem": 2, "moving": false, "hidden": true, "starter": false },
+      { "id": 15, "name": "text a friend", "glyph": "Bubble", "gem": 5, "moving": false, "hidden": true, "starter": false }
     ],
     "task": 5,
     "history": [{ "item": 5, "min": 25, "day": 20599 }, { "item": null, "min": 15, "day": 20600 }, { "item": 1, "min": 1, "day": 20600 }]
