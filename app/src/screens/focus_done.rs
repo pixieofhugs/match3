@@ -675,9 +675,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         if !waiting {
             jw.glow(big, (120.0 + 8.0 * (now * 1.4).sin()) * m, fade(LAMP, 0.28));
         }
-        // the place's locket as Main draws where it lives: the House's for the kitchen, the Map's for the rest
+        // These shortcuts open their destination directly: the amber house marks the kitchen, the mint map other places.
         let (gem, face) = if house { (Gem::AMBER, icon::Stars::House) } else { (Gem::MINT, icon::Stars::Map) };
-        // the Feed step's locket is Main's: rose, with the star heart
+        // Feed has its own rose heart showing Bumbleina's energy.
         let gem = if feed { Gem::ROSE } else { gem };
         let draw = |c: Vec2| if feed { screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * br / LOCKET_R.0, garden.energy, &|_| 0.0, now) } else { icon::stars(face, c, br / LOCKET_R.0) };
         if Locket::new(big, br, gem).bright().dim(waiting).draw(jw, &draw).tapped {
