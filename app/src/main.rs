@@ -1534,8 +1534,7 @@ async fn main() {
     let test_run = store::test_bank().is_some();
     let (mut idx, mut rate, mut save_err) = (save.progress.start(levels.len()), None, None);
     let mut pl = dealt(&levels[idx], idx + 1, seed, &save);
-    // desktop testing (needs a numeric SIGILS_BANK): SIGILS_LEVEL=n plays level n (with SIGILS_SCREEN=play)
-    if let Some(n) = dev().level.clone().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
+    if let Some(n) = dev::pick_level(levels.len(), test_run) {
         (idx, pl) = (n - 1, dealt(&levels[n - 1], n, seed, &save));
     }
     // a level left mid-play when the app was killed comes back as it was, under Pause (#633); one that can't replay is dropped
@@ -1548,13 +1547,7 @@ async fn main() {
         None => false,
     };
     let mut clock = screens::focus_run::Clock::new();
-    // desktop testing (with SIGILS_BANK): SIGILS_AWAY=1 makes this launch a return after 4 days; SIGILS_AWAY=seen skips its reunion, to shoot the cloud-bunny
-    if let Some(v) = dev().away.clone().filter(|_| test_run) {
-        save.meet(Default::default());
-        save.rewards.last_open = Some(clock.now - 4 * 86_400);
-        save.open(clock.now);
-        save.reunion.due = v != "seen";
-    }
+    dev::away(&mut save, clock.now, test_run);
     // a clock set back while the app was killed: last_open is the last wall time seen, so shift the session back against it (#507)
     launch_shift(&mut save, clock.now);
     let was_open = save.rewards.last_open; // before open moves it
@@ -1576,70 +1569,14 @@ async fn main() {
     let mut labels = std::collections::HashMap::new(); // their names, read with them
     let mut bell = screens::focus_setup::Access::new();
     let mut exact = screens::focus_setup::Access::new(); // FocusSetup's exact-alarm ask (#999)
-    // desktop testing: SIGILS_SCREEN opens on a screen; SIGILS_END=win|lose (needs a numeric SIGILS_BANK) opens on the board as it ends
-    let mut mode = match dev().screen.as_deref() {
-        Some("main") => Screen::Main,
-        Some("levelstart") => Screen::LevelStart,
-        Some("saveunreadable") if test_run => Screen::SaveUnreadable, // only on a test bank: its "play without saving" must never reach a real save
-        Some("play") => Screen::Play,
-        Some("pause") => Screen::Pause,
-        Some("settings") => Screen::Settings,
-        Some("bodycharms") => Screen::BodyCharms,
-        Some("focussetup") => Screen::FocusSetup,
-        Some("apps") => Screen::Apps { from_settings: false },
-        Some("focusrun") => Screen::FocusRun,
-        Some("focusdone") => Screen::FocusDone,
-        Some("feed") => Screen::Feed,
-        Some("herbarium") => Screen::Herbarium,
-        Some("garden") => Screen::GardenPlace,
-        Some("barn") => Screen::BarnPlace,
-        Some("caves") => Screen::CavesPlace,
-        Some("kitchen") => Screen::KitchenPlace,
-        Some("house") => Screen::House,
-        // SIGILS_SWISH="i@t" uses tray item i t seconds in (#851)
-        Some("wardrobe") => Screen::Wardrobe,
-        Some("research") => Screen::Research, // SIGILS_STUDY=n starts the coop with n focus minutes done (50 learns it), SIGILS_POUR=n adds sky
-        Some("records") => Screen::Records, // SIGILS_ROLE=0|1|2 picks home, levels or focus (#852)
-        Some("map") => Screen::Map,
-        Some("moth") => Screen::MothCart, // SIGILS_MOTH=n gives n starshine
-        Some("journal") => Screen::Journal,
-        // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
-        Some("reunion") => Screen::Reunion,
-        Some("create") if test_run => Screen::Create, // these write the save: only on a test bank
-        Some("bankempty") => Screen::BankEmpty,
-        Some("breakover") => Screen::BreakOver,
-        Some("home") => Screen::Home, // with SIGILS_WINS=100 (#1039)
-        Some("edit") if test_run => Screen::Edit,
-        // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast), with a fresh SIGILS_BANK save
-        Some(b) if test_run && screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
-            Screen::Onboard(screen::Beat::ALL.into_iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(b)).unwrap_or(screen::Beat::Sky))
-        }
-        _ => match screen::first(store.unreadable, save.bumbleina.is_some(), save.gifted, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
-            Screen::Main if resumed => Screen::Pause, // a moment over the board before it plays on
-            first => first,
-        },
+    // SIGILS_SCREEN opens on a screen (dev.rs); a real launch opens where she left off
+    let first = match screen::first(store.unreadable, save.bumbleina.is_some(), save.gifted, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
+        Screen::Main if resumed => Screen::Pause, // a moment over the board before it plays on
+        first => first,
     };
-    // SIGILS_MOVES=n leaves n moves on the board: shots of the finale, the stamps and the orb against par
-    if let Some(n) = dev().moves.clone().and_then(|v| v.parse().ok()).filter(|_| test_run) {
-        pl.game.moves_left = n;
-    }
-    match end_hook(test_run, dev().end.clone()) {
-        Some(true) => {
-            pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
-            pl.game.clear_blocker_goals(); // clouds, frost and the rest, so Win shots work at any level
-            pl.deal.clear(); // and the HUD's goal counts with them
-            // SIGILS_CLEARED=a,b,c,.. the gems cleared per colour: shots of the finale and the stamps
-            for (c, n) in dev().cleared.iter().flat_map(|v| v.split(',')).enumerate().take(6) {
-                pl.game.cleared[c] = n.parse().unwrap_or(0);
-            }
-            mode = Screen::Play;
-        }
-        Some(false) => {
-            (pl.game.moves_left, mode) = (0, Screen::Play);
-        }
-        None => {}
-    }
-    empty_bank_for_bankempty(mode, &mut save, test_run);
+    let mut mode = dev::pick_mode(test_run, first);
+    dev::end_board(&mut pl, &mut mode, test_run);
+    dev::empty_bank_for_bankempty(mode, &mut save, test_run);
     // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let mut face_down = platform::FaceDown::default();
     let (mut touch0, mut drifted, mut missed_logged) = (None::<Vec2>, false, false); // a touch that drifts is a scroll, not fabric (#1030)
@@ -1653,21 +1590,7 @@ async fn main() {
         let mut gift_restarts = 0u8; // free "start over"s this gift has used
     let mut gift = pl.rec.gift; // (a resumed run keeps it) that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
     let mut me = save.bumbleina.clone().unwrap_or_default();
-    // desktop testing (with SIGILS_BANK): SIGILS_THEY=1 makes Bumbleina they/them, to shoot copy that fills pronouns
-    if test_run && dev().they.is_some() {
-        me.pronouns = coven_meta::copy::Pronouns::they_them();
-        save.bumbleina = Some(me.clone());
-    }
-    // SIGILS_HAND=n writes her lines in hand n (#647), to shoot each handwriting
-    if let Some(n) = dev().hand.clone().and_then(|n| n.parse().ok()).filter(|_| test_run) {
-        me.hand = n;
-        save.bumbleina = Some(me.clone());
-    }
-    // SIGILS_HE=1 makes her he/him, to shoot the boy art
-    if test_run && dev().he.is_some() {
-        me.pronouns = coven_meta::copy::Pronouns::he_him();
-        save.bumbleina = Some(me.clone());
-    }
+    dev::tweak_me(&mut me, &mut save, test_run);
     // the daily questions and Bumbleina's lines; a bad line stops the build's first run, naming the line
     let lines = coven_meta::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap_or_else(|e| panic!("assets/bumbleina.txt {e}"));
     let art = std::thread::spawn(|| plants::decode_all(&screens::SCENE_PNG)); // the scenes decode beside the plants
@@ -1689,16 +1612,7 @@ async fn main() {
     let mut show_plants: usize = dev().plants.clone().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
     let jw = Jewels::new();
     let mut bee = chibi::Art::default(); // the art the pages draw; follows `worn` below
-    if let Some(n) = dev().edit.clone().and_then(|n| n.parse::<usize>().ok()).filter(|&n| (1..=levels.len()).contains(&n)).filter(|_| test_run) {
-        (mode, idx) = (Screen::Edit, n - 1); // desktop testing: open the editor on level n
-    }
-    if dev().stats.is_some() {
-        mode = Screen::Stats { from_settings: false }; // desktop testing: open on the play stats
-        stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms, screens::focus_done::local_offset(clock.now));
-    }
-    if dev().gallery.is_some() {
-        mode = Screen::Gallery; // desktop testing: open on the board-element gallery
-    }
+    dev::open_on(levels.len(), test_run, &mut mode, &mut idx, &mut stats, &save, clock.now);
     // desktop testing: F in the gallery (or SIGILS_GALLERY=fx) flips to the break and use effects
     let mut fx_page = dev().gallery.as_deref() == Some("fx");
     let controls_page = ["controls", "controls2"].iter().position(|n| dev().gallery.as_deref() == Some(*n)); // the kit's controls in every state (#404)
@@ -1715,21 +1629,7 @@ async fn main() {
     // screen transitions (#90)
     let mut flow = screen::Flow::new();
     // ghost player: SIGILS_GHOST=out.tsv taps a grid over the opening screen, resetting after each tap
-    let mut ghost_snap = None; // the board, level, clock and the rest, restored with the save after each tap
-    let mut ghost = dev().ghost.clone().filter(|_| test_run).map(|out| {
-        let step = 30.0f32;
-        let mut pts = vec![(-1.0f32, -1.0f32)]; // a no-tap probe first: what changes on its own
-        let mut y = step / 2.0;
-        while y < 844.0 {
-            let mut x = step / 2.0;
-            while x < 390.0 {
-                pts.push((x, y));
-                x += step;
-            }
-            y += step;
-        }
-        tour::Ghost { out, pts, tap: 0, phase: 0, since: get_time(), mode, save: save.clone(), sfx: 0, seen: (false, None), log: String::new(), picks: tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() } }
-    });
+    let mut ghost = tour::Ghost::from_env(test_run, mode, &save, tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() });
     let mut tour = tour::Tour::from_env(test_run);
     loop {
         if let Some(t) = tour.as_mut() {
@@ -1738,57 +1638,8 @@ async fn main() {
         fake_taps();
         ui::text::set_hand(me.hand as usize); // Create's picks show live; leaving Create unsaved puts it back
         ui::text::warm();
-        if let Some(tour::Ghost { out, pts, tap: k, phase, since: t0, mode: m0, save: s0, sfx: sfx0, seen, log: log_, picks: locals }) = ghost.as_mut() {
-            let now = get_time();
-            let idle = flow.going.is_none() && !flow.busy(mode) && !SHOWN.get().1;
-            if *phase == 0 && idle && now - *t0 > if *k == 0 { 2.5 } else { 0.35 } {
-                if *k == 0 {
-                    // the opening state is whatever settled, so SIGILS_END's Win and Lose count too
-                    (*m0, *s0, *locals) = (mode, save.clone(), tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() });
-                    ghost_snap = Some((pl.clone(), idx, seed, clock.clone(), nudge, paid));
-                }
-                *sfx0 = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed);
-                *seen = (false, None);
-                let (x, y) = pts[*k];
-                if x >= 0.0 {
-                    FAKE.set(Some(Mock::new().p(x, y)));
-                }
-                (*phase, *t0) = (1, now);
-            } else if *phase == 1 {
-                if mode != *m0 || flow.going.is_some() {
-                    seen.0 = true;
-                }
-                if let Some(l) = screens::bubble_line() {
-                    seen.1 = Some(l);
-                }
-                if now - *t0 > 0.6 {
-                    let sound = sfx::PLAYED.load(std::sync::atomic::Ordering::Relaxed) > *sfx0;
-                    let saved = save != *s0;
-                    let picked = (feed_pick.food, focus_pick, herb, me.clone()) != (locals.feed.food, locals.focus, locals.herb, locals.me.clone());
-                    let (x, y) = pts[*k];
-                    log_.push_str(&format!("{x}\t{y}\t{}\t{}\t{}\t{}\t{}\t{:?}\n", seen.0 as u8, sound as u8, seen.1.is_some() as u8, saved as u8, picked as u8, seen.1.clone().unwrap_or_default()));
-                    // reset to the opening state
-                    mode = *m0;
-                    if mode == Screen::KitchenPlace {
-                        screens::kitchen::open(s0, Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
-                    }
-                    save = s0.clone();
-                    tour::Picks { feed: feed_pick, focus: focus_pick, herb, me } = locals.clone();
-                    if let Some(s) = ghost_snap.clone() {
-                        (pl, idx, seed, clock, nudge, paid) = s;
-                        clock.rebase();
-                    }
-                    flow = screen::Flow::new();
-                    flow.since = 10.0;
-                    screens::hush();
-                    *k += 1;
-                    (*phase, *t0) = (0, now);
-                    if *k == pts.len() {
-                        std::fs::write(&*out, &*log_).unwrap();
-                        std::process::exit(0);
-                    }
-                }
-            }
+        if let Some(g) = ghost.as_mut() {
+            g.tick(tour::GhostFrame { mode: &mut mode, flow: &mut flow, save: &mut save, pl: &mut pl, idx: &mut idx, seed: &mut seed, clock: &mut clock, nudge: &mut nudge, paid: &mut paid, feed: &mut feed_pick, focus: &mut focus_pick, herb: &mut herb, me: &mut me });
         }
         control::hold_frame(pointer(), press_edge() && !screens::bubble_eats(), screens::sweep::finger_down(), get_time(), Mock::new().m);
         if control::card_opened() {
@@ -1814,29 +1665,7 @@ async fn main() {
         }
         // the letter test keys stay off where letters are typed
         let keys = desktop && test_run && !matches!(mode, Screen::Create | Screen::Onboard(_) | Screen::Journal);
-        let played = save.today.tick(clock.now, screens::focus_done::local_offset(clock.now), mode == Screen::Play);
-        if clock.tick(&mut save, keys, mode == Screen::FocusRun) | screens::focus_done::settle(&mut save, clock.now) | played {
-            store.write(&save);
-        }
-        clock.woke &= !stay_awake;
-        if coven_meta::focus::backgrounded(clock.prev, clock.now) {
-            note_day(&mut save, clock.now, test_run, &mut noted_day);
-        }
-        // coming back after days away: the return gift and Reunion, as at launch (#488); the card line below routes `reunion.due`
-        if resume_return(&mut save, clock.prev, clock.now) {
-            store.write(&save);
-        }
-        // last_open follows the clock about once a minute, so only a real absence counts as one (#504)
-        if refresh_last_open(&mut save, clock.now) {
-            store.write(&save);
-        }
-        clock.ran_out = screen::keep_ran_out(clock.ran_out, mode);
-        platform::bell_tick(get_time());
-        if std::mem::take(&mut clock.break_out) {
-            sfx::play("focus-complete"); // until a break-over take exists (#903)
-            platform::buzz(save.sounds[2], platform::Buzz::Bell);
-        }
-        if clock.ran_out {
+        if frame::tick_clock(frame::Tick { mode, keys, test_run, stay_awake, noted_day: &mut noted_day, save: &mut save, store: &store, clock: &mut clock }) {
             evs.push(Event::EndEarly);
         }
         if keys && is_key_pressed(KeyCode::G) {
@@ -1909,28 +1738,7 @@ async fn main() {
         }
         // a sheet's pick is mid-edit only on the visit it was tapped, however the sheet was left (#281)
         feed_pick.tapped = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
-        // the accelerometer runs on FocusSetup (#726), and the whole session, cast or not: face down, the break counts (#301, #1030)
-        let on_break = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) == coven_meta::focus::Phase::OnBreak);
-        let in_session = save.focus.as_ref().is_some_and(|s| s.phase(clock.now) != coven_meta::focus::Phase::Done);
-        let touching = screens::sweep::finger_down();
-        let p = pointer();
-        let began = touching && touch0.is_none(); // a tap counts as moving even if it drifts under 12 px (#1030)
-        drifted = touching && (drifted || p.distance(*touch0.get_or_insert(p)) > 12.0 * Mock::new().m);
-        touch0 = touch0.filter(|_| touching);
-        if in_session && mode != Screen::FocusSetup {
-            clock.down = face_down.poll(true, drifted || began, get_time());
-            if on_break && !missed_logged && face_down.missed(get_time()) {
-                missed_logged = true; // once per break
-                let cast = save.focus.as_ref().and_then(|s| s.bonus.as_ref()).is_some_and(|b| !b.roll_due);
-                log::log("face_down_missed", &format!("cast={}", u8::from(cast)));
-            }
-        } else if mode != Screen::FocusSetup {
-            (clock.down, _) = (false, face_down.stop());
-            missed_logged = false;
-        }
-        for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms().len()) {
-            log::log(ev, &fields);
-        }
+        let on_break = frame::watch_face_down(frame::Watch { mode, save: &save, clock: &mut clock, face_down: &mut face_down, life: &mut life, touch0: &mut touch0, drifted: &mut drifted, missed_logged: &mut missed_logged });
         evs = frame::draw_screen(
             frame::Draw { mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today: &today, flow: &flow, levels: &mut levels, idx: &mut idx, rate: &mut rate, save_err: &mut save_err, save: &mut save, store: &store, clock: &mut clock, me: &mut me, bee: &mut bee, lines: &lines, jw: &jw, plants: &plants, crystals: &crystals, mushrooms: &mushrooms, from: &from, stats: &stats, fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page, access: &mut access, exact: &mut exact, bell: &mut bell, recent: &recent, labels: &labels, focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview, feed_pick: &mut feed_pick, barn_home: &mut barn_home, herb: &mut herb, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl },
             evs,
@@ -1940,35 +1748,7 @@ async fn main() {
             evs,
         )
         .await;
-        let board = over_board(mode);
-        let music_on = save.sounds[0] && !test_run;
-        let taste = screens::moth::listening().filter(|_| mode == Screen::MothCart); // a record's 30 s taste at the moth tailor (#913)
-        let want = music_on.then(|| match mode {
-            Screen::Records => screens::records::platter(&save.records), // the room plays the record on its platter (#852)
-            _ => taste.unwrap_or_else(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, &mut turns, &save.records)),
-        });
-        if want != playing {
-            if let Some(p) = playing {
-                audio::stop_sound(track(&mut music, p).await);
-            }
-            if let Some(w) = want {
-                audio::play_sound(track(&mut music, w).await, audio::PlaySoundParams { looped: true, volume: if test_run { 0.0 } else if mode == Screen::FocusRun { 0.45 } else { 0.6 } });
-            }
-            let name = want.map_or(String::from("-"), |w| format!("{w} file={}", TRACK_NAMES[w]));
-            log::log("music", &format!("slot={name} screen={mode:?}"));
-            playing = want;
-        } else if music_on && !flow.busy(mode) && (!board || mode == Screen::Win) && mode != Screen::FocusRun {
-            if let Some(&next) = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, &turns, &save.records).iter().find(|&&s| music[s].is_none()) {
-                track(&mut music, next).await;
-            }
-        }
-        // keep only what plays or is next, so RSS stays near launch instead of climbing to every track decoded
-        let keep = next_slots(mode, levels[(idx + (mode == Screen::Win) as usize) % levels.len()].hard, &turns, &save.records);
-        for (s, t) in music.iter_mut().enumerate() {
-            if playing != Some(s) && !keep.contains(&s) {
-                *t = None;
-            }
-        }
+        frame::music(frame::Music { mode, board: over_board(mode), test_run, idx, save: &save, flow: &flow, levels: &levels, playing: &mut playing, music: &mut music, turns: &mut turns }).await;
         if TICK.replace(false) {
             sfx::play("ui-tap");
         }
@@ -2174,22 +1954,6 @@ fn exit_dt(flow: &screen::Flow, dt: f32) -> f32 {
 /// Where the pointer is: the mouse or finger, or a SIGILS_TAPS tap or SIGILS_DRAG finger.
 fn pointer() -> Vec2 {
     FAKE.get().or(HELD.get()).unwrap_or(mouse_position().into())
-}
-
-/// SIGILS_END: Some(true) win, Some(false) lose; the payout lands in the save, so only on a test bank
-fn end_hook(test_run: bool, val: Option<String>) -> Option<bool> {
-    match val.as_deref() {
-        Some("win") if test_run => Some(true),
-        Some("lose") if test_run => Some(false),
-        _ => None,
-    }
-}
-
-/// BankEmpty needs an empty bank, or BankRefilled leaves it at once; only a SIGILS_BANK save, never the real one
-fn empty_bank_for_bankempty(mode: Screen, save: &mut coven_meta::Save, test_run: bool) {
-    if mode == Screen::BankEmpty && test_run {
-        save.bank.moves = 0;
-    }
 }
 
 /// ACE-Step tracks by slot. Each role (home, board, focus, hard) rotates through its slots; hard levels rotate the boss tracks.
@@ -3325,22 +3089,22 @@ mod tests {
         let mut save = coven_meta::Save::new();
         save.bank.moves = 7;
         // SIGILS_BANK=yes is not a test run: the real save keeps its moves
-        empty_bank_for_bankempty(Screen::BankEmpty, &mut save, false);
+        dev::empty_bank_for_bankempty(Screen::BankEmpty, &mut save, false);
         assert_eq!(save.bank.moves, 7);
-        empty_bank_for_bankempty(Screen::Main, &mut save, true);
+        dev::empty_bank_for_bankempty(Screen::Main, &mut save, true);
         assert_eq!(save.bank.moves, 7);
-        empty_bank_for_bankempty(Screen::BankEmpty, &mut save, true);
+        dev::empty_bank_for_bankempty(Screen::BankEmpty, &mut save, true);
         assert_eq!(save.bank.moves, 0);
     }
 
     #[test]
     fn sigils_end_does_nothing_without_a_test_bank() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(end_hook(false, Some("win".into())), None);
-        assert_eq!(end_hook(false, Some("lose".into())), None);
-        assert_eq!(end_hook(true, Some("win".into())), Some(true));
-        assert_eq!(end_hook(true, Some("lose".into())), Some(false));
-        assert_eq!(end_hook(true, Some("x".into())), None);
+        assert_eq!(dev::end_hook(false, Some("win".into())), None);
+        assert_eq!(dev::end_hook(false, Some("lose".into())), None);
+        assert_eq!(dev::end_hook(true, Some("win".into())), Some(true));
+        assert_eq!(dev::end_hook(true, Some("lose".into())), Some(false));
+        assert_eq!(dev::end_hook(true, Some("x".into())), None);
     }
 
     #[test]
