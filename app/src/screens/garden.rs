@@ -110,10 +110,10 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
     let push = match (mode, to) {
         (_, Herbarium) => place,
         (_, Feed) => place || matches!(mode, Main | House), // Back from Feed goes to the House unless Main or a place opened it (#1303)
-        (KitchenPlace, LevelStart) => true,
         (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         (KitchenPlace, GardenPlace) => !s.contains(&KitchenPlace), // the bare pantry's "to the garden" (#1276), same rule
+        (KitchenPlace, LevelStart) => true,
         _ => false,
     };
     if keep {
