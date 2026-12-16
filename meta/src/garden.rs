@@ -390,8 +390,13 @@ mod tests {
         let rows = &crate::level_pay::LEVEL_PAY[..60];
         let (mut old, mut new) = ([0.0; 6], [0.0; 6]);
         for r in rows {
-            let top = most(r.cleared); // the old flat win and the spare sparks both landed in the most-cleared colour
-            old[top] += (OLD_WIN_MANA + r.left) as f32;
+            // the old pay was `win_pay(cleared, WIN_MANA + spare)` (9eb2b362:meta/src/garden.rs:259): split by cleared share, remainder to the most-cleared
+            let (total, top, pot) = (r.cleared.iter().sum::<u32>(), most(r.cleared), OLD_WIN_MANA + r.left);
+            let split: [u32; 6] = std::array::from_fn(|c| pot * r.cleared[c] / total);
+            for c in 0..6 {
+                old[c] += split[c] as f32;
+            }
+            old[top] += (pot - split.iter().sum::<u32>()) as f32;
             new[top] += r.left as f32;
             for c in 0..6 {
                 new[c] += (r.weighted[c] / GEMS_PER_MANA as f32 + 1e-4) as u32 as f32; // per colour, rounded down
