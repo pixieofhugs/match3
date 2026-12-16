@@ -109,16 +109,9 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         coven_meta::next::Activity::Kitchen => chibi::reaction::draw(bee, chibi::reaction::Reaction::Hello, her),
     };
     if doing == coven_meta::next::Activity::Kitchen {
-        let (pw, now) = (her.w * 0.32, get_time() as f32);
-        let ph = pw * 0.6;
-        let pc = vec2(her.x + her.w * 0.1, her.bottom() - ph);
-        super::kitchen::pot_body(pc, pw, ph, m);
-        if !motion::reduced() {
-            for j in 0..3 {
-                let u = (now * 0.55 + j as f32 / 3.0).fract();
-                jw.glow(pc + vec2((j as f32 - 1.0) * 8.0 + (u * TAU).sin() * 4.0, -10.0 - 44.0 * u) * m, (6.0 + 12.0 * u) * m, fade(WHITE, 0.55 * (u * std::f32::consts::PI).sin()));
-            }
-        }
+        let (s, now) = (her.w * 0.28 / 63.0, get_time() as f32);
+        let pc = vec2(her.x + her.w * 0.9, her.bottom() - 36.0 * s);
+        super::kitchen::cooking_pot(jw, pc, s, now);
     }
     // The journal beside her takes its own taps.
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
