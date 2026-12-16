@@ -389,10 +389,16 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
         if let Some(hit) = sweep_one(save, i) {
             crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
             // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
-            sfx::play(["pop-1", "pop-2"][POPS.with_borrow(Vec::len).min(1)]);
+            let pop = ["pop-1", "pop-2"][POPS.with_borrow(Vec::len).min(1)];
             POPS.with_borrow_mut(|p| p.push((get_time(), i)));
             if let Hit::Picked(s) = hit {
-                CROPS.with_borrow_mut(|v| PickedCrop::record(v, Bud::Plant(s), vec2(shelf.x(i), Mock::new().p(0.0, 648.0).y), 32.0));
+                // a picked crop plays its pop as it lifts, 0.08 s apart down the sweep
+                CROPS.with_borrow_mut(|v| {
+                    PickedCrop::record(v, Bud::Plant(s), vec2(shelf.x(i), Mock::new().p(0.0, 648.0).y), 32.0);
+                    PickedCrop::pop_last(v, pop);
+                });
+            } else {
+                sfx::play(pop);
             }
             let (word, rushed, set) = marks(&hit);
             RUSHED.set(RUSHED.get() + rushed);
@@ -508,8 +514,10 @@ fn pick_mushroom(save: &mut Save, store: &Store, i: usize, from: Vec2, height: f
     if let Some(s) = save.caves.pick(i, &mut save.garden) {
         super::garden::teach(save, Bud::Plant(s));
         store.write(save);
-        CROPS.with_borrow_mut(|v| PickedCrop::record(v, Bud::Plant(s), from, height));
-        sfx::play("pop-1");
+        CROPS.with_borrow_mut(|v| {
+            PickedCrop::record(v, Bud::Plant(s), from, height);
+            PickedCrop::pop_last(v, "pop-1"); // plays as it lifts, like the sweep (#1265)
+        });
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
     }
 }
