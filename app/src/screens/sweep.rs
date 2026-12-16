@@ -128,16 +128,17 @@ pub fn drive(slot: &mut Option<Sweep>, press: bool, at: Vec2, down: bool, cell: 
 }
 
 /// A whole press along `path` (one point a frame, 0.1 s apart) as the Barn and Garden run it (#1250): the sweep, then
-/// the rub, which only counts while no sweep runs and drops the sweep when it fires. (lockets picked, whether it petted).
+/// the rub (on whatever `body` finds), which only counts while no sweep runs and drops the sweep when it fires.
+/// (lockets picked, whether it petted).
 #[cfg(test)]
-pub fn gesture(path: &[Vec2], cell: f32, over: impl Fn(Vec2) -> Option<usize>) -> (Vec<usize>, bool) {
+pub fn gesture(path: &[Vec2], cell: f32, over: impl Fn(Vec2) -> Option<usize>, body: impl Fn(Vec2) -> Option<usize>) -> (Vec<usize>, bool) {
     let (mut slot, mut rub, mut got, mut petted) = (None, Rub::new(path[0]), vec![], false);
     for (k, &at) in path.iter().enumerate() {
         drive(&mut slot, k == 0, at, true, cell, &over, |i| {
             got.push(i);
             true
         });
-        if !slot.as_ref().is_some_and(Sweep::sweeping) && rub.feed(at, k as f64 * 0.1, cell * 0.1) && over(at).is_some() {
+        if !slot.as_ref().is_some_and(Sweep::sweeping) && rub.feed(at, k as f64 * 0.1, cell * 0.1) && body(at).is_some() {
             (petted, slot) = (true, None);
         }
     }
@@ -167,8 +168,8 @@ mod tests {
     #[test]
     fn a_rub_past_the_threshold_only_pets_and_a_straight_drag_only_sweeps() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(gesture(&rub_path(vec2(50.0, 0.0), 40.0), 100.0, over), (vec![], true), "40 px strokes stay on locket 0");
-        assert_eq!(gesture(&line_path(vec2(50.0, 0.0), vec2(480.0, 0.0)), 100.0, over), (vec![0, 1, 3, 4], false));
+        assert_eq!(gesture(&rub_path(vec2(50.0, 0.0), 40.0), 100.0, over, over), (vec![], true), "40 px strokes stay on locket 0");
+        assert_eq!(gesture(&line_path(vec2(50.0, 0.0), vec2(480.0, 0.0)), 100.0, over, over), (vec![0, 1, 3, 4], false));
     }
 
     #[test]

@@ -340,6 +340,12 @@ fn plot_box(spot: (Vec2, f32), m: f32) -> Rect {
     place::spot_box(spot, m, PLOT)
 }
 
+/// The plot a sweep finds under `p`: a press starts one only on a plot that `counts`; once `started`, every plot is
+/// found, so a plot that stops counting mid-press (ripening, say) is still the press's home and a rub stays a rub (#1250).
+fn sweep_over(spots: &[(Vec2, f32)], p: Vec2, m: f32, started: bool, counts: &[bool]) -> Option<usize> {
+    plot_at(spots, p, m).filter(|&i| started || counts[i])
+}
+
 /// The front-most plot whose box holds `p`.
 fn plot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
     place::spot_at(spots, p, m, PLOT)
@@ -462,9 +468,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     }
     let kind = PICKS.get();
     let counts: Vec<bool> = (0..n).map(|i| sweep_counts(&save.garden, i, kind)).collect();
-    let over = |p: Vec2| plot_at(&spots, p, m).filter(|&i| counts[i]);
+    let started = sweep.is_some();
+    let over = |p: Vec2| sweep_over(&spots, p, m, started, &counts);
     let f = {
         sweep::drive(&mut sweep, press, pointer(), sweep::finger_down(), cell, over, |i| {
+            if !counts[i] {
+                return true; // crossed, but nothing to do there
+            }
             if kind == Picks::Look {
                 PICK.set(i); // the sweep began on a bloom that needs a look: its keep tray shows
                 if !save.swiped {
@@ -1553,12 +1563,32 @@ mod tests {
         let run = |start: usize, path: &[Vec2]| {
             let kind = picks(&g, start).unwrap();
             let counts: Vec<bool> = (0..3).map(|i| sweep_counts(&g, i, kind)).collect();
-            sweep::gesture(path, 80.0, |p: Vec2| plot_at(&spots, p, 1.0).filter(|&i| counts[i]))
+            let started = std::cell::Cell::new(false);
+            let (crossed, petted) = sweep::gesture(path, 80.0, |p: Vec2| sweep_over(&spots, p, 1.0, started.replace(true), &counts), |p| plot_at(&spots, p, 1.0));
+            (crossed.into_iter().filter(|&i| counts[i]).collect::<Vec<_>>(), petted)
         };
         let c = |i: usize| spots[i].0 - vec2(0.0, 45.0);
         assert_eq!(run(0, &sweep::rub_path(c(0), 30.0)), (vec![], true), "a ripe bloom is petted, not harvested");
         assert_eq!(run(1, &sweep::rub_path(c(1), 30.0)), (vec![], true), "a shimmer bloom is petted; its keep tray stays shut");
         assert_eq!(run(0, &sweep::line_path(c(0), c(2))), (vec![0, 2], false), "a sweep harvests and skips the shimmer");
+    }
+
+    #[test]
+    fn a_plot_that_stops_counting_mid_press_is_still_rubbed_not_swept() {
+        let _serial = crate::ui::local::serial();
+        let spots = bed_plots(3, vec2(200.0, 400.0), 1.0);
+        let c = spots[0].0 - vec2(0.0, 45.0);
+        // plot 0 could be watered when the press began, then ripened under the finger: only the start counts it
+        let (then, now) = ([true, false, false], [false, false, false]);
+        let started = std::cell::Cell::new(false);
+        let over = |p: Vec2| {
+            let s = started.replace(true);
+            sweep_over(&spots, p, 1.0, s, if s { &now } else { &then })
+        };
+        assert_eq!(sweep::gesture(&sweep::rub_path(c, 30.0), 80.0, over, |p| plot_at(&spots, p, 1.0)), (vec![], true));
+        // and a press on a plot that counts for nothing starts no sweep, so a rub there pets
+        let none = |p: Vec2| sweep_over(&spots, p, 1.0, false, &[false; 3]);
+        assert_eq!(sweep::gesture(&sweep::rub_path(c, 30.0), 80.0, none, |p| plot_at(&spots, p, 1.0)), (vec![], true));
     }
 
     #[test]

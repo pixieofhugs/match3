@@ -302,10 +302,12 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
     // Each crossed basket is credited and starts flying on this frame.
     let full: Vec<bool> = awake.iter().map(|&b| save.barn.stall(b).basket > 0).collect();
     let mut sweep = SWEEP.take();
-    // a press on any stall can start a sweep toward a full one
-    let eligible = if sweep.is_none() { vec![true; n] } else { full.clone() };
-    let over = |p: Vec2| place::spot_at(&spots, p, m, STALL).filter(|&i| eligible[i]);
+    // every stall counts, so a press stays a rub until it leaves its stall (#1250); only full baskets are collected
+    let over = |p: Vec2| place::spot_at(&spots, p, m, STALL);
     let f = sweep::drive(&mut sweep, crate::pressed(), pointer(), sweep::finger_down(), PITCH * m, over, |i| {
+        if !full[i] {
+            return true;
+        }
         let got = collect(save, store, awake[i], from(i));
         let (count, started) = SWEEP_TOTAL.get();
         SWEEP_TOTAL.set((count + got, started));
@@ -929,10 +931,16 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let spots = place::rows(3, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
         let full = [true, false, true];
-        let over = |p: Vec2| place::spot_at(&spots, p, 1.0, STALL).filter(|&i| full[i]);
+        let over = |p: Vec2| place::spot_at(&spots, p, 1.0, STALL); // as the barn: every stall counts, the pick skips empty ones
         let body = |i: usize| spots[i].0 - vec2(0.0, 40.0);
-        assert_eq!(sweep::gesture(&sweep::rub_path(body(0), 40.0), PITCH, over), (vec![], true), "40 px strokes over the hen pet her");
-        assert_eq!(sweep::gesture(&sweep::line_path(body(0), body(2)), PITCH, over), (vec![0, 2], false));
+        let run = |path: &[Vec2]| {
+            let (crossed, petted) = sweep::gesture(path, PITCH, over, over);
+            (crossed.into_iter().filter(|&i| full[i]).collect::<Vec<_>>(), petted)
+        };
+        assert_eq!(run(&sweep::rub_path(body(0), 40.0)), (vec![], true), "40 px strokes over the hen pet her");
+        assert_eq!(run(&sweep::rub_path(body(1), 40.0)), (vec![], true), "and an empty basket's animal too");
+        assert_eq!(run(&sweep::line_path(body(0), body(2))), (vec![0, 2], false));
+        assert_eq!(run(&sweep::line_path(body(1), body(2))), (vec![2], false), "a sweep from an empty stall still collects");
     }
 
     #[test]
