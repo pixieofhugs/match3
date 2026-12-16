@@ -83,7 +83,7 @@ fn subject(s: &Study, r: &rs::Research) -> Option<rs::Study> {
 
 /// The scrolls on the tray: every plan not learned yet, the ones she can study now first.
 fn offered(r: &rs::Research, level: u32) -> Vec<rs::Study> {
-    let mut v: Vec<_> = rs::Study::ALL.into_iter().filter(|&w| !r.learned(w)).collect();
+    let mut v: Vec<_> = rs::Study::ALL.into_iter().filter(|&w| !r.learned(w) && !(w == rs::Study::Hive && !coven_meta::garden::Category::Flowers.unlocked(u32::MAX))).collect(); // no flower seed can be won yet, so the hive scroll could never start (#1344)
     v.sort_by_key(|w| w.locked(level).is_some());
     v
 }
@@ -453,11 +453,11 @@ mod tests {
     fn the_tray_offers_every_plan_not_yet_learned() {
         let _serial = crate::ui::local::serial();
         let mut r = rs::Research::default();
-        assert_eq!(offered(&r, 99).len(), 4);
+        assert_eq!(offered(&r, 99).len(), 3, "no hive scroll while no flower seed can be won");
         r.learned = vec![rs::Study::Coop, rs::Study::Hive];
         assert_eq!(offered(&r, 99), [rs::Study::Stall, rs::Study::CloudPen]);
         r.learned.clear();
-        assert_eq!(offered(&r, 99), [rs::Study::Coop, rs::Study::Stall, rs::Study::CloudPen, rs::Study::Hive], "the hive waits for flowers, last");
+        assert_eq!(offered(&r, 99), [rs::Study::Coop, rs::Study::Stall, rs::Study::CloudPen]);
     }
 
     #[test]
