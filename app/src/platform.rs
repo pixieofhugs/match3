@@ -45,6 +45,8 @@ pub enum Buzz {
     Win,
     Blast,
     Fire,
+    /// One heart of a pet (#1250): the lightest tick there is.
+    Pet,
     /// The focus or break running out (#903): three soft pulses, see `bell_due`.
     Bell,
 }
@@ -60,6 +62,7 @@ impl Buzz {
             Buzz::Win => (40, 140),
             Buzz::Blast => (60, 255),
             Buzz::Fire => (12, 80),
+            Buzz::Pet => (5, 25),
             Buzz::Bell => (120, 70),
         }
     }

@@ -32,11 +32,12 @@ impl Garden {
     /// Only `Save::settle` calls it, when a focus session settles. A session of `LONG_MIN` or more is long;
     /// `roll` is the save's seeded RNG. Returns the new blooms.
     pub fn bloom(&mut self, min: u32, roll: impl FnMut() -> u64) -> Vec<Bloom> {
-        self.bloom_with(min, 1, roll)
+        self.bloom_with(min, 1, 0, roll)
     }
 
     /// `bloom` at `boost` (an attuned focus, #449): the shimmer odds and the pity count both run that many times faster.
-    pub fn bloom_with(&mut self, min: u32, boost: u64, mut roll: impl FnMut() -> u64) -> Vec<Bloom> {
+    /// A pot petted on bonus day `today` (#1250) runs its first roll that day at least at `ATTUNE_BOOST`, never stacked on `boost`.
+    pub fn bloom_with(&mut self, min: u32, boost: u64, today: u64, mut roll: impl FnMut() -> u64) -> Vec<Bloom> {
         let long = min >= LONG_MIN;
         let mut out = vec![];
         self.grown.resize(self.pots.len().max(self.grown.len()), 0);
@@ -52,6 +53,12 @@ impl Garden {
             let mut b = Bloom { pot, shimmer: false, new: false, seen: false };
             // crystals bloom too, but they aren't collectibles
             if let Bud::Plant(s) = bud {
+                let loved = today != 0 && self.loved_day.get(pot) == Some(&today) && self.boosted_day.get(pot) != Some(&today);
+                if loved {
+                    self.boosted_day.resize(self.pots.len().max(self.boosted_day.len()), 0);
+                    self.boosted_day[pot] = today; // spent: one boost a day
+                }
+                let boost = if loved { boost.max(crate::luck::ATTUNE_BOOST) } else { boost };
                 b.shimmer = self.since_shimmer >= PITY || roll() % if long { LONG_ODDS } else { SHIMMER_ODDS } < boost;
                 self.since_shimmer = if b.shimmer { 0 } else { self.since_shimmer + boost as u32 };
                 b.new = !self.herbarium.contains(&s);
@@ -77,6 +84,12 @@ impl Garden {
     /// Whether `water` would work on `pot`: a growing plant (not a crystal) not yet watered this growth, with green mana to spend.
     pub fn can_water(&self, pot: usize) -> bool {
         self.minutes_left(pot).is_some() && matches!(self.pots[pot], Some(Bud::Plant(_))) && !self.watered.get(pot).copied().unwrap_or(false) && self.mana[GREEN as usize] >= WATER_COST
+    }
+
+    /// Pets `pot` on bonus day `today`: true the first time that day, false when it was already loved (no second boost).
+    pub fn pet(&mut self, pot: usize, today: u64) -> bool {
+        self.loved_day.resize(self.pots.len().max(self.loved_day.len()), 0);
+        std::mem::replace(&mut self.loved_day[pot], today) != today
     }
 
     /// Waters the plant in `pot` with green mana: `WATER_MIN` minutes of growth, once a growth. False (nothing
@@ -255,11 +268,32 @@ mod tests {
     }
 
     #[test]
+    fn a_loved_plot_rolls_boosted_once_a_day_and_old_saves_start_unloved() {
+        let kale = || Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 2], ..Default::default() };
+        let mut g = kale();
+        assert!(g.pet(0, 7) && !g.pet(0, 7), "the second pet the same day is not a new love");
+        let blooms = g.bloom_with(BLOOM_MIN, 1, 7, || 1);
+        assert!(blooms[0].shimmer && !blooms[1].shimmer, "1 hits at the loved plot's doubled odds, and misses at the plain one");
+        g.harvest(0);
+        g.pots[0] = Some(Bud::Plant(Species::Kale));
+        g.pet(0, 7);
+        assert!(!g.bloom_with(BLOOM_MIN, 1, 7, || 1)[0].shimmer, "the second roll that day is not boosted, petted again or not");
+        let mut g = kale();
+        g.pet(0, 7);
+        assert!(!g.bloom_with(BLOOM_MIN, 1, 8, || 1)[0].shimmer, "a day later the love is spent");
+        let mut g = kale();
+        g.pet(0, 7);
+        g.bloom_with(BLOOM_MIN, 2, 7, || 5);
+        assert_eq!(g.since_shimmer, 4, "loved and attuned do not stack: two misses at boost 2");
+        assert!(serde_json::from_str::<Garden>("{}").unwrap().loved_day.is_empty());
+    }
+
+    #[test]
     fn a_mint_attuned_session_doubles_the_odds_and_the_pity_and_finds_a_bloom() {
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale))], ..Default::default() };
-        assert!(g.bloom_with(BLOOM_MIN, 2, || 1)[0].shimmer, "1 hits at boost 2, where it misses at boost 1");
+        assert!(g.bloom_with(BLOOM_MIN, 2, 0, || 1)[0].shimmer, "1 hits at boost 2, where it misses at boost 1");
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale))], ..Default::default() };
-        assert!(!g.bloom_with(BLOOM_MIN, 2, || 5)[0].shimmer);
+        assert!(!g.bloom_with(BLOOM_MIN, 2, 0, || 5)[0].shimmer);
         assert_eq!(g.since_shimmer, 2, "a miss counts twice toward the pity");
         // through the save: an attuned session that shimmers is a Bloom find
         let mut save = planted(vec![Some(Bud::Plant(Species::Kale))]);

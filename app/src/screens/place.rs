@@ -195,6 +195,117 @@ pub fn spot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32, rel: [f32; 4]) -> Option<
     })
 }
 
+/// The bonus day it is now (6am to 6am, local): the day a pet counts for.
+pub fn today() -> u64 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    coven_meta::bonus::day(now, super::focus_done::local_offset(now))
+}
+
+/// Whether something last petted on bonus day `loved_day` is loved today (0 is never).
+pub fn loved(loved_day: u64) -> bool {
+    loved_day != 0 && loved_day == today()
+}
+
+/// The rub being watched (a press that began on something pettable), and whether this press already petted (so its lift is no tap).
+static RUB: Local<Option<super::sweep::Rub>> = Local::new(None);
+static PETTED: Local<bool> = Local::new(false);
+/// Whether the finger was down last frame, to tell a new press.
+static DOWN: Local<bool> = Local::new(false);
+/// Whether `SIGILS_PET` has fired.
+static DEV_PET: Local<bool> = Local::new(false);
+
+/// One frame of watching for a rub (#1250): the item `over` the finger when a press that began on one has gone back and
+/// forth twice. `cell` sizes the strokes (a tenth of it is a stroke). `sweeping`: this press already left its spot as a
+/// sweep (`Sweep::sweeping`), so it is no rub.
+pub fn rub(at: Vec2, down: bool, sweeping: bool, cell: f32, over: impl Fn(Vec2) -> Option<usize>) -> Option<usize> {
+    if let Some(n) = crate::dev::dev().pet.as_deref().and_then(|s| s.parse().ok()).filter(|_| !DEV_PET.get() && get_time() > 11.8) {
+        DEV_PET.set(true);
+        return Some(n);
+    }
+    if down && !DOWN.replace(true) {
+        PETTED.set(false);
+        RUB.set(over(at).map(|_| super::sweep::Rub::new(at)));
+    }
+    if !down || sweeping {
+        DOWN.set(down);
+        RUB.set(None);
+        return None;
+    }
+    let rubbed = RUB.with_borrow_mut(|r| r.as_mut().is_some_and(|r| r.feed(at, get_time(), cell * 0.1)));
+    let i = over(at).filter(|_| rubbed);
+    PETTED.set(PETTED.get() || i.is_some());
+    i
+}
+
+/// Whether the press in progress has petted: its lift must not tap, and its sweep is dropped.
+pub fn petted() -> bool {
+    PETTED.get()
+}
+
+/// A pet's three to five hearts each rise and fade over this many seconds, `HEART_GAP` after the one before.
+const PET_S: f64 = 0.8;
+const HEART_GAP: f64 = 0.09;
+/// A pet showing: when it began, the slot petted, where its hearts start, whether ticks are on and how many were sent.
+struct PetFx {
+    at: f64,
+    key: usize,
+    from: Vec2,
+    buzz: bool,
+    ticks: usize,
+}
+static PETS: Local<Vec<PetFx>> = Local::new(Vec::new());
+
+/// Something was petted (#1250): its hearts rise from `at` and `key` (its slot) squashes. `buzz` is the haptics switch.
+pub fn pet(key: usize, at: Vec2, buzz: bool) {
+    PETS.with_borrow_mut(|v| v.push(PetFx { at: get_time(), key, from: at, buzz, ticks: 0 }));
+}
+
+fn hearts_of(key: usize, t0: f64) -> usize {
+    3 + (jewel::hash(key as u32 + 1, t0 as u32) * 3.0) as usize % 3
+}
+
+/// `SIGILS_PET` freezes a pet 0.45 s in, so a shot catches every heart and the squash however slowly the window draws.
+fn frozen() -> bool {
+    crate::dev::dev().pet.is_some()
+}
+
+/// How far slot `key`'s own sprite is squashed now, 0 to 0.08: a quick press and ease back, none under reduced motion.
+pub fn pet_squash(key: usize) -> f32 {
+    if crate::ui::motion::reduced() {
+        return 0.0;
+    }
+    PETS.with_borrow(|v| v.iter().filter(|p| p.key == key).map(|p| ((if frozen() { 0.45 } else { get_time() - p.at }) / 0.35).clamp(0.0, 1.0)).filter(|&u| u < 1.0).map(|u| (u as f32 * std::f32::consts::PI).sin() * 0.08).fold(0.0, f32::max))
+}
+
+/// Draws every pet's hearts, ticks the phone for each as it appears, and forgets pets that are done.
+pub fn hearts(m: f32) {
+    PETS.with_borrow_mut(|v| {
+        v.retain(|p| frozen() || get_time() - p.at < PET_S + HEART_GAP * 5.0);
+        for p in v.iter_mut() {
+            let now = if frozen() { p.at + 0.45 } else { get_time() };
+            let n = hearts_of(p.key, p.at);
+            while p.ticks < n && now - p.at >= HEART_GAP * p.ticks as f64 {
+                crate::platform::buzz(p.buzz, crate::platform::Buzz::Pet);
+                p.ticks += 1;
+            }
+            for k in 0..n {
+                let u = ((now - p.at - HEART_GAP * k as f64) / PET_S) as f32;
+                if !(0.0..1.0).contains(&u) {
+                    continue;
+                }
+                let rise = if crate::ui::motion::reduced() { 0.0 } else { u * 38.0 };
+                let x = (jewel::hash(p.key as u32 + 7, k as u32) - 0.5) * 40.0 + (u * 9.0 + k as f32).sin() * 3.0;
+                let c = p.from + vec2(x, -rise - 6.0) * m;
+                let (r, a) = (7.0 * m * (0.7 + 0.3 * pop(u, 0.0, 0.25)), (1.0 - u * u * u));
+                let col = fade(HEART_PINK, a);
+                draw_ellipse(c.x - r * 0.5, c.y - r * 0.35, r * 0.62, r * 0.62, 0.0, col);
+                draw_ellipse(c.x + r * 0.5, c.y - r * 0.35, r * 0.62, r * 0.62, 0.0, col);
+                draw_triangle(vec2(c.x - r * 1.07, c.y - r * 0.1), vec2(c.x + r * 1.07, c.y - r * 0.1), vec2(c.x, c.y + r * 1.15), col);
+            }
+        }
+    });
+}
+
 /// The plate at the bottom left, 20, 736, 252 by 52 (wide enough for "cook pumpkin soup again" at near full size), lit
 /// in `gem`, the mana it spends, and rising into place from 0.4 s after the screen opened. Shown only when there is
 /// something to do, in `state` (Normal, or Disabled when she cannot pay). True when tapped.

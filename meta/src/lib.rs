@@ -262,9 +262,9 @@ impl Save {
     }
 
     /// Moves `a`'s basket to the pantry, rolling for a golden egg among it (`Barn::find_golden`); the eggs that went to the pantry.
-    pub fn collect_barn(&mut self, a: barn::Animal) -> u32 {
+    pub fn collect_barn(&mut self, a: barn::Animal, today: u64) -> u32 {
         let n = self.barn.collect(a);
-        self.barn.find_golden(a, n, &mut self.luck, || self.rewards.next())
+        self.barn.find_golden(a, n, today, &mut self.luck, || self.rewards.next())
     }
 
     /// Hatches the kept golden egg if its minutes are in; true when it did.
@@ -368,7 +368,7 @@ impl Save {
         let min = s.paid_min;
         luck.attuned = s.attune;
         if min > 0 {
-            let blooms = garden.bloom_with(min, luck.boost(garden::GREEN), || rewards.next());
+            let blooms = garden.bloom_with(min, luck.boost(garden::GREEN), bonus::day(now, local_offset), || rewards.next());
             if s.attune == Some(garden::GREEN) && blooms.iter().any(|b| b.shimmer) {
                 s.found = Some(focus::Find::Bloom);
             }

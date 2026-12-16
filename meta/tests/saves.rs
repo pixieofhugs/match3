@@ -293,3 +293,20 @@ fn no_homes_era_save_keeps_the_animals_its_level_had_and_grants_no_more() {
     assert!(!later.barn.here(coven_meta::barn::Animal::Sheep, later.progress.level()), "a level never grants one");
     assert_eq!(Save::from_json(&s.to_json()).unwrap(), s, "saved once, it never moves animals in again");
 }
+
+#[test]
+fn a_save_from_before_petting_has_nobody_loved() {
+    let s = load("v1_no_loved");
+    assert!(s.garden.loved_day.is_empty() && s.barn.stalls.iter().all(|t| t.loved_day == 0));
+    assert!(s.garden.boosted_day.is_empty() && s.barn.stalls.iter().all(|t| t.boosted_day == 0));
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
+fn a_spent_loved_boost_survives_a_save_and_load() {
+    let mut s = load("v1_current");
+    s.barn.stalls[0].boosted_day = 7;
+    s.garden.boosted_day = vec![0, 7];
+    let back = Save::from_json(&s.to_json()).unwrap();
+    assert_eq!((back.barn.stalls[0].boosted_day, back.garden.boosted_day.clone()), (7, vec![0, 7]));
+}

@@ -340,6 +340,12 @@ fn plot_box(spot: (Vec2, f32), m: f32) -> Rect {
     place::spot_box(spot, m, PLOT)
 }
 
+/// The plot a sweep finds under `p`: a press starts one only on a plot that `counts`; once `started`, every plot is
+/// found, so a plot that stops counting mid-press (ripening, say) is still the press's home and a rub stays a rub (#1250).
+fn sweep_over(spots: &[(Vec2, f32)], p: Vec2, m: f32, started: bool, counts: &[bool]) -> Option<usize> {
+    plot_at(spots, p, m).filter(|&i| started || counts[i])
+}
+
 /// The front-most plot whose box holds `p`.
 fn plot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
     place::spot_at(spots, p, m, PLOT)
@@ -409,12 +415,31 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     }
     let crop_from = |i: usize| (body(i), 80.0 * spots[i].1);
     if idle {
+        // a slow rub on a plot pets it (#1250): hearts, a squash, a thirsty plant is watered, and its shimmer roll is doubled today
+        if let Some(i) = place::rub(pointer(), sweep::finger_down(), SWEEP.with_borrow(|s| s.as_ref().is_some_and(Sweep::sweeping)), 80.0 * m, |p| plot_at(&spots, p, m)) {
+            SWEEP.set(None); // a rub is no sweep
+            let loved = save.garden.pet(i, place::today());
+            let watered = save.garden.water(i);
+            if watered {
+                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
+                sfx::play("pour-mana");
+                WATERED.with_borrow_mut(|w| w.push((get_time(), i)));
+            }
+            place::pet(i, body(i), save.sounds[2]);
+            sfx::play(sfx::PET_PLANT);
+            if loved | watered {
+                store.write(save);
+            }
+        }
         // a tap acts on the plot (a hold shows its card, #619); the sweep below harvests or waters along the bed
         let under = plot_at(&spots, crate::ui::control::press_origin().unwrap_or_else(pointer), m);
         if let Some(i) = under {
             let p = &views[i];
-            let card = format!("{}: {} \u{2728}", p.bud.map_or("empty plot".to_string(), bud_name), line(&save.garden, i, &plot_now(&save.garden, i)));
-            if crate::ui::control::tap_or_hold(plot_box(spots[i], m), None, Some(&card)).tapped {
+            let mut card = format!("{}: {} \u{2728}", p.bud.map_or("empty plot".to_string(), bud_name), line(&save.garden, i, &plot_now(&save.garden, i)));
+            if place::loved(save.garden.loved_day.get(i).copied().unwrap_or(0)) {
+                card += " \u{b7} loved today \u{2661}";
+            }
+            if crate::ui::control::tap_or_hold(plot_box(spots[i], m), None, Some(&card)).tapped && !place::petted() {
                 PRESSED.set((get_time(), i));
                 match act(&save.garden, i) {
                     Act::Focus => {
@@ -443,9 +468,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     }
     let kind = PICKS.get();
     let counts: Vec<bool> = (0..n).map(|i| sweep_counts(&save.garden, i, kind)).collect();
-    let over = |p: Vec2| plot_at(&spots, p, m).filter(|&i| counts[i]);
+    let started = sweep.is_some();
+    let over = |p: Vec2| sweep_over(&spots, p, m, started, &counts);
     let f = {
         sweep::drive(&mut sweep, press, pointer(), sweep::finger_down(), cell, over, |i| {
+            if !counts[i] {
+                return true; // crossed, but nothing to do there
+            }
             if kind == Picks::Look {
                 PICK.set(i); // the sweep began on a bloom that needs a look: its keep tray shows
                 if !save.swiped {
@@ -484,6 +513,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
         store.write(save); // the hint must not replay if she is killed before some later write
     }
     SWEEP.set(sweep);
+    place::hearts(m);
     place::first_tap(CLOCK.with_borrow(|c| c.open), spots.iter().map(|&(c, sc)| (c - vec2(0.0, 40.0 * sc * m), 40.0 * sc * m)), m);
     if let (Some(lv), grow) = (sleeping, pop(e, 0.55, 0.35)) {
         if grow > 0.0 {
@@ -772,6 +802,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, art: [&Plants; 3
         let wu = ((get_time() - WIGGLED.get().0) / 0.4) as f32;
         let wiggle = if WIGGLED.get().1 == v.i && (0.0..1.0).contains(&wu) { (wu * TAU * 3.0).sin() * 5.0 * m * (1.0 - wu) } else { 0.0 };
         let press = if PRESSED.get().1 == v.i && get_time() - PRESSED.get().0 < 0.08 { 0.96 } else { 1.0 }; // a plot is a button (#701)
+        let press = press * (1.0 - place::pet_squash(v.i)); // a pet squashes its plant
         // Hold on the planted seed for a beat before the rain starts.
         let drop_age = v.planting.map(|t| t - RAIN_START).or(v.watered).filter(|t| (0.0..WATER_END).contains(t));
         let spring = v.planting.map_or(1.0, |t| {
@@ -1343,9 +1374,10 @@ mod tests {
             let mut s = sweep::Sweep::start(vec2(from, 0.0), 100.0, over).unwrap();
             s.feed(vec2(to, 0.0), over)
         };
-        // a press on one ready locket that only moves past the threshold harvests it
+        // a press on one ready locket that drags off it harvests it; a stroke that stays on it (a rub, #1250) does not
         let (mut one, mut all) = (g.clone(), g.clone());
-        let hit = run(&mut one, 50.0, 90.0);
+        assert!(run(&mut one.clone(), 50.0, 90.0).is_empty());
+        let hit = run(&mut one, 50.0, -10.0);
         assert_eq!(hit, vec![0]);
         assert!(one.harvest(0).is_some() && one.bloom_in(0).is_none());
         // a long drag harvests each ready locket it crosses
@@ -1518,6 +1550,45 @@ mod tests {
         assert_eq!(crossed, vec![0, 2], "the finger skips the growing plot in between");
         crossed.into_iter().for_each(|i| _ = g.harvest(i));
         assert_eq!((g.pots[0], g.pots[1].is_some(), g.pots[2]), (None, true, None));
+    }
+
+    #[test]
+    fn a_rub_on_a_ripe_or_shimmer_bloom_only_pets_and_a_sweep_still_harvests() {
+        let _serial = crate::ui::local::serial();
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
+        g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
+        g.blooms.iter_mut().for_each(|b| b.seen = true);
+        g.blooms[1].shimmer = true;
+        let spots = bed_plots(3, vec2(200.0, 400.0), 1.0);
+        let run = |start: usize, path: &[Vec2]| {
+            let kind = picks(&g, start).unwrap();
+            let counts: Vec<bool> = (0..3).map(|i| sweep_counts(&g, i, kind)).collect();
+            let started = std::cell::Cell::new(false);
+            let (crossed, petted) = sweep::gesture(path, 80.0, |p: Vec2| sweep_over(&spots, p, 1.0, started.replace(true), &counts), |p| plot_at(&spots, p, 1.0));
+            (crossed.into_iter().filter(|&i| counts[i]).collect::<Vec<_>>(), petted)
+        };
+        let c = |i: usize| spots[i].0 - vec2(0.0, 45.0);
+        assert_eq!(run(0, &sweep::rub_path(c(0), 30.0)), (vec![], true), "a ripe bloom is petted, not harvested");
+        assert_eq!(run(1, &sweep::rub_path(c(1), 30.0)), (vec![], true), "a shimmer bloom is petted; its keep tray stays shut");
+        assert_eq!(run(0, &sweep::line_path(c(0), c(2))), (vec![0, 2], false), "a sweep harvests and skips the shimmer");
+    }
+
+    #[test]
+    fn a_plot_that_stops_counting_mid_press_is_still_rubbed_not_swept() {
+        let _serial = crate::ui::local::serial();
+        let spots = bed_plots(3, vec2(200.0, 400.0), 1.0);
+        let c = spots[0].0 - vec2(0.0, 45.0);
+        // plot 0 could be watered when the press began, then ripened under the finger: only the start counts it
+        let (then, now) = ([true, false, false], [false, false, false]);
+        let started = std::cell::Cell::new(false);
+        let over = |p: Vec2| {
+            let s = started.replace(true);
+            sweep_over(&spots, p, 1.0, s, if s { &now } else { &then })
+        };
+        assert_eq!(sweep::gesture(&sweep::rub_path(c, 30.0), 80.0, over, |p| plot_at(&spots, p, 1.0)), (vec![], true));
+        // and a press on a plot that counts for nothing starts no sweep, so a rub there pets
+        let none = |p: Vec2| sweep_over(&spots, p, 1.0, false, &[false; 3]);
+        assert_eq!(sweep::gesture(&sweep::rub_path(c, 30.0), 80.0, none, |p| plot_at(&spots, p, 1.0)), (vec![], true));
     }
 
     #[test]

@@ -100,7 +100,12 @@ impl Luck {
 
     /// Golden produce (an egg, cream, honey or wool) as the Barn makes it.
     pub fn roll_golden(&mut self, roll: u64) -> bool {
-        let b = self.boost(SUN);
+        self.roll_golden_loved(roll, false)
+    }
+
+    /// `roll_golden` for an animal she petted today (#1250): it rolls at least at `ATTUNE_BOOST`, never stacked on an attuned focus.
+    pub fn roll_golden_loved(&mut self, roll: u64, loved: bool) -> bool {
+        let b = self.boost(SUN).max(if loved { ATTUNE_BOOST } else { 1 });
         hit(&mut self.since_golden, GOLDEN_PITY, GOLDEN_ODDS, roll, b)
     }
 

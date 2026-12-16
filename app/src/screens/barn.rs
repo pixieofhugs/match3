@@ -131,7 +131,7 @@ pub fn show_home(a: Animal) {
 /// Desktop testing: holds the collect moment `t` seconds in, to shoot it.
 pub fn pin_moment(save: &mut Save, t: f32) {
     if let Some(a) = Animal::ALL.into_iter().find(|&a| save.barn.stall(a).basket > 0) {
-        let count = save.collect_barn(a);
+        let count = save.collect_barn(a, crate::screens::place::today());
         PICK.set(a as usize);
         PICKUPS.with_borrow_mut(|v| v.push(Pickup { animal: a, count, from: Mock::new().p(274.0, 486.0), start: get_time(), pop: None }));
         CLOCK.with_borrow_mut(|c| c.pin(t));
@@ -156,6 +156,16 @@ fn card(barn: &Barn, a: Animal, s: Stall, sun: u32) -> String {
         (true, _) if barn.offer => "golden egg! hatch it, or cook it".into(),
         (true, Some(min)) => format!("golden egg \u{b7} {} focused min to hatch", HATCH_MIN.saturating_sub(min)),
         _ => format!("{who} \u{b7} {}", line(a, s, sun)),
+    }
+}
+
+/// The happy noise `a` makes when petted; the sheep's is not made yet (#1250).
+fn pet_sound(a: Animal) -> Option<&'static str> {
+    match a {
+        Animal::Hen => Some("pet-hen"),
+        Animal::Cow => Some("pet-cow"),
+        Animal::Bees => Some("pet-bee"),
+        _ => None,
     }
 }
 
@@ -188,7 +198,7 @@ fn tapped_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
 /// Empties `a`'s basket into the pantry and sends its goods flying from `from`; the items that reached the pantry.
 fn collect(save: &mut Save, store: &Store, a: Animal, from: Vec2) -> u32 {
     let had = save.barn.stall(a).basket;
-    let count = save.collect_barn(a);
+    let count = save.collect_barn(a, crate::screens::place::today());
     if had > 0 {
         store.write(save); // a golden egg can take the only egg
     }
@@ -292,10 +302,12 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
     // Each crossed basket is credited and starts flying on this frame.
     let full: Vec<bool> = awake.iter().map(|&b| save.barn.stall(b).basket > 0).collect();
     let mut sweep = SWEEP.take();
-    // a press on any stall can start a sweep toward a full one
-    let eligible = if sweep.is_none() { vec![true; n] } else { full.clone() };
-    let over = |p: Vec2| place::spot_at(&spots, p, m, STALL).filter(|&i| eligible[i]);
+    // every stall counts, so a press stays a rub until it leaves its stall (#1250); only full baskets are collected
+    let over = |p: Vec2| place::spot_at(&spots, p, m, STALL);
     let f = sweep::drive(&mut sweep, crate::pressed(), pointer(), sweep::finger_down(), PITCH * m, over, |i| {
+        if !full[i] {
+            return true;
+        }
         let got = collect(save, store, awake[i], from(i));
         let (count, started) = SWEEP_TOTAL.get();
         SWEEP_TOTAL.set((count + got, started));
@@ -340,18 +352,34 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
         let reaction = pickup_age(a).filter(|&t| !crate::ui::motion::reduced() && t < 0.46);
         let press = place::press(pressed_at, wiggles && pressed_i == i);
         let dressed = picked == Some(i) && s.lit > 0;
-        stall(jw, spots[i], m, a, &save.barn, s, reaction, press, dressed, pop(e, 0.45 + 0.1 * i as f32, 0.45), now);
+        stall(jw, spots[i], m, a, &save.barn, s, reaction, press, dressed, pop(e, 0.45 + 0.1 * i as f32, 0.45), place::pet_squash(i), now);
         if a == Animal::Hen {
             nest(jw, spots[i], m, &save.barn, offer, now);
         }
     }
     place::hero_frame(jw, &lancet_pts(big), SUN as usize, m, now);
 
+    // a slow rub on a stall pets its animal (#1250): hearts, a squash, and its next golden roll is doubled today
+    let over_body = |p: Vec2| place::spot_at(&spots, p, m, STALL);
+    if let Some(i) = place::rub(pointer(), sweep::finger_down(), swept, PITCH * m, over_body) {
+        SWEEP.set(None); // a rub is no sweep
+        if save.barn.pet(awake[i], place::today()) {
+            store.write(save);
+        }
+        place::pet(i, body(i) - vec2(0.0, 18.0 * spots[i].1 * m), save.sounds[2]);
+        if let Some(s) = pet_sound(awake[i]) {
+            sfx::play(s);
+        }
+    }
+
     // a tap acts on the stall (a hold shows its card); the sweep above collects along the barn
     if let Some(i) = tapped_at(&spots, crate::ui::control::press_origin().unwrap_or_else(pointer), m) {
         let (a, s) = (awake[i], save.barn.stall(awake[i]));
-        let hold = card(&save.barn, a, s, sun);
-        if crate::ui::control::tap_or_hold(place::spot_box(spots[i], m, STALL), None, Some(&hold)).tapped && !swept {
+        let mut hold = card(&save.barn, a, s, sun);
+        if place::loved(s.loved_day) {
+            hold += " \u{b7} loved today \u{2661}";
+        }
+        if crate::ui::control::tap_or_hold(place::spot_box(spots[i], m, STALL), None, Some(&hold)).tapped && !swept && !place::petted() {
             PICK.set(a as usize);
             PRESSED.set((get_time(), i, s.basket == 0 && s.lit > 0)); // a dark lantern lights, so it doesn't wiggle
             if s.basket > 0 {
@@ -365,12 +393,17 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
             }
         }
     }
+    place::hearts(m);
     if let Some(at) = HATCHED.get().filter(|&(_, said)| !said && !bubble_up()).map(|_| body(0)) {
         tell("a chick!!", at); // the hen is first in the barn
         HATCHED.set(HATCHED.get().map(|(when, _)| (when, true)));
     } else if !bubble_up() {
         if let Some((i, hello)) = awake.iter().enumerate().find_map(|(i, &a)| save.barn.greet(a).map(|h| (i, h))) {
-            tell(hello, body(i));
+            let pet_them = coven_meta::tutorial::due(save, "pet-them"); // the ladder's one new thing here (#1250)
+            if pet_them {
+                coven_meta::tutorial::seen(save, "pet-them");
+            }
+            tell(&if pet_them { format!("{hello} pet them! \u{2661}") } else { hello.to_string() }, body(i));
             store.write(save);
         }
     }
@@ -514,7 +547,7 @@ fn lights(k: &Mock, now: f32) {
 /// One stall on the floor: its decor, its lantern with the ring of focus minutes, the animal (it dips and hops on
 /// a collection `t` seconds ago), its basket and its name (on a plum tag while the decor tray dresses it, `dressed`).
 #[allow(clippy::too_many_arguments)]
-fn stall(jw: &Jewels, spot: (Vec2, f32), m: f32, who: Animal, barn: &Barn, s: Stall, t: Option<f32>, (press, wiggle): (f32, f32), dressed: bool, arrive: f32, now: f32) {
+fn stall(jw: &Jewels, spot: (Vec2, f32), m: f32, who: Animal, barn: &Barn, s: Stall, t: Option<f32>, (press, wiggle): (f32, f32), dressed: bool, arrive: f32, pet: f32, now: f32) {
     let (foot, u) = (spot.0, spot.1 * m);
     let lc = lantern_at(spot, m);
     decor::draw_back(jw, foot, lc, u, &barn.decor[who as usize], now);
@@ -522,7 +555,7 @@ fn stall(jw: &Jewels, spot: (Vec2, f32), m: f32, who: Animal, barn: &Barn, s: St
         draw_ellipse(foot.x, foot.y + 4.0 * u, 62.0 * u, 9.0 * u, 0.0, fade(LAMP, 0.14)); // its pool of light
     }
     lantern(jw, lc, u, fill(who, s), s.lit > 0, t, 3, now);
-    let squash = t.map_or(0.0, |t| (1.0 - (t / 0.075).min(1.0)) * 0.08);
+    let squash = t.map_or(0.0, |t| (1.0 - (t / 0.075).min(1.0)) * 0.08) + pet;
     let hop = hop(t);
     let breath = (now * 1.4).sin() * 0.008;
     let at = foot + vec2(-24.0 + wiggle, 0.0) * u;
@@ -837,10 +870,10 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let hen = Animal::Hen;
         assert_eq!(line(hen, Stall::default(), 1), "1/3 sun to light");
-        assert_eq!(line(hen, Stall { lit: 3, done_min: 19, basket: 0 }, 0), "egg in 6 focused min");
-        assert_eq!(line(Animal::Cow, Stall { lit: 2, done_min: 0, basket: 1 }, 0), "milk waiting");
-        assert_eq!(line(hen, Stall { lit: 0, done_min: 0, basket: 3 }, 0), "basket full \u{2728}");
-        assert_eq!(fill(hen, Stall { lit: 0, done_min: 10, basket: 0 }), 0.0, "a dark lantern shows no progress");
+        assert_eq!(line(hen, Stall { lit: 3, done_min: 19, basket: 0, ..Default::default() }, 0), "egg in 6 focused min");
+        assert_eq!(line(Animal::Cow, Stall { lit: 2, done_min: 0, basket: 1, ..Default::default() }, 0), "milk waiting");
+        assert_eq!(line(hen, Stall { lit: 0, done_min: 0, basket: 3, ..Default::default() }, 0), "basket full \u{2728}");
+        assert_eq!(fill(hen, Stall { lit: 0, done_min: 10, basket: 0, ..Default::default() }), 0.0, "a dark lantern shows no progress");
     }
 
     #[test]
@@ -854,8 +887,8 @@ mod tests {
     fn a_tap_collects_a_full_basket_before_it_lights_a_dark_lantern() {
         let _serial = crate::ui::local::serial();
         assert!(lightable(Stall::default()));
-        assert!(!lightable(Stall { lit: 3, done_min: 5, basket: 0 }), "a lit lantern isn't lit again");
-        assert!(!lightable(Stall { lit: 0, done_min: 0, basket: 1 }), "a full basket collects first");
+        assert!(!lightable(Stall { lit: 3, done_min: 5, basket: 0, ..Default::default() }), "a lit lantern isn't lit again");
+        assert!(!lightable(Stall { lit: 0, done_min: 0, basket: 1, ..Default::default() }), "a full basket collects first");
     }
 
     #[test]
@@ -881,7 +914,7 @@ mod tests {
         let spots = place::rows(3, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
         let awake = [Animal::Hen, Animal::Cow, Animal::Bees];
         let mut barn = Barn::default();
-        barn.stalls[0] = Stall { lit: 1, done_min: Animal::Hen.minutes(), basket: 3 };
+        barn.stalls[0] = Stall { lit: 1, done_min: Animal::Hen.minutes(), basket: 3, ..Default::default() };
         barn.stalls[2].basket = 1;
         let full = awake.map(|a| barn.stall(a).basket > 0);
         let over = |p: Vec2| place::spot_at(&spots, p, 1.0, STALL).filter(|&i| full[i]);
@@ -891,6 +924,23 @@ mod tests {
         assert_eq!(crossed, [0, 2], "the finger skips the empty cow's stall in between");
         crossed.into_iter().for_each(|i| _ = barn.collect(awake[i]));
         assert_eq!(barn.pantry, [3, 0, 1, 0]);
+    }
+
+    #[test]
+    fn a_rub_on_a_full_basket_only_pets_and_a_sweep_still_collects() {
+        let _serial = crate::ui::local::serial();
+        let spots = place::rows(3, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
+        let full = [true, false, true];
+        let over = |p: Vec2| place::spot_at(&spots, p, 1.0, STALL); // as the barn: every stall counts, the pick skips empty ones
+        let body = |i: usize| spots[i].0 - vec2(0.0, 40.0);
+        let run = |path: &[Vec2]| {
+            let (crossed, petted) = sweep::gesture(path, PITCH, over, over);
+            (crossed.into_iter().filter(|&i| full[i]).collect::<Vec<_>>(), petted)
+        };
+        assert_eq!(run(&sweep::rub_path(body(0), 40.0)), (vec![], true), "40 px strokes over the hen pet her");
+        assert_eq!(run(&sweep::rub_path(body(1), 40.0)), (vec![], true), "and an empty basket's animal too");
+        assert_eq!(run(&sweep::line_path(body(0), body(2))), (vec![0, 2], false));
+        assert_eq!(run(&sweep::line_path(body(1), body(2))), (vec![2], false), "a sweep from an empty stall still collects");
     }
 
     #[test]
