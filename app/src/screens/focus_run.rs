@@ -275,7 +275,7 @@ pub fn pill(save: &Save, mode: Screen, now: u64) -> Option<Event> {
     }
     let st = status(save, now)?;
     let k = Mock::new();
-    let r = k.r(100.0, 10.0, 190.0, 30.0);
+    let r = k.r(100.0, 6.0, 190.0, 28.0);
     sv(r, 15.0 * k.m, k.m);
     ui::control::tap(status_line(&st, r.center(), 13.0 * k.m, k.m), None).tapped.then_some(Event::ResumeFocus)
 }
