@@ -957,7 +957,7 @@ fn tray_seeds(save: &Save) -> Vec<(Species, usize, bool, bool)> {
             Some(e) => e.1 += 1,
             None => {
                 let need = save.kitchen.book.iter().any(|d| d.ingredients().contains(&Ingredient::Plant(s))) && Ingredient::Plant(s).held(&save.garden, &save.barn) == 0;
-                v.push((s, 1, save.want == Some(s), need));
+                v.push((s, 1, save.tray_lead() == Some(s), need));
             }
         }
     }
