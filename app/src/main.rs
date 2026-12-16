@@ -132,6 +132,7 @@ struct Play {
     swapped: bool,
     /// The win's leftover level moves have gone to the bank.
     credited: bool,
+    found_record: Option<usize>,
     /// The level's end (log line, event) has run once.
     ended: bool,
     /// The loss payout ran, on the frame the board first read as lost.
@@ -248,7 +249,9 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
     if pl.game.won() && !pl.credited {
         (pl.credited, save.run, pl.spare) = (true, None, pl.game.moves_left);
         pl.bonus = coven_meta::par::beaten(idx + 1, pl.spare);
+        let previously_found = save.records.found.len();
         let (s, mana) = save.level_won(idx, &pl.purse, seed, pl.game.moves_left, pl.hard);
+        pl.found_record = save.records.found.get(previously_found).copied();
         // the spare sparks pay here, split by cleared share, so leaving mid-finale loses none (#1328); the finale only shows them
         let mut spares = coven_meta::garden::Purse::default();
         spares.add_spare(pl.game.cleared, pl.spare);
@@ -377,6 +380,7 @@ impl Play {
             frozen: false,
             swapped: false,
             credited: false,
+            found_record: None,
             ended: false,
             lost_paid: false,
             dead: Default::default(),
@@ -1990,53 +1994,47 @@ fn pointer() -> Vec2 {
     FAKE.get().or(HELD.get()).unwrap_or(mouse_position().into())
 }
 
-/// ACE-Step tracks by slot. Each role (home, board, focus, hard) rotates through its slots; hard levels rotate the boss tracks.
-/// Molly picks which become defaults, shop items or unlockables later; for now everything rotates.
-const TRACKS: [&[u8]; 24] = [
-    include_bytes!("../audio/music-home.ogg"),
-    include_bytes!("../audio/music-board.ogg"),
-    include_bytes!("../audio/music-focus.ogg"),
-    include_bytes!("../audio/music-home-2.ogg"),
-    include_bytes!("../audio/music-hard.ogg"),
-    include_bytes!("../audio/music-board-3.ogg"),
-    include_bytes!("../audio/music-board-4.ogg"),
-    include_bytes!("../audio/music-board-5.ogg"),
-    include_bytes!("../audio/music-focus-2.ogg"),
-    include_bytes!("../audio/music-focus-3.ogg"),
-    include_bytes!("../audio/music-home-choir.ogg"),
-    include_bytes!("../audio/music-home-storybook-1.ogg"),
-    include_bytes!("../audio/music-home-storybook-2.ogg"),
-    include_bytes!("../audio/music-home-cloudkingdom.ogg"),
-    include_bytes!("../audio/music-home-rainyday-1.ogg"),
-    include_bytes!("../audio/music-home-rainyday-2.ogg"),
-    include_bytes!("../audio/music-home-starrynight-1.ogg"),
-    include_bytes!("../audio/music-home-starrynight-2.ogg"),
-    include_bytes!("../audio/music-board-6.ogg"),
-    include_bytes!("../audio/music-board-7.ogg"),
-    include_bytes!("../audio/music-board-8.ogg"),
-    include_bytes!("../audio/music-board-9.ogg"),
-    include_bytes!("../audio/music-hard-2.ogg"),
-    include_bytes!("../audio/music-home-fairyball.ogg"),
-];
+/// The log name and bundled bytes come from the same filename. Indices are persisted in saves.
+macro_rules! recording {
+    ($name:literal) => { Some(($name, include_bytes!(concat!("../audio/", $name, ".ogg")))) };
+}
 
-/// File name per slot, for the `music` log line; tests/source_shapes.rs keeps it in step with `TRACKS`.
-const TRACK_NAMES: [&str; 24] = [
-    "music-home", "music-board", "music-focus", "music-home-2", "music-hard", "music-board-3", "music-board-4",
-    "music-board-5", "music-focus-2", "music-focus-3", "music-home-choir", "music-home-storybook-1",
-    "music-home-storybook-2", "music-home-cloudkingdom", "music-home-rainyday-1", "music-home-rainyday-2",
-    "music-home-starrynight-1", "music-home-starrynight-2", "music-board-6", "music-board-7", "music-board-8",
-    "music-board-9", "music-hard-2", "music-home-fairyball",
+const TRACKS: [Option<(&str, &[u8])>; 24] = [
+    recording!("music-home"),
+    recording!("music-board"),
+    recording!("music-focus"),
+    recording!("music-home-2"),
+    recording!("music-hard"),
+    recording!("music-board-3"),
+    recording!("music-board-4"),
+    recording!("music-board-5"),
+    recording!("music-focus-2"),
+    recording!("music-focus-3"),
+    recording!("music-home-choir"),
+    recording!("music-home-storybook-1"),
+    recording!("music-home-storybook-2"),
+    recording!("music-home-cloudkingdom"),
+    recording!("music-home-rainyday-1"),
+    recording!("music-home-rainyday-2"),
+    recording!("music-home-starrynight-1"),
+    recording!("music-home-starrynight-2"),
+    None, // slot 18 was removed; later save IDs stay stable
+    recording!("music-board-7"),
+    recording!("music-board-8"),
+    recording!("music-board-9"),
+    recording!("music-hard-2"),
+    recording!("music-home-fairyball"),
 ];
 
 /// The decoded sound for a slot, decoding it on first use. Desktop decode is synchronous and blocks the frame.
 async fn track(cache: &mut [Option<audio::Sound>; TRACKS.len()], slot: usize) -> &audio::Sound {
     if cache[slot].is_none() {
-        cache[slot] = Some(audio::load_sound_from_bytes(TRACKS[slot]).await.expect("bundled music"));
+        cache[slot] = Some(audio::load_sound_from_bytes(TRACKS[slot].expect("active recording").1).await.expect("bundled music"));
     }
     cache[slot].as_ref().unwrap()
 }
 
-const HARD_SLOTS: [usize; 2] = [4, 22];
+use coven_meta::records::BOSS_SLOTS as HARD_SLOTS;
 // home, board and focus play each place's record stack (#852, `coven_meta::records`); the boss tracks stay fixed
 
 /// How many tracks each role has started, so the next start takes the next one.
@@ -2934,27 +2932,28 @@ mod tests {
         let n = |mode, hard, t: &Turns| super::next_slots(mode, hard, t, &Default::default());
         let t = |home, board, focus, hard| Turns { home, board, focus, hard };
         assert_eq!(n(Main, false, &t(1, 1, 0, 0)), [5, 3], "next board track first, then the next home track");
-        assert_eq!(n(Main, true, &t(1, 1, 0, 0)), [4, 3], "a hard level opens next: its boss track");
-        assert_eq!(n(Main, true, &t(1, 1, 0, 1)), [22, 3], "the second boss track after the first");
+        assert_eq!(n(Main, true, &t(1, 1, 0, 0)), [22, 3], "a hard level opens next: its boss track");
+        assert_eq!(n(Main, true, &t(1, 1, 0, 1)), [22, 3], "every hard challenge uses the keeper");
         assert_eq!(n(FocusSetup, false, &t(1, 1, 1, 0)), [8, 5, 3], "the next focus track is ready before the timer starts");
         assert_eq!(n(Win, false, &t(1, 1, 0, 0)), [5, 3], "Win's next level has its track ready");
     }
 
     #[test]
-    fn every_slot_has_a_track_and_a_role() {
+    fn active_roles_have_bundled_audio_and_the_removed_slot_stays_reserved() {
         let _serial = crate::ui::local::serial();
         use coven_meta::records::{BOARD_SLOTS, FOCUS_SLOTS, HOME_SLOTS};
         let roles: Vec<usize> = [&HARD_SLOTS[..], &FOCUS_SLOTS, &HOME_SLOTS, &BOARD_SLOTS].concat();
         let mut sorted = roles.clone();
         sorted.sort();
-        assert_eq!(sorted, (0..TRACKS.len()).collect::<Vec<_>>(), "each track has exactly one role");
-        assert!(TRACKS.iter().all(|t| t.starts_with(b"OggS")));
+        assert_eq!(sorted, (0..TRACKS.len()).filter(|s| !records::RETIRED.contains(s) && *s != records::BOARD_8).collect::<Vec<_>>());
+        assert_eq!(TRACKS.iter().position(Option::is_none), Some(18));
+        assert_eq!(TRACKS.iter().flatten().count(), TRACKS.len() - 1);
+        assert!(TRACKS.iter().flatten().all(|(_, bytes)| bytes.starts_with(b"OggS")));
     }
 
     #[test]
-    fn track_names_match_tracks() {
+    fn save_slot_count_matches_bundled_music() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(TRACK_NAMES.len(), TRACKS.len());
         assert_eq!(coven_meta::records::TRACK_COUNT, TRACKS.len());
         assert_eq!(coven_meta::records::BOSS_SLOTS, HARD_SLOTS);
     }
@@ -2978,17 +2977,17 @@ mod tests {
         assert_eq!(m(false, false, false, Some(0)), 0, "keeps what plays");
         assert_eq!(m(false, true, false, Some(0)), 1, "first board is the original");
         assert_eq!(m(false, true, false, Some(1)), 1, "a board track already playing is kept");
-        assert_eq!(m(false, true, true, Some(1)), 4, "hard level boards get the first boss track");
-        assert_eq!(m(false, true, true, Some(4)), 4, "a boss track already playing is kept");
+        assert_eq!(m(false, true, true, Some(1)), 22, "hard level boards get the first boss track");
+        assert_eq!(m(false, true, true, Some(22)), 22, "a boss track already playing is kept");
         assert_eq!(m(false, false, false, Some(4)), 3);
-        assert_eq!(m(false, true, true, Some(3)), 22, "the next hard level takes the second boss track");
-        assert_eq!(m(false, true, true, Some(3)), 4, "boss tracks wrap");
+        assert_eq!(m(false, true, true, Some(3)), 22, "each hard level uses the keeper");
+        assert_eq!(m(false, true, true, Some(3)), 22, "boss tracks wrap");
         assert_eq!(m(true, false, false, Some(3)), 2, "first focus is the original");
         assert_eq!(m(true, false, false, Some(2)), 2);
         assert_eq!(m(false, true, false, Some(2)), 5);
         assert_eq!(m(true, false, false, Some(5)), 8, "the next focus session takes the next focus track");
         let boards: Vec<usize> = (0..8).map(|_| m(false, true, false, None)).collect();
-        assert_eq!(boards, [6, 7, 18, 19, 20, 21, 1, 5], "boards walk every board track, then wrap");
+        assert_eq!(boards, [6, 19, 1, 5, 6, 19, 1, 5], "boards walk every board track, then wrap");
         let homes: Vec<usize> = (0..10).map(|_| m(false, false, false, None)).collect();
         assert_eq!(homes, [10, 11, 12, 13, 14, 15, 16, 17, 23, 0], "home walks every home track, then wraps");
         let mut t = super::Turns::default();
@@ -2999,7 +2998,7 @@ mod tests {
         assert_eq!(m(playing), 5, "Win then Next takes the next board track");
         let mut r = coven_meta::records::Records::default();
         r.add(coven_meta::records::FOCUS, 13);
-        let mut t = super::Turns { focus: 3, ..Default::default() };
+        let mut t = super::Turns { focus: 2, ..Default::default() };
         assert_eq!(super::music_slot(true, false, false, None, &mut t, &r), 13, "a record added to focus takes its turn (#852)");
     }
     use super::*;

@@ -37,7 +37,6 @@ TRACKS = {
     "music-home-starrynight-1": ("music-shop-starrynight-1", 76, 0.0),  # music-shop-starrynight_v1, seed 2601
     "music-home-starrynight-2": ("music-shop-starrynight-2", 76, 0.0),  # music-shop-starrynight_v2, seed 2602
     # more-bgm-bold.json (2026-12-13), as rendered
-    "music-board-6": ("music-board-6", 120, 0.0),  # music-board-cloudquest_v2, seed 3302
     "music-board-7": ("music-board-7", 98, 0.0),  # music-board-moonfunk_v2, seed 3202
     "music-board-8": ("music-board-8", 112, 0.0),  # music-board-starcascade_v1, seed 3101
     "music-board-9": ("music-board-9", 112, 0.0),  # music-board-starcascade_v2, seed 3102
