@@ -236,6 +236,11 @@ pub fn hold_or_tap(r: Rect) -> HoldTap {
     out
 }
 
+/// Whether a press that began on `r` is still down and resting: a hold-to-buy's finger (lifting or straying ends it).
+pub fn pressing(r: Rect) -> bool {
+    VERDICT.get().is_some_and(|v| !ASLEEP.get() && crate::stage::live() && matches!(v.phase, Phase::Pending | Phase::Card) && min_hit(r, MIN_HIT * v.scale).contains(v.from))
+}
+
 static PULLED: Local<bool> = Local::new(false);
 
 /// A press that began in `r` and has been pulled down `dist` mock px: a swipe down to close a sheet. True once per press.

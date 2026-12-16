@@ -170,7 +170,7 @@ fn pick_lantern(k: &Mock, x: f32) -> bool {
 }
 
 /// The same four decorations as the barn tray; try each in a specific stall before buying it there.
-fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64, jars: &str) {
+fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64) {
     use coven_meta::barn::{Animal, Barn, Decor, DECOR_PRICE};
     let Kit { jw, store, .. } = *kit;
     let homes: Vec<_> = save.barn.living(save.progress.level()).collect();
@@ -217,18 +217,14 @@ fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64, jars: &str) {
     if save.barn.decor[a as usize][d as usize] {
         text(Style::Body.px(15.0 * m).tint(OK_GREEN), "in the stall", plate.center(), 0.5);
     } else {
-        let state = if save.starshine < DECOR_PRICE { State::Disabled { why: jars } } else { State::Normal };
-        let resp = Plate::new(plate, "", Gem::SUN).state(state).draw(jw);
+        let resp = Plate::new(plate, "", Gem::SUN).draw(jw);
         group(plate.center(), "buy", DECOR_PRICE, Style::Ribbon.px(16.0 * m).tint(WHITE), 1.0);
         if resp.tapped && Barn::buy_decor(save, a, d).is_ok() {
             store.write(save);
+        } else if resp.tapped {
+            super::jars::open("short");
         }
     }
-}
-
-/// What every "not enough starshine" answer says. shortcut: routes to the jars line until #1378 lands, then route to the jars.
-pub(super) fn jars_line() -> String {
-    format!("{STARSHINE_NAME} jars go on sale here soon")
 }
 
 /// The way round a locked outfit's refusal: the cart, once it is open.
@@ -240,8 +236,17 @@ pub(super) fn outfit_hint(save: &Save) -> &'static str {
     if shop::cart_open(save) { "the moth tailor sells it: find his cart on the isle ✨" } else { "the moth tailor will bring it when his shop opens ✨" }
 }
 
-/// The cart.
+/// The cart, with the starshine jars over it when they are open (#1378): the cart's taps sleep under them.
 pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Event> {
+    let open = super::jars::is_open();
+    let ev = control::asleep(open, || cart(kit, me, save, day));
+    if open {
+        super::jars::draw(kit, save, Mock::new().p(336.0, 45.0));
+    }
+    ev
+}
+
+fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -251,9 +256,10 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
         reset(0); // she came in afresh
     }
     let back = header(jw, &k, "the moth tailor", true, None);
-    let jars = jars_line();
     let balance = control::starshine_chip(jw, k.p(336.0, 45.0), m, save.starshine, 0.0, 1.0);
-    control::tap(balance, Some(&jars));
+    if control::tap(balance, None).tapped {
+        super::jars::open("chip");
+    }
     let rotation = rotate(day);
     for (i, room) in CartRoom::ALL.into_iter().enumerate() {
         let gem = if ROOM.get() == room { Gem::ROSE } else { Gem::VIOLET };
@@ -284,7 +290,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
     }
     let tab = TAB.get();
     if tab == 2 {
-        decor(kit, &k, save, rotation, &jars);
+        decor(kit, &k, save, rotation);
         return back.then_some(Event::Back);
     }
     if tab == 3 {
@@ -401,11 +407,13 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
         }
     } else {
         let short = save.starshine < price;
-        let resp = Plate::new(plate, "", Gem::SUN).state(if short { State::Disabled { why: &jars } } else { State::Normal }).draw(jw);
+        let resp = Plate::new(plate, "", Gem::SUN).draw(jw);
         let (left, right) = control::plate_label_span(plate);
-        let pen = Style::Ribbon.px(17.0 * plate.h / 52.0).tint(if short { fade(SILVER, 0.45) } else { SILVER_PALE });
-        group(vec2((left + right) / 2.0, plate.center().y), "buy", price, pen, if short { 0.5 } else { 1.0 });
-        if resp.tapped {
+        let pen = Style::Ribbon.px(17.0 * plate.h / 52.0).tint(SILVER_PALE);
+        group(vec2((left + right) / 2.0, plate.center().y), "buy", price, pen, 1.0);
+        if resp.tapped && short {
+            super::jars::open("short"); // the way to more starshine (#1433)
+        } else if resp.tapped {
             let done = if tab == 0 { buy_outfit(me, save, it) } else { save.buy_record(it) };
             if done.is_ok() {
                 BOUGHT.set(Some((get_time(), it)));
@@ -428,7 +436,6 @@ mod tests {
         let open = Save { ladder: false, ..Save::default() };
         assert_eq!(outfit_go(&open).map(|g| g.1), Some(Event::OpenMoth));
         assert!(outfit_go(&Save { ladder: true, ..Save::default() }).is_none());
-        assert!(jars_line().contains("jars go on sale"));
     }
     use coven_meta::copy::Pronouns;
 
