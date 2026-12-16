@@ -482,11 +482,12 @@ def frame_pour():
 
 
 
-FC = os.path.join(OUT, "fonts.conf")
-with open(FC, "w") as f:
-    f.write(f'<?xml version="1.0"?><fontconfig><dir>{ROOT}/app/fonts</dir><include ignore_missing="yes">/etc/fonts/fonts.conf</include></fontconfig>')
-for fn, name in ((frame_sets, "a-sets"), (frame_purse, "b-purse"), (frame_checkout, "c-checkout"), (frame_thanks, "d-thanks"),
-                 (frame_pass, "e-starlight"), (frame_well, "f-well"), (frame_charms, "g-charms"),
-                 (frame_try, "h-try"), (frame_stitch, "i-stitch"), (frame_burst, "j-burst"), (frame_pour, "k-pour")):
-    svg(fn(), name)
-os.remove(FC)
+if __name__ == "__main__":
+    FC = os.path.join(OUT, "fonts.conf")
+    with open(FC, "w") as f:
+        f.write(f'<?xml version="1.0"?><fontconfig><dir>{ROOT}/app/fonts</dir><include ignore_missing="yes">/etc/fonts/fonts.conf</include></fontconfig>')
+    for fn, name in ((frame_sets, "a-sets"), (frame_purse, "b-purse"), (frame_checkout, "c-checkout"), (frame_thanks, "d-thanks"),
+                     (frame_pass, "e-starlight"), (frame_well, "f-well"), (frame_charms, "g-charms"),
+                     (frame_try, "h-try"), (frame_stitch, "i-stitch"), (frame_burst, "j-burst"), (frame_pour, "k-pour")):
+        svg(fn(), name)
+    os.remove(FC)
