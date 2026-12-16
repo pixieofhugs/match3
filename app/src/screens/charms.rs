@@ -16,10 +16,39 @@ static OPEN: Local<Option<u32>> = Local::new(None);
 static TICKED: Local<Option<(u32, f64)>> = Local::new(None);
 
 const ORB: (f32, f32, f32) = (195.0, 486.0, 54.0);
-const INNER_R: f32 = 112.0;
+const INNER_R: f32 = 96.0;
+const INNER_LOCKET: f32 = 19.0;
 /// The quick charms' slots round the orb, degrees (y down): the diagonals first, clear of her above it, then below, then a side.
-const INNER_AT: [f32; 6] = [-145.0, -35.0, 145.0, 35.0, 90.0, 180.0];
-const OUTER: (f32, f32) = (158.0, 212.0);
+const INNER_AT: [f32; 6] = [-130.0, -50.0, 130.0, 50.0, 90.0, 180.0];
+/// The outer ellipse's radii: tall, so the tasks near the diagonals sit well below or above the quick charms.
+const OUTER: (f32, f32) = (150.0, 220.0);
+
+/// A locket's place in mock px about the orb's centre, its radius, and whether its label sits above it (the upper
+/// quick charms, whose labels would otherwise run into the orb).
+#[derive(Clone, Copy, Debug)]
+struct Spot {
+    at: Vec2,
+    r: f32,
+    above: bool,
+}
+
+/// Where `inner` quick charms and then `outer` tasks sit.
+fn layout(inner: usize, outer: usize) -> Vec<Spot> {
+    let mut v: Vec<Spot> = INNER_AT.iter().take(inner).map(|a| Vec2::from_angle(a.to_radians()) * INNER_R).map(|at| Spot { at, r: INNER_LOCKET, above: at.y < -1.0 }).collect();
+    let r = if outer <= 9 { 27.0 } else if outer <= 12 { 24.0 } else { 21.0 };
+    v.extend((0..outer).map(|i| {
+        let a = (-90.0 + 360.0 * i as f32 / outer as f32).to_radians();
+        Spot { at: vec2(a.cos() * OUTER.0, a.sin() * OUTER.1), r, above: false }
+    }));
+    v
+}
+
+/// The box a spot's label may fill, mock px about the orb's centre (the text is fitted to its width), and its baseline.
+fn label_box(s: Spot) -> (Rect, f32) {
+    let w = 2.0 * s.r + 34.0;
+    let base = if s.above { s.at.y - s.r - 8.0 } else { s.at.y + s.r + 17.0 };
+    (Rect::new(s.at.x - w / 2.0, base - 11.0, w, 14.0), base)
+}
 
 /// Clears the open card on the way out.
 pub fn leave() {
@@ -83,30 +112,47 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels,
     stage::part(1, k.r(0.0, 70.0, 390.0, 150.0));
     let j = journey(&save.body_charms, save.progress.level());
     let stars = j.charms();
-    text(Style::Label.px(15.0 * m).tint(STAR_GOLD), &format!("the {} journey", j.name()), k.p(195.0, 100.0), 0.5);
-    let n = stars.len().max(2) as f32;
-    let at = |i: usize| {
-        let u = i as f32 / (n - 1.0);
-        k.p(60.0 + 270.0 * u, 190.0 - 50.0 * (u * 2.6).sin().max(0.0))
+    text(Style::Label.px(15.0 * m).tint(STAR_GOLD), &format!("the {} journey", j.name()), k.p(195.0, 92.0), 0.5);
+    // its steps are the big stars on an arc across the sky; two small path stars link each step to the next
+    let links = 3 * (stars.len().max(2) - 1);
+    let at = |q: usize| {
+        let u = q as f32 / links as f32;
+        k.p(36.0 + 318.0 * u, 206.0 - 86.0 * (u * std::f32::consts::PI).sin())
     };
     let next = save.body_charms.charm_for(j).map(|c| c.name);
-    for i in 0..stars.len() {
-        let (lit, is_next) = (walked(&save.body_charms, &stars[i]), next.as_deref() == Some(stars[i].name.as_str()));
-        if i + 1 < stars.len() {
-            let on = lit && walked(&save.body_charms, &stars[i + 1]);
-            let thread = if on { fade(STAR_GOLD, 0.7) } else { fade(SILVER, 0.3) };
-            dotted(&[at(i), at(i + 1)], if on { 0.1 } else { 6.0 } * m, if on { 1.1 } else { 0.9 } * m, thread);
-        }
-        let p = at(i);
-        if lit {
-            jw.glow(p, 26.0 * m, fade(GLOW_GOLD, 0.45));
-            twinkle(jw, p, 20.0 * m, t, i as f32 * 0.4);
-        } else if is_next {
-            ui::light::ring(p, (9.0 + 1.5 * (t * 2.0).sin()) * m, 1.0 * m, fade(STAR_GOLD, 0.7));
-            twinkle(jw, p, 16.0 * m, t, 1.3);
-            text(Style::Small.px(12.0 * m).tint(SILVER), &stars[i].name, p + vec2(0.0, 26.0 * m), 0.5);
+    let walk: Vec<bool> = stars.iter().map(|c| walked(&save.body_charms, c)).collect();
+    let is_next = |i: usize| stars.get(i).is_some_and(|c| next.as_deref() == Some(c.name.as_str()));
+    for i in 0..stars.len().saturating_sub(1) {
+        let path: Vec<Vec2> = (3 * i..=3 * i + 3).map(at).collect();
+        if walk[i] && walk[i + 1] {
+            ui::light::light(&path, 1.0, STAR_GOLD, 1.0, m); // walked: a solid gold thread
+        } else if walk[i] && is_next(i + 1) {
+            dotted(&path, 7.0 * m, 1.4 * m, fade(STAR_GOLD, 0.85)); // on the way to the next step
         } else {
-            ui::light::dot(p, 2.2 * m, fade(SILVER, 0.6));
+            dotted(&path, 9.0 * m, 0.9 * m, fade(SILVER, 0.35));
+        }
+        for q in 3 * i + 1..3 * i + 3 {
+            let p = at(q);
+            if walk[i] && walk[i + 1] {
+                jw.glow(p, 16.0 * m, fade(GLOW_GOLD, 0.5));
+                ui::light::dot(p, 2.6 * m, mix(STAR_GOLD, WHITE, 0.4));
+            } else {
+                ui::light::dot(p, 1.8 * m, fade(SILVER, 0.55));
+            }
+        }
+    }
+    for (i, c) in stars.iter().enumerate() {
+        let p = at(3 * i);
+        if walk[i] {
+            jw.glow(p, 42.0 * m, fade(GLOW_GOLD, 0.55));
+            twinkle(jw, p, 30.0 * m, t, i as f32 * 0.4);
+        } else if is_next(i) {
+            ui::light::ring(p, (11.0 + 2.0 * (t * 2.0).sin()) * m, 1.2 * m, fade(STAR_GOLD, 0.8));
+            twinkle(jw, p, 22.0 * m, t, 1.3);
+            let x = p.x.clamp(k.p(70.0, 0.0).x, k.p(320.0, 0.0).x); // an end star's step stays on the screen
+            text(Style::Small.px(12.5 * m).tint(CREAM), &c.name, vec2(x, p.y + 28.0 * m), 0.5);
+        } else {
+            ui::light::dot(p, 3.0 * m, fade(SILVER, 0.6));
         }
     }
 
@@ -114,16 +160,12 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels,
     stage::part(2, k.r(0.0, 220.0, 390.0, 560.0));
     let c = k.p(ORB.0, ORB.1);
     let (inner, outer) = rings(save);
-    let out_r = if outer.len() <= 9 { 27.0 } else if outer.len() <= 12 { 24.0 } else { 21.0 };
-    let mut spots: Vec<(&Item, Vec2, f32)> = inner.iter().enumerate().map(|(i, it)| (*it, c + Vec2::from_angle(INNER_AT[i].to_radians()) * INNER_R * m, 21.0)).collect();
-    spots.extend(outer.iter().enumerate().map(|(i, it)| {
-        let a = (-90.0 + 360.0 * i as f32 / outer.len() as f32).to_radians();
-        (*it, c + vec2(a.cos() * OUTER.0, a.sin() * OUTER.1) * m, out_r)
-    }));
+    let places = layout(inner.len(), outer.len());
+    let spots: Vec<(&Item, Vec2, f32, Spot)> = inner.iter().chain(&outer).zip(&places).map(|(it, s)| (*it, c + s.at * m, s.r, *s)).collect();
 
     // the streams: each item with minutes pours its colour into the orb, wider for more, flowing in
     let just = TICKED.get().filter(|j| get_time() - j.1 < 1.6);
-    for &(it, p, r) in &spots {
+    for &(it, p, r, s) in &spots {
         let min = mins(it.id);
         if min == 0 {
             continue;
@@ -131,7 +173,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels,
         let gem = it.gem as usize % 6;
         let end = c + (p - c).normalize_or_zero() * (ORB.2 + 8.0) * m;
         let dir = (c - p).normalize_or_zero();
-        let start = p + dir * (r + if dir.y > 0.5 { 24.0 } else { 0.0 }) * m; // one above the orb starts under its own label
+        let start = p + dir * (r + if dir.y > 0.5 && !s.above { 24.0 } else { 0.0 }) * m; // one above the orb starts under its own label
         let side = (end - start).perp() * 0.18;
         let curve = |u: f32| start.lerp(end, u) + side * (u * std::f32::consts::PI).sin();
         let w = (2.0 + 1.6 * (min as f32).sqrt()).min(13.0) * m;
@@ -158,12 +200,18 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels,
 
     // the lockets: filled and glowing with minutes, resting with a twinkle without; never greyed
     let mut hit = None;
-    for (i, &(it, p, r)) in spots.iter().enumerate() {
+    for (i, &(it, p, r, _)) in spots.iter().enumerate() {
         let min = mins(it.id);
         let r = r * m * (1.0 + 0.04 * (t * 1.6 + i as f32 * 0.9).sin());
         if charm_locket(jw, it, p, r, min, t, i, m, card.is_none()) {
             hit = Some(it.id);
         }
+    }
+    // the labels last, over every stream and glow, each fitted to its own box
+    for &(it, _, _, s) in &spots {
+        let (b, base) = label_box(s);
+        let pen = Style::CharmLabel.px(13.0 * m).tint(if mins(it.id) > 0 { CREAM } else { SILVER });
+        text(pen.fit(&it.name, b.w * m), &it.name, c + vec2(s.at.x, base) * m, 0.5);
     }
     text(Style::Label.px(13.0 * m).tint(LABEL), "tap a charm to see its sparkles", k.p(195.0, 812.0), 0.5);
     if let Some(id) = hit {
@@ -210,8 +258,6 @@ fn charm_locket(jw: &Jewels, it: &Item, p: Vec2, r: f32, min: u32, t: f32, i: us
     }
     let initial: String = it.name.chars().take(1).collect();
     icon::body(it.glyph, &initial, p, r * 1.25, WHITE, fill > 0.0);
-    let pen = Style::CharmLabel.px(13.0 * m).tint(if fill > 0.0 { CREAM } else { SILVER });
-    text(pen.fit(&it.name, 2.0 * r + 34.0 * m), &it.name, p + vec2(0.0, r + 17.0 * m), 0.5);
     if fill == 0.0 {
         twinkle(jw, p + vec2(r * 0.74, -r * 0.74), 10.0 * m, t, i as f32 * 0.53); // resting, not greyed
     }
@@ -270,6 +316,27 @@ fn week_card(jw: &Jewels, k: &Mock, save: &mut Save, store: &crate::store::Store
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_label_touches_another_locket_or_label_or_the_orb() {
+        let _serial = crate::ui::local::serial();
+        // mock px scale evenly with the screen, so this holds at 360 px wide as at 390
+        for (inner, outer) in [(5, 11), (4, 11), (4, 9), (1, 11), (5, 12), (4, 12), (6, 10)] {
+            let s = layout(inner, outer);
+            let disc = |p: &Spot| Rect::new(p.at.x - p.r - 3.0, p.at.y - p.r - 3.0, 2.0 * p.r + 6.0, 2.0 * p.r + 6.0);
+            for (i, a) in s.iter().enumerate() {
+                let (b, _) = label_box(*a);
+                assert!(b.x >= -195.0 && b.right() <= 195.0, "{inner}+{outer}: label {i} runs off the screen");
+                let near = vec2(0.0f32.clamp(b.x, b.right()), 0.0f32.clamp(b.y, b.bottom()));
+                assert!(near.length() > ORB.2 + 10.5, "{inner}+{outer}: label {i} reaches into the orb");
+                for (j, o) in s.iter().enumerate().filter(|(j, _)| *j != i) {
+                    assert!(!b.overlaps(&disc(o)), "{inner}+{outer}: label {i} touches locket {j}");
+                    assert!(!b.overlaps(&label_box(*o).0), "{inner}+{outer}: label {i} touches label {j}");
+                    assert!(!disc(a).overlaps(&disc(o)), "{inner}+{outer}: lockets {i} and {j} touch");
+                }
+            }
+        }
+    }
 
     #[test]
     fn fills_rise_without_a_goal() {
