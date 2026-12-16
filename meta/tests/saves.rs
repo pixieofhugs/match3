@@ -375,3 +375,11 @@ fn a_1309_save_with_water_on_the_garland_keeps_it_shown_and_every_tick() {
     assert_eq!(sh.shown().count(), 12);
     assert!(s.shelf.add("plants", coven_meta::body_charm::Glyph::Sprout, 3, false), "room to add");
 }
+
+#[test]
+fn ladder_save_that_woke_feed_gets_the_house_on_the_next_main_take() {
+    use coven_meta::wake::{self, Moment, Wake};
+    let mut s = load("v1_woke_feed");
+    assert!(s.ladder && s.woke == [Wake::Moon, Wake::Garden, Wake::Feed]);
+    assert_eq!(wake::take(&mut s, Moment::Main, 99), Some(Wake::House));
+}
