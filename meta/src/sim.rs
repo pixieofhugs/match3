@@ -30,7 +30,7 @@ pub struct Scenario {
     /// win with `CLOSE_LEFT` moves or fewer left). The sim spends them but doesn't model how much they help.
     pub pre_hard: u32,
     pub in_close: u32,
-    /// Crystal nooks (from the first) that melt into starshine; the rest of the three go to the charm bench.
+    /// Crystal nooks (from the first) that melt into mana; the rest of the three go to the charm bench.
     pub melt_nooks: usize,
 }
 
@@ -85,12 +85,12 @@ pub struct Circle {
     pub dishes: u32,
     pub perfect: u32,
     pub golden: u32,
-    pub starshine: u32,
+    pub forged_mana: u32,
 }
 
 impl Circle {
     fn add(&mut self, o: &Circle) {
-        *self = Circle { gifts: self.gifts + o.gifts, gift_charms: self.gift_charms + o.gift_charms, bench: self.bench + o.bench, free: self.free + o.free, spent_pre: self.spent_pre + o.spent_pre, spent_in: self.spent_in + o.spent_in, held: o.held, dishes: self.dishes + o.dishes, perfect: self.perfect + o.perfect, golden: self.golden + o.golden, starshine: self.starshine + o.starshine };
+        *self = Circle { gifts: self.gifts + o.gifts, gift_charms: self.gift_charms + o.gift_charms, bench: self.bench + o.bench, free: self.free + o.free, spent_pre: self.spent_pre + o.spent_pre, spent_in: self.spent_in + o.spent_in, held: o.held, dishes: self.dishes + o.dishes, perfect: self.perfect + o.perfect, golden: self.golden + o.golden, forged_mana: self.forged_mana + o.forged_mana };
     }
 }
 
@@ -152,7 +152,6 @@ fn take_best(s: &mut Satchel, from: &[usize]) -> Option<usize> {
 /// Left out: animal homes past the hen (they need research and materials) and mushrooms (no seed reaches the Caves here).
 fn tend(save: &mut Save, sc: &Scenario, c: &mut Circle) {
     let level = save.progress.level();
-    let star = save.starshine;
     for a in save.barn.living(level).collect::<Vec<_>>() {
         save.barn.light(a, &mut save.garden.mana, level);
         if save.barn.stall(a).basket > 0 {
@@ -167,7 +166,12 @@ fn tend(save: &mut Save, sc: &Scenario, c: &mut Circle) {
         for i in 0..crate::caves::CRYSTAL_NOOKS {
             if save.caves.ready(i) {
                 if i < sc.melt_nooks {
-                    save.melt_crystal(i);
+                    if let Some(crate::garden::Bud::Crystal(crystal)) = save.caves.nooks[i].bud {
+                        let colour = crate::caves::forge_colour(crystal).unwrap_or(crate::garden::SUN);
+                        if let Some(melt) = save.melt_crystal(i, colour) {
+                            c.forged_mana += melt.paid;
+                        }
+                    }
                 } else if let Some((_, shimmer)) = save.bench_crystal(i) {
                     c.bench += 1 + 2 * shimmer as u32;
                 }
@@ -206,7 +210,6 @@ fn tend(save: &mut Save, sc: &Scenario, c: &mut Circle) {
             };
         }
     }
-    c.starshine += save.starshine - star;
 }
 
 pub fn run(sc: &Scenario) -> Report {
@@ -414,7 +417,7 @@ mod tests {
     fn the_default_month_of_the_circle_is_pinned() {
         let c = run(&Scenario::default()).circle;
         // seeded: any change to gifts, luck, the Caves, the kitchen or the charm policy moves these, so look at `--example month` before re-pinning (#441)
-        let want = Circle { gifts: 21, gift_charms: 26, bench: 3, free: 21, spent_pre: 22, spent_in: 18, held: 10, dishes: 23, perfect: 2, golden: 2, starshine: 1302 };
+        let want = Circle { gifts: 21, gift_charms: 26, bench: 3, free: 21, spent_pre: 22, spent_in: 18, held: 10, dishes: 23, perfect: 2, golden: 2, forged_mana: 93 };
         assert_eq!(c, want);
         // every charm held or used came from a gift, the bench or an item's free uses
         assert_eq!(c.held, c.gift_charms + c.bench + c.free - c.spent_pre - c.spent_in);

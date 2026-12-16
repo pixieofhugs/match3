@@ -27,7 +27,7 @@ pub enum Fed {
 pub enum Pack {
     /// The tier rolled, the charm (`satchel::NAMES` index), and a second one in a bigger tier.
     Charms(Tier, usize, Option<usize>),
-    /// A rare gift: one grown crystal, set in a Caves nook to melt into starshine or set into a charm (#1223).
+    /// A rare gift: one grown crystal, set in a Caves nook to melt into mana or set into a charm (#1223).
     Crystal(crate::garden::Crystal),
     /// Nothing is unlocked in the satchel yet (before level 10), so the gift is a starlit-or-better seed.
     Seed(Species),
@@ -367,8 +367,10 @@ mod tests {
         let c = got.expect("a rare or handmade gift turns up in 200");
         let i = (0..crate::caves::CRYSTAL_NOOKS).find(|&i| s.caves.ready(i)).expect("the crystal sits grown in a nook");
         assert_eq!(s.caves.nooks[i].bud, Some(Bud::Crystal(c)));
-        let (n, shimmer) = s.melt_crystal(i).unwrap();
-        assert_eq!((n, s.starshine), (crate::caves::melts_into(c, shimmer), n));
+        let colour = crate::caves::forge_colour(c).unwrap_or(crate::garden::SUN);
+        let melt = s.melt_crystal(i, colour).unwrap();
+        assert_eq!(s.garden.mana[colour as usize], melt.before + melt.paid);
+        assert_eq!(s.starshine, 0);
     }
 
     #[test]

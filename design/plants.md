@@ -34,7 +34,7 @@ Made locally (Animagine, no LoRA): style anchor is the kale/corn sheet `r5-kc-d6
 Amethyst, ruby, sapphire, diamond, opal, emerald, all with faces, each sitting on a rock, in the same three stages.
 Art: `app/art/crystals/<crystal>-{sprout,bud,bloom}.png`, loaded by `Plants::crystals()` (desktop preview: press **K** twice).
 Made like the plants (`STAND=rock tools/art/stage_guide.sh`); raw sheets on the desktop: `g1a-d62_00004`, `g2-em_00003`.
-They grow in the Caves' crystal nooks (#439). A grown crystal's magic sets into one satchel charm at the charm bench (`meta/src/caves.rs` `CHARM_OF`: amethyst star charm, ruby bomb charm, sapphire moon pin, diamond comet charm, opal teacup twirl, emerald fairy swap), and the crystal goes back to a baby and regrows on focus minutes. Charging an outfit (#446) and melting into starshine (#444) wait for their designs.
+They grow in the Caves' crystal nooks (#439). A grown crystal's magic sets into one satchel charm at the charm bench (`meta/src/caves.rs` `CHARM_OF`: amethyst star charm, ruby bomb charm, sapphire moon pin, diamond comet charm, opal teacup twirl, emerald fairy swap), and the crystal goes back to a baby and regrows on focus minutes. At the moon forge its magic returns as mana (#444). Diamond offers a choice of all six colours.
 
 ## Mushrooms (art 2026-12-09)
 

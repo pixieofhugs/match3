@@ -60,14 +60,14 @@ fn main() {
     println!("spent {}  final bank {}", r.spent, r.days.last().map_or(0, |d| d.bank_end));
     let (blooms, shimmers): (u32, u32) = (r.days.iter().map(|d| d.blooms).sum(), r.days.iter().map(|d| d.shimmers).sum());
     println!("blooms {blooms}  shimmers {shimmers}");
-    println!("\nthe circle, by day (#441): hearts and the charms they gave, bench charms, free uses at unlock, spent pre-level / in-level, held, then dishes, perfect, golden produce, starshine");
-    println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", "day", "hearts", "charms", "bench", "free", "pre", "in", "held", "dishes", "perfect", "golden", "starshine");
+    println!("\nthe circle, by day (#441): hearts and the charms they gave, bench charms, free uses at unlock, spent pre-level / in-level, held, then dishes, perfect, golden produce, forged mana");
+    println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", "day", "hearts", "charms", "bench", "free", "pre", "in", "held", "dishes", "perfect", "golden", "forged mana");
     for d in &r.days {
         let c = d.circle;
-        println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", d.day + 1, c.gifts, c.gift_charms, c.bench, c.free, c.spent_pre, c.spent_in, if d.away { "away".into() } else { c.held.to_string() }, c.dishes, c.perfect, c.golden, c.starshine);
+        println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", d.day + 1, c.gifts, c.gift_charms, c.bench, c.free, c.spent_pre, c.spent_in, if d.away { "away".into() } else { c.held.to_string() }, c.dishes, c.perfect, c.golden, c.forged_mana);
     }
     let c = r.circle;
-    println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", "total", c.gifts, c.gift_charms, c.bench, c.free, c.spent_pre, c.spent_in, c.held, c.dishes, c.perfect, c.golden, c.starshine);
+    println!("{:<5}{:>7}{:>8}{:>7}{:>6}{:>5}{:>5}{:>6}{:>8}{:>9}{:>8}{:>10}", "total", c.gifts, c.gift_charms, c.bench, c.free, c.spent_pre, c.spent_in, c.held, c.dishes, c.perfect, c.golden, c.forged_mana);
     let played = r.days.iter().filter(|d| !d.away).count() as f64;
     println!("{:.2} hearts a played day; held ranged {}..{}", c.gifts as f64 / played, r.days.iter().filter(|d| !d.away).map(|d| d.circle.held).min().unwrap_or(0), r.days.iter().map(|d| d.circle.held).max().unwrap_or(0));
 }
