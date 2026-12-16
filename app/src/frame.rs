@@ -124,7 +124,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 me.fill(lines.recall(today)).replace("{answer}", &short)
             });
             let ask = save.can_answer(today) && save.journal_declined != Some(today);
-            let ev = screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
+            let ev = screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
             screens::reunion::bunny(save.reunion.mess);
             evs.extend(screens::focus_run::on_main(save, clock.now).or(ev));
         }
