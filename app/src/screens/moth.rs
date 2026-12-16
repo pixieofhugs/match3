@@ -558,7 +558,10 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
 fn set_art(jw: &Jewels, i: usize, base: Vec2, h: f32, m: f32) {
     let s = &shop::SETS[i];
     chibi::draw_quiet(Art::outfit(s.outfit as usize).unwrap_or_default(), Act::Create, Rect::new(base.x - h * 0.3, base.y - h, h * 0.6, h), WHITE);
-    disc(jw, base + vec2(-h * 0.62, -h * 0.4), h * 0.2, s.record, 0.0, m);
+    for (j, &r) in s.records.iter().enumerate() {
+        let off = j as f32 - (s.records.len() - 1) as f32 / 2.0;
+        disc(jw, base + vec2(-h * (0.62 + 0.05 * off.abs()), -h * 0.4 + off * h * 0.3), h * 0.14, r, 0.0, m);
+    }
     super::barn::decor::picture(s.decor, base + vec2(h * 0.62, -h * 0.55), h * 0.4);
 }
 
@@ -577,7 +580,7 @@ fn sets(kit: &Kit, k: &Mock, save: &Save) {
         } else {
             text(Style::Body.px(14.0 * m).tint(CREAM), "$0.99", k.p(cx, 357.0), 0.5);
             if s.once {
-                super::starlight::rrect_tag(k.r(cx + 14.0, 222.0, 58.0, 20.0), m, "just once");
+                super::starlight::rrect_tag(k.r(cx - 29.0, 372.0, 58.0, 20.0), m, "just once");
             }
         }
         if pick_lantern(k, cx) {
@@ -597,9 +600,15 @@ fn sets(kit: &Kit, k: &Mock, save: &Save) {
     let dim = b.as_ref().map_or(0.0, |b| b.dark);
     let at = chibi::draw_tinted(Art::outfit(s.outfit as usize).unwrap_or_default(), Act::Create, fig, Color::from_vec(WHITE.to_vec().lerp(CONSTELLATION_INK.to_vec(), dim)));
     let bob = if motion::reduced() { 0.0 } else { (now * 1.6).sin() * 4.0 * m };
-    let dc = k.p(62.0, 520.0) + vec2(0.0, bob);
-    jw.glow(dc, 60.0 * m, fade(LAMP, 0.2));
-    disc(jw, dc, 34.0 * m, s.record, if motion::reduced() { 0.0 } else { now * 1.2 }, m);
+    let n = s.records.len();
+    let (rad, mut dc) = (if n > 1 { 26.0 } else { 34.0 } * m, k.p(62.0, 520.0));
+    for (j, &r) in s.records.iter().enumerate() {
+        let off = j as f32 - (n - 1) as f32 / 2.0; // a fan down the left edge
+        let at = k.p(58.0 + 8.0 * off.abs(), 520.0 + off * 66.0) + vec2(0.0, bob);
+        jw.glow(at, rad * 1.8, fade(LAMP, 0.2));
+        disc(jw, at, rad, r, if motion::reduced() { 0.0 } else { now * 1.2 }, m);
+        if off == 0.0 { dc = at; }
+    }
     light(&[k.p(322.0, 395.0), k.p(322.0, 452.0)], 1.0, SILVER, 0.5, m);
     super::barn::decor::picture(s.decor, k.p(322.0, 478.0), 70.0 * m);
     if let (Some(t), Some(b)) = (age, b) {

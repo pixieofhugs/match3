@@ -21,15 +21,16 @@ pub const FIRST_LIGHT: u8 = 6;
 pub struct Set {
     pub name: &'static str,
     pub outfit: u8,
-    pub record: usize,
+    pub records: &'static [usize],
     pub decor: Decor,
     /// The founder's set: a one-time exclusive outfit.
     pub once: bool,
 }
 pub const SETS: [Set; 3] = [
-    Set { name: "first light", outfit: FIRST_LIGHT, record: 10, decor: Decor::Lantern, once: true },
-    Set { name: "rainy day", outfit: 1, record: 5, decor: Decor::Paint, once: false },
-    Set { name: "tea party", outfit: 2, record: 14, decor: Decor::Bunting, once: false },
+    Set { name: "first light", outfit: FIRST_LIGHT, records: &[10, 5, 8], // home, board, focus: one of each type (Molly, #1379)
+    decor: Decor::Lantern, once: true },
+    Set { name: "rainy day", outfit: 1, records: &[5], decor: Decor::Paint, once: false },
+    Set { name: "tea party", outfit: 2, records: &[14], decor: Decor::Bunting, once: false },
 ];
 
 /// Lanterns on his cart at once.
@@ -216,9 +217,9 @@ impl Save {
         if !self.owns_outfit(s.outfit) {
             self.shop.outfits.push(s.outfit);
         }
-        if !self.owns_record(s.record) {
-            self.shop.records.push(s.record);
-            self.records.add(place_of(s.record), s.record);
+        for &r in s.records.iter().filter(|&&r| !self.owns_record(r)).collect::<Vec<_>>() {
+            self.shop.records.push(r);
+            self.records.add(place_of(r), r);
         }
         self.barn.decor.iter_mut().for_each(|d| d[s.decor as usize] = true);
         self.shop.sets.push(i as u8);
@@ -473,12 +474,15 @@ mod tests {
         assert_eq!(s.buy_outfit(FIRST_LIGHT), Err(Lack::NotSold));
         assert!(!Save { shop: Shop { fresh: false, ..Default::default() }, ..Save::new() }.owns_outfit(FIRST_LIGHT), "not even an old save");
         for (i, set) in SETS.iter().enumerate() {
-            assert!(!s.owns_record(set.record));
+            assert!(set.records.iter().all(|&r| !s.owns_record(r)));
             assert_eq!(s.buy_set(i), Ok(()));
-            assert!(s.owns_outfit(set.outfit) && s.owns_record(set.record));
+            assert!(s.owns_outfit(set.outfit) && set.records.iter().all(|&r| s.owns_record(r)));
             assert!(s.barn.decor.iter().all(|d| d[set.decor as usize]));
             assert_eq!(s.buy_set(i), Err(Lack::Owned), "{} only once", set.name);
         }
+        let mut places: Vec<_> = SETS[0].records.iter().map(|&r| place_of(r)).collect();
+        places.sort();
+        assert_eq!(places, [0, 1, 2], "the founder's set has a home, a board and a focus record");
         assert_eq!(s.starshine, 1000, "a set costs no starshine");
         assert_eq!(s.buy_set(SETS.len()), Err(Lack::NotSold));
     }
@@ -487,11 +491,11 @@ mod tests {
     fn every_piece_but_the_founders_outfit_sells_alone() {
         for set in SETS.iter().filter(|s| !s.once) {
             let mut s = Save::new();
-            s.credit_starshine(OUTFIT_PRICE + RECORD_PRICE);
-            assert!(s.buy_outfit(set.outfit).is_ok() && s.buy_record(set.record).is_ok());
+            s.credit_starshine(OUTFIT_PRICE + RECORD_PRICE * 3);
+            assert!(s.buy_outfit(set.outfit).is_ok() && set.records.iter().all(|&r| s.buy_record(r).is_ok()));
         }
         for set in &SETS {
-            assert!(RECORDS.contains(&set.record));
+            assert!(set.records.iter().all(|r| RECORDS.contains(r)));
         }
         assert!(SETS.iter().filter(|s| s.once).all(|s| s.outfit as usize >= OUTFITS));
     }
