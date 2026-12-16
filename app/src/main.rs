@@ -117,7 +117,7 @@ struct Play {
     shown_fill: Vec<f32>,
     totals: Vec<f32>,
     pulse: Vec<f32>,
-    /// The level's mana purse (#1247), banked as each swap's waves are decided; and the finale's spark mana the loop has yet to credit.
+    /// The level's mana purse (#1247), banked as each swap's waves are decided. After the win it also holds the shown spare sparks for display.
     purse: coven_meta::garden::Purse,
     /// The mana pouch (#1247): the purse as its dust is shown landing (each Pop credits its wave), and each orb's landing pulse.
     landed: coven_meta::garden::Purse,
@@ -678,14 +678,14 @@ fn land_motes(pl: &mut Play, targets: &[Vec2], dt: f32, u: f32) {
         }
     }
 }
-/// Where each goal's stardust flies: its socket on the spell's rim, colour goals first, then blockers.
+/// Stardust targets in order: the spell's colour and blocker goal sockets, then the six mana crown sockets.
 fn gauge_targets(pl: &Play, u: f32) -> Vec<Vec2> {
     let hud = Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud;
     let n = pouch_base(pl);
     let m = 540.0 / 390.0 * u;
-    (0..n).map(|k| socket_at(hud, m, k, n)).chain((0..6).map(|c| crown_socket(hud, m, c))).collect() // then the six crown sockets
+    (0..n).map(|k| socket_at(hud, m, k, n)).chain((0..6).map(|c| crown_socket(hud, m, c))).collect()
 }
-/// The dust goal of pouch orb 0: the pouch's orbs come after every colour and blocker socket.
+/// Index of the first mana crown socket in the stardust targets.
 fn pouch_base(pl: &Play) -> usize {
     pl.totals.len() + pl.deal.len()
 }
@@ -700,7 +700,7 @@ fn crown_socket(hud: Vec2, m: f32, colour: usize) -> Vec2 {
     hud + (vec2(SPELL.0, SPELL.1) + Vec2::from_angle(crown_angle(colour)) * CROWN_RADIUS) * m
 }
 
-/// Sends dust in colour `c` from `at` to the pouch; the finale's falls pay nothing, so its dust only shows.
+/// Sends dust in colour `c` from `at` to its crown socket; the finale's falls pay nothing, so its dust only shows.
 fn pouch_dust(pl: &mut Play, at: Vec2, r: f32, c: usize) -> u32 {
     let first = pl.dust.len();
     jewel::burst(at, r, GEMS[c], Some(pouch_base(pl) + c), &mut pl.dust);
@@ -755,7 +755,7 @@ impl Board {
     }
     /// The board screen (#153, #393), from the screen size alone. The board sits Board.png's gap under the HUD
     /// band, keeps a side margin wide enough for the frame's corner sparkles, and the satchel follows the praise
-    /// gap; leftover height splits evenly above the HUD and below the satchel.
+    /// gap. Leftover height splits evenly above the HUD and below the satchel until the crown needs more headroom.
     fn play(sw: f32, sh: f32, w: usize, h: usize) -> PlayLayout {
         let u = sw.min(sh * 0.5625) / 540.0;
         let m = 540.0 / 390.0 * u;

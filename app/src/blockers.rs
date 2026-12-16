@@ -635,9 +635,9 @@ impl Jewels {
     /// Star seed: the pearly seed now has a sleepy face (the clouds' family) that wakes near the
     /// bottom, and its sprout grows a leaf for each row it falls. `fall` is 0 on the top row, 1 on the
     /// bottom row; places with no board pass `SEED_SHOWN`.
-    pub fn star_seed(&self, c: Vec2, h: f32, fall: f32, t: f32, seed: u32) {
+    pub fn star_seed(&self, c: Vec2, h: f32, fall: f32, t: f32, seed: u32, alpha: f32) {
         let awake = ((fall - 0.7) / 0.2).clamp(0.0, 1.0);
-        self.glow(c, h * (1.2 + 0.3 * awake), Color::new(1.0, 0.95, 0.85, 0.4 + 0.2 * awake));
+        self.glow(c, h * (1.2 + 0.3 * awake), Color::new(1.0, 0.95, 0.85, (0.4 + 0.2 * awake) * alpha));
         let body_c = c + vec2(0.0, 0.2 * h);
         let tilt = 0.1 * (t * 0.9 + hash(seed, 1) * TAU).sin();
         let shape: Vec<Vec2> = (0..28).map(|i| {
@@ -647,13 +647,13 @@ impl Jewels {
             body_c + p.rotate(Vec2::from_angle(tilt)) * h
         }).collect();
         let outline: Vec<Vec2> = shape.iter().map(|&p| body_c + (p - body_c) * 1.12).collect();
-        fan(body_c, &outline, ART_OUTLINE);
-        fan(body_c, &shape, Color::new(0.88, 0.84, 0.97, 1.0));
+        fan(body_c, &outline, rgba(ART_OUTLINE, alpha));
+        fan(body_c, &shape, Color::new(0.88, 0.84, 0.97, alpha));
         let inner: Vec<Vec2> = shape.iter().map(|&p| body_c + (p - body_c) * 0.8 - vec2(0.04, 0.06) * h).collect();
-        fan(body_c - vec2(0.04, 0.06) * h, &inner, Color::new(0.98, 0.96, 1.0, 1.0));
-        draw_circle(body_c.x - 0.2 * h, body_c.y - 0.2 * h, 0.06 * h, WHITE);
+        fan(body_c - vec2(0.04, 0.06) * h, &inner, Color::new(0.98, 0.96, 1.0, alpha));
+        draw_circle(body_c.x - 0.2 * h, body_c.y - 0.2 * h, 0.06 * h, rgba(WHITE, alpha));
         // the face, in the clouds' ink: asleep up top, waking and smiling near the bottom
-        let ink = Color::new(0.32, 0.24, 0.46, 1.0);
+        let ink = Color::new(0.32, 0.24, 0.46, alpha);
         let face = body_c + vec2(0.0, 0.06 * h);
         for side in [-1.0f32, 1.0] {
             let e = face + vec2(side * 0.16 * h, 0.0);
@@ -663,9 +663,9 @@ impl Jewels {
                 // open, with a blink now and then
                 let blink = keys(clock(t, seed, 5, 3.5, 2.0), &[(0.0, 1.0), (0.92, 1.0), (0.95, 0.15), (1.0, 1.0)]);
                 fan(e, &ellipse(e, 0.07 * h, 0.09 * h * blink, 0.0, 14), ink);
-                draw_circle(e.x - 0.022 * h, e.y - 0.03 * h * blink, 0.028 * h, WHITE);
+                draw_circle(e.x - 0.022 * h, e.y - 0.03 * h * blink, 0.028 * h, rgba(WHITE, alpha));
             }
-            draw_circle(face.x + side * 0.27 * h, face.y + 0.09 * h, 0.055 * h, Color::new(1.0, 0.6, 0.78, 0.45));
+            draw_circle(face.x + side * 0.27 * h, face.y + 0.09 * h, 0.055 * h, Color::new(1.0, 0.6, 0.78, 0.45 * alpha));
         }
         let smile = 0.05 * h + 0.03 * h * awake;
         polyline(&arc(face + vec2(0.0, 0.08 * h), smile, 0.2 * PI, 0.8 * PI), h * 0.035, ink);
@@ -675,18 +675,18 @@ impl Jewels {
         let len = (0.22 + 0.3 * fall) * h;
         let dir = Vec2::from_angle(-PI / 2.0 + sway * 0.5);
         let tip = base + dir * len;
-        draw_line(base.x, base.y, tip.x, tip.y, h * 0.065, Color::new(0.8, 1.0, 0.9, 1.0));
+        draw_line(base.x, base.y, tip.x, tip.y, h * 0.065, Color::new(0.8, 1.0, 0.9, alpha));
         let leaves = 1 + (fall * 4.0).round() as usize;
         for k in 0..leaves {
             let sgn = if k % 2 == 0 { -1.0 } else { 1.0 };
             let at = base + dir * len * (0.3 + 0.6 * k as f32 / leaves.max(2) as f32);
             let lc = at + vec2(sgn * 0.12, -0.02) * h;
             let size = 1.0 - 0.12 * k as f32;
-            fan(lc, &ellipse(lc, 0.14 * h * size, 0.065 * h * size, sgn * -0.5 + sway * 0.5, 12), Color::new(0.78, 0.98, 0.88, 1.0));
+            fan(lc, &ellipse(lc, 0.14 * h * size, 0.065 * h * size, sgn * -0.5 + sway * 0.5, 12), Color::new(0.78, 0.98, 0.88, alpha));
         }
         let tw = twinkle(t, seed, 7);
-        self.glow(tip, h * (0.45 + 0.3 * tw + 0.2 * awake), Color::new(1.0, 0.95, 0.7, 0.8));
-        sparkle(tip, h * (0.26 + 0.12 * tw + 0.08 * awake), 45.0 * tw, WHITE);
+        self.glow(tip, h * (0.45 + 0.3 * tw + 0.2 * awake), Color::new(1.0, 0.95, 0.7, 0.8 * alpha));
+        sparkle(tip, h * (0.26 + 0.12 * tw + 0.08 * awake), 45.0 * tw, rgba(WHITE, alpha));
     }
 }
 

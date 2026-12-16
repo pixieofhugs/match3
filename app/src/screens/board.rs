@@ -11,7 +11,7 @@ pub(crate) fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, fall: f32, no
             jw.power(k, g, p, r, now, id, pose);
             jw.draw(g, p, r, now, id, pose);
         }
-        Cell::Seed => jw.star_seed(p, r * 1.3, fall, now, id),
+        Cell::Seed => jw.star_seed(p, r * 1.3, fall, now, id, pose.alpha),
         Cell::Ribbon(g) => {
             jw.draw(g, p, r, now, id, pose);
             jw.ribbon(p, r * 1.15, now, id);
@@ -22,8 +22,8 @@ pub(crate) fn draw_piece(jw: &Jewels, cell: Cell, p: Vec2, r: f32, fall: f32, no
 
 /// Refill gems start rows above the board (#1338): invisible with their centre on or above the top edge,
 /// fully there once it reaches the top row's own centre, so nothing hangs over the HUD.
-pub(crate) fn above_board_fade(centre_below_top: f32, cs: f32) -> f32 {
-    (centre_below_top / (0.5 * cs)).clamp(0.0, 1.0)
+fn fall_visibility(centre_below_top: f32, cs: f32) -> Option<f32> {
+    (centre_below_top > 0.0).then(|| (centre_below_top / (0.5 * cs)).min(1.0))
 }
 
 pub(crate) fn ease(t: f32) -> f32 {
@@ -101,11 +101,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
             if drawn(*c) {
                 let (offset, mut pose) = gravity::sample(paths.offsets[i], pl.t, paths.shuffle, motion::reduced());
                 let at = b.center(i) + offset * b.cs;
-                let fade = above_board_fade(at.y - b.o.y, b.cs);
-                // star seeds draw without a Pose, so alpha alone would leave them over the HUD
-                if fade == 0.0 {
-                    continue;
-                }
+                let Some(fade) = fall_visibility(at.y - b.o.y, b.cs) else { continue };
                 pose.alpha *= fade;
                 draw_piece(jw, *c, at, r, fall(b, at, s.after.len()), now, ids[i], pose);
             }
@@ -316,16 +312,17 @@ mod tests {
             for frame in 0..=30 {
                 let (off, _) = gravity::sample(ps.offsets[i], frame as f32 * 0.01, ps.shuffle, false);
                 let y = ((i / w) as f32 + 0.5 + off.y) * cs;
-                let a = above_board_fade(y, cs);
-                assert!(a == 0.0 || y > 0.0, "cell {i} frame {frame}: drawn at y {y}");
+                let a = fall_visibility(y, cs);
+                assert_eq!(a.is_some(), y > 0.0, "cell {i} frame {frame}: drawn at y {y}");
                 if frame == 30 {
-                    assert_eq!(a, 1.0, "settled gems are opaque");
+                    assert_eq!(a, Some(1.0), "settled gems are opaque");
                 }
             }
         }
         let (seed_start, _) = gravity::sample(ps.offsets[0], 0.0, ps.shuffle, false);
         assert_eq!(step.after[0], coven_core::Cell::Seed);
-        assert_eq!(above_board_fade((0.5 + seed_start.y) * cs, cs), 0.0, "the seed starts hidden, so draw skips it");
-        assert_eq!(above_board_fade(-3.0 * cs, cs), 0.0);
+        assert_eq!(fall_visibility((0.5 + seed_start.y) * cs, cs), None, "the seed starts hidden, so draw skips it");
+        assert_eq!(fall_visibility(0.0, cs), None);
+        assert_eq!(fall_visibility(0.25 * cs, cs), Some(0.5));
     }
 }

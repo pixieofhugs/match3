@@ -268,7 +268,7 @@ impl Jewels {
                 // the awake seed gives a little hop, its star pops off and arcs to the goal chip, trailing leaves of light
                 let hop = (p / 0.2).min(1.0);
                 if al[3] > 0.01 {
-                    self.star_seed(c - vec2(0.0, 0.45 * h * (hop * PI).sin()), h * 0.9 * al[3], 1.0, p * 0.9, seed);
+                    self.star_seed(c - vec2(0.0, 0.45 * h * (hop * PI).sin()), h * 0.9 * al[3], 1.0, p * 0.9, seed, 1.0);
                 }
                 let f = keys(p, &[(0.0, 0.0), (0.2, 0.0), (1.0, 1.0)]);
                 let ps = ((p - 0.12) / 0.4).clamp(0.0, 1.0);

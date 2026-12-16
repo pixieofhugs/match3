@@ -279,14 +279,14 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
     }
 }
 
-/// `next` while a focus session may be running: during focus the match-3 is locked, so Play
-/// (Main's Play locket, FocusDone, first launch's Cast) stays put and the Focus locket goes back to the running session.
-/// The locket always opens FocusSetup; an unbroken seal is reached by its own dot (`OpenSeal`, #259).
 /// The screens whose Play plate the break after the cast keeps shut (#1360: the Caves' purple plate too).
 pub fn shuts_on_break(screen: Screen) -> bool {
     matches!(screen, Screen::Main | Screen::FocusDone | Screen::KitchenPlace | Screen::CavesPlace)
 }
 
+/// `next` while a focus session may be running: during focus the match-3 is locked, so Play
+/// (Main's Play locket, FocusDone, first launch's Cast) stays put and the Focus locket goes back to the running session.
+/// The locket always opens FocusSetup; an unbroken seal is reached by its own dot (`OpenSeal`, #259).
 /// `resting` is the break after the cast (#301): the board stays shut until the welcome-back spell, never a Play tap.
 pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, resting: bool) -> (Screen, Vec<Effect>) {
     match (screen, event, play_locked) {
@@ -300,8 +300,9 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, res
 
 /// Whether the welcome-back level is over: LevelStart's Back leaves the board unplayed,
 /// and a new focus session starts fresh (#798). A `touched` board left from LevelStart is still the gift, kept for Resume.
-pub fn gift_ends(from: Screen, to: Screen, touched: bool) -> bool {
-    matches!((from, to), (Screen::FocusSetup, Screen::FocusRun)) || (from, to, touched) == (Screen::LevelStart, Screen::Main, false)
+pub fn gift_ends(from: Screen, to: Screen, touched: bool, openers: &[Screen]) -> bool {
+    (from, to) == (Screen::FocusSetup, Screen::FocusRun)
+        || (from == Screen::LevelStart && !touched && to == crate::screens::garden::back_to(openers, from, next(from, Event::Back, false).0))
 }
 
 /// What Android's system back does on `screen`: the board pauses, Pause resumes, Win goes home like its castle locket, the other level-end popups go to the garden,
@@ -957,8 +958,14 @@ mod tests {
         assert_eq!(route(Main, OpenLevel, false, on_break, true), (Main, vec![]));
         assert_eq!(route(BreakOver, OpenLevel, false, on_break, true), (LevelStart, vec![]));
         assert_eq!(route(Main, OpenFocus, false, on_break, true), (FocusSetup, vec![]));
-        assert!(gift_ends(LevelStart, Main, false) && gift_ends(FocusSetup, FocusRun, true) && !gift_ends(LevelStart, Play, false));
-        assert!(!gift_ends(LevelStart, Main, true)); // a played gift board kept from Pause → Garden → Play stays free
+        assert!(gift_ends(FocusSetup, FocusRun, true, &[]));
+        for (openers, page) in [(&[][..], Main), (&[KitchenPlace][..], KitchenPlace)] {
+            assert!(gift_ends(LevelStart, page, false, openers));
+            assert!(!gift_ends(LevelStart, page, true, openers), "a touched board stays free on Resume");
+        }
+        for kept in [LevelStart, Play, Pause, BreakOver, Reunion, Home] {
+            assert!(!gift_ends(LevelStart, kept, false, &[KitchenPlace]));
+        }
     }
 
     #[test]

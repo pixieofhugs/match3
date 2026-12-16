@@ -252,8 +252,8 @@ fn switches() -> [bool; 3] {
 }
 
 impl Save {
-    /// A level won: the garden pays the `purse` (its spare sparks too) and the kingdom steps on. Its `moves_left` were never drawn
-    /// (each swap drew its own), so they stay in the bank (#853). Returns the garden's pay.
+    /// A level won: the garden pays the matched mana in `purse` and the kingdom steps on. The caller credits the spare sparks separately.
+    /// Each swap drew its own move, so `moves_left` stays in the bank (#853). Returns the seed and matched mana.
     pub fn level_won(&mut self, idx: usize, purse: &garden::Purse, roll: u64, moves_left: u32, hard: bool) -> (garden::Species, [u32; 6]) {
         self.level_won_par(idx, purse, roll, hard, par::beaten(idx + 1, moves_left))
     }

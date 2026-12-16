@@ -125,7 +125,7 @@ pub(crate) fn draw_tile(jw: &Jewels, l: &Level, i: usize, c: Vec2, h: f32, t: f3
     let above = (1..=y).take_while(|&k| l.tiles[i - k * l.w] == 'T').count();
     match l.tiles[i] {
         '1'..='3' => jw.cloud(c, h, l.tiles[i] as u8 - b'0', t, seed),
-        '*' => jw.star_seed(c, h * 0.9, blockers::SEED_SHOWN, t, seed),
+        '*' => jw.star_seed(c, h * 0.9, blockers::SEED_SHOWN, t, seed, 1.0),
         '&' => {
             jw.draw((seed % l.colors as u32) as u8, c, h * 0.68, t, seed, Pose::default());
             jw.ribbon(c, h, t, seed);
