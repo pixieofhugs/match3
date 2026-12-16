@@ -1018,6 +1018,13 @@ impl TextField {
     }
 }
 
+/// The charms of the active journey that glow (#1470), by name; main sets it each frame so every `BodyLocket` can look.
+static GLOWING: Local<Vec<String>> = Local::new(Vec::new());
+
+pub fn set_glow(names: Vec<String>) {
+    GLOWING.set(names);
+}
+
 /// How a body charm's locket is lit (#301): suggested glows in its colour, done is gold, idle is silver at 0.7.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Lit {
@@ -1065,6 +1072,11 @@ impl<'a> BodyLocket<'a> {
         let (c, r) = (*c, *r * State::Normal.scale(*c));
         if let Some(h) = hook {
             draw_line(h.x, h.y, c.x, c.y - r, 1.0 * m, fade(SILVER, 0.6));
+        }
+        if GLOWING.with_borrow(|g| g.contains(&charm.name)) {
+            // a journey's joined charm: a soft star-gold halo that breathes, each on its own clock
+            let breath = 0.5 + 0.5 * (t * 1.8 + c.x * 0.05).sin();
+            jw.glow(c, r * (2.6 + 0.4 * breath), fade(GLOW_GOLD, 0.5 + 0.25 * breath));
         }
         let gem = charm.gem as usize % 6;
         let (glow, col, a) = match lit {

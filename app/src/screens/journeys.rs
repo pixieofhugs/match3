@@ -278,6 +278,16 @@ impl Figure {
     }
 }
 
+/// Where step star `k` of `j`'s figure sits when drawn into `b`.
+pub fn star_at(j: Journey, b: Rect, k: usize) -> Vec2 {
+    vec2(b.x, b.y) + shape(j, plan(j).0[k]) * vec2(b.w, b.h)
+}
+
+/// `j`'s figure's own proportions.
+pub fn plan_size(j: Journey) -> (f32, f32) {
+    plan(j).4
+}
+
 /// Draws `j`'s figure small in a square around `c`, as Main's locket icon (the active journey's picture).
 pub fn icon(jw: &Jewels, b: &BodyCharms, j: Journey, c: Vec2, size: f32, t: f32) {
     let (mode, lit) = status(b, j);

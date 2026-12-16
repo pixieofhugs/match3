@@ -290,13 +290,19 @@ pub struct Journeys {
     offered_day: Option<u64>,
     /// Graduated charms: habits now, off the garland and unpaid.
     pub learned: Vec<BodyCharm>,
+    /// A journey that just ended: the next FocusDone shows its constellation completing, then clears this (#1470).
+    pub ending: Option<Journey>,
+    /// A journey's first ending, waiting for Main to settle its constellation into the sky (#1480 builds that side).
+    pub pending_settle: Option<Journey>,
+    /// The day Bumbleina last spoke about the journey, so she does it at most once a day.
+    encouraged: Option<u64>,
 }
 
 impl Default for Journeys {
     /// Body is active with water joined, so an old save is offered "eat something" next, never a repeat.
     fn default() -> Journeys {
         let body = Active { journey: Journey::Body, charms_joined: 1, spell_done: false, last_step_day: 0, vowed: false };
-        Journeys { active: Some(body), paused: vec![], done: vec![], rest_until: None, offered_day: None, learned: vec![] }
+        Journeys { active: Some(body), paused: vec![], done: vec![], rest_until: None, offered_day: None, learned: vec![], ending: None, pending_settle: None, encouraged: None }
     }
 }
 
@@ -380,10 +386,46 @@ impl BodyCharms {
     fn end_if_due(&mut self) {
         let Some(a) = self.journeys.active.filter(|a| a.charms_joined >= STEPS && self.stepped(a.last_step_day)) else { return };
         self.journeys.active = None;
+        self.journeys.ending = Some(a.journey);
         match self.journeys.done.iter_mut().find(|d| d.0 == a.journey) {
-            Some(d) => d.1 = d.1.saturating_add(1),
-            None => self.journeys.done.push((a.journey, 1)),
+            Some(d) => d.1 = d.1.saturating_add(1), // walking it again: the completion replays, no new keepsake
+            None => {
+                self.journeys.done.push((a.journey, 1));
+                self.journeys.pending_settle = Some(a.journey);
+            }
         }
+    }
+
+    /// The garland charms that glow now, by name (what `BodyLocket` lights).
+    pub fn glow_names(&self) -> Vec<String> {
+        self.garland.iter().filter(|c| self.glowing(c)).map(|c| c.name.clone()).collect()
+    }
+
+    /// `charms` with the glowing ones first, the rest keeping their order.
+    pub fn glow_first(&self, mut charms: Vec<BodyCharm>) -> Vec<BodyCharm> {
+        charms.sort_by_key(|c| !self.glowing(c));
+        charms
+    }
+
+    /// The first open journey she could walk next (its moon reached, not done, not resting): the card FocusDone offers.
+    pub fn next_open(&self, level: u32) -> Option<Journey> {
+        let js = &self.journeys;
+        JOURNEYS.into_iter().find(|&j| j.moon() <= level && js.done.iter().all(|d| d.0 != j) && js.paused.iter().all(|p| p.journey != j) && js.active.is_none_or(|a| a.journey != j))
+    }
+
+    /// Bumbleina's one line a day about the active journey, tied to the step she is on and never a guilt (#1470); None
+    /// once she has said it today. The caller holds the line for the rest of the break.
+    pub fn encourage(&mut self, day: u64) -> Option<&'static str> {
+        let a = self.journeys.active.filter(|_| self.journeys.encouraged != Some(day))?;
+        self.journeys.encouraged = Some(day);
+        let lit = 1 + a.spell_done as usize + a.charms_joined as usize;
+        Some(match 5usize.saturating_sub(lit) {
+            0 => "your last star is near ✨",
+            1 => "one more star ✨",
+            2 => "two more stars ✨",
+            3 => "three more stars ✨",
+            _ => "four more stars ✨",
+        })
     }
 
     /// How many times `name` was logged today.
@@ -839,6 +881,9 @@ mod journey_tests {
         assert!(c.journeys.active.is_none() && c.journeys.done == [(Journey::Body, 1)]);
         assert!(c.garland.iter().any(|g| g.name == "stretch"), "its charms stay");
         assert!(!c.glowing(&water), "and stop glowing");
+        assert_eq!((c.journeys.ending, c.journeys.pending_settle), (Some(Journey::Body), Some(Journey::Body)), "the completion and the settle wait");
+        c.journeys.ending = None;
+        c.journeys.pending_settle = None;
         assert_eq!(c.begin(Journey::Body, on(8), None).unwrap().name, "water", "walk again: stars re-light");
         assert_eq!(c.journeys.active.unwrap().charms_joined, 1);
         for i in 9..12 {
@@ -850,6 +895,20 @@ mod journey_tests {
             c.log(&water, T0 + i * DAY, 0, &mut [0; 6]);
         }
         assert_eq!(c.journeys.done, [(Journey::Body, 2)], "times counts the walks");
+        assert_eq!((c.journeys.ending, c.journeys.pending_settle), (Some(Journey::Body), None), "a re-walk replays the completion, no new keepsake");
+    }
+
+    #[test]
+    fn glowing_charms_lead_and_encouragement_comes_once_a_day() {
+        let mut c = BodyCharms::default(); // Body active: water glows
+        let list = c.garland.iter().rev().cloned().collect::<Vec<_>>();
+        assert_eq!(c.glow_first(list)[0].name, "water");
+        assert_eq!(c.glow_names(), ["water"]);
+        assert_eq!(c.encourage(5), Some("three more stars ✨"));
+        assert_eq!(c.encourage(5), None, "once a day");
+        assert!(c.encourage(6).is_some());
+        c.journeys.active = None;
+        assert_eq!(c.encourage(7), None, "no journey, no line");
     }
 
     #[test]
