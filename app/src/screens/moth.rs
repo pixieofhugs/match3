@@ -5,7 +5,7 @@
 //! here 3 nights and away 2 (`coven_meta::shop`); this screen draws only while he is here.
 //! Desktop testing: `SIGILS_SCREEN=moth SIGILS_MOTH=n` (n starshine), then `SIGILS_TAPS`; `SIGILS_DAY` moves the day.
 use super::*;
-use super::records::{disc, record, sleeve};
+use super::records::{disc, jacket, record, sleeve, sleeve_rect};
 use super::wardrobe::OUTFITS;
 use crate::chibi::{self, Act, Art};
 use crate::ui::frame::{outline, rrect_points};
@@ -31,11 +31,11 @@ const TASTE_S: f64 = 30.0;
 
 /// The music track being tasted, until its 30 s are up or she leaves; main plays it in place of the game's music.
 pub fn listening() -> Option<usize> {
-    tasting(get_time())
+    tasting(get_time()).map(|(track, _)| track)
 }
 
-fn tasting(now: f64) -> Option<usize> {
-    TASTE.get().filter(|&(_, since)| now - since < TASTE_S).map(|(track, _)| track)
+fn tasting(now: f64) -> Option<(usize, f64)> {
+    TASTE.get().filter(|&(_, since)| now - since < TASTE_S)
 }
 
 /// Puts outfit `i` on her, as the wardrobe does (the caller saves).
@@ -86,21 +86,40 @@ fn lantern(jw: &Jewels, c: Vec2, top: f32, on: bool, m: f32) {
     }
 }
 
+const SLIDE_END: f32 = 0.28;
+const DROP_END: f32 = 0.86;
+
+/// The vinyl first clears the right edge of its sleeve, then falls onto the platter.
+fn preview_pos(cover: Rect, platter: Vec2, age: f32, calm: bool) -> (Vec2, f32) {
+    if calm || age >= DROP_END { return (platter, 1.0); }
+    let start = vec2(cover.right() - cover.h * 0.175, cover.center().y);
+    let free = vec2(cover.right() + cover.h * 0.46, start.y);
+    if age < SLIDE_END { return (start.lerp(free, ease(age / SLIDE_END)), 0.0); }
+    let t = ease((age - SLIDE_END) / (DROP_END - SLIDE_END));
+    // Drift over to the player before descending past the moth’s speech cloud.
+    (vec2(platter.x + (free.x - platter.x) * (1.0 - t).powi(4), free.y + (platter.y - free.y) * t * t), t)
+}
+
 /// The cart's own little record player, beside her: its platter, and the tasted record spinning on it.
-fn cart_player(jw: &Jewels, k: &Mock, track: Option<usize>, now: f32) {
+fn cart_player(jw: &Jewels, k: &Mock, preview: Option<(usize, f32, Rect)>, now: f32) {
     let m = k.m;
     let r = k.r(24.0, 566.0, 84.0, 58.0);
     let pts = rrect_points(r, 10.0 * m);
     light(&pts.iter().copied().chain(pts.first().copied()).collect::<Vec<_>>(), 1.0, SILVER, 0.7, m);
     let (c, dr) = (vec2(r.x + 34.0 * m, r.center().y), 21.0 * m);
-    match track {
-        Some(t) => disc(jw, c, dr, t, now * 1.8, m),
-        None => {
-            light(&arc(c, dr, dr, 0.0, TAU, 20), 1.0, SILVER, 0.5, m);
-        }
-    }
+    light(&arc(c, dr, dr, 0.0, TAU, 20), 1.0, SILVER, 0.5, m);
+    let landed = preview.is_some_and(|(track, age, cover)| {
+        let (pos, progress) = preview_pos(cover, c, age, motion::reduced());
+        let r = cover.h * 0.46 * (1.0 - progress) + dr * progress;
+        let spin = if motion::reduced() { 0.0 } else { (age - DROP_END).max(0.0) * 1.8 };
+        if progress < 1.0 { jw.glow(pos, r * 1.6, fade(LAMP, 0.2)); }
+        disc(jw, pos, r, track, spin, m);
+        let (_, _, pic, gem) = record(track);
+        jacket(jw, cover, 1.3, 1.0, (pic, gem), true, m);
+        progress >= 1.0
+    });
     light(&[vec2(r.right() - 12.0 * m, r.y + 8.0 * m), vec2(r.right() - 12.0 * m, r.center().y), c + vec2(dr * 0.9, -dr * 0.2)], 1.0, SILVER, 0.7, m);
-    if track.is_some() {
+    if landed {
         for j in 0..3 {
             let u = (now * 0.5 + j as f32 / 3.0) % 1.0;
             icon::draw(Icon::Music, vec2(r.center().x + (u * 7.0 + j as f32).sin() * 8.0 * m, r.y - 6.0 * m - 40.0 * m * u), 14.0 * m, fade(LAMP, (1.0 - u) * 0.8));
@@ -161,6 +180,8 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
     let stock: Vec<usize> = if tab == 0 { shop::outfit_stock(shop::visit_no(day)).to_vec() } else { shop::record_stock(shop::visit_no(day)).to_vec() };
     let picked = TRY.get();
     let owns = |it: usize| if tab == 0 { save.owns_outfit(it as u8) } else { save.owns_record(it) };
+    let taste = tasting(get_time());
+    let mut preview = None;
     for (i, &it) in stock.iter().enumerate() {
         let (cx, on) = (81.0 + i as f32 * 114.0, picked == Some(it));
         let c = k.p(cx, 182.0);
@@ -170,7 +191,12 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         } else {
             light(&[vec2(c.x, k.p(0.0, 86.0).y), c - vec2(0.0, 36.0 * m)], 1.0, SILVER, 0.5, m);
             jw.glow(c, 60.0 * m, fade(LAMP, if on { 0.3 } else { 0.08 }));
-            sleeve(jw, c - vec2(6.0 * m, 0.0), 1.3, 1.0, it, on, m);
+            let pocket = c - vec2(6.0 * m, 0.0);
+            if let Some((_, since)) = taste.filter(|&(track, _)| track == it) {
+                preview = Some((it, (get_time() - since) as f32, sleeve_rect(pocket, 1.3, m)));
+            } else {
+                sleeve(jw, pocket, 1.3, 1.0, it, on, m);
+            }
         }
         if owns(it) {
             text(Style::Label.px(14.0 * m).tint(OK_GREEN), "yours", k.p(cx, 252.0), 0.5);
@@ -219,9 +245,8 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         outline(&rrect_points(Rect::new(c.x - w / 2.0, c.y - 11.0 * m, w, 22.0 * m), 11.0 * m), 1.4 * m, LAMP);
         text_mid(pen, label, c, 0.5);
     }
-    let tasting = listening();
     if tab == 1 {
-        cart_player(jw, &k, tasting, now);
+        cart_player(jw, &k, preview, now);
     }
     let face = vec2(fig.center().x, fig.y + fig.h * 0.28);
     if let Some((t0, _)) = bought.filter(|b| ((get_time() - b.0) as f32) < BURST) {
@@ -319,10 +344,26 @@ mod tests {
     }
 
     #[test]
+    fn the_disc_clears_its_sleeve_then_lands_at_the_spindle() {
+        let _serial = crate::ui::local::serial();
+        let platter = vec2(58.0, 595.0);
+        for x in [81.0, 195.0, 309.0] {
+            let cover = sleeve_rect(vec2(x - 6.0, 182.0), 1.3, 1.0);
+            assert!(cover.contains(preview_pos(cover, platter, 0.0, false).0));
+            let (free, progress) = preview_pos(cover, platter, SLIDE_END, false);
+            assert!(free.x >= cover.right() + cover.h * 0.46 && free.y == cover.center().y && progress == 0.0);
+            let (dropping, progress) = preview_pos(cover, platter, 0.6, false);
+            assert!(dropping.y > free.y && dropping.y < platter.y && (0.0..1.0).contains(&progress));
+            assert_eq!(preview_pos(cover, platter, DROP_END, false), (platter, 1.0));
+            assert_eq!(preview_pos(cover, platter, 0.0, true), (platter, 1.0));
+        }
+    }
+
+    #[test]
     fn a_taste_lasts_thirty_seconds() {
         let _serial = crate::ui::local::serial();
         TASTE.set(Some((12, 100.0)));
-        assert_eq!(tasting(129.0), Some(12));
+        assert_eq!(tasting(129.0), Some((12, 100.0)));
         assert_eq!(tasting(130.0), None, "the game's music comes back");
         TASTE.set(None);
     }

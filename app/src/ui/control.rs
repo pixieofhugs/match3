@@ -126,6 +126,8 @@ struct Verdict {
 // A hit may act on press or on lift; retain its claim across the intervening frames.
 static CLAIMED: Local<bool> = Local::new(false);
 
+/// Call when a raw `pressed()` or `tap_now()` hit test handles input outside a kit control, so the
+/// release is counted as handled even when the action stays on this screen.
 pub(crate) fn claim_press() {
     CLAIMED.set(true);
 }
@@ -303,8 +305,8 @@ pub fn header(jw: &Jewels, k: &Mock, title: &str, back: bool, counter: Option<(u
     tap
 }
 
-/// The starshine chip (#444): a pill under the header's mana count showing the balance `shown` beside the shard, faded to
-/// `a`, with a one-off `glow` (0 to 1) as it settles. It is up only where starshine is earned or spent, never a HUD.
+/// The starshine chip (#444): the shop balance beside its shard on a pill, faded to
+/// `a`, with a one-off `glow` (0 to 1) as it settles. It appears where purchases happen. Returns its rect for balance taps.
 pub fn starshine_chip(jw: &Jewels, c: Vec2, m: f32, shown: u32, glow: f32, a: f32) -> Rect {
     let r = Rect::new(c.x - 48.0 * m, c.y - 13.0 * m, 96.0 * m, 26.0 * m);
     if glow > 0.0 {

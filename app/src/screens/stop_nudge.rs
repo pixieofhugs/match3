@@ -1,17 +1,6 @@
 //! "I'm getting sleepy" (#107): after a long play stretch, a level end asks whether to focus together. Drawn in place of
-//! Win's or OutOfMoves' popup, so it never interrupts a level. Also the played/focused-today line.
+//! Win's or OutOfMoves' popup, so it never interrupts a level.
 use super::*;
-use coven_meta::today::Today;
-
-fn mins(n: u32) -> String {
-    if n < 60 { format!("{n} min") } else { format!("{} h {} min", n / 60, n % 60) }
-}
-
-/// Said plainly, never as a score.
-pub fn figures(t: &Today) -> String {
-    format!("focused today {} · played today {}", mins(t.focused_min()), mins(t.played_min()))
-}
-
 /// Whether arriving at `to` raises the nudge. A due card (BreakOver) already offers play or focus once, so the nudge
 /// waits until no card is due rather than asking twice.
 pub fn shows(to: Screen, card: Option<Screen>, due: bool) -> bool {
@@ -37,12 +26,6 @@ pub fn draw(jw: &Jewels, bee: crate::chibi::Art) -> Option<bool> {
         return Some(true);
     }
     more.tapped.then_some(false)
-}
-
-/// Main's one small calm line, on the vanity top under the lockets.
-pub fn main_line(t: &Today) {
-    let k = Mock::new();
-    text(Style::Caption.px(12.0 * k.m).tint(LABEL), &figures(t), vec2(k.p(195.0, 0.0).x, k.p(0.0, 836.0).y), 0.5);
 }
 
 #[cfg(test)]

@@ -140,6 +140,8 @@ pub const CONSTELLATION_INK: Color = Color::new(0.09, 0.07, 0.26, 0.92);
 pub const SPARK_BLUE: Color = Color::new(0.75, 0.88, 1.0, 1.0);
 pub const STAR_BLUE: Color = Color::new(0.72, 0.82, 1.0, 1.0);
 pub const ORB_HALO: Color = Color::new(0.8, 0.92, 1.0, 1.0);
+pub const DAWN_PEACH: Color = hex(0xffaf8c);
+pub const DAWN_PINK: Color = hex(0xeb87c8);
 pub const GLOW_DAWN: Color = Color::new(0.95, 0.7, 0.55, 1.0);
 pub const GLOW_SUN: Color = Color::new(0.95, 0.83, 0.42, 1.0);
 

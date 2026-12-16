@@ -8,6 +8,26 @@ pub(crate) fn way_home_lines() -> [String; 2] {
     ["the way home".to_string(), "each challenge you win is a step closer".to_string()]
 }
 
+/// Played minutes raise a dawn behind her, up to three fifths of the sky after two hours.
+fn dawn(played: u32) {
+    let (since, leaving) = ui::motion::arrival();
+    let rise = if leaving { 1.0 } else { ui::light::ease(since / 0.7) };
+    let (w, h) = (screen_width(), screen_height());
+    let height = h * 0.6 * (played.min(120) as f32 / 120.0) * rise;
+    if height <= 0.0 { return; }
+    let edge = |t| {
+        let e = ui::light::ease(t);
+        (h - height * t, mix(DAWN_PEACH, DAWN_PINK, e).with_alpha(0.59 * (1.0 - e).powf(1.6)))
+    };
+    // Adjacent edges share vertex colours, so the fade stays continuous on every screen size.
+    let mut bottom = edge(0.0);
+    for i in 1..=12 {
+        let top = edge(i as f32 / 12.0);
+        quad(vec2(0.0, bottom.0), vec2(w, bottom.0), vec2(w, top.0), vec2(0.0, top.0), bottom.1, top.1);
+        bottom = top;
+    }
+}
+
 /// Main shows the player's level, move bank, kingdom progress (wins and total levels) and the level to play.
 /// Tapping Bumbleina opens the wardrobe once it wakes on the Isle. Until then it makes her giggle.
 /// Her wish and journal sit beside her. Focus, Isle and Charms orbit Play as they wake.
@@ -18,6 +38,7 @@ pub(crate) fn way_home_lines() -> [String; 2] {
 pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, art: [&crate::plants::Plants; 3], wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
+    dawn(save.today.played_min());
     let mut ev = None;
     let woken = |w: Wake| wake::woken(save, w);
     let line = wake.and_then(Wake::line);
@@ -157,15 +178,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 
     stage::part(3, k.r(8.0, 500.0, 374.0, 340.0));
 
-    // the vanity top, and over it the Play locket with Focus, Isle and Charms on its orbit
-    let ty = 812.0;
-    let (t0, t1) = (k.p(8.0, ty), k.p(382.0, ty));
-    jw.glow((t0 + t1) / 2.0, 200.0 * m, GLOW_LAVENDER.with_alpha(0.1));
-    draw_rectangle(t0.x, t0.y, t1.x - t0.x, 10.0 * m, TAG_INK);
-    draw_rectangle(t0.x, t0.y + 10.0 * m, t1.x - t0.x, k.p(0.0, 900.0).y - t0.y, NIGHT_FACE);
-    jewel::silver_line(t0, t1, 3.0 * m);
-    jewel::silver_line(k.p(8.0, ty + 10.0), k.p(382.0, ty + 10.0), 1.0 * m);
-
+    // Play and the smaller lockets on its orbit.
     let pc = k.p(MAIN_PLAY.x, MAIN_PLAY.y);
     let orbit: Vec<Vec2> = (0..120).map(|i| pc + Vec2::from_angle(i as f32 * TAU / 120.0 + now * 0.02) * MAIN_ORBIT * m).collect();
     dotted_ring(&orbit, 5.0 * m, 0.8 * m, fade(SILVER, 0.28));
@@ -191,7 +204,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
             ev = Some(Event::OpenIsle);
         }
         for w in [Wake::Garden, Wake::House, Wake::Caves] { point(w, isle); }
-        if isle_ready {
+        if isle_ready && step == Step::Play {
             screens::notify_dot(jw, isle + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
         }
     }

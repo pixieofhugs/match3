@@ -4,7 +4,7 @@ use super::hud::goal_items;
 
 /// "OutOfMoves" (#363): the spell as far as it got under three sleepy gloom clouds, and Bumbleina saying it's okay.
 /// No "+5 moves" offer: there is no continue in the personal mode.
-pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub(crate) fn draw(pl: &Play, paid: [u32; 6], garden_visited: bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     scrim(jw, &k);
@@ -42,10 +42,15 @@ pub(crate) fn draw(pl: &Play, paid: [u32; 6], jw: &Jewels, bee: crate::chibi::Ar
     stage::part(7, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     // taps sleep for a moment so the last swipe can't skip past the popup
     let quiet = pl.end_t < 0.7;
-    let garden = control::asleep(quiet, || Charm::new(CharmKind::Leaf, gp(0.5), 26.0 * m, "garden").draw(jw));
-    let again = k.r(36.0, 700.0, 318.0, 62.0);
-    stage::part(8, again);
-    let again = control::asleep(quiet, || Plate::new(again, "try again", Gem::VIOLET).draw(jw));
+    let (primary, primary_label, gem, secondary, secondary_label, kind) = if garden_visited {
+        (Event::TryAgain, "try again", Gem::VIOLET, Event::Garden, "garden", CharmKind::Leaf)
+    } else {
+        (Event::Garden, "garden", Gem::MINT, Event::TryAgain, "try again", CharmKind::Wand)
+    };
+    let charm = control::asleep(quiet, || Charm::new(kind, gp(0.5), 26.0 * m, secondary_label).draw(jw));
+    let plate = k.r(36.0, 700.0, 318.0, 62.0);
+    stage::part(8, plate);
+    let plate = control::asleep(quiet, || Plate::new(plate, primary_label, gem).draw(jw));
     let home = control::asleep(quiet, || RoundButton::back(k.p(56.0, 136.0)).draw(jw));
-    [(again, Event::TryAgain), (garden, Event::Garden), (home, Event::Back)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
+    [(plate, primary), (charm, secondary), (home, Event::Back)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
 }

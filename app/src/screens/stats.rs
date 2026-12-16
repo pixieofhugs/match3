@@ -1,4 +1,4 @@
-//! "your stats" (#650): today's three numbers in a star-border panel, and a panel of level medallions under it.
+//! "your stats" (#650): today's four numbers in a star-border panel, and a panel of level medallions under it.
 //! `SIGILS_STATS=dev` swaps in the old text dump for desktop testing.
 use super::*;
 use crate::ui::local::Local;
@@ -11,7 +11,7 @@ static SCROLL: Local<(f32, Option<f32>)> = Local::new((0.0, None));
 const COLS: usize = 5;
 const PITCH: f32 = 64.0;
 
-pub fn draw(s: &Stats, played_min: u32, dev: bool, jw: &Jewels) -> Option<Event> {
+pub fn draw(s: &Stats, today: &coven_meta::today::Today, dev: bool, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     if dev {
@@ -22,12 +22,15 @@ pub fn draw(s: &Stats, played_min: u32, dev: bool, jw: &Jewels) -> Option<Event>
     let tiles = k.r(16.0, 100.0, 358.0, 170.0);
     sv(tiles, 18.0 * m, m);
     text(Style::SectionLabel.px(13.0 * m), "today", k.p(34.0, 124.0), 0.0);
-    let cells = [(Icon::PlayTime, played_min.to_string(), "minutes played"), (Icon::Play, s.won.to_string(), "challenges won"), (Icon::Cascade, s.best_today.to_string(), "best cascade")];
+    let cells = [(Icon::Focus, today.focused_min().to_string(), ["minutes", "focused"]), (Icon::PlayTime, today.played_min().to_string(), ["minutes", "played"]), (Icon::Play, s.won.to_string(), ["challenges", "won"]), (Icon::Cascade, s.best_today.to_string(), ["best", "cascade"])];
+    let cell_w = tiles.w / cells.len() as f32;
     for (i, (icon, n, label)) in cells.into_iter().enumerate() {
-        let cx = tiles.x + tiles.w * (i as f32 * 2.0 + 1.0) / 6.0;
+        let cx = tiles.x + cell_w * (i as f32 + 0.5);
         icon::draw(icon, vec2(cx, tiles.y + 62.0 * m), 40.0 * m, WHITE);
-        text(Style::BigNumber.px(30.0 * m), &n, vec2(cx, tiles.y + 114.0 * m), 0.5);
-        text(Style::Small.px(12.0 * m).tint(LABEL), label, vec2(cx, tiles.y + 144.0 * m), 0.5);
+        text(Style::BigNumber.px(30.0 * m).fit(&n, cell_w - 6.0 * m), &n, vec2(cx, tiles.y + 114.0 * m), 0.5);
+        for (row, word) in label.iter().enumerate() {
+            text(Style::Small.px(12.0 * m).tint(LABEL), word, vec2(cx, tiles.y + (137.0 + 15.0 * row as f32) * m), 0.5);
+        }
     }
 
     let panel = k.r(16.0, 290.0, 358.0, 530.0);
