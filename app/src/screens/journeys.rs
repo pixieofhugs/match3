@@ -2,15 +2,27 @@
 //! sunrise, a sneaker, a teacup), done in gold, the active one bright with its next star breathing, the rest faint.
 //! A tap opens that journey's card: its goal, its charms, and Begin (or what it is doing now).
 use super::*;
+use crate::chibi::Act;
 use crate::frame::Kit;
 use crate::ui::local::Local;
 use coven_meta::Save;
-use coven_meta::body_charm::{Active, BodyCharms, Journey, JOURNEYS};
+use coven_meta::body_charm::{Active, BodyCharm, BodyCharms, Journey, JOURNEYS};
 use std::f32::consts::{PI, TAU};
 use ui::control::{self, BodyLocket, Link, Lit, Plate};
 
 /// The journey whose card is open.
 static CARD: Local<Option<Journey>> = Local::new(None);
+
+/// The vow being made on `j`'s card (#1467): how full the held breath is, the charm to graduate when it fills, and,
+/// once it has, when it did and the first charm that joined the garland.
+#[derive(Clone)]
+struct Vow {
+    fill: f32,
+    grad: Option<String>,
+    joined: Option<(f64, BodyCharm)>,
+}
+
+static VOW: Local<Option<Vow>> = Local::new(None);
 
 /// Opens `j`'s card the next time the page draws (FocusDone's "a new path!" offer, #1466).
 pub fn open_card(j: Journey) {
@@ -25,6 +37,7 @@ pub fn card() -> Option<Journey> {
 /// Clears the open card on the way out.
 pub fn leave() {
     CARD.set(None);
+    VOW.set(None);
 }
 
 /// How a journey stands in the sky.
@@ -326,11 +339,18 @@ fn step_names(j: Journey) -> [String; 5] {
 pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: f32) -> bool {
     let Kit { store, jw, .. } = *kit;
     let m = k.m;
+    let day = coven_meta::bonus::day(now, focus_done::local_offset(now));
+    if let Some(v) = VOW.with_borrow(|v| v.clone()) {
+        return vow_view(kit, k, save, j, day, v, t);
+    }
     scrim(jw, k);
     let panel = k.r(18.0, 96.0, 354.0, 704.0);
     sv(panel, 26.0 * m, m);
     text(Style::Heading.px(34.0 * m).fit(j.name(), panel.w - 24.0 * m).tint(CREAM), j.name(), k.p(195.0, 150.0), 0.5);
     text(Style::Handwriting.px(16.0 * m).tint(BLUSH), j.goal(), k.p(195.0, 178.0), 0.5);
+    if card_state(&save.body_charms, j) == Card::OnPath {
+        text(Style::Handwriting.px(15.0 * m).tint(STAR_GOLD), &format!("“{}”", j.vow()), k.p(195.0, 204.0), 0.5); // the vow she made
+    }
     let (mode, lit) = status(&save.body_charms, j);
     let mode = if mode == Mode::Open { Mode::Active } else { mode }; // not begun: its first star waits, breathing
     let (w, h) = plan(j).4;
@@ -343,16 +363,13 @@ pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: 
     }
     text(Style::Small.px(12.5 * m).tint(LABEL), "about 2 weeks · missed days wait for you", k.p(195.0, 684.0), 0.5);
     let plate = k.r(40.0, 704.0, 310.0, 58.0);
-    let day = coven_meta::bonus::day(now, focus_done::local_offset(now));
     let say = |s: &str| text(Style::Heading.px(21.0 * m).tint(STAR_GOLD), s, plate.center(), 0.5);
     let mut changed = false;
     match card_state(&save.body_charms, j) {
         Card::Begin | Card::WalkAgain => {
             let label = if card_state(&save.body_charms, j) == Card::Begin { "begin this path" } else { "walk it again" };
-            // shortcut: Begin starts at once until #1467's vow hold
-            if Plate::new(plate, label, 2).draw(jw).tapped && save.take_journey(j, day, None).is_some() {
-                crate::log::log("journey_begin", &format!("name={}", j.name().replace(' ', "_")));
-                changed = true;
+            if Plate::new(plate, label, 2).draw(jw).tapped {
+                VOW.set(Some(Vow { fill: 0.0, grad: None, joined: None }));
             }
         }
         Card::CarryOn => changed = Plate::new(plate, "carry on", 2).draw(jw).tapped && save.body_charms.resume(j),
@@ -372,15 +389,17 @@ pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: 
             for (i, c) in garland.iter().enumerate() {
                 let at = k.p(195.0 + pitch * (i as f32 - (garland.len() as f32 - 1.0) / 2.0), 756.0);
                 if BodyLocket::new(at, 17.0 * m, c).lit(Lit::Suggested).draw(jw).tapped {
+                    if save.body_charms.clone().begin(j, day, Some(&c.name)).is_some() {
+                        // this one makes room: the vow comes next, and it graduates only once the vow is made
+                        VOW.set(Some(Vow { fill: 0.0, grad: Some(c.name.clone()), joined: None }));
+                        continue;
+                    }
                     let learned = save.body_charms.journeys.learned.len();
-                    let begun = save.take_journey(j, day, Some(&c.name)).is_some();
+                    save.take_journey(j, day, Some(&c.name));
                     if save.body_charms.journeys.learned.len() > learned {
                         crate::log::log("charm_graduate", &format!("name={}", c.name.replace(' ', "_")));
                     }
                     changed = true;
-                    if begun {
-                        crate::log::log("journey_begin", &format!("name={}", j.name().replace(' ', "_")));
-                    }
                 }
             }
         }
@@ -392,9 +411,146 @@ pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: 
     control::tap(Rect::new(0.0, 0.0, w, panel.y), None).tapped || control::tap(Rect::new(0.0, panel.bottom(), w, h - panel.bottom()), None).tapped
 }
 
+/// Makes the vow once the breath is full (#1467): the journey begins and its first charm joins the garland. None
+/// while the breath isn't full, or when the journey can't begin.
+fn make_vow(save: &mut Save, j: Journey, day: u64, fill: f32, grad: Option<&str>) -> Option<BodyCharm> {
+    if fill < 1.0 {
+        return None;
+    }
+    let learned = save.body_charms.journeys.learned.len();
+    let c = save.take_journey(j, day, grad)?;
+    if save.body_charms.journeys.learned.len() > learned {
+        crate::log::log("charm_graduate", &format!("name={}", grad.unwrap_or_default().replace(' ', "_")));
+    }
+    crate::log::log("journey_begin", &format!("name={}", j.name().replace(' ', "_")));
+    Some(c)
+}
+
+/// The vow: hold the star, her cloud says the promise; when the ring is full the journey begins, star 1 lights and the
+/// first charm flies to the garland. Always false (it hands back to the card); "not yet" or the back arrow leave it unmade.
+fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: Vow, t: f32) -> bool {
+    let Kit { store, jw, bee, .. } = *kit;
+    let m = k.m;
+    let calm = motion::reduced();
+    scrim(jw, k);
+    let panel = k.r(18.0, 96.0, 354.0, 704.0);
+    sv(panel, 26.0 * m, m);
+    text(Style::Heading.px(32.0 * m).tint(CREAM), "a promise", k.p(195.0, 150.0), 0.5);
+    text(Style::Handwriting.px(16.0 * m).tint(BLUSH), j.name(), k.p(195.0, 178.0), 0.5);
+
+    // her picture, its first star waiting; once made, that star lights with a burst
+    let (w, h) = plan(j).4;
+    let s = (170.0 / w).min(150.0 / h);
+    let figure = k.r(195.0 - w * s / 2.0, 270.0 - h * s / 2.0, w * s, h * s);
+    let made = v.joined.is_some();
+    Figure { j, b: figure, mode: Mode::Active, lit: [made, false, made, false, false], r: 6.0 * m, t, calm, labels: None }.draw(jw);
+    let star = vec2(figure.x, figure.y) + shape(j, plan(j).0[0]) * vec2(figure.w, figure.h);
+
+    // the hold star: a gold ring fills round it
+    let c = k.p(195.0, 470.0);
+    let r = 70.0 * m;
+    let held = !made && sweep::held_on(c, 100.0 * m);
+    v.fill = sweep::fill_step(v.fill, held, get_frame_time());
+    jw.glow(c, r * (1.6 + 0.5 * v.fill + if held { 0.08 * (t * 9.0).sin() } else { 0.0 }), fade(GLOW_GOLD, 0.3 + 0.5 * v.fill));
+    ui::light::dot(c, r, NIGHT_DISC);
+    ui::light::ring(c, r, 6.0 * m, fade(SILVER, 0.3));
+    draw_arc(c.x, c.y, 64, r, -90.0, 6.0 * m, 360.0 * v.fill, STAR_GOLD);
+    if v.fill > 0.0 {
+        let tip = c + Vec2::from_angle(-PI / 2.0 + TAU * v.fill) * r;
+        jewel::sparkle_keep(tip, 9.0 * m * (1.0 + 0.3 * (t * 6.0).sin()), 0.0, WHITE);
+    }
+    if held && !calm {
+        // motes drawn in from the dark toward the star while a finger holds it
+        for i in 0..8 {
+            let q = (t * 0.7 + i as f32 / 8.0).fract();
+            let a = i as f32 * 2.4 + t * 0.5;
+            ui::light::dot(c + Vec2::from_angle(a) * r * (2.2 - 1.8 * q), 2.0 * m * (1.0 - q * 0.5), fade(STAR_GOLD, 0.8 * q));
+        }
+    }
+    let beat = 1.0 + 0.1 * (t * 2.0).sin() + 0.4 * v.fill;
+    jewel::sparkle_keep(c, 34.0 * m * beat, 0.0, STAR_GOLD);
+    jw.glow(c, 14.0 * m * beat, fade(WHITE, 0.9));
+    if v.fill < 1.0 {
+        let word = if v.fill > 0.0 { "keep holding..." } else { "hold the star" };
+        text(Style::Handwriting.px(18.0 * m).tint(STAR_GOLD), word, k.p(195.0, 580.0), 0.5);
+        if !held && v.fill == 0.0 {
+            control::hand(c + vec2(40.0 * m, 44.0 * m), 34.0 * m);
+        }
+    }
+
+    // the breath is full: begin the journey now, so a closed app keeps it
+    if v.fill >= 1.0 && !made {
+        let Some(ch) = make_vow(save, j, day, v.fill, v.grad.as_deref()) else {
+            VOW.set(None);
+            return false;
+        };
+        v.joined = Some((get_time(), ch));
+        store.write(save);
+    }
+
+    // star 1 bursts, and the first charm flies from it down to the garland
+    let mut line = j.vow();
+    let mut done = false;
+    if let Some((at, ch)) = &v.joined {
+        let real = (get_time() - at) as f32;
+        let age = if calm { 9.0 } else { real }; // reduced motion freezes the animation, not the clock
+        line = "promise made ✨";
+        let q = (age / 0.6).min(1.0);
+        for d in 0..10 {
+            let a = d as f32 * TAU / 10.0;
+            ui::light::dot(star + Vec2::from_angle(a) * (4.0 + 34.0 * q) * m, 2.4 * m * (1.0 - q), fade(STAR_GOLD, 1.0 - q));
+        }
+        jw.glow(star, 40.0 * m * (1.0 - q * 0.4), fade(GLOW_GOLD, 0.7 * (1.0 - q)));
+        let f = (age - 0.5) / 1.3;
+        if f < 1.0 {
+            let (to, f) = (k.p(195.0, 836.0), f.max(0.0));
+            let e = f * f * (3.0 - 2.0 * f);
+            let at = |e: f32| star.lerp(to, e) + vec2((e * PI).sin() * 60.0 * m, 0.0);
+            for i in 1..6 {
+                ui::light::dot(at((e - 0.04 * i as f32).max(0.0)), (5.0 - i as f32) * m, fade(STAR_GOLD, 0.5 - 0.08 * i as f32));
+            }
+            _ = BodyLocket::new(at(e), (22.0 - 8.0 * e) * m, ch).lit(Lit::Suggested).draw(jw);
+        }
+        done = real > 2.6;
+    }
+
+    // Bumbleina holds the other end: the vow in her cloud while you hold, one short line once it is made
+    let her = chibi::draw(bee, Act::FocusRun, k.r(255.0, 612.0, 110.0, 150.0));
+    let say = k.r(36.0, 650.0, 224.0, 70.0);
+    cloud(k, say, &[line], say.y + 20.0 * m, her_face().unwrap_or(her.center()));
+    if !made && Link::new("not yet", k.p(195.0, 782.0), 14.0 * m, 0.5).draw().tapped {
+        VOW.set(None);
+        return false;
+    }
+    VOW.set((!done).then_some(v));
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_hold_makes_the_vow_and_a_partial_one_does_not() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::default();
+        save.body_charms.pause(); // the default Body journey steps aside
+        save.body_charms.garland.truncate(2); // room for a whole journey
+        let mut fill = 0.0;
+        for _ in 0..30 {
+            fill = sweep::fill_step(fill, true, 0.1);
+        }
+        assert!((0.74..0.76).contains(&fill), "3 s of 4");
+        assert_eq!(sweep::fill_step(fill, false, 5.0), fill, "letting go keeps the fill");
+        assert!(make_vow(&mut save, Journey::Move, 5, fill, None).is_none());
+        assert_eq!(status(&save.body_charms, Journey::Move).0, Mode::Open, "a partial hold begins nothing");
+        for _ in 0..11 {
+            fill = sweep::fill_step(fill, true, 0.1);
+        }
+        let first = make_vow(&mut save, Journey::Move, 5, fill, None).expect("a full hold");
+        assert_eq!(status(&save.body_charms, Journey::Move).0, Mode::Active);
+        assert!(save.body_charms.garland.iter().any(|g| g.name == first.name), "its first charm joined");
+    }
 
     fn begun(j: Journey) -> BodyCharms {
         let mut b = BodyCharms::default();
