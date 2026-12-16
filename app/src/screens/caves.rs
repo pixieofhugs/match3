@@ -455,7 +455,8 @@ fn nook_input(save: &mut Save, store: &Store, k: &Mock, press: bool) -> Option<E
             LIFTED.set(Some(i));
         } else {
             let has_seed = i < CRYSTAL_NOOKS || save.garden.seeds.iter().any(|s| s.grows_in_caves());
-            if has_seed && save.garden.mana[VIOLET] < POUR && open_nook(save, i >= CRYSTAL_NOOKS, Some(i)) == Some(i) {
+            if short_on_pour(has_seed, save.garden.mana[VIOLET]) && open_nook(save, i >= CRYSTAL_NOOKS, Some(i)) == Some(i) {
+                crate::log::log("plate_refused", "reason=short_on_pour");
                 return Some(Event::OpenLevel);
             }
             if i >= CRYSTAL_NOOKS
@@ -469,6 +470,11 @@ fn nook_input(save: &mut Save, store: &Store, k: &Mock, press: bool) -> Option<E
         }
     }
     None
+}
+
+/// A nook tap with something to plant but too little violet sends her to a board to earn it.
+fn short_on_pour(has_seed: bool, violet: u32) -> bool {
+    has_seed && violet < POUR
 }
 
 fn draw_nooks(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], moving: Option<(f32, usize, Crystal, usize)>) {
@@ -1017,6 +1023,14 @@ fn melt_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, melt: Melt, now: f32) {
 mod tests {
     use super::*;
     use coven_meta::caves::Nook;
+
+    #[test]
+    fn a_seeded_nook_tap_short_of_violet_opens_a_board() {
+        let _serial = crate::ui::local::serial();
+        assert!(short_on_pour(true, POUR - 1));
+        assert!(!short_on_pour(true, POUR));
+        assert!(!short_on_pour(false, 0));
+    }
 
     #[test]
     fn a_full_satchel_with_no_charm_for_the_crystal_says_no_charm() {

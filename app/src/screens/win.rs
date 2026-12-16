@@ -6,24 +6,6 @@ use super::*;
 use crate::ui::local::Local;
 use coven_meta::next::Step;
 
-/// The spare sparks (one bonus mana per leftover move, #853) counting up from 0 as the last stamp lands.
-pub(crate) fn win_reward(moves_left: u32, t: f32) -> f32 {
-    (moves_left as f32 * motion::win(t, 1.2, 0.22)).round()
-}
-
-#[cfg(test)]
-mod win_reward_tests {
-    use super::win_reward;
-
-    #[test]
-    fn counts_up_only_after_the_last_stamp() {
-        let _serial = crate::ui::local::serial();
-        assert_eq!(win_reward(7, 1.2), 0.0);
-        assert_eq!(win_reward(7, 1.42), 7.0);
-        assert_eq!(win_reward(7, 3.0), 7.0);
-    }
-}
-
 #[cfg(test)]
 mod stamp_sound_tests {
     use super::stamps_crossed;
@@ -71,23 +53,20 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
         let name = screens::records::record(track).1;
         text(Style::Small.px(14.0 * m).tint(GLOW_GOLD), &format!("found a record · {name}"), k.p(195.0, 398.0), 0.5);
     }
-    // what it made: the seed as a seed packet in its rarity ring, each paid mana colour, and the spare sparks its leftover moves paid as bonus mana (#853)
+    // what it made: the seed as a seed packet in its rarity ring, and each paid mana colour (spare sparks are already inside those, #853)
     let mut loot: Vec<(Option<u8>, String)> = Vec::new();
     if let Some(s) = paid.0 {
         loot.push((Some(screens::cup::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
     }
-    // pay_end already credited the matched mana and spare sparks; each colour stamps here and the spare count rises beside it
+    // pay_end already credited the matched mana and spare sparks; each colour stamps its share
     if garden {
         loot.extend(mana_stamps(paid.1).into_iter().map(|(g, n)| (Some(g), format!("×{n}"))));
-    }
-    if pl.spare > 0 {
-        loot.push((None, String::new())); // its label counts up below
     }
     // a species without art keeps its rarity gem and the Seeds icon
     let seeded = paid.0.filter(|&s| screens::cup::has_art(coven_meta::garden::Bud::Plant(s)));
     let rang = stamps_crossed(STAMPED.replace(t), t, loot.len());
     for (j, (gem, label)) in loot.iter().enumerate() {
-        let (x, pitch) = stamp_slot(j, loot.len(), paid.0.is_some(), pl.spare > 0);
+        let (x, pitch) = stamp_slot(j, loot.len(), paid.0.is_some());
         let p = k.p(x, 428.0);
         let r = 23.0_f32.min(pitch / 2.0 - 2.0) * m;
         let sc = r / (23.0 * m); // the seed packet and gem were drawn for the full ring
@@ -123,10 +102,8 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
             draw_arc(p.x, p.y, 48, r + 1.0 * m, 0.0, 2.0 * m, 360.0, GLOW_GOLD);
             text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", p - vec2(0.0, r + 11.0 * m), 0.5);
         }
-        // the reward counts up from 0 as the last stamp lands
-        let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.spare, t)) } else { label.clone() };
-        let pen = Style::Label.tint(if gem.is_none() { CREAM } else { LABEL });
-        for (i, (line, fitted)) in stamp_lines(&shown, pitch, m, pen, &|s| measure(pen, s)).into_iter().enumerate() {
+        let pen = Style::Label.tint(LABEL);
+        for (i, (line, fitted)) in stamp_lines(label, pitch, m, pen, &|s| measure(pen, s)).into_iter().enumerate() {
             text(fitted, &line, p + vec2(0.0, (38.0 + 15.0 * i as f32) * m), 0.5);
         }
         stage::plain();
@@ -232,16 +209,13 @@ pub(crate) fn plant_gate(g: &coven_meta::garden::Garden) -> Option<(String, Stri
 }
 
 /// Centre and width of a stamp in mock px. The word labels keep their room while short mana counts share the rest.
-fn stamp_slot(j: usize, n: usize, seed: bool, spare: bool) -> (f32, f32) {
-    let counts = n - usize::from(seed) - usize::from(spare);
+fn stamp_slot(j: usize, n: usize, seed: bool) -> (f32, f32) {
+    let counts = n - usize::from(seed);
     let packet = if seed { 94.0 } else { 0.0 };
-    let sparks = if spare { 78.0 } else { 0.0 };
-    let count = 78.0_f32.min((330.0 - packet - sparks) / counts.max(1) as f32);
-    let left = 195.0 - (packet + count * counts as f32 + sparks) / 2.0;
+    let count = 78.0_f32.min((330.0 - packet) / counts.max(1) as f32);
+    let left = 195.0 - (packet + count * counts as f32) / 2.0;
     if seed && j == 0 {
         (left + packet / 2.0, packet)
-    } else if spare && j + 1 == n {
-        (left + packet + count * counts as f32 + sparks / 2.0, sparks)
     } else {
         (left + packet + count * ((j - usize::from(seed)) as f32 + 0.5), count)
     }
@@ -298,15 +272,14 @@ mod loot_tests {
         let seeds = coven_meta::garden::Species::ALL.iter().map(|s| Some(format!("{} seed", s.name())));
         for packet in std::iter::once(None).chain(seeds) {
             let seed = packet.is_some();
-            for spare in [false, true] {
+            {
                 for mana in 0..=6 {
                     let mut labels = Vec::new();
                     labels.extend(packet.as_deref());
                     labels.extend(["×120", "×99", "×85", "×51", "×23", "×19"].into_iter().take(mana));
-                    if spare { labels.push("+99 spare sparks"); }
                     let mut previous = 14.0 + 12.0; // the frame's inset
                     for (j, s) in labels.iter().enumerate() {
-                        let (x, pitch) = stamp_slot(j, labels.len(), seed, spare);
+                        let (x, pitch) = stamp_slot(j, labels.len(), seed);
                         let lines = stamp_lines(s, pitch, 1.0, pen, &width);
                         assert!(lines.len() <= if s.starts_with('×') { 1 } else { 2 }, "label below its slot: {lines:?}");
                         let widest = lines.iter().map(|(line, fitted)| width(line) * fitted.size / pen.size).fold(0.0_f32, f32::max);
