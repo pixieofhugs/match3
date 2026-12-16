@@ -624,6 +624,7 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == NOTIFY_BELL_REQUEST && bellStep == NOTIFY_BELL_REQUEST) requestExactBellIfNeeded();
+        if (requestCode == LOCATION_REQUEST) locationAsking = false;
     }
 
     private void requestExactBellIfNeeded() {
@@ -642,6 +643,75 @@ public class MainActivity extends Activity {
 
     public boolean bellPermissionsReturned() {
         return bellStep == BELL_IDLE && resumed;
+    }
+
+    // #1473 weather nudge: coarse location only, asked when Bumbleina's "can i peek at the sky?" gets a yes.
+    private static final int LOCATION_REQUEST = 14172;
+    private volatile boolean locationAsking = false;
+    private volatile String weatherResult = "";
+
+    public boolean locationGranted() {
+        return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public boolean locationAsking() {
+        return locationAsking;
+    }
+
+    // Called from the render thread; marked pending first so the next frame waits for the answer.
+    public void requestLocation() {
+        if (locationAsking) return;
+        locationAsking = true;
+        runOnUiThread(() -> {
+            try {
+                requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_REQUEST);
+            } catch (RuntimeException e) {
+                Log.w("SAPP", "no location dialog", e);
+                locationAsking = false;
+            }
+        });
+    }
+
+    // One forecast, off the render thread, failure-silent: "high,rain_mm" in weatherResult, or "none".
+    // Open-Meteo, keyless; coordinates rounded to 2 decimals, never kept.
+    public void weatherFetch() {
+        new Thread(() -> {
+            String out = "none";
+            try {
+                android.location.LocationManager lm = getSystemService(android.location.LocationManager.class);
+                android.location.Location loc = null;
+                for (String p : lm.getProviders(true)) {
+                    android.location.Location l = lm.getLastKnownLocation(p);
+                    if (l != null && (loc == null || l.getTime() > loc.getTime())) loc = l;
+                }
+                if (loc != null) {
+                    String url = String.format(java.util.Locale.US,
+                        "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&daily=temperature_2m_max,precipitation_sum&timezone=auto&forecast_days=1",
+                        loc.getLatitude(), loc.getLongitude());
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    c.setConnectTimeout(8000);
+                    c.setReadTimeout(8000);
+                    try (java.io.InputStream in = c.getInputStream()) {
+                        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[4096];
+                        for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
+                        org.json.JSONObject d = new org.json.JSONObject(b.toString("UTF-8")).getJSONObject("daily");
+                        out = d.getJSONArray("temperature_2m_max").getDouble(0) + "," + d.getJSONArray("precipitation_sum").getDouble(0);
+                    } finally {
+                        c.disconnect();
+                    }
+                }
+            } catch (Exception e) {
+                Log.w("SAPP", "no forecast", e);
+            }
+            weatherResult = out;
+        }).start();
+    }
+
+    public String weatherPoll() {
+        String r = weatherResult;
+        weatherResult = "";
+        return r;
     }
 
     public void openNotificationSettings() {
