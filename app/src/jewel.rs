@@ -37,6 +37,17 @@ const fn hex(h: u32) -> Color {
     Color::new(((h >> 16) & 255) as f32 / 255.0, ((h >> 8) & 255) as f32 / 255.0, (h & 255) as f32 / 255.0, 1.0)
 }
 pub const GEMS: [Color; 6] = [hex(0xff6f91), hex(0xff8a3d), hex(0xffe85c), hex(0x6fdc8c), hex(0x6cb8ff), hex(0xb98cff)];
+/// The shaded body under each rune's bright strokes.
+pub const GEMS_DEEP: [Color; 6] = {
+    let mut shades = GEMS;
+    let mut i = 0;
+    while i < shades.len() {
+        let g = GEMS[i];
+        shades[i] = Color::new(g.r * 0.42, g.g * 0.42, g.b * 0.5, 0.92);
+        i += 1;
+    }
+    shades
+};
 pub const LIGHT: [Color; 6] = [hex(0xffe1ea), hex(0xffe3d4), hex(0xfff8cf), hex(0xdcf8e4), hex(0xdcefff), hex(0xefe4ff)];
 #[cfg(test)]
 mod gem_colour_tests {
@@ -239,7 +250,7 @@ impl Jewels {
             })
             .collect();
         let g = GEMS[ci];
-        let deep = mix(Color::new(g.r * 0.42, g.g * 0.42, g.b * 0.5, 0.92), pose.white);
+        let deep = mix(GEMS_DEEP[ci], pose.white);
         for i in 0..n {
             draw_triangle(c0, body[i], body[(i + 1) % n], deep);
         }

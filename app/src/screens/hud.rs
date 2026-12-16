@@ -110,7 +110,7 @@ fn mana_crown(pl: &Play, jw: &Jewels, hud: Vec2, centre: Vec2, m: f32, now: f32)
         }
         ui::light::dot(p, r, OUTLINE);
         let phase = if motion::reduced() { 0.0 } else { now * 1.7 };
-        socket_fill(p, r - 1.8 * m, pl.landed.fraction(c), fade(GEMS[c], 0.8), phase, m);
+        socket_fill(p, r - 1.8 * m, pl.landed.fraction(c), jewel::GEMS_DEEP[c], phase, m);
         jw.draw(c as u8, p, r * 0.7, now, c as u32, Pose { idle: false, ..Pose::default() });
         jewel::silver_ring(p, r, 1.35 * m);
         let stars = if whole > 7 { 1 } else { whole };
