@@ -739,7 +739,7 @@ fn cave(jw: &Jewels, k: &Mock, r: Rect, now: f32) {
         FLOOR_BACK,
     );
     // crystal clusters in the walls, twinkling
-    for (cx, cy, s, g) in [(0.12f32, 300.0, 1.0, VIOLET), (0.86, 250.0, 0.8, 4), (0.9, 350.0, 0.6, VIOLET), (0.12, 222.0, 0.55, 4)] {
+    for (cx, cy, s, g) in [(0.12f32, 300.0, 1.0, VIOLET), (0.86, 218.0, 0.8, 4), (0.9, 350.0, 0.6, VIOLET), (0.12, 222.0, 0.55, 4)] {
         let c = vec2(r.x + r.w * cx, r.y + cy * m);
         jw.glow(c, 22.0 * m * s, fade(GEMS[g], 0.4));
         for (j, &(ang, l)) in [(-0.5f32, 20.0f32), (0.1, 26.0), (0.6, 16.0)].iter().enumerate() {
