@@ -12,13 +12,12 @@ use coven_meta::starlight::{self as sl, Reward, STARS};
 use coven_meta::Save;
 
 const THREAD: Item = Item { id: "starlight_gold", name: "the gold thread", starshine: 0, cents: 99 };
-/// Where the line begins (below the first star), then the stars bottom to top (mock px).
-const START: (f32, f32) = (80.0, 732.0);
+/// The stars, bottom to top (mock px).
 const NODES: [(f32, f32); STARS] = [(195.0, 700.0), (120.0, 630.0), (210.0, 560.0), (285.0, 485.0), (190.0, 410.0), (110.0, 335.0), (200.0, 261.0)];
 const SIDE: f32 = 46.0;
 
 static PAYING: Local<bool> = Local::new(false);
-/// What she just took (when, what), told for a few seconds where the minutes line sits.
+/// What she just took (when, what), told for a few seconds as a toast under the title.
 static GOT: Local<Option<(f64, Reward)>> = Local::new(None);
 static SEEN: Local<f64> = Local::new(f64::NEG_INFINITY);
 
@@ -86,14 +85,16 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64) -> Option<Event> {
     text(Style::Heading.px(30.0 * m).tint(CREAM), sl::figure(s.season), k.p(195.0, 192.0), 0.5);
 
     // the line: faint to the last star, cream up to the tip
-    let pts: Vec<Vec2> = std::iter::once(k.p(START.0, START.1)).chain((0..STARS).map(|i| node(k, i))).collect();
+    let pts: Vec<Vec2> = (0..STARS).map(|i| node(k, i)).collect();
     light(&pts, 1.0, SILVER_PALE, 0.22, m);
-    let tip = s.tip();
+    let tip = (s.tip() - 1.0).max(0.0); // the path starts at the first star
     let whole = tip.floor() as usize;
-    let mut lit: Vec<Vec2> = pts[..=whole.min(STARS)].to_vec();
-    let end = if whole < STARS { pts[whole].lerp(pts[whole + 1], tip.fract()) } else { pts[STARS] };
-    lit.push(end);
-    light(&lit, 1.0, CREAM, 1.0, m);
+    let end = if whole + 1 < STARS { pts[whole].lerp(pts[whole + 1], tip.fract()) } else { pts[STARS - 1] };
+    if s.lit() > 0 {
+        let mut lit: Vec<Vec2> = pts[..=whole.min(STARS - 1)].to_vec();
+        lit.push(end);
+        light(&lit, 1.0, CREAM, 1.0, m);
+    }
     let tw = 0.75 + 0.25 * (t * 4.0).sin();
     if s.minutes > 0 && s.to_next().is_some() {
         jw.glow(end, 22.0 * m, fade(PINK, 0.45 * tw));
@@ -138,12 +139,13 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64) -> Option<Event> {
         }
     }
 
-    let line_at = k.p(262.0, 728.0);
+    let line_at = k.p(195.0, 731.0);
     let told = GOT.get().filter(|&(at, _)| now - at < 3.0);
     let hand = Style::Handwriting.px(15.0 * m).tint(fade(SILVER, 0.85));
     if let Some((_, r)) = told {
-        text(hand, &format!("you took {}", r.name()), line_at, 0.5);
-    } else if let Some(n) = s.to_next() {
+        text(Style::Handwriting.px(18.0 * m).tint(STAR_GOLD), &format!("you took {}", r.name()), k.p(195.0, 222.0), 0.5);
+    }
+    if let Some(n) = s.to_next() {
         text(hand, &format!("{n} more focus minute{}", if n == 1 { "" } else { "s" }), line_at, 0.5);
     } else {
         text(hand, "every star is lit", line_at, 0.5);
@@ -156,7 +158,7 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64) -> Option<Event> {
         if Plate::new(plate, "light the gold \u{b7} $0.99", Gem::SUN).draw(jw).tapped {
             PAYING.set(true);
         }
-        let tag = k.r(300.0, 800.0, 66.0, 24.0);
+        let tag = k.r(296.0, 728.0, 66.0, 22.0);
         rrect_tag(tag, m);
     }
     None
