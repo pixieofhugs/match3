@@ -72,7 +72,8 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewe
     };
     if sel[0] == TABS.len() {
         let entries = barn_entries(barn);
-        count(entries.iter().filter(|&&found| found).count(), entries.len());
+        let here = barn_animals();
+        count(here.iter().filter(|&&a| entries[a as usize]).count(), here.len());
         barn_page(sel, entries, page, jw, ink, faint, now);
         return back.then_some(Event::Back);
     }
@@ -125,11 +126,16 @@ fn barn_entries(barn: &Barn) -> [bool; 4] {
     Animal::ALL.map(|a| barn.shimmered(a) || (a == Animal::Hen && barn.second_hen == Some(true)))
 }
 
+/// The animals that can ever arrive: the bees need a hive, which needs flowers no win pays yet (#1344).
+fn barn_animals() -> Vec<Animal> {
+    Animal::ALL.into_iter().filter(|&a| a != Animal::Bees || Category::Flowers.unlocked(u32::MAX)).collect()
+}
+
 fn barn_page(sel: &mut [usize; 2], entries: [bool; 4], page: Rect, jw: &Jewels, ink: Color, faint: Color, now: f32) {
     let k = Mock::new();
     let m = k.m;
     let found = |a: Animal| entries[a as usize];
-    for (i, a) in Animal::ALL.into_iter().enumerate() {
+    for (i, a) in barn_animals().into_iter().enumerate() {
         let specimen = |card: Rect, _picked: bool| {
             card_of(card, i, found(a), a.name(), ink, faint, |frame| {
                 let (c, h) = (vec2(frame.center().x, frame.center().y + 2.0 * m), 92.0 * m);
@@ -145,7 +151,8 @@ fn barn_page(sel: &mut [usize; 2], entries: [bool; 4], page: Rect, jw: &Jewels, 
             sel[1] = i;
         }
     }
-    let a = Animal::ALL[sel[1].min(3)];
+    let here = barn_animals();
+    let a = here[sel[1].min(here.len() - 1)];
     caption(page, &format!("shimmer {}", a.name()), if found(a) { "it shimmered! kept forever" } else { "not found yet" }, ink, faint);
 }
 
@@ -198,6 +205,15 @@ mod tests {
         barn.shimmer = [true; 4];
         barn.stages = [coven_meta::barn::Stage::Home; 4];
         assert_eq!(barn_entries(&barn), [true; 4]);
+    }
+
+    #[test]
+    fn the_barn_total_counts_the_animals_that_can_arrive() {
+        let _serial = crate::ui::local::serial();
+        // bees need a hive, which needs a flower seed a win can pay (#1344)
+        let want = Animal::ALL.len() - usize::from(!Category::Flowers.unlocked(u32::MAX));
+        assert_eq!(barn_animals().len(), want);
+        assert_eq!(barn_animals().len(), 3);
     }
 
     #[test]

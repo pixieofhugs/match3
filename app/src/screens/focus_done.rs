@@ -135,10 +135,18 @@ fn moonburst(jw: &Jewels, c: Vec2, radius: f32, burst: f32) {
     }
 }
 
-fn level_indicator(jw: &Jewels, progress: &Progress, spell: Vec2, spell_radius: f32, m: f32) {
+/// Only a session that leveled plays the moon's grow, burst and title (#1336); any other draws her moon at rest.
+fn reveal(leveled: bool, since: f32) -> Option<(f32, f32, f32)> {
+    leveled.then(|| level_reveal(since))
+}
+
+fn level_indicator(jw: &Jewels, progress: &Progress, leveled: bool, spell: Vec2, spell_radius: f32, m: f32) {
     let (since, leaving) = motion::arrival();
     let since = if leaving || motion::reduced() { f32::INFINITY } else { since };
-    let (grow, burst, title) = level_reveal(since);
+    let Some((grow, burst, title)) = reveal(leveled, since) else {
+        ui::moon::draw(spell, 0.47 * spell_radius, moon_line(progress).0);
+        return;
+    };
     let r = 0.47 * spell_radius * grow;
     if burst == 0.0 && grow > 0.0 {
         ui::moon::draw(spell, r, 1.0);
@@ -220,9 +228,10 @@ fn breakdown(mins: u32, wandered: u32, bonuses: &[(&str, u32)], sigils: &[u32]) 
     parts.join(" · ")
 }
 
-/// Her one message (#986), by priority: a level-up, then a bloom, then an early end (#980), then the usual line. With
+/// Her one message (#986), by priority: a level-up, then a bloom, then an early end (#980), then the task's end line
+/// (#1324; she's away doing the task when FocusRun says it) over the usual "back to your body?". With
 /// where a tap on the cloud goes, only when the message leads somewhere.
-fn cloud_says(leveled: &[Row], caves_up: bool, blooms: usize, early: bool) -> (Vec<String>, Option<Event>) {
+fn cloud_says(leveled: &[Row], caves_up: bool, blooms: usize, early: bool, task_end: Option<&str>) -> (Vec<String>, Option<Event>) {
     let say = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
     if !leveled.is_empty() {
         let (title, rest, place) = level_up_words(leveled, caves_up);
@@ -234,7 +243,7 @@ fn cloud_says(leveled: &[Row], caves_up: bool, blooms: usize, early: bool) -> (V
         (1, _) => (say("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)),
         (2.., _) => (say("buds bloomed!", "come and see?"), Some(Event::OpenBloom)),
         (0, true) => (say("that's okay!", "stretch with me?"), None),
-        (0, false) => (say("break time!", "back to your body?"), None),
+        (0, false) => (say(task_end.unwrap_or("break time!"), "back to your body?"), None),
     }
 }
 
@@ -243,7 +252,7 @@ fn find_charm(found: Option<(coven_meta::focus::Find, u8)>, waiting: bool, c: Ve
     let (find, g) = found?;
     let (label, face, go) = match find {
         coven_meta::focus::Find::Bloom => ("shimmer bloom!", icon::Stars::Leaf, Event::Garden),
-        coven_meta::focus::Find::Study => ("bright idea!", icon::Stars::House, Event::OpenHouse),
+        coven_meta::focus::Find::Study => ("bright idea!", icon::Stars::House, Event::OpenResearch),
     };
     Some((Locket::new(c, r, g as usize).lit(true).dim(waiting).label(label), face, go))
 }
@@ -416,6 +425,12 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
 /// The break begins (#301), once the cast has landed: the spell small with its moves, Bumbleina sending her off the
 /// phone, her body charms (one suggested, a new one each break), "lay me face-down" and the break's moons. No Play,
 /// Garden or Focus again here: the break is off the phone.
+/// The line under the moon: at rest it names her level too, since no title lands in the spell (#1336).
+fn moon_label(p: &Progress, leveled: bool) -> String {
+    let line = moon_line(p).1;
+    if leveled { line } else { format!("level {} · {line}", p.level()) }
+}
+
 fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &Jewels, bee: crate::chibi::Art, wake_now: bool) {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
@@ -425,8 +440,9 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     let centre = k.p(195.0, 128.0);
     spell(jw, centre, 54.0 * m, n, n, Spell::Lit, t, m);
     text(Style::BigNumber.px(26.0 * m).tint(STAR_GOLD), &format!("+{total} moves"), k.p(195.0, 222.0), 0.5);
-    level_indicator(jw, &save.progress, centre, 54.0 * m, m);
-    text_mid(Style::Label, &moon_line(&save.progress).1, k.p(195.0, 242.0), 0.5);
+    let leveled = !save.news().is_empty();
+    level_indicator(jw, &save.progress, leveled, centre, 54.0 * m, m);
+    text_mid(Style::Label, &moon_label(&save.progress, leveled), k.p(195.0, 242.0), 0.5);
     chibi::draw(bee, chibi::Act::FocusDone, k.r(7.0, 260.0, 210.0, 210.0));
     let say = k.r(186.0, 256.0, 188.0, 108.0);
     let words = super::body_charms::said();
@@ -522,8 +538,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let next = save.next_step();
     let garden_woke = coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden); // the first break has no place to go (#1135)
     let caves_up = save.caves_awake();
-    let Save { bank, focus, rewards, garden, hints, feel_day, .. } = save;
+    let Save { bank, focus, rewards, garden, hints, feel_day, shelf, .. } = save;
     let session = focus.as_ref();
+    let task_end = session.and_then(|s| s.task).and_then(|id| shelf.item(id)).map(coven_meta::task_lines::end);
     let found = session.and_then(|s| s.found.zip(s.attune));
     let early = session.is_some_and(|s| s.ended.is_some_and(|e| s.active_secs(e) < s.focus_secs)); // #980
     let b = session.and_then(|s| s.bonus.clone()).unwrap_or_default();
@@ -589,16 +606,16 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
         }
     }
     if !waiting && (b.roll.is_none() || land >= 1.0) { // not over the seal's knot while it waits (#1319); `waiting` holds `pinned`
-        level_indicator(jw, &save.progress, sc, SPELL.2 * m, m);
+        level_indicator(jw, &save.progress, !leveled.is_empty(), sc, SPELL.2 * m, m);
     }
-    text_mid(Style::Label, &moon_line(&save.progress).1, k.p(195.0, 389.0), 0.5);
+    text_mid(Style::Label, &moon_label(&save.progress, !leveled.is_empty()), k.p(195.0, 389.0), 0.5);
 
     // Bumbleina cheering, and one message in her cloud; it takes a tap only when its message leads somewhere
     let her = k.r(HER.0, HER.1, HER.2, HER.3);
     chibi::draw(bee, chibi::Act::FocusDone, her);
     super::poke::at(me, her);
     let blooms = garden.blooms.iter().filter(|b| !b.seen).count();
-    let (lines, go) = cloud_says(leveled, caves_up, blooms, early);
+    let (lines, go) = cloud_says(leveled, caves_up, blooms, early, task_end);
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     let cloud_r = k.r(CLOUD.0, CLOUD.1, CLOUD.2, CLOUD.3);
     super::cloud(&k, cloud_r, &words, cloud_r.y + if words.len() > 1 { 14.0 } else { 26.0 } * m, super::her_face().unwrap_or(k.p(74.0, 452.0)));
@@ -782,6 +799,18 @@ mod tests {
     }
 
     #[test]
+    fn only_a_level_up_plays_the_reveal() {
+        let _serial = crate::ui::local::serial();
+        for since in [1.0, 2.0, 3.5] {
+            assert_eq!(reveal(false, since), None);
+            assert_eq!(reveal(true, since), Some(level_reveal(since)));
+        }
+        let p = Progress { xp: xp::xp_for(5) + 135, ..Default::default() };
+        assert_eq!(moon_label(&p, false), format!("level {} · full in 40 focused min", p.level()));
+        assert!(!moon_label(&p, true).contains("level "));
+    }
+
+    #[test]
     fn the_big_locket_is_a_woken_place_else_play() {
         let _serial = crate::ui::local::serial();
         let mut s = Save::new();
@@ -797,7 +826,7 @@ mod tests {
         assert!(!asleep.caves_awake());
         let (title, rest, place) = level_up_words(&caves, asleep.caves_awake());
         assert_eq!((title.as_str(), rest.is_empty(), place), ("level 4!", true, None));
-        assert_eq!(cloud_says(&caves, asleep.caves_awake(), 0, false).1, None, "her cloud does not open the Caves");
+        assert_eq!(cloud_says(&caves, asleep.caves_awake(), 0, false, None).1, None, "her cloud does not open the Caves");
         for p in [Place::Kitchen, Place::Caves, Place::Barn] {
             assert_eq!(next(Screen::FocusDone, p.event(), false).0, [Screen::KitchenPlace, Screen::CavesPlace, Screen::BarnPlace][p as usize]);
         }
@@ -811,6 +840,8 @@ mod tests {
         let (charm, _, go) = find_charm(found, false, Vec2::ZERO, 26.0).unwrap();
         assert!(!charm.is_dim(), "lit after it");
         assert_eq!(go, Event::Garden);
+        let (_, _, study) = find_charm(Some((coven_meta::focus::Find::Study, 2)), false, Vec2::ZERO, 26.0).unwrap();
+        assert_ne!(next(Screen::FocusDone, study, false).0, Screen::FocusDone, "every find leads off FocusDone (#1331)");
         assert!(find_charm(None, false, Vec2::ZERO, 26.0).is_none());
     }
 
@@ -820,11 +851,16 @@ mod tests {
         let mut s = Save::new();
         coven_meta::xp::grant_xp(&mut s, 25 + 60);
         let lines = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
-        assert_eq!(cloud_says(s.news(), true, 2, true), (lines("the kitchen woke!", "& edamame seeds & more"), Some(Event::OpenKitchen)), "a level-up first");
-        assert_eq!(cloud_says(moon_6().news(), true, 0, false).1, None, "her moon alone leads nowhere new");
-        assert_eq!(cloud_says(&[], true, 1, true), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
-        assert_eq!(cloud_says(&[], true, 0, true), (lines("that's okay!", "stretch with me?"), None), "then an early end (#980)");
-        assert_eq!(cloud_says(&[], true, 0, false), (lines("break time!", "back to your body?"), None));
+        assert_eq!(cloud_says(s.news(), true, 2, true, None), (lines("the kitchen woke!", "& edamame seeds & more"), Some(Event::OpenKitchen)), "a level-up first");
+        assert_eq!(cloud_says(moon_6().news(), true, 0, false, None).1, None, "her moon alone leads nowhere new");
+        assert_eq!(cloud_says(&[], true, 1, true, None), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
+        assert_eq!(cloud_says(&[], true, 0, true, None), (lines("that's okay!", "stretch with me?"), None), "then an early end (#980)");
+        assert_eq!(cloud_says(&[], true, 0, false, None), (lines("break time!", "back to your body?"), None));
+        let shelf = coven_meta::shelf::Shelf::default();
+        let laundry = shelf.items.iter().find(|i| i.starter && i.id == 6).unwrap();
+        let end = Some(coven_meta::task_lines::end(laundry));
+        assert_eq!(cloud_says(&[], true, 0, false, end), (lines("everything smells like clouds now", "back to your body?"), None), "the task's end line leads (#1324)");
+        assert_eq!(cloud_says(&[], true, 0, true, end).0, lines("that's okay!", "stretch with me?"), "an early end outranks it");
         assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::GardenPlace);
         assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
     }
@@ -837,7 +873,7 @@ mod tests {
         let mut said = vec![breakdown(25, 3, &[("first ever", 15), ("first today", 5), ("cast", 12)], &[2, 0, 2, 0, 0, 0]), breakdown(0, 0, &[], &[]), moon_line(&s.progress).1];
         let six = moon_6();
         for (up, blooms, early) in [(s.news(), 0, false), (six.news(), 0, false), (&[][..], 1, false), (&[][..], 0, true), (&[][..], 0, false)] {
-            said.extend(cloud_says(up, true, blooms, early).0);
+            said.extend(cloud_says(up, true, blooms, early, None).0);
         }
         assert_eq!(said[0], format!("25 min focused · 3 wandered · +15 first ever · +5 first today · +12 cast · +2 {} each in 2 colours", coven_meta::garden::MANA));
         assert_eq!(said[1], "", "nothing happened: no line");

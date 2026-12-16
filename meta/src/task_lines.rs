@@ -31,6 +31,11 @@ pub fn all() -> impl Iterator<Item = &'static str> {
     PRESET.iter().map(|p| &p.1).chain([&GENERIC]).flatten().copied()
 }
 
+/// Her end line for FocusDone (#1324), where she comes back to; custom tasks get the generic one.
+pub fn end(item: &Item) -> &'static str {
+    set(item)[1]
+}
+
 /// The seconds each line stays up.
 const START_SECS: u64 = 20;
 const END_SECS: u64 = 45;
@@ -90,6 +95,7 @@ mod tests {
         let renamed = shelf.items[0].clone();
         for it in [custom, renamed] {
             assert_eq!(set(&it), &GENERIC, "a renamed starter is her own task, so generic lines");
+            assert!(!end(&it).contains("SECRET"));
             for t in [0, 5, 100, 750, 770, 1480] {
                 for start in [0, 60, 120] {
                     if let Some(l) = say(&it, start, 1500, t) {
