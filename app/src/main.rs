@@ -1846,7 +1846,7 @@ fn event_sound(ev: &Event) -> Option<&'static str> {
         OpenLevel | StartLevel => "level-start",
         NextLevel | TryAgain => "popup-open", // its own clip, so Play keeps level-start to itself (#91)
         Back | Garden => "ui-back",
-        OpenPause | OpenSettings | OpenPot | OpenFeed | OpenHerbarium | OpenJournal | OpenCharms | OpenGarden | OpenHouse | OpenMap => "popup-open",
+        OpenPause | OpenSettings | OpenPot | OpenFeed | OpenHerbarium | OpenJournal | OpenCharms | OpenGarden | OpenIsle => "popup-open",
         Resume => "popup-close",
         Begin => "focus-start",
         Meet => "create-confirm",
