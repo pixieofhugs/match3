@@ -500,7 +500,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
         if s.phase(at) == Phase::OnBreak {
             if let Some(j) = save.body_charms.journeys.ending.filter(|_| !wake_now && save.news().is_empty()) {
                 let again = save.body_charms.journeys.done.iter().any(|d| d.0 == j && d.1 > 1);
-                return super::journey_end::draw(kit, save, j, again); // the constellation completes (#1470)
+                return super::journey_end::draw(kit, save, j, again, coven_meta::bonus::day(at, local_offset(at))); // the constellation completes (#1470)
             }
             let total = paid(Some(s), &b, b.roll.unwrap_or(0));
             return cue(save, store, at, total, jw, bee, wake_now);
