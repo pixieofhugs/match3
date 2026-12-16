@@ -21,6 +21,12 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
     Color::new(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1.0)
 }
 
+/// Night glass lit by its mana colour, with a pale reflection from the upper left.
+pub fn mana_glass(gem: usize, tint: f32, reflection: f32) -> Color {
+    let body = mix(NIGHT_FACE, crate::jewel::GEMS[gem], tint);
+    mix(body, crate::jewel::LIGHT[gem], reflection)
+}
+
 // Night ground and panels
 pub const NIGHT: Color = hex(0x1b1033);
 pub const TILE: Color = hex(0x2c1d52);
@@ -205,7 +211,6 @@ pub const HONEY: Color = hex(0xffc94a);
 pub const SKY_TOP: Color = hex(0x18124a);
 pub const SKY_LOW: Color = hex(0x34307e);
 pub const SKY_MOONLIT: Color = hex(0x4c4aa0);
-pub const MOON_SHADOW: Color = hex(0x221a58);
 pub const MOON_FACE: Color = hex(0xfff3c4);
 /// Her moon (#879, `ui/moon.rs`): the lit part's core and lilac edge, the unlit night and its faint rim.
 pub const MOON_CORE: Color = hex(0xfffbe8);

@@ -691,6 +691,35 @@ struct View {
     watered: Option<f32>,
 }
 
+/// Only the lit crescent covers the sky, so the halo continues between its tips.
+fn garden_moon(jw: &Jewels, moon: Vec2, m: f32) {
+    let radius = 15.0 * m;
+    jw.glow(moon + vec2(-0.16, 0.12) * radius, 45.0 * m, fade(CREAM, 0.42));
+    // Intersections of the moon and its offset circular cutout, in coordinates along the offset.
+    let offset = vec2(7.0, -5.0) * m;
+    let cut = 13.5 * m;
+    let distance = offset.length();
+    let tip = (radius * radius - cut * cut + distance * distance) / (2.0 * distance);
+    let axis = offset / distance;
+    let start = (tip / radius).acos();
+    let cut_start = ((tip - distance) / cut).acos();
+    let mut vertices = Vec::with_capacity(50);
+    let mut indices = Vec::with_capacity(144);
+    for i in 0..=24u16 {
+        let u = i as f32 / 24.0;
+        let arc = |a| axis.rotate(Vec2::from_angle(a + (TAU - 2.0 * a) * u));
+        let outer = moon + arc(start) * radius;
+        let inner = moon + offset + arc(cut_start) * cut;
+        vertices.push(Vertex::new(outer.x, outer.y, 0.0, 0.0, 0.0, CREAM));
+        vertices.push(Vertex::new(inner.x, inner.y, 0.0, 0.0, 0.0, MOON_FACE));
+        if i < 24 {
+            let j = 2 * i;
+            indices.extend([j, j + 1, j + 2, j + 1, j + 3, j + 2]);
+        }
+    }
+    draw_mesh(&Mesh { vertices, indices, texture: None });
+}
+
 /// The hero: a night garden inside the arch. Sky, the far isles with the castle, the wide cloud-isle bed with its little
 /// fence, every plot's plant, fireflies and the rain cloud. Only the plants, the cloud and the fireflies move.
 #[allow(clippy::too_many_arguments)]
@@ -714,10 +743,7 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, art: [&Plants; 3
         let tw = 0.5 + 0.5 * (now * (1.2 + jewel::hash(142, i)) + i as f32).sin();
         draw_circle(q.x, q.y, (0.7 + 0.7 * tw) * m, fade(WHITE, 0.35 + 0.5 * tw));
     }
-    // the crescent moon
-    jw.glow(moon, 40.0 * m, fade(CREAM, 0.35));
-    draw_circle(moon.x, moon.y, 15.0 * m, MOON_FACE);
-    draw_circle(moon.x + 7.0 * m, moon.y - 5.0 * m, 13.5 * m, mix(MOON_SHADOW, SKY_MOONLIT, 0.4));
+    garden_moon(jw, moon, m);
     // the far isles drifting on the horizon; the way home's castle on the right one, two windows lit
     for (x, y, w, castle) in [(-0.34f32, 298.0, 60.0, false), (0.3, 282.0, 74.0, true)] {
         let c = vec2(r.center().x + r.w * x, r.y + y * m + (now * 0.5 + x * 7.0).sin() * 2.0 * m);
@@ -1063,7 +1089,7 @@ pub(crate) fn packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: f32, seed: cove
         let h = set.bloom_h_fit(i, 50.0 * s, 51.0 * s);
         set.draw(i, Stage::Bloom, c + vec2(0.0, 9.0 * s + h * 0.5), h);
     } else {
-        icon::draw(Icon::Seeds, c + vec2(0.0, 9.0 * s), 28.0 * s, SHEET_INK);
+        icon::draw(Icon::Seeds, c + vec2(0.0, 9.0 * s), 28.0 * s, SILVER);
     }
     crate::ui::plant_fx::packet_flap(jw, c, s, dye, foil, open);
 }
