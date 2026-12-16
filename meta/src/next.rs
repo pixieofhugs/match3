@@ -59,7 +59,7 @@ impl Save {
             Step::Harvest(pot)
         } else if wake::woken(self, Wake::Garden) && g.free_pot().is_some() && g.mana[garden::GREEN as usize] >= garden::POUR && g.seeds.iter().any(|s| !s.grows_in_caves()) {
             Step::Plant
-        } else if wake::woken(self, Wake::House) && (!g.food.is_empty() || self.kitchen.dishes.iter().any(|&n| n > 0)) && g.energy < energy::FULL {
+        } else if wake::woken(self, Wake::Table) && (!g.food.is_empty() || self.kitchen.dishes.iter().any(|&n| n > 0)) && g.energy < energy::FULL {
             Step::Feed
         } else if self.barn_ready() {
             Step::Barn
@@ -159,6 +159,8 @@ mod tests {
         s.garden.blooms.clear();
         assert_eq!(s.next_step(), Step::Play, "food waits for the House wake");
         s.woke.push(Wake::House);
+        assert_eq!(s.next_step(), Step::Play, "the tea table waits for its own wake (the first dish)");
+        s.woke.push(Wake::Table);
         assert_eq!(s.next_step(), Step::Feed);
     }
 

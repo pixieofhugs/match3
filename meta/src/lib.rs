@@ -108,7 +108,8 @@ pub struct Run {
 pub enum BellOffer {
     First(u64),
     /// The player tapped Allow. Keep her Begin intent if Android recreates the activity in Settings.
-    Waiting { minutes: u32, attune: Option<u8> },
+    /// `day` (bonus day) lets a launch long after a kill drop it instead of starting a spell with no tap.
+    Waiting { minutes: u32, attune: Option<u8>, #[serde(default)] day: u64 },
     Finished,
 }
 
@@ -245,6 +246,9 @@ pub struct Save {
     /// Wakes already introduced (`wake::take`).
     #[serde(default)]
     pub woke: Vec<wake::Wake>,
+    /// Focus spells and won levels at the last place wake (#1441); the next one waits for a spell or 3 wins past these.
+    #[serde(default, skip_serializing_if = "wake::is_origin")]
+    pub wake_at: (u32, u32),
     /// The bonus day the moon woke, so the journal wakes on a later day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moon_day: Option<u64>,
@@ -259,6 +263,11 @@ pub struct Save {
     pub shop: shop::Shop,
 }
 
+/// The record drop's own roll: salted so it is not tied to the seed's (a shared roll reached only some seeds).
+pub(crate) fn drop_roll(roll: u64) -> u64 {
+    garden::mix(roll ^ 0x5245_434F_5244)
+}
+
 fn yes() -> bool {
     true
 }
@@ -268,8 +277,8 @@ fn switches() -> [bool; 3] {
 }
 
 impl Save {
-    /// A level won: the garden pays the matched mana in `purse` and the kingdom steps on. The caller credits the spare sparks separately.
-    /// Each swap drew its own move, so `moves_left` stays in the bank (#853). Returns the seed and matched mana.
+    /// A level won: the garden pays `purse` (the matched mana plus the spare sparks) and the kingdom steps on.
+    /// Each swap drew its own move, so `moves_left` stays in the bank (#853). Returns the seed and the mana paid.
     pub fn level_won(&mut self, idx: usize, purse: &garden::Purse, roll: u64, moves_left: u32, hard: bool) -> (garden::Species, [u32; 6]) {
         self.level_won_par(idx, purse, roll, hard, par::beaten(idx + 1, moves_left))
     }
@@ -277,7 +286,7 @@ impl Save {
     /// `level_won` with par-beaten given: the sims pay the bot's mean left, which is par itself, so they pass false (humans beat it about half the time).
     pub fn level_won_par(&mut self, idx: usize, purse: &garden::Purse, roll: u64, hard: bool, bonus: bool) -> (garden::Species, [u32; 6]) {
         let paid = self.garden.win_purse(purse, roll, self.progress.level(), hard, bonus);
-        self.find_record(garden::mix(roll));
+        self.find_record(drop_roll(roll));
         self.progress.won(idx); // one step up the road home
         self.progress.par(bonus);
         self.wins_since_place += 1;
@@ -305,7 +314,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], moon_day: None, luck: Default::default(), starshine: 0, shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s.sync_shelf();
         s
@@ -753,6 +762,14 @@ mod tests {
         assert_eq!(s.barn.stalls[0].done_min, 3, "the Barn runs on the same paid minutes");
         assert_eq!(s.caves.nooks[0].grown, 3, "and the Caves");
         assert_eq!(s.kitchen.burners[0].done_min, 3, "and the Kitchen's pots");
+    }
+
+    #[test]
+    fn a_record_drop_roll_reaches_every_seed() {
+        let g = garden::Garden::default();
+        let open: std::collections::BTreeSet<_> = garden::Species::ALL.into_iter().filter(|&s| xp::seed_open(s, 1)).map(|s| s as u8).collect();
+        let hit: std::collections::BTreeSet<_> = (0..20_000u64).filter(|&r| drop_roll(r).is_multiple_of(32)).map(|r| g.seed_for(r, 1, false) as u8).collect();
+        assert_eq!(hit, open);
     }
 
     #[test]

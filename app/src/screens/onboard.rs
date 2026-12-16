@@ -228,7 +228,7 @@ pub fn draw(kit: &Kit, beat: Beat, me: &mut Bumbleina, save: &mut Save) -> Optio
         }
         Beat::Loop => {
             play_loop(&k, jw, bee, age);
-            if control::anywhere() || age >= 6.0 {
+            if (age > 1.2 && control::anywhere()) || age >= 6.0 {
                 ev = Some(Event::OpenLevel);
             }
         }

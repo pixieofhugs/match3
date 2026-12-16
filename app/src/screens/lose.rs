@@ -44,15 +44,34 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, paid: [u32; 6], garden_visited: bool) -
     stage::part(7, Rect::new(gp(0.5).x - 40.0 * m, gp(0.5).y - 10.0 * m, 80.0 * m, 80.0 * m));
     // taps sleep for a moment so the last swipe can't skip past the popup
     let quiet = pl.end_t < 0.7;
-    let (primary, primary_label, gem, secondary, secondary_label, kind) = if garden_visited {
-        (Event::TryAgain, "try again", Gem::VIOLET, Event::Garden, "garden", CharmKind::Leaf)
-    } else {
-        (Event::Garden, "garden", Gem::MINT, Event::TryAgain, "try again", CharmKind::Wand)
-    };
+    let (primary, primary_label, gem, secondary, secondary_label, kind) = loss_layout(garden_visited);
     let charm = control::asleep(quiet, || Charm::new(kind, gp(0.5), 26.0 * m, secondary_label).draw(jw));
     let plate = k.r(36.0, 700.0, 318.0, 62.0);
     stage::part(8, plate);
     let plate = control::asleep(quiet, || Plate::new(plate, primary_label, gem).draw(jw));
     let home = control::asleep(quiet, || RoundButton::back(k.p(56.0, 136.0)).draw(jw));
     [(plate, primary), (charm, secondary), (home, Event::Back)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
+}
+
+/// The plate and charm a loss offers: try again leads once the Garden has been visited, the Garden leads before that.
+fn loss_layout(garden_visited: bool) -> (Event, &'static str, usize, Event, &'static str, CharmKind) {
+    if garden_visited {
+        (Event::TryAgain, "try again", Gem::VIOLET, Event::Garden, "garden", CharmKind::Leaf)
+    } else {
+        (Event::Garden, "garden", Gem::MINT, Event::TryAgain, "try again", CharmKind::Wand)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_leading_plate_follows_the_first_garden_visit() {
+        let _serial = crate::ui::local::serial();
+        let (e, label, _, e2, label2, _) = loss_layout(false);
+        assert_eq!((e, label, e2, label2), (Event::Garden, "garden", Event::TryAgain, "try again"));
+        let (e, label, _, e2, label2, _) = loss_layout(true);
+        assert_eq!((e, label, e2, label2), (Event::TryAgain, "try again", Event::Garden, "garden"));
+    }
 }

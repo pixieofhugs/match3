@@ -236,6 +236,11 @@ pub fn hold_or_tap(r: Rect) -> HoldTap {
     out
 }
 
+/// Whether a press that began on `r` is still down and resting: a hold-to-buy's finger (lifting or straying ends it).
+pub fn pressing(r: Rect) -> bool {
+    VERDICT.get().is_some_and(|v| !ASLEEP.get() && crate::stage::live() && matches!(v.phase, Phase::Pending | Phase::Card) && min_hit(r, MIN_HIT * v.scale).contains(v.from))
+}
+
 static PULLED: Local<bool> = Local::new(false);
 
 /// A press that began in `r` and has been pulled down `dist` mock px: a swipe down to close a sheet. True once per press.
@@ -406,12 +411,13 @@ pub struct Plate<'a> {
     label: &'a str,
     gem: usize,
     lit: f32,
+    slop: f32,
     state: State<'a>,
 }
 
 impl<'a> Plate<'a> {
     pub fn new(r: Rect, label: &'a str, gem: usize) -> Self {
-        Plate { r, label, gem, lit: 1.0, state: State::Normal }
+        Plate { r, label, gem, lit: 1.0, slop: 0.0, state: State::Normal }
     }
     /// Normal, Selected, or a state with a why (unavailable). Locked and Soon show no padlock or moon.
     pub fn state(self, state: State<'a>) -> Self {
@@ -419,6 +425,10 @@ impl<'a> Plate<'a> {
     }
     pub fn lit(self, lit: f32) -> Self {
         Plate { lit, ..self }
+    }
+    /// A touch margin around the drawn plate that still counts as a tap.
+    pub fn slop(self, slop: f32) -> Self {
+        Plate { slop, ..self }
     }
     pub fn draw(&self, jw: &Jewels) -> Response {
         let now = get_time() as f32;
@@ -435,7 +445,7 @@ impl<'a> Plate<'a> {
         let a = (u * std::f32::consts::PI).sin();
         jewel::sparkle(vec2(r.x + r.w * (0.25 + 0.6 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, WHITE.with_alpha(0.9 * a));
         self.state.paint(Some(jw), Shape::Rrect(r, rad), Mock::new().m);
-        tap(self.r, None)
+        tap(grow(self.r, self.slop), None)
     }
 }
 
