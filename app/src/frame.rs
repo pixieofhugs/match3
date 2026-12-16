@@ -550,6 +550,10 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             }
         }
         if to == Screen::LevelStart && mode != Screen::LevelStart {
+            if mode == Screen::Onboard(screen::Beat::Loop) && save.loop_pending {
+                save.loop_pending = false;
+                store.write(save);
+            }
             pl.arrived = get_time() as f32; // whatever closed onto it, a quick second tap must not Cast
         }
         if to == Screen::Play && mode == Screen::LevelStart {

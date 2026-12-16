@@ -84,11 +84,12 @@ pub enum Beat {
     Who,
     Breathe,
     Cast,
+    Loop,
 }
 
 impl Beat {
-    pub const ALL: [Beat; 7] = [Beat::Sky, Beat::Fall, Beat::Hatch, Beat::Name, Beat::Who, Beat::Breathe, Beat::Cast];
-    /// The beat after this one; Cast is the last.
+    pub const ALL: [Beat; 8] = [Beat::Sky, Beat::Fall, Beat::Hatch, Beat::Name, Beat::Who, Beat::Breathe, Beat::Cast, Beat::Loop];
+    /// The beat after this one; Loop is the last.
     pub fn next(self) -> Beat {
         Beat::ALL[(self as usize + 1).min(Beat::ALL.len() - 1)]
     }
@@ -187,7 +188,7 @@ pub enum Effect {
 
 /// Where the game opens: first launch's story until she has been made, then the focus session's circle mid-focus,
 /// its totals on the break or while its seal is unbroken, or the garden (or Breathe, if she closed it before Cast paid the gift). She is checked first; a session can't start without her.
-pub fn first(unreadable: bool, created: bool, gifted: bool, focus: Option<coven_meta::focus::Phase>, roll_due: bool) -> Screen {
+pub fn first(unreadable: bool, created: bool, gifted: bool, loop_pending: bool, focus: Option<coven_meta::focus::Phase>, roll_due: bool) -> Screen {
     use coven_meta::focus::Phase;
     match (created, focus) {
         _ if unreadable => Screen::SaveUnreadable,
@@ -196,6 +197,7 @@ pub fn first(unreadable: bool, created: bool, gifted: bool, focus: Option<coven_
         (true, Some(Phase::OnBreak)) => Screen::FocusDone,
         (true, _) if roll_due => Screen::FocusDone,
         (true, _) if !gifted => Screen::Onboard(Beat::Breathe), // closed between Who and Cast: the gift is still owed
+        (true, _) if loop_pending => Screen::Onboard(Beat::Loop),
         (true, _) => Screen::Main,
     }
 }
@@ -215,7 +217,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, BankRanOut, _) => (BankEmpty, vec![]),
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
         (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
-        (Main | FocusDone | Onboard(Beat::Cast) | BreakOver | Home | KitchenPlace | CavesPlace, OpenLevel, _) => (LevelStart, vec![]),
+        (Main | FocusDone | Onboard(Beat::Loop) | BreakOver | Home | KitchenPlace | CavesPlace, OpenLevel, _) => (LevelStart, vec![]),
         (Main | GardenPlace | BarnPlace | KitchenPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
         (Main | FocusDone, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
@@ -650,33 +652,36 @@ mod tests {
     #[test]
     fn first_launch_creates_and_later_launches_open_the_garden() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(first(false, false, true, None, false), Onboard(Beat::Sky));
-        assert_eq!(first(false, true, true, None, false), Main);
+        assert_eq!(first(false, false, true, false, None, false), Onboard(Beat::Sky));
+        assert_eq!(first(false, true, true, false, None, false), Main);
     }
 
     #[test]
     fn an_unreadable_save_opens_its_card_first_then_onboarding() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(first(true, true, true, None, false), SaveUnreadable, "even over a made Bumbleina");
+        assert_eq!(first(true, true, true, false, None, false), SaveUnreadable, "even over a made Bumbleina");
         assert_eq!(next(SaveUnreadable, Onward, false), (Onboard(Beat::Sky), vec![]));
     }
 
     #[test]
     fn closed_between_who_and_cast_reopens_at_breathe() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(first(false, true, false, None, false), Onboard(Beat::Breathe));
-        assert_eq!(first(false, true, true, None, false), Main);
+        assert_eq!(first(false, true, false, false, None, false), Onboard(Beat::Breathe));
+        assert_eq!(first(false, true, true, false, None, false), Main);
     }
 
     #[test]
     fn once_she_is_created_every_launch_opens_the_garden() {
         let _serial = crate::ui::local::serial();
         let mut save = coven_meta::Save::new();
-        assert_eq!(first(false, save.bumbleina.is_some(), save.gifted, None, save.roll_due()), Onboard(Beat::Sky));
+        assert_eq!(first(false, save.bumbleina.is_some(), save.gifted, save.loop_pending, None, save.roll_due()), Onboard(Beat::Sky));
         save.meet(Default::default());
         assert_eq!(next(Onboard(Beat::Who), Meet, false), (Onboard(Beat::Breathe), vec![]));
         save.starter_gift();
-        assert_eq!(first(false, save.bumbleina.is_some(), save.gifted, None, save.roll_due()), Main);
+        assert_eq!(first(false, save.bumbleina.is_some(), save.gifted, save.loop_pending, None, save.roll_due()), Main);
+        save.loop_pending = true;
+        let restored = coven_meta::Save::from_json(&save.to_json()).unwrap();
+        assert_eq!(first(false, true, restored.gifted, restored.loop_pending, None, false), Onboard(Beat::Loop));
         // and planting goes back to it
         assert_eq!(next(Main, OpenPot, false), (GardenPlace, vec![]));
     }
@@ -700,21 +705,21 @@ mod tests {
     fn launch_reopens_a_running_session_but_create_comes_first() {
         let _serial = crate::ui::local::serial();
         use coven_meta::focus::Phase::*;
-        assert_eq!(first(false, true, true, Some(Focusing), false), FocusRun);
-        assert_eq!(first(false, true, true, Some(OnBreak), false), FocusDone);
-        assert_eq!(first(false, true, true, Some(Done), false), Main);
+        assert_eq!(first(false, true, true, false, Some(Focusing), false), FocusRun);
+        assert_eq!(first(false, true, true, false, Some(OnBreak), false), FocusDone);
+        assert_eq!(first(false, true, true, false, Some(Done), false), Main);
         // a save with a session but no Bumbleina (shouldn't exist) still makes her first
-        assert_eq!(first(false, false, true, Some(Focusing), false), Onboard(Beat::Sky));
+        assert_eq!(first(false, false, true, false, Some(Focusing), false), Onboard(Beat::Sky));
     }
 
     #[test]
     fn an_unbroken_seal_is_reachable_from_launch_and_the_wand() {
         let _serial = crate::ui::local::serial();
         use coven_meta::focus::Phase::*;
-        assert_eq!(first(false, true, true, Some(Done), true), FocusDone);
-        assert_eq!(first(false, true, true, None, true), FocusDone);
-        assert_eq!(first(false, true, true, Some(Focusing), true), FocusRun);
-        assert_eq!(first(false, false, true, Some(Done), true), Onboard(Beat::Sky));
+        assert_eq!(first(false, true, true, false, Some(Done), true), FocusDone);
+        assert_eq!(first(false, true, true, false, None, true), FocusDone);
+        assert_eq!(first(false, true, true, false, Some(Focusing), true), FocusRun);
+        assert_eq!(first(false, false, true, false, Some(Done), true), Onboard(Beat::Sky));
         // the wand never redirects: it opens setup, and the seal has its own door (#259)
         assert_eq!(route(Main, OpenFocus, false, false, false), (FocusSetup, vec![]));
         assert_eq!(route(Main, OpenSeal, false, false, false), (FocusDone, vec![]));
@@ -726,19 +731,19 @@ mod tests {
     #[test]
     fn first_run_story_then_level() {
         let _serial = crate::ui::local::serial();
-        let create = first(false, false, true, None, false);
-        // the beats in order, Sky to Cast: each beat's tap moves on one, and Who's tick is the Meet
+        let create = first(false, false, true, false, None, false);
+        // the beats in order, Sky to Loop: each beat's tap moves on one, and Who's tick is the Meet
         let mut beats = vec![create];
         while let Onboard(b) = *beats.last().unwrap() {
-            if b == Beat::Cast {
+            if b == Beat::Loop {
                 break;
             }
             beats.push(next(Onboard(b), if b == Beat::Who { Meet } else { Onward }, false).0);
         }
         assert_eq!(beats, Beat::ALL.map(Onboard));
-        assert_eq!(next(Onboard(Beat::Cast), Onward, false), (Onboard(Beat::Cast), vec![]), "Cast is the last beat");
-        assert_eq!(next(Onboard(Beat::Cast), OpenLevel, false), (LevelStart, vec![]));
-        assert_eq!(next(Onboard(Beat::Breathe), OpenLevel, false), (Onboard(Beat::Breathe), vec![]), "only Cast opens the level");
+        assert_eq!(next(Onboard(Beat::Cast), Onward, false), (Onboard(Beat::Loop), vec![]));
+        assert_eq!(next(Onboard(Beat::Loop), OpenLevel, false), (LevelStart, vec![]));
+        assert_eq!(next(Onboard(Beat::Breathe), OpenLevel, false), (Onboard(Beat::Breathe), vec![]), "only the last beat opens the challenge");
         // the story has no way out but forward
         for b in Beat::ALL {
             assert_eq!(next(Onboard(b), Back, false), (Onboard(b), vec![]));
@@ -885,7 +890,7 @@ mod tests {
         let due = || save.reunion.due.then_some(Reunion);
         let mut f = Flow::new();
         f.since = 1.0;
-        assert_eq!(run(&mut f, first(false, true, true, None, false), vec![], due()), vec![(Reunion, vec![])]);
+        assert_eq!(run(&mut f, first(false, true, true, false, None, false), vec![], due()), vec![(Reunion, vec![])]);
         assert!(save.reunion.seen()); // the screen calls this as it draws
         let mut f = Flow::new();
         f.since = 1.0;
@@ -942,7 +947,7 @@ mod tests {
         let s = Session::start(t0, DEFAULT_PRESET);
         let focusing = s.play_locked(t0 + 60);
         assert_eq!(route(Main, OpenLevel, false, focusing, false), (Main, vec![]));
-        assert_eq!(route(Onboard(Beat::Cast), OpenLevel, false, focusing, false), (Onboard(Beat::Cast), vec![]));
+        assert_eq!(route(Onboard(Beat::Loop), OpenLevel, false, focusing, false), (Onboard(Beat::Loop), vec![]));
         // the wand goes back to the running session; garden, herbarium and journal stay open
         assert_eq!(route(Main, OpenFocus, false, focusing, false), (FocusRun, vec![]));
         for (ev, to) in [(OpenPot, GardenPlace), (OpenJournal, Journal)] {

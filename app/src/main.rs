@@ -1590,7 +1590,7 @@ async fn main() {
     let mut bell = screens::focus_setup::Access::new();
     let mut exact = screens::focus_setup::Access::new(); // FocusSetup's exact-alarm ask (#999)
     // SIGILS_SCREEN opens on a screen (dev.rs); a real launch opens where she left off
-    let first = match screen::first(store.unreadable, save.bumbleina.is_some(), save.gifted, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
+    let first = match screen::first(store.unreadable, save.bumbleina.is_some(), save.gifted, save.loop_pending, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
         Screen::Main if resumed => Screen::Pause, // a moment over the board before it plays on
         first => first,
     };

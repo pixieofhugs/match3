@@ -524,7 +524,7 @@ pub fn pick_mode(test_run: bool, first: Screen) -> Screen {
         Some("breakover") => Screen::BreakOver,
         Some("home") => Screen::Home, // with SIGILS_WINS=100 (#1039)
         Some("edit") if test_run => Screen::Edit,
-        // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast), with a fresh SIGILS_BANK save
+        // a first-launch beat by name (sky, fall, hatch, name, who, breathe, cast, loop), with a fresh SIGILS_BANK save
         Some(b) if test_run && screen::Beat::ALL.iter().any(|x| format!("{x:?}").eq_ignore_ascii_case(b)) => {
             Screen::Onboard(screen::Beat::ALL.into_iter().find(|x| format!("{x:?}").eq_ignore_ascii_case(b)).unwrap_or(screen::Beat::Sky))
         }

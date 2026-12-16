@@ -267,6 +267,7 @@ pub mod onboard {
     /// Cast on an old save whose gift was paid long ago.
     pub const WAITING: [&str; 2] = ["your moves", "are waiting"];
     pub const GO: &str = "cast our first spell";
+    pub const LOOP: [&str; 3] = ["match to cast", "focus refills moves", "phone down, stretch"];
 }
 
 /// What she says when tapped on first launch's Cast, over the gift (#470).
