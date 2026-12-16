@@ -1,13 +1,9 @@
 //! The moth tailor (#913, part of #445): a traveling cart on the Map that sells the outfits and records that already
-//! exist, for starshine (#444). He is here 3 nights and away 2, his lanterns rotate each visit, and every item comes back.
+//! exist, for starshine (#444). Once open, his lanterns rotate every three nights, and every item comes back.
 //! What she buys is kept in `Shop`; a save from before the shop owns everything it already had.
 use crate::{copy::Pronouns, records, Save};
 use serde::{Deserialize, Serialize};
 
-/// Nights he stays, nights he is away, and the cycle they make.
-pub const HERE: u64 = 3;
-pub const AWAY: u64 = 2;
-const CYCLE: u64 = HERE + AWAY;
 /// The outfits (the wardrobe's: star dress, overalls, prince coat) and the records he sells, in starshine.
 pub const OUTFITS: usize = 3;
 pub const OUTFIT_PRICE: u32 = 120;
@@ -17,33 +13,24 @@ pub const RECORDS: [usize; 14] = [10, 12, 13, 8, 5, 11, 3, 19, 14, 15, 6, 16, 17
 /// Records that cost starshine before the one-per-place starter library.
 const OLD_CART: [usize; 6] = [12, 13, 19, 20, 8, 9];
 /// Lanterns on his cart at once.
-pub const LANTERNS: usize = 3;
+pub const LANTERNS: usize = 4;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Visit {
-    /// Here tonight, with this many nights still to come after it.
-    Here { nights_left: u64 },
-    /// Away, back in this many nights.
-    Away { back_in: u64 },
-}
-
-/// Where he is on `day`.
-pub fn visit(day: u64) -> Visit {
-    let d = day % CYCLE;
-    if d < HERE { Visit::Here { nights_left: HERE - 1 - d } } else { Visit::Away { back_in: CYCLE - d } }
-}
-
-/// Which visit `day` is in, for rotating the lanterns.
+/// Which three-night stock rotation contains this local day.
 pub fn visit_no(day: u64) -> u64 {
-    day / CYCLE
+    day / 3
+}
+
+/// Legacy players retain the shop. New-player doors wait for the jars and the Kitchen wake (#1378, #1441).
+pub fn cart_open(save: &Save) -> bool {
+    !save.ladder
 }
 
 /// The outfits on his lanterns this visit: all three he has, each visit starting one along.
 pub fn outfit_stock(visit_no: u64) -> [usize; OUTFITS] {
-    std::array::from_fn(|i| (i + visit_no as usize) % OUTFITS)
+    std::array::from_fn(|i| (i + (visit_no % OUTFITS as u64) as usize) % OUTFITS)
 }
 
-/// The records on his lanterns this visit: three at a time, advancing each visit.
+/// The records on his lanterns this visit: four at a time, advancing each visit.
 pub fn record_stock(visit_no: u64) -> [usize; LANTERNS] {
     std::array::from_fn(|i| RECORDS[(i + LANTERNS * (visit_no % RECORDS.len() as u64) as usize) % RECORDS.len()])
 }
@@ -154,11 +141,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn he_is_here_three_nights_and_away_two_and_the_lanterns_rotate_each_visit() {
-        let nights: Vec<Visit> = (0..5).map(visit).collect();
-        assert_eq!(nights, [Visit::Here { nights_left: 2 }, Visit::Here { nights_left: 1 }, Visit::Here { nights_left: 0 }, Visit::Away { back_in: 2 }, Visit::Away { back_in: 1 }]);
-        assert_eq!(visit(5), visit(0), "he comes back");
-        assert_eq!((visit_no(4), visit_no(5)), (0, 1));
+    fn the_cart_stays_open_and_stock_rotates_every_three_nights() {
+        assert!(cart_open(&Save::new()));
+        assert!(!cart_open(&Save::fresh()));
+        assert_eq!([0, 1, 2, 3, 4, 5, 6].map(visit_no), [0, 0, 0, 1, 1, 1, 2]);
         assert_ne!(record_stock(0), record_stock(1), "the records change each visit");
         assert_ne!(outfit_stock(0), outfit_stock(1));
         let mut seen: Vec<usize> = (0..RECORDS.len() as u64).flat_map(record_stock).collect();

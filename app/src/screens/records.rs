@@ -383,11 +383,12 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
         sleeve(jw, c, if held { a } else { 1.0 }, if held { 1.0 } else { a }, tray[i].0, !held && stack.contains(&tray[i].0), m);
         if !held && a > 0.0 {
             let own = save.owns_record(tray[i].0);
-            text(Style::Small.px(11.0 * m).fit(tray[i].1, 72.0 * m).tint(if own { CREAM } else { LABEL }), if own { tray[i].1 } else { "find or buy" }, c + vec2(0.0, 42.0 * m), 0.5);
+            text(Style::Small.px(11.0 * m).fit(tray[i].1, 72.0 * m).tint(if own { CREAM } else { LABEL }), if own { tray[i].1 } else if coven_meta::shop::cart_open(save) { "find or buy" } else { "find in play" }, c + vec2(0.0, 42.0 * m), 0.5);
         }
     });
     if let Some(i) = used.filter(|&i| !save.owns_record(tray[i].0)) {
-        why_not(&format!("{}: find it after a challenge or at the moth tailor \u{2728}", tray[i].1));
+        let also = if coven_meta::shop::cart_open(save) { " or at the moth tailor" } else { "" };
+        why_not(&format!("{}: find it after a challenge{also} ✨", tray[i].1));
     } else if let Some(i) = used {
         save.records.add(place, tray[i].0);
         store.write(save);

@@ -94,6 +94,75 @@ pub fn draw(icon: Icon, at: Vec2, size: f32, tint: Color) {
     }
 }
 
+/// The four room lockets on the tailor's cart (#1376).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CartRoom {
+    DressUp,
+    Charms,
+    Well,
+    Starlight,
+}
+
+impl CartRoom {
+    pub const ALL: [Self; 4] = [Self::DressUp, Self::Charms, Self::Well, Self::Starlight];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::DressUp => "dress up",
+            Self::Charms => "charms",
+            Self::Well => "well",
+            Self::Starlight => "starlight",
+        }
+    }
+
+    pub fn draw(self, c: Vec2, m: f32, tint: Color) {
+        let point = |x, y| c + vec2(x, y) * m;
+        let path = |points: &[(f32, f32)]| {
+            for pair in points.windows(2) {
+                let (a, b) = (point(pair[0].0, pair[0].1), point(pair[1].0, pair[1].1));
+                crate::ui::light::line(a, b, 1.6 * m, tint);
+            }
+        };
+        match self {
+            Self::DressUp => {
+                let hook = crate::ui::light::arc(point(0.0, -8.0), 3.0 * m, 3.0 * m, -TAU / 8.0, -3.0 * TAU / 4.0, 14);
+                crate::ui::light::light(&hook, 1.0, tint, 1.0, m);
+                path(&[(0.0, -5.0), (0.0, -2.0), (-11.0, 6.0), (11.0, 6.0), (0.0, -2.0)]);
+            }
+            Self::Charms => {
+                crate::ui::light::ring(point(0.0, -8.0), 3.0 * m, 1.5 * m, tint);
+                path(&[(0.0, -5.0), (7.0, 1.0), (0.0, 10.0), (-7.0, 1.0), (0.0, -5.0)]);
+            }
+            Self::Well => {
+                path(&[(-9.0, -8.0), (0.0, -12.0), (9.0, -8.0), (-9.0, -8.0)]);
+                for x in [-6.0, 6.0] {
+                    path(&[(x, -8.0), (x, 0.0)]);
+                }
+                crate::stage::draw_ellipse_lines(c.x, c.y, 9.0 * m, 3.0 * m, 0.0, 1.5 * m, tint);
+                path(&[(-9.0, 0.0), (-9.0, 7.0), (-5.0, 9.0), (5.0, 9.0), (9.0, 7.0), (9.0, 0.0)]);
+            }
+            Self::Starlight => {
+                for (x, y) in [(-6.0, 4.0), (-3.0, 1.0), (4.0, -3.0), (7.0, -5.0)] {
+                    crate::ui::light::dot(point(x, y), m, tint);
+                }
+                for (x, y) in [(-10.0, 7.0), (0.0, -2.0), (10.0, -6.0)] {
+                    path(&[
+                        (x, y - 3.5),
+                        (x + 1.1, y - 1.1),
+                        (x + 3.5, y),
+                        (x + 1.1, y + 1.1),
+                        (x, y + 3.5),
+                        (x - 1.1, y + 1.1),
+                        (x - 3.5, y),
+                        (x - 1.1, y - 1.1),
+                        (x, y - 3.5),
+                    ]);
+                }
+            }
+        }
+    }
+}
+
 /// The gem a sigil wears.
 fn gem(i: Icon) -> usize {
     match i {

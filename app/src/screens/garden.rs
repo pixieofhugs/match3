@@ -92,7 +92,7 @@ pub fn pin_moment(g: &mut Garden, t: f32) {
 pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
     use Screen::*;
     match (mode, to, from.last().copied()) {
-        (Herbarium | FocusSetup, Main, Some(p)) | (Feed | Wardrobe, Isle, Some(p)) => p,
+        (Herbarium | FocusSetup, Main, Some(p)) | (Feed | Wardrobe | MothCart, Isle, Some(p)) => p,
         (GardenPlace, Isle, Some(p @ (Pause | BankEmpty | Feed | KitchenPlace))) => p,
         (LevelStart, Main, Some(KitchenPlace)) => KitchenPlace,
         (KitchenPlace, Isle, Some(BarnPlace)) => BarnPlace,
@@ -111,7 +111,7 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
     let keep = to == mode || matches!((mode, to), (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup));
     let push = match (mode, to) {
         (_, Herbarium) => place,
-        (Main, Wardrobe) => true, // her tap on Main (#1347)
+        (Main, Wardrobe | MothCart) => true, // her tap on Main (#1347)
         (_, Feed) => place || matches!(mode, Main | Isle), // Back from Feed goes to the Isle unless Main or a place opened it (#1303)
         (GardenPlace | BarnPlace | BankEmpty, FocusSetup) | (FocusDone, Research) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
@@ -1335,13 +1335,15 @@ mod tests {
     }
 
     #[test]
-    fn the_wardrobe_goes_back_to_main_when_her_tap_opened_it() {
+    fn the_wardrobe_and_cart_return_to_their_opener() {
         let _serial = crate::ui::local::serial();
         use Screen::*;
         for (opener, back) in [(Main, Main), (Isle, Isle)] {
             let mut st = vec![];
-            go(&mut st, opener, Wardrobe);
-            assert_eq!(go(&mut st, Wardrobe, Isle), back);
+            for place in [Wardrobe, MothCart] {
+                go(&mut st, opener, place);
+                assert_eq!(go(&mut st, place, Isle), back);
+            }
         }
     }
 

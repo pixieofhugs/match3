@@ -310,7 +310,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
     });
     match used {
         Some(i) if OUTFITS[i].1.is_none() => why_not("still being sewn \u{2728} coming later"),
-        Some(i) if !save.owns_outfit(i as u8) => why_not("the moth tailor sells it: find his cart on the isle \u{2728}"),
+        Some(i) if !save.owns_outfit(i as u8) => why_not(super::moth::outfit_hint(save)),
         // a new drop waits until the doors have opened
         Some(i) if i != wear && since > DONE => {
             CHANGE.set((wear, get_time()));
