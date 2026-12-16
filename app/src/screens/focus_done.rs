@@ -107,54 +107,71 @@ pub fn moon_line(p: &Progress) -> (f32, String) {
     (p.xp.saturating_sub(from) as f32 / (to - from).max(1) as f32, format!("full in {min} focused min"))
 }
 
-/// First the star fills out into a moon. Hold it full, pop the level out, then carry both to the row.
+/// Leave a beat of stillness at full moon before the shell bursts and the level shows through.
 fn level_reveal(since: f32) -> (f32, f32, f32) {
-    let grow = motion::in_out(motion::win(since, 0.18, 0.48));
-    let pop = motion::win(since, 0.86, 0.34);
-    let travel = motion::in_out(motion::win(since, 1.76, 0.74));
-    (grow, pop, travel)
+    let grow = motion::in_out(motion::win(since, 0.16, 0.50));
+    let burst = motion::win(since, 0.94, 0.84);
+    let title = motion::win(since, 1.00, 0.38);
+    (grow, burst, title)
 }
 
-fn level_indicator(progress: &Progress, spell: Vec2, spell_radius: f32, row: Vec2, m: f32) {
-    let (since, leaving) = motion::arrival();
-    let (grow, pop, travel) = level_reveal(if leaving || motion::reduced() { f32::INFINITY } else { since });
-    if grow == 0.0 {
-        return; // the spell's own star is still showing
+/// A wave of gold crosses the runes first. The shell scatters through it, followed by fine stardust.
+fn moonburst(jw: &Jewels, c: Vec2, radius: f32, burst: f32) {
+    let out = motion::out(burst);
+    let light = 1.0 - burst;
+    jw.glow(c, radius * (1.2 + out), fade(GLOW_SUN, 0.75 * light));
+    ui::moon::burst(c, radius, burst);
+    ui::light::ring(c, radius * (1.0 + 2.25 * out), radius * 0.065 * light, fade(MOON_CORE, light * light));
+    for i in 0..30 {
+        let seed = ((i * 13) % 31) as f32 / 31.0;
+        let angle = i as f32 * TAU / 30.0 + 0.11 * seed;
+        let dir = Vec2::from_angle(angle);
+        let tip = c + (dir * (0.82 + out * (0.85 + seed * 1.72))
+            + dir.perp() * (seed - 0.5) * burst + vec2(0.0, 0.65 * burst * burst)) * radius;
+        let color = [STAR_GOLD, MOON_EDGE, BLUSH][i % 3];
+        let tail = tip - dir * radius * 0.53 * light;
+        ui::light::line(tail, tip, (0.018 + seed * 0.015) * radius, fade(color, 0.65 * light));
+        ui::light::dot(tip, radius * (0.025 + 0.028 * seed) * light, fade(CREAM, light));
     }
+}
 
-    let (fill, remaining) = moon_line(progress);
-    let level = format!("level {}", progress.level());
-    let detail = format!(" · {remaining}");
-    let pen = Style::Body.px(14.0 * m).tint(LAMP);
-    let level_w = measure(pen, &level);
-    let (radius, gap) = (8.0 * m, 6.0 * m);
-    let width = 2.0 * radius + gap + level_w + measure(pen, &detail);
-    let end = row + vec2(radius - width * 0.5, 0.0);
-
-    let bounce = (pop * std::f32::consts::PI).sin().max(0.0);
-    let reveal_radius = 0.43 * spell_radius * grow * (1.0 + 0.16 * bounce);
-    let start = spell - vec2(0.0, 8.0 * m * motion::out(pop));
-    let bend = vec2(end.x - 42.0 * m, start.y + 12.0 * m);
-    let moon = start.lerp(bend, travel).lerp(bend.lerp(end, travel), travel);
-    let r = reveal_radius + (radius - reveal_radius) * travel;
-    ui::moon::draw(moon, r, 1.0 + (fill - 1.0) * travel);
-    // Soft crater shadows give the large, fully lit disc a lunar surface.
-    if travel < 1.0 {
+fn level_indicator(jw: &Jewels, progress: &Progress, spell: Vec2, spell_radius: f32, m: f32) {
+    let (since, leaving) = motion::arrival();
+    let since = if leaving || motion::reduced() { f32::INFINITY } else { since };
+    let (grow, burst, title) = level_reveal(since);
+    let r = 0.47 * spell_radius * grow;
+    if burst == 0.0 && grow > 0.0 {
+        ui::moon::draw(spell, r, 1.0);
         for (x, y, size) in [(-0.46, -0.22, 0.14), (-0.26, -0.40, 0.07), (0.33, 0.35, 0.18)] {
-            let c = moon + vec2(x, y) * r;
-            ui::light::dot(c + vec2(0.0, 0.025 * r), size * r, fade(CREAM, 0.32 * (1.0 - travel)));
-            ui::light::dot(c, size * r, fade(MOON_NIGHT, 0.12 * (1.0 - travel)));
+            let c = spell + vec2(x, y) * r;
+            ui::light::dot(c + vec2(0.0, 0.025 * r), size * r, fade(CREAM, 0.32));
+            ui::light::dot(c, size * r, fade(MOON_NIGHT, 0.12));
+        }
+    } else if burst > 0.0 && burst < 1.0 {
+        moonburst(jw, spell, r, burst);
+    }
+    // A few knots of the original spell catch the light after the fast debris has passed.
+    let afterglow = motion::win(since, 1.20, 1.12);
+    if afterglow > 0.0 && afterglow < 1.0 {
+        for i in 0..9 {
+            let seed = ((i * 5) % 9) as f32 / 9.0;
+            let t = motion::win(afterglow, seed * 0.46, 0.52);
+            let shine = (std::f32::consts::PI * t).sin().max(0.0);
+            let dir = Vec2::from_angle(i as f32 * TAU / 9.0 + seed * 0.25);
+            let p = spell + dir * r * (1.45 + 0.65 * seed + 0.45 * t);
+            jw.glow(p, r * 0.42 * shine, fade(LAMP, 0.64 * shine));
+            super::last_cast::knot(p, r * (0.12 + 0.16 * seed) * shine, 22.0 * seed + 12.0 * t, fade(MOON_CORE, shine));
         }
     }
-    if pop > 0.0 {
-        let up = motion::out(pop);
-        let lift = vec2(0.0, (r + 8.0 * m) * up + 5.0 * m * bounce);
-        let beside = vec2(radius + gap + level_w * 0.5, 0.0);
-        let title_size = (22.0 + 7.0 * bounce) * m;
-        let title = pen.px(title_size + (pen.size - title_size) * travel).drop(ui::text::Drop::Mana(1.5));
-        text_mid(title.tint(fade(LAMP, up)), &level, moon + lift.lerp(beside, travel), 0.5);
+    if title > 0.0 {
+        let pop = (std::f32::consts::PI * title).sin();
+        let size = (spell_radius * 0.40).min(35.0 * m);
+        let pen = Style::BigNumber.px(size * (0.77 + 0.23 * motion::out(title) + 0.22 * pop))
+            .tint(fade(CREAM, motion::out(title))).drop(ui::text::Drop::Mana(2.5));
+        let level = format!("level {}", progress.level());
+        jw.glow(spell, r * 1.28, fade(NIGHT, 0.92 * title));
+        text_mid(pen, &level, spell, 0.5);
     }
-    text_mid(pen.tint(fade(LAMP, motion::win(travel, 0.84, 0.16))), &detail, end + vec2(radius + gap + level_w, 0.0), 0.0);
 }
 
 /// Local UTC offset in seconds, for the 6am day start.
@@ -407,7 +424,8 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     let centre = k.p(195.0, 128.0);
     spell(jw, centre, 54.0 * m, n, n, Spell::Lit, t, m);
     text(Style::BigNumber.px(26.0 * m).tint(STAR_GOLD), &format!("+{total} moves"), k.p(195.0, 222.0), 0.5);
-    level_indicator(&save.progress, centre, 54.0 * m, k.p(195.0, 242.0), m);
+    level_indicator(jw, &save.progress, centre, 54.0 * m, m);
+    text_mid(Style::Label, &moon_line(&save.progress).1, k.p(195.0, 242.0), 0.5);
     chibi::draw(bee, chibi::Act::FocusDone, k.r(7.0, 260.0, 210.0, 210.0));
     let say = k.r(186.0, 256.0, 188.0, 108.0);
     let words = super::body_charms::said();
@@ -569,7 +587,10 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
             text(pen, &say, vec2(cx, y(353.0) + pen.size), 0.5); // one line: shrinks past the ladder (text_box would wrap) (#1176)
         }
     }
-    level_indicator(&save.progress, sc, SPELL.2 * m, k.p(195.0, 389.0), m);
+    if !pinned && (b.roll.is_none() || land >= 1.0) {
+        level_indicator(jw, &save.progress, sc, SPELL.2 * m, m);
+    }
+    text_mid(Style::Label, &moon_line(&save.progress).1, k.p(195.0, 389.0), 0.5);
 
     // Bumbleina cheering, and one message in her cloud; it takes a tap only when its message leads somewhere
     let her = k.r(HER.0, HER.1, HER.2, HER.3);
@@ -738,11 +759,13 @@ mod tests {
     }
 
     #[test]
-    fn level_reveal_holds_the_full_moon_before_the_label_pops_and_travels() {
+    fn full_moon_holds_then_bursts_before_the_level_appears() {
         let _serial = crate::ui::local::serial();
         assert_eq!(level_reveal(0.0), (0.0, 0.0, 0.0));
         assert_eq!(level_reveal(0.75), (1.0, 0.0, 0.0));
-        assert_eq!(level_reveal(1.45), (1.0, 1.0, 0.0));
+        let (grow, burst, title) = level_reveal(0.97);
+        assert_eq!((grow, title), (1.0, 0.0));
+        assert!(burst > 0.0 && burst < 1.0);
         assert_eq!(level_reveal(2.6), (1.0, 1.0, 1.0));
         assert_eq!(level_reveal(f32::INFINITY), (1.0, 1.0, 1.0));
     }

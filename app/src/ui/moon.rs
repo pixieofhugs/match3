@@ -35,6 +35,40 @@ pub fn draw(c: Vec2, r: f32, fill: f32) {
     draw_mesh(&Mesh { vertices, indices, texture: None });
 }
 
+/// The full moon breaking open. Each piece keeps its curved outer limb and flies from its own
+/// part of the disc, with the pale core and lilac rim still visible as the pieces turn.
+pub fn burst(c: Vec2, radius: f32, phase: f32) {
+    const SEAMS: [f32; 10] = [0.0, 0.11, 0.25, 0.32, 0.46, 0.57, 0.66, 0.81, 0.90, 1.0];
+    let mut vertices = Vec::with_capacity(9 * 8);
+    let mut indices = Vec::with_capacity(9 * 18);
+    let split = vec2(-0.10, 0.12);
+    let spread = crate::ui::motion::out(phase);
+    for (i, pair) in SEAMS.windows(2).enumerate() {
+        let angle = |t: f32| Vec2::from_angle((pair[0] + (pair[1] - pair[0]) * t) * std::f32::consts::TAU);
+        let dir = angle(0.5);
+        let pivot = dir * 0.58;
+        let seed = ((i * 5) % 9) as f32 / 9.0;
+        let drift = dir * spread * (1.0 + seed * 1.20) + vec2(0.0, 0.52 * phase * phase);
+        let spin = Vec2::from_angle(spread * if i % 2 == 0 { 0.8 } else { -1.15 });
+        let vertex = |p: Vec2, col| {
+            let local = p - pivot;
+            let tilt = (phase * (3.0 + seed * 2.0)).cos();
+            let q = c + radius * (pivot + drift + spin.rotate(vec2(local.x * tilt, local.y)) * (1.0 - phase * phase));
+            Vertex::new(q.x, q.y, 0.0, 0.0, 0.0, fade(col, 1.0 - phase))
+        };
+        let base = vertices.len() as u16;
+        vertices.push(vertex(pivot, LAMP));
+        vertices.push(vertex(split, MOON_CORE));
+        for j in 0..6 {
+            vertices.push(vertex(angle(j as f32 / 5.0), MOON_EDGE));
+        }
+        for j in 1..=7 {
+            indices.extend([base, base + j, base + j % 7 + 1]);
+        }
+    }
+    draw_mesh(&Mesh { vertices, indices, texture: None });
+}
+
 /// The lit span at height `y` (−1..1 of the radius), as x from the terminator to the right limb: the terminator is an
 /// ellipse with rx = |1 − 2f|·r, on the right of centre before half and on the left after (`moon()` in moon-sketch.py).
 fn limbs(y: f32, f: f32) -> (f32, f32) {
