@@ -17,6 +17,7 @@ pub mod create;
 pub mod dish_wish;
 pub mod editor;
 pub mod feed;
+pub mod feel;
 pub mod focus_done;
 pub mod focus_run;
 pub mod focus_setup;
@@ -57,6 +58,7 @@ pub mod sweep;
 mod swish;
 pub mod thoughts;
 pub mod wardrobe;
+mod well;
 pub mod win;
 
 pub use coven_meta::garden::{name as colour_name, MANA, STARSHINE_NAME};

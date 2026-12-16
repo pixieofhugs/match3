@@ -36,7 +36,7 @@ fn dawn(played: u32) {
 /// unanswered question and `recall` brings back an old answer. A waiting `seal` opens from the Focus locket.
 /// `isle_ready` marks an awake destination with something ready. The next `step` gives its locket a lantern glow.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>, focus: Option<&screens::focus_run::Status>) -> Option<Event> {
     let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -234,9 +234,18 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     // Play: the same locket, bigger, holding the spell as its Door (#600); a pink halo marks it the main way in
     let pr = 62.0 * m;
     jw.glow(pc, (150.0 + 12.0 * (now * 1.4).sin()) * m, GLOW_PINK.with_alpha(0.22));
-    if Locket::new(pc, pr, Gem::VIOLET).label(&format!("play · Challenge {level}")).draw(jw, &|c| {
-        screens::spell(jw, c, pr / 1.08, 10, 0, screens::Spell::Door, now, m); // its outer ring on the locket's
-    }).tapped {
+    // while a spell runs it rests, the star filling in its Door, and its label is the timer (#1459)
+    let label = if focus.is_some() { String::new() } else { format!("play · Challenge {level}") };
+    let play = Locket::new(pc, pr, Gem::VIOLET).dim(focus.is_some()).label(&label).draw(jw, &|c| match focus {
+        Some(f) => screens::spell(jw, c, pr / 1.08, f.n, f.lit, screens::Spell::Lit, now, m),
+        None => screens::spell(jw, c, pr / 1.08, 10, 0, screens::Spell::Door, now, m), // its outer ring on the locket's
+    });
+    if let Some(f) = focus {
+        let hit = screens::focus_run::status_line(f, vec2(pc.x, pc.y + pr + 24.0 * m), 11.5 * m, m);
+        if play.tapped || ui::control::tap(hit, None).tapped {
+            ev = Some(Event::OpenFocus);
+        }
+    } else if play.tapped {
         ev = Some(Event::OpenLevel);
     }
     ev
