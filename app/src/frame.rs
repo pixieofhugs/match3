@@ -70,7 +70,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         _ if screens::break_over::resting(save, clock.now, clock.woke) => screens::break_over::rest(save, clock.now, bee),
         Screen::BodyCharms => evs.extend(screens::body_charms::draw(save, store, jw, from.last() == Some(&Screen::FocusSetup))),
         Screen::Stats { .. } => {
-            evs.extend(screens::stats::draw(stats, save.today.played_min(), dev().stats.as_deref() == Some("dev"), jw));
+            evs.extend(screens::stats::draw(stats, &save.today, dev().stats.as_deref() == Some("dev"), jw));
         }
         Screen::Gallery => {
             fx_page ^= is_key_pressed(KeyCode::F);
@@ -101,7 +101,6 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             });
             let ask = save.can_answer(today) && save.journal_declined != Some(today);
             let ev = screens::main_screen::draw(idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, [plants, mushrooms, crystals], &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), jw, bee, save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
-            screens::stop_nudge::main_line(&save.today);
             screens::reunion::bunny(save.reunion.mess);
             evs.extend(screens::focus_run::on_main(save, clock.now).or(ev));
         }
