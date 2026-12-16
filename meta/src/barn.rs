@@ -30,7 +30,7 @@ const SECOND_HEN_EXTRA: (u32, u32) = (1, 2);
 pub const COW_HAY: u32 = 5;
 pub const COW_SUN: u32 = 6;
 pub const HIVE_FLOWERS: u32 = 3;
-pub const PEN_SKY: u32 = 8;
+pub const PEN_SKY: u32 = 7;
 
 /// One material a home is built from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
