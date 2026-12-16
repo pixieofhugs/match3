@@ -1,0 +1,584 @@
+//! The shelf sheet (#1304), over FocusSetup: "what are we doing?". One list of items (`Shelf`); a long hold on one makes
+//! it the focus, a quick tap hangs it on (or takes it off) this session's break list as a charm (blue tick). A pencil
+//! turns on edit mode (the tiles wiggle, a tap opens the edit card). It closes on a swipe down or the "done" plate.
+//! The first open plays a ghost hand through both gestures, once.
+use super::*;
+use crate::ui::local::Local;
+use crate::ui::motion;
+use coven_meta::body_charm::{self, Glyph, PICKS};
+use coven_meta::shelf::CAP;
+use coven_meta::tutorial;
+use coven_meta::Save;
+use focus_setup::FocusPick;
+use ui::control::{self, HoldTap, Locket, Pill, Plate};
+
+const RISE: f32 = 0.35;
+const FALL: f32 = 0.22;
+const COLS: usize = 5; // five across keeps a full shelf (CAP 16) to four rows, under the dial
+const TILE_R: f32 = 29.0;
+const ROW: f32 = 98.0;
+const HEAD: f32 = 78.0;
+const FOOT: f32 = 78.0;
+/// The ghost hand's whole show, in seconds, and the step ids that mark it and the captions seen.
+const SHOW: f32 = 5.0;
+const TUT: &str = "shelf:tut";
+const OPENS: [&str; 3] = ["shelf:open1", "shelf:open2", "shelf:open3"];
+const FOCUS_CAP: &str = "hold: our focus";
+const CHARM_CAP: &str = "tap: along the way";
+
+/// The edit card's draft: an item (`id`) or a new one.
+#[derive(Clone)]
+struct Draft {
+    id: Option<u32>,
+    name: String,
+    glyph: Glyph,
+    moving: bool,
+    hidden: bool,
+    typing: bool,
+}
+
+struct Sheet {
+    /// When it opened, and when it began to close.
+    at: Option<f32>,
+    shut: Option<f32>,
+    edit: bool,
+    card: Option<Draft>,
+    /// The item that shook at its fifth charm, and when.
+    shake: Option<(u32, f32)>,
+    /// Gold sparkles from a made focus: where, when.
+    sparks: Vec<(Vec2, f32)>,
+    /// When the ghost hand's show began (it may be in the future while the sheet rises).
+    tut: Option<f32>,
+    captions: bool,
+    dirty: bool,
+}
+
+static SHEET: Local<Sheet> = Local::new(Sheet { at: None, shut: None, edit: false, card: None, shake: None, sparks: Vec::new(), tut: None, captions: false, dirty: false });
+
+/// Whether the sheet is up (FocusSetup answers nothing under it).
+pub fn is_open() -> bool {
+    SHEET.with_borrow(|s| s.at.is_some())
+}
+
+/// Whether anything on the shelf changed since the last call: the caller writes the save.
+pub fn take_dirty() -> bool {
+    SHEET.with_borrow_mut(|s| std::mem::take(&mut s.dirty))
+}
+
+/// Raises the sheet. The first time, the ghost hand shows both gestures; the captions stay on for the first three opens.
+pub fn open(save: &mut Save) {
+    save.sync_shelf();
+    let opens = OPENS.iter().filter(|o| save.hints.iter().any(|h| h == *o)).count();
+    if let Some(o) = OPENS.get(opens) {
+        save.hints.push(o.to_string());
+    }
+    let now = get_time() as f32;
+    let show = tutorial::due(save, TUT) && ["tidy", "stretch"].iter().all(|n| save.shelf.by_name(n).is_some_and(|i| !i.hidden));
+    SHEET.set(Sheet { at: Some(now), shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: show.then_some(now + RISE + 0.3), captions: opens < OPENS.len(), dirty: false });
+}
+
+fn close(save: &mut Save) {
+    save.sync_shelf();
+    SHEET.with_borrow_mut(|s| {
+        s.shut.get_or_insert(get_time() as f32);
+        s.card = None;
+    });
+    stop_typing();
+}
+
+fn type_name(on: bool) {
+    SHEET.with_borrow_mut(|s| s.card.iter_mut().for_each(|c| c.typing = on));
+    #[cfg(target_os = "android")]
+    macroquad::miniquad::window::show_keyboard(on);
+}
+
+fn stop_typing() {
+    if SHEET.with_borrow(|s| s.card.as_ref().is_some_and(|c| c.typing)) {
+        type_name(false);
+    }
+}
+
+/// One tile: just focus, an item (shown, or hidden and shown dim while editing), or the "add" slot.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Tile {
+    Plain,
+    Item(u32, bool),
+    Add,
+}
+
+fn tiles(save: &Save, edit: bool) -> Vec<Tile> {
+    let mut v = vec![Tile::Plain];
+    v.extend(save.shelf.shown().map(|i| Tile::Item(i.id, false)));
+    // a hidden item still on the break list keeps its tile, or nothing could take it off
+    let picked: Vec<String> = save.body_charms.picked().into_iter().map(|c| c.name).collect();
+    v.extend(save.shelf.items.iter().filter(|i| i.hidden && (edit || picked.contains(&i.name))).map(|i| Tile::Item(i.id, edit)));
+    if save.shelf.shown().count() < CAP {
+        v.push(Tile::Add);
+    }
+    v
+}
+
+/// The sheet's height in mock px for `n` tiles.
+fn height(n: usize) -> f32 {
+    HEAD + n.div_ceil(COLS) as f32 * ROW + FOOT
+}
+
+/// Tile `i`'s centre in mock px, for a sheet of `n` tiles.
+fn centre(i: usize, n: usize) -> Vec2 {
+    let top = 844.0 - height(n);
+    vec2(8.0 + 374.0 * ((i % COLS) as f32 + 0.5) / COLS as f32, top + HEAD + (i / COLS) as f32 * ROW + TILE_R)
+}
+
+/// The arc of a ring from the top, `frac` of the way round clockwise.
+fn arc(c: Vec2, r: f32, frac: f32) -> Vec<Vec2> {
+    let n = (48.0 * frac).ceil().max(2.0) as usize;
+    (0..=n).map(|i| c + Vec2::from_angle(-TAU / 4.0 + frac * TAU * i as f32 / n as f32) * r).collect()
+}
+
+/// What one tile shows this frame.
+struct Look<'a> {
+    glyph: Option<Glyph>,
+    name: &'a str,
+    focus: bool,
+    charm: bool,
+    dim: bool,
+    /// The hold ring's fill, 0 to 1.
+    fill: f32,
+    caption: Option<&'a str>,
+}
+
+fn tile(jw: &Jewels, c: Vec2, m: f32, now: f32, l: &Look) {
+    let r = TILE_R * m;
+    let a = if l.dim { 0.4 } else { 1.0 };
+    let glow = (l.focus || l.fill > 0.0).then_some(STAR_GOLD);
+    if l.fill > 0.0 || l.focus {
+        jw.glow(c, r * 1.9, fade(STAR_GOLD, 0.25 + 0.2 * l.fill + 0.05 * (now * 3.0).sin()));
+    }
+    screens::locket(jw, c, r, m, a, glow, false);
+    if let Some(g) = l.glyph {
+        let col = if l.focus { STAR_GOLD } else { fade(SILVER, 0.95 * a) };
+        icon::body(g, &l.name.chars().take(1).collect::<String>(), c, r * 1.15, col, l.focus || l.charm);
+    }
+    if l.focus {
+        outline(&circle_pts(c, r + 4.0 * m, 56), 2.6 * m, STAR_GOLD);
+    }
+    if l.fill > 0.0 {
+        outline(&arc(c, r + 4.0 * m, l.fill), 3.6 * m, fade(STAR_GOLD, 0.95));
+    }
+    if l.charm {
+        let b = c + vec2(r * 0.72, -r * 0.72);
+        draw_circle(b.x, b.y, 9.5 * m, STAR_BLUE);
+        draw_circle_lines(b.x, b.y, 9.5 * m, 1.5 * m, WHITE);
+        icon::draw(Icon::Tick, b, 12.0 * m, OUTLINE);
+    }
+    let base = c + vec2(0.0, r + 17.0 * m);
+    let pen = Style::Label.px(12.5 * m).tint(fade(SILVER, a));
+    text(pen.fit(l.name, 84.0 * m), l.name, base, 0.5);
+    let sub = if l.focus && l.glyph.is_some() { Some(("our focus", STAR_GOLD)) } else { l.caption.map(|c| (c, LABEL)) };
+    if let Some((s, col)) = sub {
+        text(Style::Small.px(10.0 * m).tint(col).fit(s, 88.0 * m), s, base + vec2(0.0, 13.0 * m), 0.5);
+    }
+}
+
+/// Gold sparkles leaving a made focus: eight flying out and fading over 0.7 s.
+fn burst(sparks: &mut Vec<(Vec2, f32)>, m: f32, now: f32) {
+    sparks.retain(|&(_, t)| now - t < 0.7);
+    for &(c, t) in sparks.iter() {
+        let u = (now - t) / 0.7;
+        for i in 0..8 {
+            let p = c + Vec2::from_angle(i as f32 * TAU / 8.0 + 0.4) * (14.0 + 46.0 * motion::out(u)) * m;
+            jewel::sparkle(p, 9.0 * m * (1.0 - u), now * 40.0, fade(STAR_GOLD, 1.0 - u));
+        }
+    }
+}
+
+/// The item's gem in `LIGHT`/gem order.
+fn gem_of(save: &Save, id: u32) -> usize {
+    save.shelf.item(id).map_or(0, |i| i.gem as usize % 6)
+}
+
+/// Draws the sheet if it is up, and answers its taps and holds. `pick` is FocusSetup's dial (a made focus winds it).
+pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
+    let Some(at) = SHEET.with_borrow(|s| s.at) else { return };
+    let k = Mock::new();
+    let (m, now) = (k.m, get_time() as f32);
+    let (shut, edit, tut0) = SHEET.with_borrow(|s| (s.shut, s.edit, s.tut));
+    let u = match shut {
+        Some(s0) => 1.0 - ((now - s0) / FALL).min(1.0),
+        None => ((now - at) / RISE).clamp(0.0, 1.0),
+    };
+    if shut.is_some() && u <= 0.0 {
+        return SHEET.set(Sheet { at: None, shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: None, captions: false, dirty: SHEET.with_borrow(|s| s.dirty) });
+    }
+    let e = motion::out(u);
+    let all = tiles(save, edit);
+    let h = height(all.len());
+    let slide = (1.0 - e) * (h + 24.0) * m;
+    let panel = k.r(8.0, 844.0 - h, 374.0, h + 40.0);
+    let panel = Rect::new(panel.x, panel.y + slide, panel.w, panel.h);
+    let (w, sh) = (screen_width(), screen_height());
+    draw_rectangle(0.0, 0.0, w, sh, fade(BLACK, 0.6 * e));
+    rrect_fill(panel, 24.0 * m, |_| PLATE_DEEP);
+    sv(panel, 24.0 * m, m);
+    let mid = panel.x + panel.w / 2.0;
+    draw_rectangle(mid - 20.0 * m, panel.y + 9.0 * m, 40.0 * m, 4.0 * m, fade(SILVER, 0.5)); // the pull handle
+    text(Style::Heading.px(22.0 * m).tint(SILVER), if edit { "which one?" } else { "what are we doing?" }, vec2(mid, panel.y + 48.0 * m), 0.5);
+
+    // the ghost hand's show, or the live sheet
+    let tut = tut0.map(|t0| now - t0).filter(|t| *t < SHOW);
+    let waiting = tut0.is_some_and(|t0| now < t0) && shut.is_none();
+    let live = shut.is_none() && e >= 1.0 && !waiting && SHEET.with_borrow(|s| s.card.is_none());
+    if tut0.is_some() && tut.is_none() && !waiting {
+        SHEET.with_borrow_mut(|s| s.tut = None);
+        tutorial::seen(save, TUT);
+        SHEET.with_borrow_mut(|s| s.dirty = true);
+    }
+    let skip = (tut.is_some() || waiting) && now - at > 0.05 && control::any_tap(); // not the press that opened it
+    if skip {
+        SHEET.with_borrow_mut(|s| s.tut = None);
+        tutorial::seen(save, TUT);
+        SHEET.with_borrow_mut(|s| s.dirty = true);
+    }
+    let live = live && tut.is_none() && !skip;
+
+    let (shake, captions) = SHEET.with_borrow(|s| (s.shake, s.captions));
+    let task = save.shelf.task;
+    let picks: Vec<String> = save.body_charms.picked().into_iter().map(|c| c.name).collect();
+    // the ghost's tap always ends on a tick: one tap hangs stretch on, or (already on) off at 2.9 s and on again at 3.4 s
+    let once = !picks.iter().any(|p| p == "stretch");
+    let mut act: Option<(usize, HoldTap)> = None;
+    for (i, t) in all.iter().enumerate() {
+        let base = centre(i, all.len());
+        let mut c = k.p(base.x, base.y) + vec2(0.0, slide);
+        if edit && !matches!(t, Tile::Plain | Tile::Add) {
+            c += vec2((now * 14.0 + i as f32 * 1.7).sin() * 1.7 * m, (now * 11.0 + i as f32).cos() * 1.0 * m);
+        }
+        if let Tile::Item(id, _) = t {
+            if let Some((_, t0)) = shake.filter(|(sid, t0)| sid == id && now - t0 < 0.5) {
+                c.x += (now * 70.0).sin() * 5.0 * m * (1.0 - (now - t0) / 0.5);
+            }
+        }
+        let hit = Rect::new(c.x - 46.0 * m, c.y - 36.0 * m, 92.0 * m, 96.0 * m);
+        let res = if live { control::hold_or_tap(hit) } else { HoldTap::default() };
+        // what the ghost hand is doing on this tile, if anything
+        let ghost = |name: &str| matches!(t, Tile::Item(id, _) if save.shelf.item(*id).is_some_and(|i| i.name == name));
+        let (mut fill, mut focus, mut charm, mut caption) = (res.fill, false, false, None);
+        let (name, glyph);
+        match t {
+            Tile::Plain => {
+                (name, glyph) = ("just focus", None);
+                focus = task.is_none() && !edit && tut.is_none_or(|gt| gt < 1.6);
+            }
+            Tile::Item(id, _) => {
+                let it = save.shelf.item(*id);
+                name = it.map_or("", |i| i.name.as_str());
+                glyph = it.map(|i| i.glyph);
+                focus = task == Some(*id);
+                charm = picks.iter().any(|p| p == name);
+            }
+            Tile::Add => (name, glyph) = ("add", None),
+        }
+        if captions || tut.is_some() {
+            if name == "tidy" {
+                caption = Some(FOCUS_CAP);
+            } else if name == "stretch" {
+                caption = Some(CHARM_CAP);
+            }
+        }
+        if let Some(gt) = tut {
+            if ghost("tidy") {
+                fill = fill.max(((gt - 1.0) / 0.5).clamp(0.0, 1.0));
+                focus |= gt > 1.6;
+                if gt > 1.6 && gt < 1.7 {
+                    SHEET.with_borrow_mut(|s| s.sparks.push((c, now)));
+                }
+            }
+            if ghost("stretch") {
+                charm = if once { gt > 3.0 } else { !(2.9..3.4).contains(&gt) };
+            }
+        }
+        if matches!(t, Tile::Add) {
+            dotted_ring(&circle_pts(c, TILE_R * m, 40), 5.0 * m, 1.0 * m, fade(SILVER, 0.8));
+            text_mid(Style::Heading.px(26.0 * m).tint(SILVER), "+", c, 0.5);
+            text(Style::Label.px(12.5 * m).tint(SILVER), "add", c + vec2(0.0, (TILE_R + 17.0) * m), 0.5);
+        } else {
+            let dim = matches!(t, Tile::Item(_, true));
+            tile(jw, c, m, now, &Look { glyph, name, focus, charm, dim, fill, caption: caption.filter(|_| !focus) });
+            if edit && matches!(t, Tile::Item(..)) {
+                let b = c + vec2(-TILE_R * 0.72, -TILE_R * 0.72) * m;
+                draw_circle(b.x, b.y, 9.0 * m, PILL_DARK);
+                draw_circle_lines(b.x, b.y, 9.0 * m, 1.3 * m, LAMP);
+                icon::body(Glyph::Pencil, "", b, 12.0 * m, LAMP, false);
+            }
+        }
+        if res.held || res.tapped {
+            act = Some((i, res));
+        }
+    }
+
+    // the ghost hand: holds tidy, lifts, taps stretch
+    if let Some(gt) = tut {
+        let spot = |n: &str| all.iter().position(|t| matches!(t, Tile::Item(id, _) if save.shelf.item(*id).is_some_and(|i| i.name == n))).map(|i| { let b = centre(i, all.len()); k.p(b.x, b.y) + vec2(0.0, slide) });
+        if let (Some(tidy), Some(water)) = (spot("tidy"), spot("stretch")) {
+            let away = vec2(56.0, 70.0) * m;
+            let tip = if gt < 0.7 {
+                (tidy + away).lerp(tidy, motion::out(gt / 0.7))
+            } else if gt < 2.0 {
+                tidy
+            } else if gt < 2.6 {
+                tidy.lerp(water, motion::out((gt - 2.0) / 0.6))
+            } else {
+                water
+            };
+            let down = if once { 2.85 } else if gt < 3.15 { 2.75 } else { 3.25 };
+            let press = if (down..down + 0.25).contains(&gt) { 1.0 - (gt - down).min(0.12) / 0.12 * 0.1 } else { 1.0 };
+            let fade_out = ((SHOW - gt) / 0.5).clamp(0.0, 1.0);
+            crate::stage::layer(fade_out);
+            control::hand(tip, 40.0 * m * press);
+            crate::stage::layer(1.0);
+        }
+    }
+    // the pencil, and what a press did
+    let pc = k.p(350.0, 844.0 - h + 34.0) + vec2(0.0, slide);
+    let pencil = Locket::new(pc, 16.0 * m, 4).ring(false).state(if edit { ui::state::State::Selected } else { ui::state::State::Normal });
+    if live && pencil.draw(jw, &|c| icon::body(Glyph::Pencil, "", c, 22.0 * m, WHITE, edit)).tapped {
+        SHEET.with_borrow_mut(|s| s.edit = !edit);
+    } else if !live {
+        pencil.draw(jw, &|c| icon::body(Glyph::Pencil, "", c, 22.0 * m, WHITE, edit));
+    }
+    if let Some((i, res)) = act {
+        press(jw, save, pick, all[i], k.p(centre(i, all.len()).x, centre(i, all.len()).y), res, edit);
+    }
+
+    SHEET.with_borrow_mut(|s| burst(&mut s.sparks, m, now));
+
+    // done: the plate that closes it
+    let done = Plate::new(k.r(95.0, 844.0 - 62.0, 200.0, 50.0), "done", Gem::LOCKED).draw(jw);
+    let done = done.tapped && live;
+    if shut.is_none() && (done || (live && (control::scrim(Rect::new(0.0, 0.0, w, panel.y)) || control::pulled_down(panel, 60.0)))) {
+        close(save);
+    }
+    if SHEET.with_borrow(|s| s.card.is_some()) {
+        card(jw, &k, save);
+    }
+}
+
+/// A hold or a tap on tile `t`.
+#[allow(clippy::too_many_arguments)]
+fn press(_jw: &Jewels, save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, res: HoldTap, edit: bool) {
+    let (now, m) = (get_time() as f32, Mock::new().m);
+    let mut dirty = false;
+    match t {
+        Tile::Add if res.tapped => open_card(None, save),
+        Tile::Plain if !edit && (res.held || res.tapped) => {
+            dirty = save.shelf.set_task(None);
+            if res.held {
+                SHEET.with_borrow_mut(|s| s.sparks.push((c, now)));
+                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::LongPress);
+            }
+        }
+        Tile::Item(id, _) if edit && res.tapped => open_card(Some(id), save),
+        Tile::Item(id, _) if res.held && !edit => {
+            if save.shelf.set_task(Some(id)) {
+                pick.glide = save.shelf.minutes(id).filter(|&n| n != pick.minutes);
+                SHEET.with_borrow_mut(|s| s.sparks.push((c, now)));
+                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::LongPress);
+                dirty = true;
+            }
+        }
+        Tile::Item(id, _) if res.tapped && !edit => {
+            let name = save.shelf.item(id).map(|i| i.name.clone()).unwrap_or_default();
+            let on = save.body_charms.picked().iter().any(|p| p.name == name);
+            if on {
+                if save.body_charms.drop_pick(&name) {
+                    dirty = true;
+                } else {
+                    why_not("one charm stays along the way~");
+                }
+            } else if save.body_charms.add_pick(&name) {
+                dirty = true;
+            } else {
+                // a fifth: the item shakes and she says so
+                debug_assert!(save.body_charms.picked().len() >= PICKS);
+                SHEET.with_borrow_mut(|s| s.shake = Some((id, now)));
+                speak(coven_meta::copy::shelf::PLENTY, vec2(c.x, c.y - 70.0 * m));
+                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Invalid);
+            }
+        }
+        _ => {}
+    }
+    if dirty {
+        SHEET.with_borrow_mut(|s| s.dirty = true);
+    }
+}
+
+fn open_card(id: Option<u32>, save: &Save) {
+    let d = match id.and_then(|i| save.shelf.item(i)) {
+        Some(i) => Draft { id: Some(i.id), name: i.name.clone(), glyph: i.glyph, moving: i.moving, hidden: i.hidden, typing: false },
+        None => Draft { id: None, name: String::new(), glyph: Glyph::Star, moving: false, hidden: false, typing: false },
+    };
+    SHEET.with_borrow_mut(|s| s.card = Some(d));
+}
+
+/// The edit card: a name, an icon, "moving", and hide / delete; "save" keeps it.
+fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
+    let (m, now) = (k.m, get_time() as f32);
+    let Some(mut d) = SHEET.with_borrow(|s| s.card.clone()) else { return };
+    let (w, sh) = (screen_width(), screen_height());
+    draw_rectangle(0.0, 0.0, w, sh, fade(BLACK, 0.45));
+    let r = k.r(20.0, 150.0, 350.0, 520.0);
+    rrect_fill(r, 24.0 * m, |_| PLATE_DEEP);
+    sv(r, 24.0 * m, m);
+    let mid = r.x + r.w / 2.0;
+    text(Style::Heading.px(21.0 * m).tint(SILVER), if d.id.is_some() { "make it yours" } else { "a new one" }, vec2(mid, r.y + 40.0 * m), 0.5);
+    let hint = Style::Small.px(11.0 * m).tint(LABEL);
+    text(hint, "name", vec2(r.x + 26.0 * m, r.y + 72.0 * m), 0.0);
+    let pen = Style::Body.px(17.0 * m).tint(SILVER);
+    if d.typing && super::create::keys_into(&mut d.name, |t| t.chars().count() <= 14 && measure(pen, t) <= 250.0 * m) {
+        d.typing = false;
+        #[cfg(target_os = "android")]
+        macroquad::miniquad::window::show_keyboard(false);
+    }
+    let field = k.r(36.0, 232.0, 318.0, 38.0);
+    let base = vec2(field.x + 14.0 * m, field.y + 26.0 * m);
+    let tf = control::TextField::new(field, d.typing, base + vec2(measure(pen, &d.name) + 3.0 * m, 0.0), 17.0 * m).boxed(14.0 * m);
+    tf.back();
+    text(pen, &d.name, base, 0.0);
+    if tf.draw().tapped {
+        d.typing = true;
+        #[cfg(target_os = "android")]
+        macroquad::miniquad::window::show_keyboard(true);
+    }
+    // the icon: a swipeable two-row shelf, the picked one lit
+    text(hint, "icon", vec2(r.x + 26.0 * m, r.y + 136.0 * m), 0.0);
+    let area = k.r(26.0, 296.0, 338.0, 150.0);
+    let gem = d.id.map_or(0, |i| gem_of(save, i));
+    let none = Rect::new(0.0, 0.0, 0.0, 0.0);
+    let used = swish::tray_rows(jw, k, 26, body_charm::ALL.len(), area, none, false, 2, (area.y + 26.0 * m, 64.0 * m, 62.0 * m), &|_| false, &|i, c, a, _| {
+        if a > 0.0 {
+            let on = body_charm::ALL[i] == d.glyph;
+            if on {
+                jw.glow(c, 30.0 * m, fade(WHITE, 0.5));
+            }
+            screens::locket(jw, c, 21.0 * m, m, 1.0, on.then_some(LIGHT[gem]), false);
+            icon::body(body_charm::ALL[i], "", c, 26.0 * m, if on { STAR_GOLD } else { SILVER }, on);
+        }
+    });
+    if let Some((i, _, _)) = used {
+        d.glyph = body_charm::ALL[i];
+    }
+    // moving: a task she does on her feet skips face-down
+    let moving = if d.moving { Pill::primary(k.r(36.0, 458.0, 150.0, 34.0), "moving") } else { Pill::secondary(k.r(36.0, 458.0, 150.0, 34.0), "moving") };
+    moving.paint();
+    if control::tap(k.r(36.0, 458.0, 150.0, 34.0), None).tapped {
+        d.moving = !d.moving;
+    }
+    if let Some(id) = d.id {
+        let (lab, why) = if d.hidden { ("show", "") } else { ("hide", "") };
+        let _ = why;
+        Pill::secondary(k.r(204.0, 458.0, 150.0, 34.0), lab).paint();
+        if control::tap(k.r(204.0, 458.0, 150.0, 34.0), None).tapped {
+            if save.shelf.set_hidden(id, !d.hidden) {
+                SHEET.with_borrow_mut(|s| (s.dirty, s.card) = (true, None));
+                save.sync_shelf();
+                return stop_typing();
+            }
+            why_not("the shelf is full! hide one first");
+        }
+        let starter = save.shelf.item(id).is_some_and(|i| i.starter);
+        if !starter {
+            text(Style::Small.px(11.0 * m).tint(LABEL), "your own: it can go", vec2(r.x + 26.0 * m, r.y + 413.0 * m), 0.0);
+            let del = k.r(238.0, 504.0, 116.0, 30.0);
+            Pill::secondary(del, "delete").scale(0.8).paint();
+            if control::tap(del, None).tapped {
+                save.shelf.remove(id);
+                save.sync_shelf();
+                SHEET.with_borrow_mut(|s| (s.dirty, s.card) = (true, None));
+                return stop_typing();
+            }
+        }
+    }
+    let keep = Plate::new(k.r(36.0, 606.0, 318.0, 50.0), "keep it", Gem::LOCKED).draw(jw);
+    let outside = control::scrim(Rect::new(0.0, 0.0, w, r.y));
+    if keep.tapped {
+        let name = d.name.trim().to_string();
+        let ok = match d.id {
+            Some(id) => {
+                let named = save.shelf.item(id).is_some_and(|i| i.name == name) || save.shelf.rename(id, &name);
+                named && save.shelf.set_glyph(id, d.glyph) && save.shelf.set_moving(id, d.moving)
+            }
+            None => save.shelf.add(&name, d.glyph, (save.shelf.items.len() % 6) as u8, d.moving),
+        };
+        if ok {
+            save.sync_shelf();
+            SHEET.with_borrow_mut(|s| (s.dirty, s.card) = (true, None));
+            return stop_typing();
+        }
+        why_not(if name.is_empty() { "name it first~" } else { "another one has that name!" });
+    } else if outside {
+        SHEET.with_borrow_mut(|s| s.card = None);
+        return stop_typing();
+    }
+    let _ = now;
+    SHEET.with_borrow_mut(|s| s.card = Some(d));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sheet_fits_a_full_shelf_under_the_dial() {
+        let _serial = crate::ui::local::serial();
+        let n = CAP + 2; // a full shelf, just focus, and (never both at the cap) add
+        assert!(844.0 - height(n) > 260.0, "four rows leave Bumbleina showing");
+        for i in 0..n {
+            let c = centre(i, n);
+            assert!(c.x > 8.0 + TILE_R && c.x < 382.0 - TILE_R);
+            assert!(c.y + TILE_R + 30.0 < 844.0 - FOOT + 12.0, "tile {i}'s label clears the done plate");
+        }
+    }
+
+    #[test]
+    fn tiles_are_just_focus_the_shown_items_and_add_until_the_shelf_is_full() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        let t = tiles(&save, false);
+        let shown = save.shelf.shown().count();
+        assert_eq!((t.len(), t[0], *t.last().unwrap()), (shown + 2, Tile::Plain, Tile::Add));
+        let id = save.shelf.by_name("work").unwrap().id;
+        save.shelf.set_hidden(id, true);
+        assert_eq!(tiles(&save, false).len(), shown + 1);
+        let hidden = save.shelf.items.iter().filter(|i| i.hidden).count();
+        assert_eq!(tiles(&save, true).len(), shown + 1 + hidden, "editing shows the hidden ones too");
+        for n in 0.. {
+            if save.shelf.shown().count() == CAP {
+                break;
+            }
+            assert!(save.shelf.add(&format!("new {n}"), Glyph::Star, 0, false));
+        }
+        assert!(!tiles(&save, false).contains(&Tile::Add), "a full shelf: no add");
+    }
+
+    #[test]
+    fn a_hidden_item_on_the_break_list_keeps_its_tile() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.sync_shelf();
+        let name = save.body_charms.picked()[0].name.clone();
+        let id = save.shelf.by_name(&name).unwrap().id;
+        save.shelf.set_hidden(id, false);
+        save.shelf.set_hidden(id, true);
+        assert!(tiles(&save, false).contains(&Tile::Item(id, false)), "{name} is picked, so it can still be un-ticked");
+        let other = save.shelf.by_name("read").unwrap().id;
+        save.shelf.set_hidden(other, true);
+        assert!(!tiles(&save, false).iter().any(|t| matches!(t, Tile::Item(i, _) if *i == other)), "an unpicked hidden one stays off");
+    }
+
+    #[test]
+    fn the_ring_arc_runs_clockwise_from_the_top() {
+        let _serial = crate::ui::local::serial();
+        let a = arc(Vec2::ZERO, 10.0, 0.25);
+        assert!((a[0] - vec2(0.0, -10.0)).length() < 1e-3 && (a[a.len() - 1] - vec2(10.0, 0.0)).length() < 1e-3);
+    }
+}

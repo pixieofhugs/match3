@@ -22,6 +22,8 @@ pub enum Wake {
     Caves,
     /// Gentle/deep and the ward row, after 3 full sessions.
     Ward,
+    /// The "we're doing" task chip on FocusSetup and the Charms locket on Main (#1304, #1306), at the next Main visit after the Ward.
+    Charms,
 }
 
 /// Where `take` is being asked. Only these two screens introduce anything.
@@ -31,7 +33,7 @@ pub enum Moment {
     FocusDone,
 }
 
-pub const ORDER: [Wake; 6] = [Wake::Moon, Wake::Garden, Wake::House, Wake::Journal, Wake::Caves, Wake::Ward];
+pub const ORDER: [Wake; 7] = [Wake::Moon, Wake::Garden, Wake::House, Wake::Journal, Wake::Caves, Wake::Ward, Wake::Charms];
 
 impl Wake {
     /// Her one line, or None for a silent wake. Show it with a glow and the guide hand on the new thing.
@@ -41,6 +43,7 @@ impl Wake {
             Wake::House => Some(copy::wake::HOUSE),
             Wake::Caves => Some(copy::wake::CAVES),
             Wake::Ward => Some(copy::wake::WARD),
+            // silent until the locket (#1306) lands; that issue adds the line with its glow and point
             _ => None,
         }
     }
@@ -70,6 +73,8 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
         }
         Wake::Caves => save.caves_awake(),
         Wake::Ward => save.rewards.sessions >= 3,
+        // after the 3rd full session, once the Ward has come out: the next Main visit
+        Wake::Charms => save.rewards.sessions >= 3 && woken(save, Wake::Ward),
     }
 }
 
@@ -160,6 +165,18 @@ mod tests {
         s.rewards.sessions = 3;
         assert_eq!((take(&mut s, Moment::Main, 5), take(&mut s, Moment::Main, 5), take(&mut s, Moment::Main, 5)), (Some(Wake::Moon), Some(Wake::Garden), None));
         assert_eq!(take(&mut s, Moment::FocusDone, 5), Some(Wake::Ward));
+    }
+
+    #[test]
+    fn charms_wake_on_the_main_visit_after_the_ward() {
+        let mut s = after_one_session();
+        s.rewards.sessions = 3;
+        s.woke = vec![Wake::Moon, Wake::Garden];
+        assert_eq!(take(&mut s, Moment::Main, 5), None, "not before the Ward");
+        assert_eq!(take(&mut s, Moment::FocusDone, 5), Some(Wake::Ward));
+        assert_eq!(take(&mut s, Moment::FocusDone, 5), None, "Charms waits for Main");
+        assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Charms));
+        assert_eq!(Wake::Charms.line(), None, "silent until the locket (#1306)");
     }
 
     #[test]

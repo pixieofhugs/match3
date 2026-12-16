@@ -335,6 +335,9 @@ impl Save {
     /// Puts every charm she has on the shelf (an old save's own, one just made).
     pub fn sync_shelf(&mut self) {
         self.shelf.absorb(&self.body_charms);
+        let b = &self.body_charms;
+        let owned = self.shelf.shown().map(|i| i.charm()).filter(|c| b.garland.iter().chain(&b.journeys.learned).all(|g| g.name != c.name)).collect();
+        self.body_charms.owned = owned; // a learned habit stays off the break list
     }
     /// Logs a tap on charm `c` (#301) and puts one minute of it on its item's history. `paid` false is a tick outside a
     /// focus (the Charms page, #1300): it counts for the day and the journeys but pays no mana.
@@ -351,8 +354,10 @@ impl Save {
         self.today.new_stretch();
         let mut s = focus::Session::start(now, p);
         s.rate = self.pay_rate;
-        s.charms = self.body_charms.picked().into_iter().map(|c| c.name).collect();
         s.task = self.shelf.task;
+        // the focus task is the session's own: it is hidden from its charm row (#1304)
+        let task = self.shelf.task().map(|i| i.name.clone());
+        s.charms = self.body_charms.picked().into_iter().map(|c| c.name).filter(|n| task.as_ref() != Some(n)).collect();
         self.shelf.began(s.task, p.focus_min);
         s.deep = self.deep;
         self.focus = Some(s);
@@ -490,6 +495,20 @@ impl Default for Save {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn any_shelf_item_can_be_a_charm_and_the_task_leaves_its_own_charm_row() {
+        let mut s = Save::new();
+        assert!(!s.body_charms.add_pick("tidy"), "the break list is full at four");
+        assert!(s.body_charms.drop_pick("water") && s.body_charms.add_pick("tidy"));
+        let tidy = s.shelf.by_name("tidy").unwrap().id;
+        assert!(s.shelf.set_task(Some(tidy)));
+        s.begin(1_700_000_000, focus::Preset { focus_min: 25, break_min: 5 });
+        assert_eq!(s.focus.as_ref().unwrap().charms, ["stretch", "breathe", "walk"]);
+        assert!(s.shelf.set_hidden(tidy, true));
+        s.sync_shelf();
+        assert!(s.body_charms.pool().iter().all(|c| c.name != "tidy"), "a hidden item is no charm");
+    }
+
     use super::*;
     use coven_core::{parse, Game};
 

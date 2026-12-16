@@ -46,6 +46,7 @@ pub mod home;
 pub mod reunion;
 pub mod save_unreadable;
 pub mod settings;
+pub mod shelf_sheet;
 pub mod stop_nudge;
 pub mod stats;
 pub mod sweep;
