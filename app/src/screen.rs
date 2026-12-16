@@ -227,7 +227,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         // an empty bank: Win's main plate is the focus (#981)
         (Win, OpenFocus, _) => (FocusSetup, vec![Effect::NewLevel]),
         (OutOfMoves, OpenFocus, _) => (FocusSetup, vec![NewPlay]), // the stop nudge's focus plate
-        (Main | FocusDone | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]),
+        (Main | House | FocusDone | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]), // the kitchen table (#1303) is in the House
         (Main, OpenHouse, _) => (House, vec![]),
         (Main, OpenMap, _) => (Map, vec![]),
         (Map | Feed | KitchenPlace, OpenGarden, _) => (GardenPlace, vec![]),
@@ -257,7 +257,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         // a place goes back to the House or the Map that holds it (#578)
         (GardenPlace | BarnPlace | CavesPlace | MothCart, Back, _) => (Map, vec![]),
         (KitchenPlace | Wardrobe | Records | Research, Back, _) => (House, vec![]),
-        (FocusSetup | FocusRun | FocusDone | House | Map | Feed | Herbarium | Journal | Reunion | Home, Back, _) => (Main, vec![]),
+        (Feed, Back, _) => (House, vec![]), // an opener (Main, a place) takes it back through `garden::back_to`
+        (FocusSetup | FocusRun | FocusDone | House | Map | Herbarium | Journal | Reunion | Home, Back, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart | BreakOver, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
@@ -531,7 +532,7 @@ mod tests {
     fn main_opens_every_home_and_care_screen_and_each_goes_back() {
         let _serial = crate::ui::local::serial();
         assert_eq!(next(Main, OpenPot, false), (GardenPlace, vec![]), "planting opens the Garden's seed tray (#656)");
-        for (ev, to) in [(OpenFocus, FocusSetup), (OpenFeed, Feed), (OpenHouse, House), (OpenMap, Map), (OpenJournal, Journal)] {
+        for (ev, to) in [(OpenFocus, FocusSetup), (OpenHouse, House), (OpenMap, Map), (OpenJournal, Journal)] {
             assert_eq!(next(Main, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }
@@ -541,11 +542,13 @@ mod tests {
             assert_eq!(next(to, Back, false), (from, vec![]));
         }
         assert_eq!(next(Research, OpenBarn, false), (BarnPlace, vec![]), "a finished blueprint opens its home; Back is garden::back_to's");
-        // the Garden opens the herbarium and the pantry's feeding, each back to Main
-        for (ev, to) in [(OpenHerbarium, Herbarium), (OpenFeed, Feed)] {
-            assert_eq!(next(GardenPlace, ev, false), (to, vec![]));
-            assert_eq!(next(to, Back, false), (Main, vec![]));
-        }
+        // the Garden opens the herbarium (back to Main) and the pantry's feeding
+        assert_eq!(next(GardenPlace, OpenHerbarium, false), (Herbarium, vec![]));
+        assert_eq!(next(Herbarium, Back, false), (Main, vec![]));
+        assert_eq!(next(GardenPlace, OpenFeed, false), (Feed, vec![]));
+        // Feed lives at the House's kitchen table (#1303): the table opens it and Back returns to the House
+        assert_eq!(next(House, OpenFeed, false), (Feed, vec![]));
+        assert_eq!(next(Feed, Back, false), (House, vec![]));
         // harvest goes on to feed her
         assert_eq!(next(Reunion, Garden, false), (GardenPlace, vec![]));
         // the Garden opens Focus and a bloom's reveal
@@ -652,7 +655,7 @@ mod tests {
     fn a_tap_outside_a_sheet_is_back() {
         let _serial = crate::ui::local::serial();
         // the sheets send Back for it (#281), the same as their x; the mid-edit rule is tested in each sheet
-        assert_eq!(next(Feed, Back, false), (Main, vec![]));
+        assert_eq!(next(Feed, Back, false), (House, vec![]));
     }
 
     #[test]

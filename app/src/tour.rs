@@ -13,7 +13,7 @@ use macroquad::{time::get_time, window::get_internal_gl};
 pub const TOUR: [Screen; 45] = {
     use Screen::*;
     [
-        Journal, Main, Map, GardenPlace, Herbarium, Main, Map, BarnPlace, Map, CavesPlace, Map, MothCart, Map, Main, House, KitchenPlace, House, Wardrobe, House, Records, House, Research, House, Main, Feed, Main, Settings, Apps { from_settings: true }, Settings, BodyCharms, Settings,
+        Journal, Main, Map, GardenPlace, Herbarium, Main, Map, BarnPlace, Map, CavesPlace, Map, MothCart, Map, Main, House, KitchenPlace, House, Wardrobe, House, Records, House, Research, House, Feed, House, Main, Settings, Apps { from_settings: true }, Settings, BodyCharms, Settings,
         Create, Main, FocusSetup, FocusRun, FocusDone, BreakOver, Reunion, Onboard(crate::screen::Beat::Cast), LevelStart,
         Play, Pause, Win, OutOfMoves, BankEmpty,
     ]
