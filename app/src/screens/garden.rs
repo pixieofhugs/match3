@@ -326,30 +326,22 @@ pub(super) fn harvest_colour(bud: Bud) -> Color {
     }
 }
 
-/// Plot `i` of `n` on the bed: its foot (soil centre) and size, back row first, left to right. 3 plots make one row,
-/// 4 to 6 two, more three; each row back is 85% the size of the one in front, 70 mock px higher so its plants show over the
-/// front row's heads, and staggered half a plot when it would sit straight behind (#1252).
 const ROW_LIFT: f32 = 70.0;
+/// A plot's tap and sweep box around its foot, in mock px: the plant standing on it.
+const PLOT: [f32; 4] = [-40.0, -110.0, 80.0, 124.0];
+
+/// The bed's plots (`place::rows`: plots 80 mock px apart, rows `ROW_LIFT` apart).
 fn bed_plots(n: usize, bed: Vec2, m: f32) -> Vec<(Vec2, f32)> {
-    let rows = n.div_ceil(3).clamp(1, 3);
-    let mut spots = Vec::with_capacity(n);
-    for row in 0..rows {
-        let (count, back) = ((n + row) / rows, rows - 1 - row);
-        let sc = 0.85f32.powi(back as i32);
-        let stagger = if back > 0 && count % 2 == (n + row + 1) / rows % 2 { 40.0 * if back % 2 == 1 { -1.0 } else { 1.0 } } else { 0.0 };
-        spots.extend((0..count).map(|c| (bed + vec2((c as f32 - (count - 1) as f32 / 2.0) * 80.0 * m + stagger * m, -ROW_LIFT * m * back as f32), sc)));
-    }
-    spots
+    place::rows(n, bed, m, 80.0, ROW_LIFT)
 }
 
-/// A plot's tap and sweep box: the plant standing on its foot `c`.
-fn plot_box((c, sc): (Vec2, f32), m: f32) -> Rect {
-    Rect::new(c.x - 40.0 * sc * m, c.y - 110.0 * sc * m, 80.0 * sc * m, 124.0 * sc * m)
+fn plot_box(spot: (Vec2, f32), m: f32) -> Rect {
+    place::spot_box(spot, m, PLOT)
 }
 
 /// The front-most plot whose box holds `p`.
 fn plot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
-    (0..spots.len()).rev().find(|&i| plot_box(spots[i], m).contains(p))
+    place::spot_at(spots, p, m, PLOT)
 }
 
 pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, art: [&Plants; 3]) -> Option<Event> {
@@ -1513,6 +1505,19 @@ mod tests {
         assert_eq!(crossed, vec![0, 2], "the finger skips the growing plot in between");
         crossed.into_iter().for_each(|i| _ = g.harvest(i));
         assert_eq!((g.pots[0], g.pots[1].is_some(), g.pots[2]), (None, true, None));
+    }
+
+    #[test]
+    fn every_plot_owns_its_pot_and_plant_in_every_bed() {
+        let _serial = crate::ui::local::serial();
+        for n in 1..=7 {
+            let spots = bed_plots(n, vec2(200.0, 400.0), 1.0);
+            for (i, &(c, sc)) in spots.iter().enumerate() {
+                for up in [8.0, 50.0] {
+                    assert_eq!(plot_at(&spots, c - vec2(0.0, up * sc), 1.0), Some(i), "{n} plots: plot {i}, {up} up");
+                }
+            }
+        }
     }
 
     #[test]

@@ -80,11 +80,6 @@ pub(crate) struct Homecoming {
     shimmer: bool,
 }
 
-/// How much of `a`'s bill is paid, for its locket's ring.
-pub(crate) fn share(barn: &coven_meta::barn::Barn, a: Animal) -> f32 {
-    Build::new(a, barn.paid[a as usize]).target()
-}
-
 /// Desktop testing (a SIGILS_BANK run): `SIGILS_BARN=build|fill|built|arrive` sets the save to that step of the cow stall,
 /// so the saved-state screens can be shot. The animal whose view to open.
 pub(crate) fn seed(save: &mut Save, step: &str) -> Option<Animal> {
@@ -156,11 +151,11 @@ impl Homecoming {
             _ => None,
         };
         let ready = self.build.ready(now);
-        stall_back(jw, &pts, r, 0., age.is_some(), None, m, now);
+        stall_back(jw, r, 0., age.is_some(), m, now);
         if let Some(age) = age {
             self.visitor(jw, r, age, m, calm);
         }
-        basket(r, a, 0, None, m);
+        basket(vec2(r.right() - 64.0 * m, r.bottom() - 22.0 * m), a, 0, None, m);
         if age.is_none() {
             blueprint::draw(jw, r, &pts, &self.build, now, m, calm);
         }
@@ -387,7 +382,6 @@ mod tests {
         let mut save = Save::new();
         assert_eq!(seed(&mut save, "fill"), Some(Animal::Cow));
         assert_eq!(save.barn.paid[Animal::Cow as usize], [true, false]);
-        assert_eq!(share(&save.barn, Animal::Cow), 5. / 11.);
         assert_eq!(seed(&mut Save::new(), "nonsense"), None);
     }
 }
