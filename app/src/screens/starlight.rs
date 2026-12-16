@@ -53,6 +53,10 @@ fn glyph(r: Reward, c: Vec2, m: f32, tint: Color) {
                 line(p(a.0, a.1), p(b.0, b.1), 1.5 * m, tint);
             }
         }
+        Reward::Mana(_) => {
+            dot(c, 6.0 * m, crate::jewel::GEMS[coven_meta::garden::GREEN as usize]);
+            ring(c, 9.0 * m, 1.4 * m, tint);
+        }
         Reward::Parcel => {
             for (a, b) in [((-8.0, -5.0), (8.0, -5.0)), ((8.0, -5.0), (8.0, 8.0)), ((8.0, 8.0), (-8.0, 8.0)), ((-8.0, 8.0), (-8.0, -5.0)), ((0.0, -5.0), (0.0, 8.0))] {
                 line(p(a.0, a.1), p(b.0, b.1), 1.5 * m, tint);
@@ -110,7 +114,7 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64) -> Option<Event> {
         dot(c, 7.0 * m, if on { CREAM } else { DIM_VIOLET });
         for gold in [false, true] {
             let at = c + vec2(if gold { SIDE } else { -SIDE }, 0.0) * m;
-            let (reward, got) = ((if gold { sl::GOLD } else { sl::SILVER })[i], s.got(gold, i));
+            let (reward, got) = (save.star_reward(gold, i), s.got(gold, i));
             let open = !gold && on && !got;
             let linked = !gold || s.thread;
             let (from, to) = if gold { (c + vec2(7.0 * m, 0.0), at - vec2(17.0 * m, 0.0)) } else { (at + vec2(17.0 * m, 0.0), c - vec2(7.0 * m, 0.0)) };

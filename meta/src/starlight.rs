@@ -1,8 +1,9 @@
 //! The season's constellation path (#1380, part of #1256): seven stars lit by paid focus minutes alone, each with a
 //! silver reward (free, tapped to take) and a gold one (the gold thread, bought). No starshine on either track: starshine
 //! is purchase-only (#444). Assumptions: a season is a calendar quarter; a season's reached free rewards are simply
-//! given when it ends; the gold thread is one purchase per season.
-use crate::{barn::Decor, shop, Save};
+//! given when it ends; the gold thread is one purchase per season. A reward whose thing hasn't woken yet (#1131) pays
+//! mint mana instead, decided when it is taken.
+use crate::{barn::{Animal, Decor}, garden, satchel::CHARMS, shop, wake::{woken, Wake}, Save};
 use serde::{Deserialize, Serialize};
 
 pub const STARS: usize = 7;
@@ -17,13 +18,17 @@ pub enum Reward {
     /// Dresses the hen's home.
     Decor(Decor),
     Outfit(u8),
-    /// A gift parcel: one more use of each pre-level charm.
+    /// A gift parcel: one more use of each unlocked pre-level charm.
     Parcel,
+    /// Mint mana: what a star pays while its planned reward sleeps (#1131). Green always has a job.
+    Mana(u32),
 }
 
 use Reward::*;
 pub const SILVER: [Reward; STARS] = [Charm(0), Record(10), Decor(Decor::Lantern), Charm(2), Parcel, Record(12), Charm(4)];
 pub const GOLD: [Reward; STARS] = [Parcel, Decor(Decor::Bunting), Record(13), Outfit(1), Decor(Decor::Rug), Parcel, Outfit(2)];
+/// Mint mana paid in place of a sleeping reward: one pour.
+pub const MANA: u32 = garden::POUR;
 
 impl Reward {
     pub fn name(self) -> String {
@@ -33,6 +38,7 @@ impl Reward {
             Decor(d) => d.name().to_string(),
             Outfit(_) => "an outfit".into(),
             Parcel => "a gift parcel".into(),
+            Mana(n) => format!("{n} {} {}", garden::name(garden::GREEN), garden::MANA),
         }
     }
 }
@@ -93,6 +99,20 @@ impl Starlight {
 }
 
 impl Save {
+    /// What star `i`'s silver or gold pays now: its planned reward once this save has woken it, else mint mana (#1131).
+    pub fn star_reward(&self, gold: bool, i: usize) -> Reward {
+        let r = (if gold { GOLD } else { SILVER })[i];
+        let open = match r {
+            Charm(k) => self.satchel.unlocked[k],
+            Parcel => CHARMS.iter().any(|&k| self.satchel.unlocked[k]),
+            Record(_) => woken(self, Wake::Records),
+            Outfit(_) => woken(self, Wake::Wardrobe),
+            Decor(_) => self.barn.here(Animal::Hen, self.progress.level()),
+            Mana(_) => true,
+        };
+        if open { r } else { Mana(MANA) }
+    }
+
     /// Opens the season of `day`: a finished one hands over what it reached (its silver, and gold if bought), then starts afresh.
     pub fn starlight_roll(&mut self, day: u64) {
         let now = season(day);
@@ -139,7 +159,7 @@ impl Save {
             return None;
         }
         *(if gold { &mut self.starlight.gold } else { &mut self.starlight.silver }) |= 1 << i;
-        let r = (if gold { GOLD } else { SILVER })[i];
+        let r = self.star_reward(gold, i);
         self.give(r);
         Some(r)
     }
@@ -147,8 +167,9 @@ impl Save {
     fn give(&mut self, r: Reward) {
         match r {
             Charm(k) => self.satchel.uses[k] += 1,
-            Parcel => crate::satchel::CHARMS.iter().for_each(|&k| self.satchel.uses[k] += 1),
-            Decor(d) => self.barn.decor[crate::barn::Animal::Hen as usize][d as usize] = true,
+            Parcel => CHARMS.iter().filter(|&&k| self.satchel.unlocked[k]).for_each(|&k| self.satchel.uses[k] += 1),
+            Decor(d) => self.barn.decor[Animal::Hen as usize][d as usize] = true,
+            Mana(n) => self.garden.mana[garden::GREEN as usize] += n,
             Outfit(i) => {
                 if !self.owns_outfit(i) {
                     self.shop.outfits.push(i);
@@ -169,6 +190,39 @@ mod tests {
     use super::*;
 
     const WINTER: u64 = 20_800; // days since the epoch: late 2026
+
+    /// A save with every star's planned reward awake: charms unlocked and the hen home.
+    fn awake() -> Save {
+        let mut s = Save::new();
+        s.satchel.unlocked = [true; crate::satchel::ITEMS];
+        s.progress.xp = crate::xp::xp_for(Animal::Hen.arrives());
+        s
+    }
+
+    #[test]
+    fn a_save_that_just_woke_the_cart_is_paid_only_woken_things() {
+        let mut s = Save::fresh();
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House, Wake::Cart];
+        let before = s.clone();
+        s.starlight_credit(1000, WINTER);
+        s.light_gold();
+        let paid: Vec<Reward> = (0..STARS).filter_map(|i| s.claim_silver(i)).collect();
+        assert_eq!(paid, vec![Mana(MANA); STARS], "every silver pays mint mana while its thing sleeps");
+        assert_eq!(s.garden.mana[garden::GREEN as usize], before.garden.mana[garden::GREEN as usize] + MANA * 2 * STARS as u32, "and every gold");
+        assert_eq!((s.satchel.uses, s.barn.decor, s.shop.outfits.clone(), s.shop.records.clone()), (before.satchel.uses, before.barn.decor, before.shop.outfits, before.shop.records));
+        assert!((0..STARS).all(|i| s.starlight.got(true, i) && s.starlight.got(false, i)));
+    }
+
+    #[test]
+    fn a_parcel_fills_only_unlocked_charms() {
+        let mut s = Save::new();
+        s.satchel.unlocked[0] = true;
+        s.starlight_credit(150, WINTER);
+        assert_eq!(s.claim_silver(3), Some(Mana(MANA)), "star 4's bomb charm is still locked");
+        s.starlight_credit(60, WINTER);
+        assert_eq!(s.claim_silver(4), Some(Parcel));
+        assert_eq!((s.satchel.uses[0], s.satchel.uses[2], s.satchel.uses[4]), (1, 0, 0));
+    }
     #[test]
     fn minutes_light_the_stars_and_the_tip_runs_between_them() {
         let mut s = Save::new();
@@ -185,7 +239,7 @@ mod tests {
 
     #[test]
     fn a_silver_reward_is_taken_once_and_never_before_its_star() {
-        let mut s = Save::new();
+        let mut s = awake();
         s.starlight_credit(40, WINTER);
         assert_eq!(s.claim_silver(1), None, "star 2 is dark");
         let uses = s.satchel.uses[0];
@@ -197,12 +251,12 @@ mod tests {
 
     #[test]
     fn the_gold_thread_grants_what_is_reached_and_what_comes() {
-        let mut s = Save::new();
+        let mut s = awake();
         s.starlight_credit(65, WINTER);
         assert!(!s.starlight.got(true, 0));
         s.light_gold();
         assert!(s.starlight.got(true, 0) && s.starlight.got(true, 1) && !s.starlight.got(true, 2));
-        assert!(s.barn.decor[crate::barn::Animal::Hen as usize][Decor::Bunting as usize]);
+        assert!(s.barn.decor[Animal::Hen as usize][Decor::Bunting as usize]);
         s.starlight_credit(30, WINTER);
         assert!(s.starlight.got(true, 2), "the next gold comes as it is reached");
         assert!(s.owns_record(13));
@@ -210,7 +264,7 @@ mod tests {
 
     #[test]
     fn a_season_ending_gives_its_reached_free_rewards() {
-        let mut s = Save::new();
+        let mut s = awake();
         s.starlight_credit(70, WINTER);
         let uses = s.satchel.uses[0];
         s.starlight_roll(WINTER + 91);
