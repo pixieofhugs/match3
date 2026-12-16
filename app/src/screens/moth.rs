@@ -269,10 +269,13 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
             reset(0);
         }
     }
+    if ROOM.get() == CartRoom::Well {
+        super::well::draw(kit, &k, save);
+        return back.then_some(Event::Back);
+    }
     let waiting = match ROOM.get() {
-        CartRoom::DressUp => None,
+        CartRoom::DressUp | CartRoom::Well => None,
         CartRoom::Charms => Some("charm hooks are coming"),
-        CartRoom::Well => Some("the wishing well is coming"),
         CartRoom::Starlight => Some("a constellation is coming"),
     };
     if let Some(line) = waiting {

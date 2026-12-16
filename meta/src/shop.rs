@@ -1,7 +1,8 @@
 //! The moth tailor (#913, part of #445): a traveling cart on the Map that sells the outfits and records that already
 //! exist, for starshine (#444). Once open, his lanterns rotate every three nights, and every item comes back.
 //! What she buys is kept in `Shop`; a save from before the shop owns everything it already had.
-use crate::{copy::Pronouns, records, Save};
+use crate::barn::{Animal, Decor};
+use crate::{copy::Pronouns, garden::mix, records, Save};
 use serde::{Deserialize, Serialize};
 
 /// The outfits (the wardrobe's: star dress, overalls, prince coat) and the records he sells, in starshine.
@@ -56,18 +57,51 @@ pub struct Shop {
     pub starter_library: bool,
     pub outfits: Vec<u8>,
     pub records: Vec<usize>,
+    /// Wishes made since the last outfit or better: the well's hidden pity (#1381, #453).
+    #[serde(default)]
+    pub dry: u32,
 }
 
 impl Shop {
     /// Nothing bought: left out of the file, so a save that never shopped keeps its old layout.
     pub fn is_empty(&self) -> bool {
-        !self.fresh && !self.bought()
+        !self.fresh && !self.bought() && self.dry == 0
     }
 
     /// Has bought anything.
     pub fn bought(&self) -> bool {
         !self.outfits.is_empty() || !self.records.is_empty()
     }
+}
+
+/// The wishing well (#1381, part of #1256): what a wish can be, the odds shown before every wish (percent, summing to 100),
+/// its price, what a duplicate melts back into, and the pity (an outfit or better is certain after this many dry wishes).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tier {
+    Record,
+    Decor,
+    Outfit,
+    Rarest,
+}
+pub const ODDS: [(Tier, u32); 4] = [(Tier::Record, 70), (Tier::Decor, 22), (Tier::Outfit, 7), (Tier::Rarest, 1)];
+pub const WISH_PRICE: u32 = 100;
+pub const MELT: u32 = 50;
+pub const PITY: u32 = 20;
+
+/// The thing a wish holds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Prize {
+    Record(usize),
+    Decor(Animal, Decor),
+    Outfit(u8),
+}
+
+/// A wish's outcome: its tier, its prize, and whether she already had it (so it melted into `MELT` starshine).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Wished {
+    pub tier: Tier,
+    pub prize: Prize,
+    pub melted: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -130,6 +164,50 @@ impl Save {
         Ok(())
     }
 
+    /// A wish on the save's own RNG.
+    pub fn make_wish(&mut self) -> Result<Wished, Lack> {
+        let roll = self.rewards.next();
+        self.well_wish(roll)
+    }
+
+    /// One wish for `WISH_PRICE` starshine, drawn from `roll`. Cosmetics only: a prize she already owns melts back into
+    /// `MELT` starshine. The tier is `ODDS`, except that the `PITY`th wish since an outfit is an outfit or better.
+    /// Outfits and her rarest share the outfit catalogue until there is a rarer one to hold.
+    pub fn well_wish(&mut self, roll: u64) -> Result<Wished, Lack> {
+        self.pay(WISH_PRICE)?;
+        let (r, pick) = (mix(roll) % 100, mix(roll ^ 0x5749_5348) as usize);
+        let tier = if self.shop.dry + 1 >= PITY {
+            if r % 8 == 0 { Tier::Rarest } else { Tier::Outfit }
+        } else {
+            let mut left = r as u32;
+            ODDS.iter().find(|o| left < o.1 || { left -= o.1; false }).map_or(Tier::Record, |o| o.0)
+        };
+        let prize = match tier {
+            Tier::Record => Prize::Record(RECORDS[pick % RECORDS.len()]),
+            Tier::Decor => Prize::Decor(Animal::ALL[pick / 4 % 4], Decor::ALL[pick % 4]),
+            Tier::Outfit | Tier::Rarest => Prize::Outfit((pick % OUTFITS) as u8),
+        };
+        let melted = match prize {
+            Prize::Record(t) => self.owns_record(t),
+            Prize::Decor(a, d) => self.barn.decor[a as usize][d as usize],
+            Prize::Outfit(i) => self.owns_outfit(i),
+        };
+        if melted {
+            self.credit_starshine(MELT);
+        } else {
+            match prize {
+                Prize::Record(t) => {
+                    self.shop.records.push(t);
+                    self.records.add(place_of(t), t);
+                }
+                Prize::Decor(a, d) => self.barn.decor[a as usize][d as usize] = true,
+                Prize::Outfit(i) => self.shop.outfits.push(i),
+            }
+        }
+        self.shop.dry = if matches!(tier, Tier::Outfit | Tier::Rarest) { 0 } else { self.shop.dry + 1 };
+        Ok(Wished { tier, prize, melted })
+    }
+
     fn pay(&mut self, price: u32) -> Result<(), Lack> {
         let short = price.saturating_sub(self.starshine);
         if self.spend_starshine(price) { Ok(()) } else { Err(Lack::Short(short)) }
@@ -139,6 +217,40 @@ impl Save {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_well_odds_sum_to_a_hundred_and_the_tiers_follow_them() {
+        assert_eq!(ODDS.iter().map(|o| o.1).sum::<u32>(), 100);
+        let mut save = Save::new();
+        save.credit_starshine(WISH_PRICE * 1000);
+        let mut seen = [0u32; 4];
+        for roll in 0..1000 {
+            save.shop.dry = 0; // no pity, so the raw table shows
+            let t = save.well_wish(roll).unwrap().tier;
+            seen[ODDS.iter().position(|o| o.0 == t).unwrap()] += 1;
+        }
+        assert!(seen[0] > 600 && seen[0] < 800 && seen[1] > 150 && seen[1] < 300, "{seen:?}");
+    }
+
+    #[test]
+    fn a_wish_you_own_melts_back_and_a_short_wish_costs_nothing() {
+        let mut save = Save::new();
+        assert_eq!(save.well_wish(1), Err(Lack::Short(WISH_PRICE)));
+        save.credit_starshine(WISH_PRICE * 2);
+        let first = save.well_wish(7).unwrap();
+        let before = save.starshine;
+        let again = save.well_wish(7).unwrap();
+        assert_eq!((again.prize, again.melted, save.starshine), (first.prize, true, before - WISH_PRICE + MELT));
+    }
+
+    #[test]
+    fn the_twentieth_dry_wish_is_an_outfit_or_better() {
+        let mut save = Save::new();
+        save.credit_starshine(WISH_PRICE);
+        save.shop.dry = PITY - 1;
+        let w = save.well_wish(0).unwrap();
+        assert!(matches!(w.tier, Tier::Outfit | Tier::Rarest) && save.shop.dry == 0);
+    }
 
     #[test]
     fn the_cart_stays_open_and_stock_rotates_every_three_nights() {
