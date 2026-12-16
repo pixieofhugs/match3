@@ -374,7 +374,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
 
     // her body charms on the garland (#301): a tap logs one and pays its +1; the one her care line asks for glows
     let off = super::focus_done::local_offset(now);
-    let charms = save.session_charms();
+    let charms = save.session_charms(now, off);
     let just = cheer.as_ref().map(|c| c[0].clone());
     let look = |i: usize| {
         let c = &charms[i];

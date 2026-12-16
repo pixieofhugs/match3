@@ -58,7 +58,7 @@ knobs! {
     cleared = "SIGILS_CLEARED",
     /// `SIGILS_COLLECT=ms` holds the Barn's collect moment that many ms in.
     collect = "SIGILS_COLLECT",
-    /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars, `3` seeds the sky (Body done, People active), `4` the same with none active, `5` the same plus soft nights just ended (its completion on FocusDone's break), `6` Body and Mornings done, People active.
+    /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars, `3` seeds the sky (Body done, People active), `4` the same with none active, `5` the same plus soft nights just ended (its completion on FocusDone's break), `6` Body and Mornings done, People active, `7` a morning and a night charm on the garland (#1471).
     charms = "SIGILS_CHARMS",
     /// `SIGILS_NOSPARK=1` (design prototype) hides loose sparkles; stars that mean something stay lit.
     nospark = "SIGILS_NOSPARK",
@@ -236,7 +236,11 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
             let id = save.shelf.by_name(name).map(|i| i.id);
             (0..days).for_each(|k| save.shelf.record_session(id, min, d - k * 2 % 7));
         }
-        if n >= 3 {
+        if n == 7 {
+            // 7: a break list with a morning and a night charm (#1471); shoot with TZ set to pick the hour
+            use coven_meta::body_charm::{BodyCharm, Glyph, Part};
+            save.body_charms.garland = vec![BodyCharm::new("water", Glyph::Drop, 4), BodyCharm::new("after I wake: water", Glyph::Bottle, 4).at(Some(Part::Morning)), BodyCharm::new("before bed: phone down", Glyph::PhoneDown, 5).at(Some(Part::Night)), BodyCharm::new("stretch", Glyph::Stretch, 2)];
+        } else if n >= 3 {
             // the sky: Body done, People walked two stars (4: none active), the rest open (SIGILS_XP=300 for level 5)
             save.body_charms.garland.truncate(2); // room for a whole journey
             let js = &mut save.body_charms.journeys;
