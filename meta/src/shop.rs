@@ -29,7 +29,7 @@ pub struct Set {
 pub const SETS: [Set; 3] = [
     Set { name: "first light", outfit: FIRST_LIGHT, records: &[10, 5, 8], // home, board, focus: one of each type (Molly, #1379)
     decor: Decor::Lantern, once: true },
-    Set { name: "rainy day", outfit: 1, records: &[5], decor: Decor::Paint, once: false },
+    Set { name: "rainy day", outfit: 1, records: &[6], decor: Decor::Paint, once: false },
     Set { name: "tea party", outfit: 2, records: &[14], decor: Decor::Bunting, once: false },
 ];
 
