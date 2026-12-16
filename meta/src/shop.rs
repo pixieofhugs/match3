@@ -25,9 +25,11 @@ pub fn week_no(day: u64) -> u64 {
     (day + 3) / 7
 }
 
-/// The satchel items on the three hooks this week: three in a row of the seven, each week starting three along.
-pub fn week_stock(week: u64) -> [usize; HOOKS] {
-    std::array::from_fn(|i| ((week * HOOKS as u64) as usize + i) % crate::satchel::ITEMS)
+/// The satchel items on this week's hooks: up to three in a row of the unlocked ones, each week starting three along.
+/// Locked charms are never sold (#1131), so an early save gets fewer hooks, or none.
+pub fn week_stock(week: u64, unlocked: &[bool; crate::satchel::ITEMS]) -> Vec<usize> {
+    let open: Vec<usize> = (0..crate::satchel::ITEMS).filter(|&k| unlocked[k]).collect();
+    (0..HOOKS.min(open.len())).map(|i| open[(week as usize * HOOKS + i) % open.len()]).collect()
 }
 
 /// Which three-night stock rotation contains this local day.
@@ -155,13 +157,12 @@ impl Save {
 
     /// Buys hook `hook`'s bundle with starshine and adds its charms to the satchel; gives the item bought.
     pub fn buy_hook(&mut self, day: u64, hook: usize) -> Result<usize, Lack> {
-        if hook >= HOOKS {
+        let Some(&item) = week_stock(week_no(day), &self.satchel.unlocked).get(hook) else {
             return Err(Lack::NotSold);
-        }
+        };
         if self.hook_bought(day, hook) {
             return Err(Lack::Owned);
         }
-        let item = week_stock(week_no(day))[hook];
         let (count, price) = BUNDLES[item];
         self.pay(price)?;
         let bits = if self.shop.hooks.0 == week_no(day) { self.shop.hooks.1 } else { 0 };
@@ -313,13 +314,15 @@ mod tests {
     fn the_weeks_three_charms_are_stable_a_bought_hook_sleeps_till_monday_and_buying_fills_the_satchel() {
         // days 4..=10 are the week of Monday 1970-01-05
         assert_eq!([3, 4, 10, 11].map(week_no), [0, 1, 1, 2]);
-        assert_eq!(week_stock(week_no(4)), week_stock(week_no(10)));
-        assert_ne!(week_stock(1), week_stock(2));
-        assert!(week_stock(1).iter().all(|&k| week_stock(1).iter().filter(|&&j| j == k).count() == 1));
+        let all = [true; crate::satchel::ITEMS];
+        assert_eq!(week_stock(week_no(4), &all), week_stock(week_no(10), &all));
+        assert_ne!(week_stock(1, &all), week_stock(2, &all));
+        assert!(week_stock(1, &all).iter().all(|&k| week_stock(1, &all).iter().filter(|&&j| j == k).count() == 1));
         let mut s = Save::new();
-        assert_eq!(s.buy_hook(5, 0), Err(Lack::Short(BUNDLES[week_stock(1)[0]].1)));
+        s.satchel.unlocked = all;
+        assert_eq!(s.buy_hook(5, 0), Err(Lack::Short(BUNDLES[week_stock(1, &all)[0]].1)));
         s.credit_starshine(500);
-        let item = week_stock(1)[0];
+        let item = week_stock(1, &all)[0];
         assert_eq!(s.buy_hook(5, 0), Ok(item));
         assert_eq!((s.starshine, s.satchel.uses[item]), (500 - BUNDLES[item].1, BUNDLES[item].0));
         assert!(s.hook_bought(10, 0) && !s.hook_bought(10, 1));
@@ -327,5 +330,18 @@ mod tests {
         assert!(!s.hook_bought(11, 0), "Monday refills it");
         assert!(s.buy_hook(11, 0).is_ok());
         assert_eq!(Save::from_json(&s.to_json()).unwrap().shop.hooks, (2, 1));
+    }
+
+    #[test]
+    fn locked_charms_are_never_stocked_or_sold() {
+        let mut s = Save::new();
+        s.credit_starshine(500);
+        assert!(week_stock(1, &s.satchel.unlocked).is_empty(), "nothing unlocked, no stock");
+        assert_eq!(s.buy_hook(5, 0), Err(Lack::NotSold));
+        s.satchel.unlocked[4] = true;
+        assert_eq!(week_stock(1, &s.satchel.unlocked), [4], "one unlocked, one hook");
+        assert_eq!(s.buy_hook(5, 1), Err(Lack::NotSold), "no second hook to buy");
+        assert_eq!(s.buy_hook(5, 0), Ok(4));
+        assert_eq!(s.starshine, 500 - BUNDLES[4].1);
     }
 }

@@ -15,14 +15,18 @@ static PICK: Local<usize> = Local::new(0);
 static FLY: Local<Option<(f64, usize, Vec2)>> = Local::new(None);
 
 const FLY_S: f32 = 0.9;
-const HOOK_X: [f32; shop::HOOKS] = [85.0, 195.0, 305.0];
 const CARD: (f32, f32, f32) = (92.0, 134.0, 323.0);
 const SATCHEL: (f32, f32) = (338.0, 639.0);
 
 /// The hook the plate is lit for: her pick, or the first one still hanging.
-fn lit_hook(save: &Save, day: u64) -> Option<usize> {
-    let open = |h: &usize| !save.hook_bought(day, *h);
-    Some(PICK.get()).filter(open).or_else(|| (0..shop::HOOKS).find(open))
+fn lit_hook(save: &Save, day: u64, hooks: usize) -> Option<usize> {
+    let open = |h: &usize| *h < hooks && !save.hook_bought(day, *h);
+    Some(PICK.get()).filter(open).or_else(|| (0..hooks).find(open))
+}
+
+/// Hook `hook` of `hooks`, centred on the garland 110 apart (mock px).
+fn hook_x(hook: usize, hooks: usize) -> f32 {
+    195.0 + 110.0 * (hook as f32 - (hooks as f32 - 1.0) / 2.0)
 }
 
 /// Where each of `count` small charms sits on a card, relative to its middle (mock px).
@@ -31,14 +35,14 @@ const FAN: [(f32, f32); 3] = [(-15.0, -12.0), (15.0, -4.0), (-2.0, 16.0)];
 pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64, back: bool) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let (m, now) = (k.m, get_time());
-    let stock = shop::week_stock(shop::week_no(day));
-    let lit = lit_hook(save, day);
+    let stock = shop::week_stock(shop::week_no(day), &save.satchel.unlocked);
+    let lit = lit_hook(save, day, stock.len());
     text(Style::Heading.px(30.0 * m).tint(WHITE), "this week", k.p(195.0, 190.0), 0.5);
     let sag = |x: f32| 260.0 - 30.0 * ((x - 195.0) / 180.0).powi(2);
     let garland: Vec<Vec2> = (0..=24).map(|i| 15.0 + 360.0 * i as f32 / 24.0).map(|x| k.p(x, sag(x))).collect();
     light(&garland, 1.0, SILVER_PALE, 0.9, m);
-    for (hook, &x) in HOOK_X.iter().enumerate() {
-        let (item, bought) = (stock[hook], save.hook_bought(day, hook));
+    for (hook, &item) in stock.iter().enumerate() {
+        let (x, bought) = (hook_x(hook, stock.len()), save.hook_bought(day, hook));
         let (w, h, top) = CARD;
         let card = k.r(x - w / 2.0, top, w, h);
         light(&[k.p(x, sag(x)), k.p(x, top)], 1.0, SILVER, 0.6, m);
@@ -98,7 +102,7 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64, back: bool) -> Optio
             match save.buy_hook(day, hook) {
                 Err(Lack::Short(_)) => super::jars::open("short"), // the way to more starshine (#1433)
                 Ok(item) => {
-                    FLY.set(Some((now, item, k.p(HOOK_X[hook], CARD.2 + CARD.1 / 2.0))));
+                    FLY.set(Some((now, item, k.p(hook_x(hook, stock.len()), CARD.2 + CARD.1 / 2.0))));
                     store.write(save);
                 }
                 Err(_) => {}
