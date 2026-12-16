@@ -19,8 +19,8 @@ fn head_line(m: u32, rate: u16) -> String {
 
 /// "BankEmpty" (#363): the board waits under chibi Bumbleina while she asks you to focus with her. Never a fail.
 /// "Focus together" goes to FocusSetup and the garden charm to Main, both keeping the board.
-pub(crate) fn draw(kit: &Kit, save: &coven_meta::Save) -> Option<Event> {
-    let Kit { jw, bee, .. } = *kit;
+pub(crate) fn draw(kit: &Kit, save: &mut coven_meta::Save, at: u64) -> Option<Event> {
+    let Kit { jw, bee, store, .. } = *kit;
     let k = Mock::new();
     let m = k.m;
     scrim(jw, &k);
@@ -33,6 +33,12 @@ pub(crate) fn draw(kit: &Kit, save: &coven_meta::Save) -> Option<Event> {
     let first = first(save);
     let words: &[&str] = if first { &["let's gather starlight!"] } else { &["out of moves!", "focus with me?"] };
     screens::cloud(&k, say, words, say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));
+    if !first {
+        // the day's "how did play feel?" (#1453): at the end of a play stretch, never before her first earned play
+        let feel = k.r(178.0, 282.0, screens::feel::SIZE.0, screens::feel::SIZE.1);
+        stage::part(7, feel);
+        screens::feel::draw(&k, jw, store, save, feel, at);
+    }
     stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
     text(Style::PopupTitle, "go focus", k.p(195.0, 482.0), 0.5);
     text(Style::Body.px(14.0 * m).tint(LABEL), "the board waits right here", vec2(k.p(195.0, 0.0).x, k.p(0.0, 512.0).y), 0.5);

@@ -107,6 +107,16 @@ fn casting(jw: &Jewels, c: Vec2, rad: f32, e: f32, n: u32, t: f32, m: f32) {
     }
 }
 
+/// True while a tapped cast plays (#1455): a tap then finishes it.
+pub fn running(now: f32) -> bool {
+    TAP.get().is_some_and(|s| now - s < CAST_SECS)
+}
+
+/// Ends the cast at once: the total is in and the circle rests lit.
+pub fn finish() {
+    TAP.set(Some(-1000.0));
+}
+
 fn elapsed(now: f32) -> f32 {
     dev().sealt.clone().and_then(|v| v.parse::<f32>().ok()).unwrap_or_else(|| TAP.get().map_or(99.0, |s| now - s))
 }
@@ -152,4 +162,19 @@ pub fn landed(now: f32) -> f32 {
 /// Seconds since the "+N" finished landing (`landed` reached 1).
 pub fn since_landed(now: f32) -> f32 {
     elapsed(now) - 1.5
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tap_finishes_a_running_cast_at_once() {
+        let _serial = crate::ui::local::serial();
+        TAP.set(Some(10.0));
+        assert!(running(10.5) && landed(10.5) < 1.0, "mid-cast");
+        finish();
+        assert!(!running(10.6) && landed(10.6) == 1.0 && since_landed(10.6) > 2.4, "landed and the reveal is over");
+        TAP.set(None);
+    }
 }
