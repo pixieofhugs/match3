@@ -19,6 +19,26 @@ static FEELING: Local<Feel> = Local::new(None);
 /// Seconds on screen that count as seen: then the day's asking is saved even if she never answers.
 const SEEN: f32 = 4.0;
 
+/// Set when she leaves the board after spending earned moves (#1453): Main then shows the check-in, until she leaves Main.
+static EXIT: Local<bool> = Local::new(false);
+
+pub fn exiting() -> bool {
+    EXIT.get()
+}
+
+/// The next value of `EXIT` for a move `from` -> `to`: armed by Pause going home after earned play, dropped on leaving Main.
+fn exit_after(armed: bool, from: Screen, to: Screen, spent: bool) -> bool {
+    match (from, to) {
+        (Screen::Pause, Screen::Main) => spent,
+        (Screen::Main, t) if t != Screen::Main => false,
+        _ => armed,
+    }
+}
+
+pub fn on_move(from: Screen, to: Screen, spent: bool) {
+    EXIT.set(exit_after(EXIT.get(), from, to, spent));
+}
+
 /// Asks today's check-in unless today's is saved or already asked this run.
 fn ask(f: Feel, saved: Option<u64>, day: u64, now: f32) -> Feel {
     if saved != Some(day) && f.map(|f| f.0) != Some(day) { Some((day, Some(now))) } else { f }
@@ -102,6 +122,16 @@ mod tests {
         assert_eq!(ask(None, Some(7), 7, 2.0), None, "today's already saved");
         assert_eq!(ask(Some((6, None)), Some(6), 7, 2.0), Some((7, Some(2.0))), "a new day asks again");
         assert!(!marks(1.0, 1.0 + SEEN - 0.1, false) && marks(1.0, 1.0 + SEEN, false) && marks(1.0, 1.2, true));
+    }
+
+    #[test]
+    fn the_exit_check_in_needs_earned_play_and_goes_with_main() {
+        let _serial = crate::ui::local::serial();
+        assert!(exit_after(false, Screen::Pause, Screen::Main, true));
+        assert!(!exit_after(false, Screen::Pause, Screen::Main, false), "nothing earned was played");
+        assert!(!exit_after(false, Screen::FocusDone, Screen::Main, true), "never from a focus");
+        assert!(exit_after(true, Screen::Main, Screen::Main, true));
+        assert!(!exit_after(true, Screen::Main, Screen::GardenPlace, true), "leaving Main drops it");
     }
 
     #[test]

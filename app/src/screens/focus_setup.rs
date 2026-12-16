@@ -400,11 +400,23 @@ pub fn draw(kit: &Kit, pick: &mut FocusPick, save: &mut Save, at: u64, access: b
                 return start_picked(pick, save, at, pour);
             }
         }
-        BellGate::System if crate::platform::bell_permissions_returned() => return finish_bell_return(pick, save, at),
+        BellGate::System if bell_returned(crate::platform::bell_permissions_returned(), get_frame_time()) => return finish_bell_return(pick, save, at),
         BellGate::System => {}
         BellGate::Idle => shelf_sheet::draw(jw, save, pick),
     }
     ev
+}
+
+/// Foreground seconds the screen may wait on the system's permission screens before it takes them as returned.
+const BELL_WAIT: f32 = 8.0;
+
+/// Whether the bell's permission screens are done (#1457): the app says so, or it has been in front `BELL_WAIT` s
+/// of frames without the word (a lost callback), so FocusSetup can never stay asleep. Time spent away isn't counted.
+fn bell_returned(returned: bool, dt: f32) -> bool {
+    static WAITED: Local<f32> = Local::new(0.0);
+    let waited = if returned { 0.0 } else { WAITED.get() + dt.min(0.1) };
+    WAITED.set(waited);
+    returned || waited >= BELL_WAIT
 }
 
 /// The winding dial: a task's remembered length is wound to a minute at a time (#1304).
@@ -830,6 +842,17 @@ mod tests {
         assert!(waiting_is_fresh(&mut save, 5));
         assert!(!waiting_is_fresh(&mut save, 6));
         assert_eq!(save.bell_offer, Some(BellOffer::Finished));
+    }
+
+    #[test]
+    fn a_lost_bell_callback_times_out_on_foreground_time_only() {
+        let _serial = crate::ui::local::serial();
+        assert!(bell_returned(true, 0.016), "the app's word is enough");
+        assert!(!bell_returned(false, 5.0), "a long frame after being away counts as 0.1 s");
+        let frames = (BELL_WAIT / 0.016) as usize;
+        assert!((0..frames - 10).all(|_| !bell_returned(false, 0.016)));
+        assert!((0..20).any(|_| bell_returned(false, 0.016)), "8 s in front without the word lets go");
+        assert!(bell_returned(true, 0.016) && !bell_returned(false, 0.016), "a return resets the wait");
     }
 
     #[test]

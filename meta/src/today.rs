@@ -22,6 +22,9 @@ pub struct Today {
     stretch_secs: u64,
     #[serde(default)]
     nudged: bool,
+    /// Not saved: an earned move was drawn from the bank today this run (#1453), so the board was really played.
+    #[serde(skip)]
+    spent: bool,
     /// Not saved: the last tick this run.
     #[serde(skip)]
     last: Option<u64>,
@@ -34,7 +37,7 @@ impl Today {
     fn roll(&mut self, now: u64, off: i32) {
         let d = day(now, off);
         if self.day != Some(d) {
-            (self.day, self.played_secs, self.focused_min) = (Some(d), 0, 0);
+            (self.day, self.played_secs, self.focused_min, self.spent) = (Some(d), 0, 0, false);
             self.new_stretch();
         }
     }
@@ -64,6 +67,13 @@ impl Today {
     pub fn focused(&mut self, now: u64, off: i32, mins: u32) {
         self.roll(now, off);
         self.focused_min += mins;
+    }
+
+    pub fn spend(&mut self) {
+        self.spent = true;
+    }
+    pub fn spent(&self) -> bool {
+        self.spent
     }
 
     pub fn played_min(&self) -> u32 {
