@@ -10,6 +10,7 @@ pub mod coop_study;
 pub mod board;
 pub mod body_charms;
 pub mod charms;
+pub mod charms_room;
 pub mod break_over;
 pub mod caves;
 pub mod create;
@@ -56,6 +57,7 @@ pub mod sweep;
 mod swish;
 pub mod thoughts;
 pub mod wardrobe;
+mod well;
 pub mod win;
 
 pub use coven_meta::garden::{name as colour_name, MANA, STARSHINE_NAME};
