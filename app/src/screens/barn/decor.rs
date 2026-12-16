@@ -63,7 +63,7 @@ fn picture(d: Decor, c: Vec2, s: f32) {
     }
 }
 
-/// The tray, with the starshine chip: swish a decor up into the stall to buy it for `a`. True while it is up.
+/// The tray, with the starshine chip: swish a decor up into the stall to buy it for `a`.
 pub(super) fn tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, a: Animal) {
     let m = k.m;
     control::starshine_chip(jw, k.p(195.0, 86.0), m, save.starshine, 0.0, 1.0);
