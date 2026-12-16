@@ -514,8 +514,10 @@ fn pick_mushroom(save: &mut Save, store: &Store, i: usize, from: Vec2, height: f
     if let Some(s) = save.caves.pick(i, &mut save.garden) {
         super::garden::teach(save, Bud::Plant(s));
         store.write(save);
-        CROPS.with_borrow_mut(|v| PickedCrop::record(v, Bud::Plant(s), from, height));
-        sfx::play("pop-1");
+        CROPS.with_borrow_mut(|v| {
+            PickedCrop::record(v, Bud::Plant(s), from, height);
+            PickedCrop::pop_last(v, "pop-1"); // plays as it lifts, like the sweep (#1265)
+        });
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
     }
 }
