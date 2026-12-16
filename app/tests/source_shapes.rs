@@ -1,4 +1,4 @@
-//! The focus-done screen leaves the stop-nudge footer to Main (#597, #845).
+//! The focus-done screen leaves the minutes to Stats and Main's dawn (#597, #845).
 use std::{fs, path::Path};
 
 fn src(name: &str) -> String {
@@ -6,7 +6,7 @@ fn src(name: &str) -> String {
 }
 
 #[test]
-fn the_focus_done_footer_lives_on_main() {
+fn the_focus_done_screen_leaves_the_minutes_elsewhere() {
     let done = src("screens/focus_done.rs");
-    assert!(!done.contains(concat!("stop_nudge", "::figures")), "the footer lives on Main (#597, #845)");
+    assert!(!done.contains(concat!("stop_nudge", "::figures")), "the minutes live on Stats and Main's dawn (#597, #845)");
 }
