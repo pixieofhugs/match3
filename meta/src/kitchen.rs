@@ -9,8 +9,7 @@ use crate::garden::{Category, Garden, Species};
 use crate::xp::{unlocked, Unlock};
 use serde::{Deserialize, Serialize};
 
-/// Amber mana, the fire under a pot (GEMS order: rose, amber, ...).
-pub const AMBER: u8 = 1;
+pub use crate::garden::AMBER;
 /// Amber runes one pot costs.
 pub const FIRE_COST: u32 = 1;
 /// Focus minutes by how many ingredients go in (#453's defaults sheet): a snack is ready at once.
@@ -334,8 +333,6 @@ pub struct Kitchen {
     /// Crops whose first harvest has taught a recipe, and the recipes taught (#866): the book shows these recipes' ingredients.
     pub revealed_crops: Vec<Species>,
     pub revealed: Vec<Dish>,
-    /// Set once the #1129 dragonfruit-bowl migration has looked at this save, so it never runs again.
-    pub bowl25: bool,
 }
 
 impl Kitchen {

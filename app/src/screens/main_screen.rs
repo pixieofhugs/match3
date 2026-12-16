@@ -344,6 +344,9 @@ mod tests {
         let mut s = coven_meta::Save::new();
         s.progress.xp = coven_meta::xp::xp_for(30);
         s.dish_want = Some(coven_meta::kitchen::Dish::BerryBowl);
+        s.ladder = true;
+        assert!(dish_card(&s, None).is_none(), "the card waits for Wake::House");
+        s.woke.push(Wake::House);
         assert!(dish_card(&s, None).is_some() && wish_tapped(Some(0), "corn", None));
         let line = Some("a new thing");
         assert!(dish_card(&s, line).is_none() && !wish_tapped(Some(0), "corn", line));

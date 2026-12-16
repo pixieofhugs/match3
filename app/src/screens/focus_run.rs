@@ -516,9 +516,11 @@ mod guard_tests {
     fn before_the_ward_wakes_a_seeded_apps_foreground_is_not_blocked() {
         let _serial = crate::ui::local::serial();
         let apps = seed();
+        let ward = coven_meta::wake::woken(&coven_meta::Save::fresh(), coven_meta::wake::Wake::Ward); // a ladder save, Ward unwoken
+        assert!(!ward);
         let log = format!("1000 + {}/.A\n5000 - {}/.A\n", apps[0].pkg, apps[0].pkg);
-        assert_eq!(wander_blocked(&log, guard(false, false, &apps, &[]), 0, 6000), vec![], "no ward: nothing guarded, gentle or deep");
-        assert_eq!(wander_blocked(&log, guard(false, true, &apps, &[]), 0, 6000), vec![]);
+        assert_eq!(wander_blocked(&log, guard(ward, false, &apps, &[]), 0, 6000), vec![], "no ward: nothing guarded, gentle or deep");
+        assert_eq!(wander_blocked(&log, guard(ward, true, &apps, &[]), 0, 6000), vec![]);
         assert_eq!(wander_blocked(&log, guard(true, false, &apps, &[]), 0, 6000), vec![(1000, 5000)], "woken: the listed app costs");
     }
 }

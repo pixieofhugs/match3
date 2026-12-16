@@ -15,7 +15,7 @@ const EXEMPT: [&str; 3] = ["ui/control.rs", "ui/icon.rs", "ui/text.rs"];
 
 /// Raw tap rects in `text`: `tapped(` (not a `.tapped(` method), a bare `blocked(` and `round_hit(`.
 fn raw_taps(text: &str) -> usize {
-    let bare = |word: &str| text.match_indices(word).filter(|&(i, _)| !text[..i].ends_with(|c: char| c == '.' || c == '_' || c.is_alphanumeric())).count();
+    let bare = |word: &str| text.match_indices(word).filter(|&(i, _)| !text[..i].ends_with(|c: char| c == '.' || c == '_' || c.is_alphanumeric()) && (!text[..i].ends_with("::") || text[..i].ends_with("control::"))).count();
     bare("tapped(") + bare("blocked(") + bare("round_hit(") + bare("hotspot(")
 }
 

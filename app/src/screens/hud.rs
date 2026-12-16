@@ -377,6 +377,11 @@ mod tests {
         pl.arrived_motes[0] += 1;
         assert!(goal_arrived(&pl, 0, goal, 0, 12));
         assert!(!goal_arrived(&pl, 1, GoalIcon::Gem(4), 9, 12));
+        // the finale's last cascade: motes short and a queue still running, the goal counts as arrived only while `fin` is up
+        pl.arrived_motes[0] = 0;
+        assert!(!goal_arrived(&pl, 0, goal, 0, 12));
+        pl.fin = Some(crate::Finale::new(&pl.game));
+        assert!(goal_arrived(&pl, 0, goal, 0, 12));
         pl.goal_finished_at = vec![Some(2.0), None];
         assert!(finishing_goal(&pl, 2.1));
         assert!(!finishing_goal(&pl, 2.5));

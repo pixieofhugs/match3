@@ -324,6 +324,14 @@ pub const OVEN_DARK: Color = hex(0x2a1426);
 pub const COPPER_DARK: Color = hex(0x9a4f3a);
 pub const COPPER: Color = hex(0xe08a5a);
 pub const COPPER_RIM: Color = hex(0xf2a878);
+/// A crop's own colour on a plate or book row (kitchen::crop_colour), so no dish draws two of its plants alike (#1130).
+pub const CROP_TOMATO: Color = hex(0xe8503a);
+pub const CROP_STRAWBERRY: Color = hex(0xe8365d);
+pub const CROP_CHANTERELLE: Color = hex(0xf2b84b);
+pub const CROP_MOREL: Color = hex(0xa8845c);
+pub const CROP_ENOKI: Color = hex(0xfff7e0);
+pub const CROP_TOADSTOOL: Color = hex(0xc2455e);
+pub const CROP_GLOWCAP: Color = hex(0x8fe3d0);
 pub const COPPER_HANDLE: Color = hex(0xe2a070);
 pub const COPPER_SMALL: Color = hex(0xc9744a);
 pub const LID: Color = hex(0xd98a5a);

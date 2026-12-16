@@ -51,7 +51,7 @@ const ORB_AT: [Vec2; 7] = [
     vec2(0.0, 67.0),
     vec2(27.0, -82.0),
     vec2(57.0, -60.0),
-    vec2(47.0, -5.0),
+    vec2(52.0, -5.0),
     vec2(12.0, -75.0),
     vec2(-10.0, -50.0),
 ];
@@ -198,10 +198,15 @@ mod tests {
             assert!((nearest - here).length() >= 12.0, "lit {lit}: the label runs under the wish-star");
             for i in 0..10 {
                 assert!(!art(&at, i).overlaps(&orb_label(o, 1.0)), "lit {lit}: the label touches isle {i}'s art");
-                // shortcut: at lits 2-4 the isles and her leave no gap for a clear square, so only the label is held clear
-                assert!(matches!(lit, 2..=4) || !art(&at, i).overlaps(&tap), "lit {lit}: the orb's square touches isle {i}'s art");
+                // lit 2 has no gap for a clear square (label only); lits 3-4 need the drawn disc clear
+                assert!(lit == 2 || !art(&at, i).overlaps(&tap) || (lit <= 4 && disc_clear(o, &art(&at, i))), "lit {lit}: the orb's square touches isle {i}'s art");
             }
         }
+    }
+
+    /// The drawn disc (not its tap square) stays off `r`: the nearest point of `r` is at least ORB_R from the centre.
+    fn disc_clear(o: Vec2, r: &Rect) -> bool {
+        (vec2(o.x.clamp(r.x, r.right()), o.y.clamp(r.y, r.bottom())) - o).length() >= ORB_R
     }
 
     #[test]

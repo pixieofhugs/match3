@@ -1081,11 +1081,17 @@ fn crop_colour(s: coven_meta::garden::Species) -> Color {
         Kale => LEAF,
         Edamame => LEAF_PALER,
         BokChoy => OK_GREEN,
-        Tomato => GEMS[1],
+        Tomato => CROP_TOMATO,
         Blueberry => TAG_CRYSTAL,
         Cherry => HEART_PINK,
         Peach => COPPER_RIM,
-        Strawberry => GEMS[1],
+        Strawberry => CROP_STRAWBERRY,
+        Button => TAG_MUSHROOM,
+        Chanterelle => CROP_CHANTERELLE,
+        Morel => CROP_MOREL,
+        Enoki => CROP_ENOKI,
+        Toadstool => CROP_TOADSTOOL,
+        Glowcap => CROP_GLOWCAP,
         _ => super::garden::harvest_colour(Bud::Plant(s)),
     }
 }
@@ -1458,6 +1464,17 @@ fn cook_moment(jw: &Jewels, k: &Mock, big: Rect, art: [&Plants; 3], picks: Picks
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn no_dish_draws_two_ingredients_in_one_colour() {
+        let _serial = crate::ui::local::serial();
+        for d in Dish::NAMED {
+            let cs: Vec<[f32; 4]> = d.ingredients().iter().filter_map(|i| match i { Ingredient::Plant(s) => Some(super::crop_colour(*s).into()), _ => None }).collect();
+            for (a, x) in cs.iter().enumerate() {
+                assert!(!cs[a + 1..].contains(x), "{d:?} draws two plants in one colour");
+            }
+        }
+    }
+
     use super::*;
     use coven_meta::garden::Species::*;
 

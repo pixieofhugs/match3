@@ -323,17 +323,17 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
             }
         }
     }
-    let log_offer = |name: &str, took: u8| crate::log::log("charm_offer", &format!("kind={kind} name={} took={took}", name.replace(' ', "_")));
+    let log_offer = |name: &str, took: u8, kind: &str| crate::log::log("charm_offer", &format!("kind={kind} name={} took={took}", name.replace(' ', "_")));
     if Link::new("not now", k.p(NOT_NOW.0, NOT_NOW.1), 13.0 * m, 0.5).draw().tapped {
         let name = opts.first().map_or(String::new(), |o| o.1.name.clone());
-        log_offer(&name, 0);
+        log_offer(&name, 0, kind);
         save.body_charms.rest_offers(day);
         ASKING.set(None);
         store.write(save);
     } else if let Some(j) = chose.filter(|_| grad.is_some() || save.body_charms.garland.len() < MAX) {
         let full = save.body_charms.garland.len() >= MAX;
         if let Some(c) = save.body_charms.take(j, day, grad.as_deref()) {
-            log_offer(&c.name, 1);
+            log_offer(&c.name, 1, if full && grad.is_some() { "graduate" } else if matches!(offer, Offer::Open(_)) { "open" } else { "walk" });
             if let Some(g) = grad.as_ref().filter(|_| full) {
                 crate::log::log("charm_graduate", &format!("name={}", g.replace(' ', "_")));
             }
@@ -374,7 +374,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     if ASKING.get().is_some_and(|j| !offer.as_ref().is_some_and(|o| matches!(o, Offer::Open(js) if js.contains(&j)) || matches!(o, Offer::Walk(w) if *w == j))) {
         ASKING.set(None);
     }
-    if let Some(o) = &offer {
+    if let (Some(o), false) = (&offer, first) { // the first break keeps its one-time #902 line
         words = offer_line(o, ASKING.get().is_some()).to_vec();
     }
     cloud(&k, say, &words, say.y + 19.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)));
