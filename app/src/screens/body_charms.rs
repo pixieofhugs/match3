@@ -148,7 +148,7 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
         match save.body_charms.garland.get(j) {
             Some(c) if lifted == Some(j) => _ = BodyLocket::new(pointer(), 22.0 * m, c).lit(Lit::Suggested).label("").draw(jw),
             Some(c) => {
-                if BodyLocket::new(at, 22.0 * m, c).hook(hook).lit(Lit::Suggested).draw(jw).tapped {
+                if BodyLocket::new(at, 22.0 * m, c).hook(hook).column(52.0 * m).lit(Lit::Suggested).draw(jw).tapped {
                     HELD.set(Some((j, now)));
                 }
             }
@@ -160,7 +160,7 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
             }
         }
     }
-    text(Style::Small.px(11.0 * m).tint(LABEL), "hold one to move it", k.p(195.0, 248.0), 0.5);
+    text(Style::Small.px(11.0 * m).tint(LABEL), "hold one to move it", k.p(195.0, 258.0), 0.5);
 
     text(Style::SectionLabel.px(13.0 * m).tint(SILVER), "more charms", k.p(40.0, 292.0), 0.0);
     // learned charms show as gold stars below, not on the shelf
