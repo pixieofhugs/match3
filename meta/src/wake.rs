@@ -61,7 +61,13 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
         Wake::Garden => woken(save, Wake::Moon),
         Wake::Feed => false,
         Wake::Journal => save.moon_day.is_some_and(|d| day > d),
-        Wake::House => !save.garden.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0), // the first harvest
+        // The first harvest, even if it was all fed or given away since: every plant harvest leaves hay, which only the Barn
+        // spends, and the Barn opens a level later. An old ladder save that already woke Feed woke it at its first harvest.
+        Wake::House => {
+            let barn = crate::xp::level_of(crate::xp::Unlock::Place(crate::xp::Place::Barn)).expect("the barn has an unlock row");
+            let g = &save.garden;
+            woken(save, Wake::Feed) || g.hay > 0 || !g.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0) || save.progress.level() >= barn
+        }
         Wake::Caves => save.caves_awake(),
         Wake::Ward => save.rewards.sessions >= 3,
     }
@@ -119,6 +125,33 @@ mod tests {
         s.garden.food.push(crate::garden::Species::Kale);
         let got: Vec<_> = (0..5).map(|_| take(&mut s, Moment::Main, 5)).collect();
         assert_eq!(got, [Some(Wake::Moon), Some(Wake::Garden), Some(Wake::House), None, None]);
+    }
+
+    #[test]
+    fn an_old_ladder_save_that_woke_feed_gets_the_house_with_no_food_below_level_2() {
+        let mut s = after_one_session();
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::Feed];
+        assert!(s.progress.level() < 2 && s.garden.food.is_empty());
+        assert!(due(&s, Wake::House, 5));
+        assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::House));
+    }
+
+    #[test]
+    fn the_house_stays_due_after_the_harvest_is_all_fed() {
+        let mut s = after_one_session();
+        s.garden.pots[0] = Some(crate::garden::Bud::Plant(crate::garden::Species::Kale));
+        s.garden.blooms.push(crate::bloom::Bloom { pot: 0, shimmer: false, new: true, seen: true });
+        s.garden.harvest(0).unwrap();
+        s.feed(crate::garden::Species::Kale);
+        assert!(s.garden.food.is_empty() && s.kitchen.dishes.iter().all(|&n| n == 0));
+        assert!(due(&s, Wake::House, 5));
+    }
+
+    #[test]
+    fn a_save_that_never_harvested_has_no_house_due() {
+        let s = after_one_session();
+        assert!(!due(&s, Wake::House, 5));
+        assert!(!due(&Save::fresh(), Wake::House, 5));
     }
 
     #[test]
