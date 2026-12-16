@@ -42,8 +42,8 @@ const LINE: usize = Gem::SKY;
 static CHANGE: Local<(usize, f64)> = Local::new((0, f64::NEG_INFINITY));
 
 /// The stars of a constellation laid over her silhouette, in a rect's unit square, and the threads between them.
-const STARS: [(f32, f32); 9] = [(0.5, 0.12), (0.32, 0.28), (0.68, 0.27), (0.5, 0.42), (0.24, 0.55), (0.76, 0.56), (0.5, 0.66), (0.36, 0.9), (0.64, 0.9)];
-const THREADS: [(usize, usize); 10] = [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (3, 5), (3, 6), (6, 7), (6, 8), (4, 1)];
+pub(super) const STARS: [(f32, f32); 9] = [(0.5, 0.12), (0.32, 0.28), (0.68, 0.27), (0.5, 0.42), (0.24, 0.55), (0.76, 0.56), (0.5, 0.66), (0.36, 0.9), (0.64, 0.9)];
+pub(super) const THREADS: [(usize, usize); 10] = [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (3, 5), (3, 6), (6, 7), (6, 8), (4, 1)];
 
 /// An outfit not hers yet, as a constellation in `r`: her silhouette dark, faint threads, twinkling stars (#445).
 fn constellation(jw: &Jewels, r: Rect, now: f32, m: f32) {

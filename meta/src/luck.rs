@@ -73,6 +73,9 @@ pub struct Luck {
     /// The mana colour of the last settled session's attuned focus (#449): its moment rolls at `ATTUNE_BOOST` until the next settles.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attuned: Option<u8>,
+    /// The colour of the first lucky moment she met here (golden produce, perfect dish, crystal): it wakes the rune picker (#1460).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first: Option<u8>,
 }
 
 /// A shimmer animal on arrival. No pity, so no state: `roll` is the save's RNG.
@@ -98,6 +101,19 @@ impl Luck {
         (hit && self.attuned == Some(gem)).then(|| format!("your {} focus made {what} \u{2728}", crate::garden::name(gem)))
     }
 
+    /// Remembers the first lucky moment's colour; passes `won` through.
+    fn met(&mut self, gem: u8, won: bool) -> bool {
+        if won {
+            self.first.get_or_insert(gem);
+        }
+        won
+    }
+
+    /// The colour of the first lucky moment she has met (a shimmer bloom counts as mint), if any.
+    pub fn first_lucky(&self, shimmers: bool) -> Option<u8> {
+        self.first.or(shimmers.then_some(GREEN))
+    }
+
     /// Golden produce (an egg, cream, honey or wool) as the Barn makes it.
     pub fn roll_golden(&mut self, roll: u64) -> bool {
         self.roll_golden_loved(roll, false)
@@ -106,19 +122,22 @@ impl Luck {
     /// `roll_golden` for an animal she petted today (#1250): it rolls at least at `ATTUNE_BOOST`, never stacked on an attuned focus.
     pub fn roll_golden_loved(&mut self, roll: u64, loved: bool) -> bool {
         let b = self.boost(SUN).max(if loved { ATTUNE_BOOST } else { 1 });
-        hit(&mut self.since_golden, GOLDEN_PITY, GOLDEN_ODDS, roll, b)
+        let won = hit(&mut self.since_golden, GOLDEN_PITY, GOLDEN_ODDS, roll, b);
+        self.met(SUN, won)
     }
 
     /// A perfect dish as it comes off the stove.
     pub fn roll_perfect(&mut self, roll: u64) -> bool {
         let b = self.boost(AMBER);
-        hit(&mut self.since_perfect, PERFECT_PITY, PERFECT_ODDS, roll, b)
+        let won = hit(&mut self.since_perfect, PERFECT_PITY, PERFECT_ODDS, roll, b);
+        self.met(AMBER, won)
     }
 
     /// A shimmer crystal, as blooms shimmer (`bloom::SHIMMER_ODDS`, `bloom::PITY`).
     pub fn roll_crystal(&mut self, roll: u64) -> bool {
         let b = self.boost(PURPLE);
-        hit(&mut self.since_crystal, crate::bloom::PITY, crate::bloom::SHIMMER_ODDS, roll, b)
+        let won = hit(&mut self.since_crystal, crate::bloom::PITY, crate::bloom::SHIMMER_ODDS, roll, b);
+        self.met(PURPLE, won)
     }
 
     /// What her next heart gift holds. A perfect dish's lift moves it up one tier; the 60th gift is handmade at the latest.
