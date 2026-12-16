@@ -59,7 +59,7 @@ def star(x, y, r, state):
     if state == "next":
         return (f'<circle cx="{x}" cy="{y}" r="{r*1.25}" fill="none" stroke="{GOLD}" stroke-width="1" stroke-dasharray="2 2.4"/>'
                 + sparkle(x, y, r * .9, .85))
-    return f'<circle cx="{x}" cy="{y}" r="{r*.38}" fill="#fff" opacity=".45"/>'
+    return sparkle(x, y, r * .75, .55)
 
 
 def locket(x, y, r, sel=False, inner="", glow=False):
@@ -92,15 +92,40 @@ def emoji(x, y, e, size=18, op=1):
     return f'<text x="{x}" y="{y+size*.35}" font-family="Noto Color Emoji" font-size="{size}" text-anchor="middle" opacity="{op}">{e}</text>'
 
 
-# Each journey's constellation is drawn in the shape of what it's about. Points are 0..1 in its box;
-# STEPS marks the five step stars (vow, spell, charm, charm, charm); the rest only draw the shape.
-SHAPES = {
-    "body": ("listen to your body", [(.5, 0), (.28, .42), (.2, .7), (.5, 1), (.8, .7), (.72, .42), (.5, 0)], (0, 1, 3, 4, 5)),
-    "people": ("stay close", [(.5, 1), (.08, .45), (.22, .08), (.5, .3), (.78, .08), (.92, .45), (.5, 1)], (0, 1, 2, 4, 5)),
-    "morning": ("gentle mornings", [(0, .95), (.18, .55), (.5, .38), (.82, .55), (1, .95), (0, .95)], (0, 1, 2, 3, 4)),
-    "night": ("soft nights", [(.62, 0), (.3, .12), (.08, .5), (.3, .88), (.66, 1), (.45, .68), (.36, .38), (.62, 0)], (0, 2, 3, 4, 6)),
-    "move": ("move a little", [(0, .8), (.3, .62), (.42, .2), (.62, .5), (1, .55), (.95, .8), (0, .8)], (0, 1, 2, 3, 4)),
-    "rest": ("rest & reset", [(.1, .2), (.18, .85), (.7, .85), (.78, .2), (.1, .2), (.95, .35), (.78, .6)], (0, 1, 2, 3, 5)),
+# Each journey is a star-atlas figure: a smooth curve (its faint gold drawing) with stars set along it.
+# A shape is f(u) -> (x, y) in 0..1 for u in 0..1; STEPS are the five step stars' u (vow, spell, charm, charm, charm),
+# FILL the small in-between stars' u. Lines join every star in u order, so the figure reads as the curve.
+def _drop(u):
+    a = u * 2 * math.pi
+    return .5 + .5 * math.sin(a) * math.sin(a / 2) ** 1.4, (1 - math.cos(a)) / 2
+
+
+def _heart(u):
+    a = u * 2 * math.pi
+    x, y = 16 * math.sin(a) ** 3, 13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)
+    return .5 + x / 34, .42 - y / 34
+
+
+def _crescent(u):
+    if u < .62:  # the outer edge, tip to tip round the left
+        a = math.radians(-62 - u / .62 * 236)
+        return .5 + .5 * math.cos(a), .5 - .5 * math.sin(a)
+    a = math.radians(122 + (u - .62) / .38 * 116)  # the inner edge back up
+    return .74 + .38 * math.cos(a) * .9, .5 - .43 * math.sin(a)
+
+
+def _sunrise(u):
+    if u < .7:  # the sun's dome, left to right
+        a = math.pi - u / .7 * math.pi
+        return .5 + .4 * math.cos(a), .78 - .55 * math.sin(a)
+    return 1 - (u - .7) / .3, .78  # the horizon home
+
+
+SHAPES = {  # name, curve, closed, step u's (in walking order, rising), small stars between each pair
+    "body": ("listen to your body", _drop, True, (0, .22, .5, .66, .84), 2),
+    "people": ("stay close", _heart, True, (0, .2, .5, .7, .86), 2),
+    "night": ("soft nights", _crescent, True, (0, .14, .31, .48, .62), 1),
+    "morning": ("gentle mornings", _sunrise, False, (0, .17, .35, .53, .7), 1),
 }
 STEP_NAMES = {
     "body": ("vow", "setting-up spell", "water", "eat something", "stretch"),
@@ -111,27 +136,48 @@ STEP_NAMES = {
 
 def constellation(key, x, y, w, h, lit=0, mode="active", r=5, labels=False, lw=1.2):
     """mode: done (all gold), active (lit steps gold, next twinkles), open (faint, waiting to be picked)"""
-    name, pts, steps = SHAPES[key]
-    P = [(x + px * w, y + py * h) for px, py in pts]
-    col, op = {"done": (GOLD, .8), "active": (GOLD, .75), "open": ("#cfc6ff", .45)}[mode]
-    poly = " ".join(f"{a:.1f},{b:.1f}" for a, b in P)
-    s = f'<polygon points="{poly}" fill="{GOLD}" opacity="{ {"done": .14, "active": .07, "open": .04}[mode] }"/>'  # the picture it will be
-    for i in range(len(P) - 1):
-        a, b = P[i], P[i + 1]
-        dash = "" if mode == "done" or (mode == "active" and i < lit) else 'stroke-dasharray="1.5 4"'
-        o = op if dash == "" else op * .6
-        s += f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{b[0]:.1f}" y2="{b[1]:.1f}" stroke="{col}" stroke-width="{lw}" opacity="{o}" {dash}/>'
-    for i, (px, py) in enumerate(P):
-        if i in steps:
-            k = steps.index(i)
-            st = "lit" if mode == "done" or (mode == "active" and k < lit) else ("next" if mode == "active" and k == lit else "dark")
-            s += star(px, py, r, st)
-            if labels:
-                nm = STEP_NAMES[key][k]
-                left = pts[i][0] < .35
-                s += t(px + (-1 if left else 1) * (r * 2 + 6), py + 4, f"{k+1} · {nm}", 12, BODY, GOLD if st == "lit" else (SILVER if st == "next" else SILVER_LO), "end" if left else "start")
-        elif (px, py) != P[0] or i == 0:
-            s += f'<circle cx="{px:.1f}" cy="{py:.1f}" r="1.3" fill="#fff" opacity="{.7 if mode != "open" else .35}"/>'
+    name, f, closed, steps, fill = SHAPES[key]
+    at = lambda u: (x + f(u)[0] * w, y + f(u)[1] * h)
+    # the faint drawing behind the stars, like an old star atlas
+    curve = [at(i / 120) for i in range(121 if not closed else 120)]
+    d = "M" + " L".join(f"{a:.1f},{b:.1f}" for a, b in curve) + (" Z" if closed else "")
+    ghost = {"done": .32, "active": .2, "open": .14}[mode]
+    s = f'<path d="{d}" fill="{GOLD}" fill-opacity="{ghost*.35:.2f}" stroke="{GOLD}" stroke-opacity="{ghost:.2f}" stroke-width="3" filter="url(#soft)"/>'
+    s += f'<path d="{d}" fill="none" stroke="{GOLD}" stroke-opacity="{ghost*.9:.2f}" stroke-width=".7"/>'
+    if key == "morning":  # the sunrise's rays, drawing only
+        for k in range(5):
+            a = math.pi * (.15 + k * .175)
+            s += f'<line x1="{x+w*(.5+.48*math.cos(a)):.1f}" y1="{y+h*(.78-.66*math.sin(a)):.1f}" x2="{x+w*(.5+.6*math.cos(a)):.1f}" y2="{y+h*(.78-.82*math.sin(a)):.1f}" stroke="{GOLD}" stroke-opacity="{ghost:.2f}" stroke-width="1.2" stroke-linecap="round"/>'
+    # every star in walking order; a line lights once the step it leads to is walked
+    ends = list(steps) + ([1.0] if closed else [steps[-1] + (1 - steps[-1]) * .999])
+    pts = []
+    for k, (u1, u2) in enumerate(zip(ends, ends[1:])):
+        pts.append((u1, "step", k) if k < len(steps) else None)
+        pts += [(u1 + (u2 - u1) * (j + 1) / (fill + 1), "fill", None) for j in range(fill)]
+    pts = [p for p in pts if p]
+    if not closed:
+        pts.append((1.0, "fill", None))
+    col = GOLD if mode != "open" else "#d9d0ff"
+    walked = lambda k: mode == "done" or (mode == "active" and k is not None and k < lit)
+    reach = 1.0 if mode == "done" else (steps[lit - 1] if mode == "active" and lit > 0 else -1)
+    seq = pts + ([(1.0, "fill", None)] if closed else [])
+    for (u1, _, _), (u2, _, _) in zip(seq, seq[1:]):
+        on = u2 <= reach + 1e-6
+        (a_, b_), (c_, e_) = at(u1), at(u2)
+        s += (f'<line x1="{a_:.1f}" y1="{b_:.1f}" x2="{c_:.1f}" y2="{e_:.1f}" stroke="{col}" stroke-width="{lw}" opacity="{.85 if on else .3}"'
+              f'{"" if on else " stroke-dasharray=\"1.5 3.5\""}/>')
+    random.seed(key)
+    for u, kind, k in pts:
+        px, py = at(u)
+        if kind == "fill":
+            s += f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{random.uniform(1.1, 2.1):.1f}" fill="#fff" opacity="{.8 if mode != "open" else .45}"/>'
+            continue
+        st = "lit" if walked(k) else ("next" if mode == "active" and k == lit else "dark")
+        s += star(px, py, r * (1.15 if k in (0, 4) else .9), st)
+        if labels:
+            left = f(u)[0] < .45
+            s += t(px + (-1 if left else 1) * (r * 2 + 6), py + 4, f"{k+1} · {STEP_NAMES[key][k]}", 12, BODY,
+                   GOLD if st == "lit" else (SILVER if st == "next" else SILVER_LO), "end" if left else "start")
     return s
 
 
