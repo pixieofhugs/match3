@@ -286,6 +286,13 @@ fn garden_plate(a: Act, pantry_bare: bool) -> bool {
     a == Act::Set && pantry_bare
 }
 
+/// Where the cook plate goes for `d`: a level when a burner is free and only the amber is short (#1345), else None
+/// (cook, or say why: a busy stove is a dinner to collect or a focus, not a level).
+fn amber_plate(save: &Save, d: Dish, level: u32) -> Option<(String, Event)> {
+    (save.kitchen.free(level).is_some() && matches!(kitchen::Kitchen::lacking(d, &save.garden, &save.barn), Some(Lack::Amber)))
+        .then(|| (format!("the fire needs {FIRE_COST} {}! play", colour_name(AMBER)), Event::OpenLevel))
+}
+
 /// Whether nothing in the larder can cook: under two units, and no held ingredient is a named one-ingredient recipe (#1330).
 fn pantry_bare(save: &Save) -> bool {
     let held = |i: &Ingredient| i.held(&save.garden, &save.barn);
@@ -814,12 +821,16 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
 
     // cook; the recipe book sits where the pantry was, so a known recipe is one tap away
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
+    let mut ev = None;
     if let (None, Some(d)) = (moving, found) {
-        if place::plate(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} focused min", d.minutes()) }), Gem::AMBER, e, State::Normal) {
+        if let Some((label, go)) = amber_plate(save, d, level) {
+            if place::plate(jw, k, &label, Gem::AMBER, e, State::Normal) {
+                ev = Some(go);
+            }
+        } else if place::plate(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} focused min", d.minutes()) }), Gem::AMBER, e, State::Normal) {
             cook(save, store, PICK.get(), d, level, "set");
         }
     }
-    let mut ev = None;
     if pantry_bare(save) && moving.is_none() && found.is_none() && place::plate(jw, k, "to the garden", Gem::MINT, e, State::Normal) {
         ev = Some(Event::OpenGarden); // the garden and the barn fill the pantry (#1276)
     }
@@ -980,12 +991,13 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
 
     stage::part(2, k.r(8.0, 744.0, 374.0, 80.0));
     if let Some(d) = chosen.filter(|_| e > 0.9) {
-        let label = format!("cook {}", d.name());
+        let play = amber_plate(save, d, level);
+        let label = play.as_ref().map_or_else(|| format!("cook {}", d.name()), |p| p.0.clone());
         let rib = k.r(67.0, 760.0, 256.0, 52.0);
         let rise = (1.0 - ease((e - 0.9) / 0.35)) * 40.0 * m;
         if Plate::new(Rect::new(rib.x, rib.y + rise, rib.w, rib.h), &label, Gem::AMBER).draw(jw).tapped {
-
             match save.kitchen.free(level) {
+                _ if play.is_some() => return play.map(|p| p.1),
                 Some(i) if kitchen::Kitchen::can_pay(d, &save.garden, &save.barn) => cook(save, store, i, d, level, "book"),
                 _ => why_not(&why_not_cook(save, d, level)),
             }
@@ -1695,5 +1707,28 @@ mod tests {
         assert_eq!(offer(Some((0, soup)), 0, true, |_| false), (Some(soup), None));
         assert_eq!(label(Some((0, soup)), 0, false), "set a pot");
         assert_eq!(offer(Some((0, soup)), 0, false, |_| true), (None, None)); // the burner is cooking again
+    }
+
+    #[test]
+    fn the_cook_plate_is_a_play_plate_only_while_the_amber_is_short() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::default();
+        let soup = Dish::PumpkinSoup;
+        save.garden.food.push(Pumpkin);
+        save.barn.pantry[coven_meta::barn::Animal::Cow as usize] = 1; // MILK
+        save.garden.mana[AMBER_GEM] = 0;
+        let (label, go) = amber_plate(&save, soup, 1).expect("no amber: the plate points at a level");
+        assert_eq!(go, Event::OpenLevel);
+        assert!(label.starts_with("the fire needs"), "{label}");
+        save.garden.mana[AMBER_GEM] = FIRE_COST;
+        assert_eq!(amber_plate(&save, soup, 1), None, "amber enough: the plate cooks");
+        save.garden.mana[AMBER_GEM] = 0;
+        save.garden.food.clear();
+        assert_eq!(amber_plate(&save, soup, 1), None, "an ingredient short is the Garden's job, not a level's");
+        save.garden.food.push(Pumpkin);
+        for b in save.kitchen.burners.iter_mut() {
+            b.dish = Some(soup);
+        }
+        assert_eq!(amber_plate(&save, soup, 1), None, "every burner busy: why_not_cook's burner line, not a level");
     }
 }
