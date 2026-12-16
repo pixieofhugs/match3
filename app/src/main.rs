@@ -1838,7 +1838,8 @@ async fn main() {
             for (slot, name) in mix.iter_mut().zip(v.split(',')) {
                 *slot = all.iter().copied().find(|i| i.name() == name.trim().replace('_', " "));
             }
-            save.kitchen.burners[0] = Burner { dish: Some(Dish::CozyMess), done_min: Dish::CozyMess.minutes(), mix };
+            let d = Dish::of(&mix.iter().flatten().copied().collect::<Vec<_>>()).unwrap_or(Dish::CozyMess);
+            save.kitchen.burners[0] = Burner { dish: Some(d), done_min: d.minutes(), mix };
         } // found; corn chowder is cookable from this pantry, the other two are not
     }
     // desktop testing (with SIGILS_BANK): SIGILS_DISHES=1 puts a shortcake x2, a dragonfruit bowl and a punch in the dish store

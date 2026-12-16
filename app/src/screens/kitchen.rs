@@ -124,10 +124,12 @@ fn serving_for(d: Dish) -> Option<(&'static [u8], Vec2)> {
         Dish::AutumnRoast => serving!("autumn-roast", 0.50, 0.43),
         Dish::DragonSmoothie => serving!("dragon-smoothie", 0.45, 0.30),
         Dish::CozyMess => serving!("confounding-concoction", 0.50, 0.50),
+        Dish::FruitCup => serving!("fruit-cup", 0.48, 0.30),
+        Dish::VeggieSoup => serving!("veggie-soup", 0.50, 0.54),
+        Dish::MushroomSkewer => serving!("sauteed-mushrooms", 0.45, 0.60),
         Dish::ToadstoolCandy => serving!("toadstool-candy", 0.50, 0.53),
         Dish::ToadstoolTart => serving!("toadstool-tart", 0.49, 0.42),
         Dish::StarlightPie => serving!("starlight-pie", 0.50, 0.39),
-        _ => return None,
     })
 }
 
@@ -1001,13 +1003,14 @@ pub(super) fn dish(d: Dish, c: Vec2, w: f32, a: f32) {
     dish_tint(d, c, w, fade(WHITE, a));
 }
 
-/// `dish` with what really went in a confounding concoction (#1285) set small in its foam at the rim; other dishes ignore `mix`.
+/// `dish` with what really went in a fallback dish (#1285, #1292) set small at its rim; a named recipe ignores `mix`.
 pub(super) fn dish_mix(d: Dish, c: Vec2, w: f32, maxh: f32, a: f32, mix: Picks) {
     let Some((t, _)) = illustration(d) else { return dish(d, c, w, a) };
     let w = w.min(maxh * t.width() / t.height());
     dish(d, c, w, a);
     let ins: Vec<Ingredient> = mix_of(mix);
-    if !d.is_fallback() {
+    // the sauteed mushrooms' pan is full to its rim: icons there would hide the mushrooms (#1292)
+    if !d.is_fallback() || d == Dish::MushroomSkewer {
         return;
     }
     let (iw, y) = (w * 0.2, c.y - w * t.height() / t.width() * 0.47);
@@ -1498,10 +1501,10 @@ mod tests {
     use coven_meta::garden::Species::*;
 
     #[test]
-    fn each_named_recipe_has_its_own_serving() {
+    fn each_dish_has_its_own_serving() {
         let _serial = crate::ui::local::serial();
         for dish in Dish::ALL {
-            assert_eq!(serving_for(dish).is_some(), !dish.is_fallback() || dish == Dish::CozyMess, "{}", dish.name());
+            assert!(serving_for(dish).is_some(), "{}", dish.name());
         }
     }
 
