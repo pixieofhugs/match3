@@ -9,12 +9,12 @@ use focus_done::PlaceExt;
 use std::f32::consts::PI;
 
 /// A spot: the place's name, its drawing's centre in mock px, and the drawing's scale.
-pub type Spot = (&'static str, f32, f32, f32);
+type Spot = (&'static str, f32, f32, f32);
 const OUTDOORS: [Spot; 4] = [
     ("garden", 318.0, 742.0, 1.14), ("barn", 304.0, 432.0, 1.0),
     ("caves", 92.0, 252.0, 0.92), (MOTH, 84.0, 434.0, 0.85),
 ];
-pub const MOTH: &str = "moth tailor";
+const MOTH: &str = "moth tailor";
 const ROOMS: [Spot; 5] = [
     ("research", 126.0, 576.0, 0.56),
     ("wardrobe", 71.0, 649.0, 0.53), ("record player", 181.0, 649.0, 0.54),
@@ -22,7 +22,7 @@ const ROOMS: [Spot; 5] = [
 ];
 
 /// The screen a spot opens; none for one not built yet.
-pub fn opens(name: &str) -> Option<Event> {
+fn opens(name: &str) -> Option<Event> {
     match name {
         "garden" => Some(Event::OpenGarden),
         "barn" => Some(Event::OpenBarn),
@@ -38,7 +38,7 @@ pub fn opens(name: &str) -> Option<Event> {
 }
 
 /// Something waits to collect at the place `name`.
-pub fn ready(name: &str, s: &coven_meta::Save) -> bool {
+fn ready(name: &str, s: &coven_meta::Save) -> bool {
     let g = &s.garden;
     match name {
         "garden" => g.ready_pot().is_some(),
@@ -305,8 +305,9 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     let (m, c) = (k.m, k.p(x, y));
     let now = if motion::reduced() { 0.0 } else { get_time() as f32 };
     let go = opens(name).filter(|_| awake(name, s));
+    let can_collect = go.is_some() && ready(name, s);
     let col = if go.is_some() { colour(name) } else { SILVER };
-    let lit = go.is_some() && (ready(name, s) || lightable(name, s));
+    let lit = can_collect || (go.is_some() && lightable(name, s));
     if go.is_some() {
         jw.glow(c, 70.0 * sc * m, fade(col, 0.22 * (0.85 + 0.15 * (now * 1.3 + c.x * 0.05).sin()) * u));
     }
@@ -363,15 +364,20 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     let line = match &why {
         Some((line, _)) => line.clone(),
         None if name == MOTH => String::new(),
-        None => status(name, s, ready(name, s)),
+        None => status(name, s, can_collect),
     };
     label(ty + if room { 12.0 } else { 15.0 }, if room { 10.0 } else { 13.0 }, &line, if lit { LAMP } else { LABEL });
     let hit = match name {
         "research" => k.r(99., 550., 120., 58.),
-        _ if room => k.r(x-49.,y-28.,98.,77.),
-        _ => k.r(x-57., y-50., 114., ty+18.-y+50.),
+        _ if room => k.r(x - 49., y - 28., 98., 77.),
+        _ => {
+            let top = y - 50.;
+            k.r(x - 57., top, 114., ty + 18. - top)
+        }
     };
-    if control::tap(hit, why.as_ref().map(|(_, why)| why.as_str())).tapped && go.is_some() { *ev = go; }
+    if control::tap(hit, why.as_ref().map(|(_, why)| why.as_str())).tapped {
+        *ev = go;
+    }
 }
 
 fn castle(jw: &Jewels, k: &Mock, t: f32) {
@@ -438,7 +444,8 @@ fn landscape(jw: &Jewels, k: &Mock, t: f32) {
 /// Cubic segments of the star road in the approved homestead drawing.
 fn star_road(jw: &Jewels, k: &Mock, t: f32) {
     let mut a = vec2(240., 786.);
-    let mut distance = 0.0;
+    // The first star sits on the doorstep. Carry unused distance across the curves.
+    let mut distance = 15.0;
     let mut n = 0;
     for [c1, c2, end] in [
         [(256., 791.), (272., 792.), (290., 792.)],
@@ -513,7 +520,8 @@ fn cottage(k: &Mock, t: f32, s: &coven_meta::Save) {
             path(&[(x, y), (x, y - 22.), (x + 2., y - 25.), (x + 4., y - 22.), (x + 4., y)], col, 0.6);
         }
     }
-    light(&arc(p(254., 471.), 11. * k.m, 9. * k.m, PI, TAU, 12), u, GEMS[Gem::SUN], 0.75, k.m);
+    light(&arc(p(254., 471.), 11. * k.m, 9. * k.m, PI, TAU, 12), u, GEMS[Gem::SUN], 0.75, 0.7 * k.m);
+    path(&[(247., 467.), (261., 467.)], GEMS[Gem::SUN], 0.55);
     path(&[(243., 471.), (265., 471.)], GEMS[Gem::SUN], 0.75);
 }
 
