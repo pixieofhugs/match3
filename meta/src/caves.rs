@@ -124,7 +124,12 @@ impl Caves {
     /// whose charm is unlocked, a mushroom nook the first mushroom seed held. None (nothing spent) before the Caves
     /// wake at `level`, when the nook is full, or without the violet, an unlocked charm or a mushroom seed.
     pub fn plant(&mut self, i: usize, g: &mut Garden, roll: u64, level: u32, unlocked: &[bool; ITEMS]) -> Option<Bud> {
-        if level < wakes() || self.nooks[i].bud.is_some() || g.mana[PURPLE as usize] < POUR {
+        self.plant_with(i, None, g, roll, level, unlocked)
+    }
+
+    /// Starts a nook with the selected packet. With no packet the legacy callers use the first mushroom seed held.
+    pub fn plant_with(&mut self, i: usize, spore: Option<Species>, g: &mut Garden, roll: u64, level: u32, unlocked: &[bool; ITEMS]) -> Option<Bud> {
+        if level < wakes() || self.nooks.get(i)?.bud.is_some() || g.mana[PURPLE as usize] < POUR || (i < CRYSTAL_NOOKS && spore.is_some()) {
             return None;
         }
         let bud = if i < CRYSTAL_NOOKS {
@@ -134,7 +139,7 @@ impl Caves {
             }
             Bud::Crystal(open[(crate::garden::mix(roll.wrapping_add(i as u64)) % open.len() as u64) as usize])
         } else {
-            let at = g.seeds.iter().position(|s| s.grows_in_caves())?;
+            let at = g.seeds.iter().position(|s| s.grows_in_caves() && spore.is_none_or(|wanted| *s == wanted))?;
             Bud::Plant(g.seeds.remove(at))
         };
         g.mana[PURPLE as usize] -= POUR;
@@ -274,6 +279,18 @@ mod tests {
 
     fn awake() -> (Caves, Garden) {
         (Caves::default(), Garden { mana: [0, 0, 0, 0, 0, POUR * 4], seeds: vec![Species::Kale, Species::Glowcap], ..Default::default() })
+    }
+
+    #[test]
+    fn planting_a_packet_spends_only_that_species_and_only_on_success() {
+        let (mut c, mut g) = awake();
+        g.seeds = vec![Species::Enoki, Species::Glowcap];
+        let before = g.clone();
+        assert!(c.plant_with(3, Some(Species::Morel), &mut g, 0, mushrooms_wake(), &ALL).is_none());
+        assert_eq!(g, before);
+        assert_eq!(c.plant_with(4, Some(Species::Glowcap), &mut g, 0, mushrooms_wake(), &ALL), Some(Bud::Plant(Species::Glowcap)));
+        assert_eq!(g.seeds, [Species::Enoki]);
+        assert_eq!(g.mana[PURPLE as usize], before.mana[PURPLE as usize] - POUR);
     }
 
     #[test]
