@@ -230,7 +230,8 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
             (0..days).for_each(|k| save.shelf.record_session(id, min, d - k * 2 % 7));
         }
         if n >= 2 {
-            save.body_charms.take(coven_meta::body_charm::Journey::Move, d, None);
+            save.body_charms.pause();
+            (0..2).for_each(|_| drop(save.body_charms.take(coven_meta::body_charm::Journey::Move, d, None)));
             save.sync_shelf();
         }
     }
