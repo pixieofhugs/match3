@@ -1,8 +1,8 @@
 //! The record player (#852): a House room drawn in light where she picks the music. Each place (home, levels, focus)
 //! keeps a stack of records that take turns, like an old record changer (`coven_meta::records`). Swish a sleeve up
 //! onto the platter (or tap it) and its record joins the end of this place's stack and plays now: the tonearm lifts,
-//! the record drops and a gold ring flashes out, the arm settles back. Tap a disc in the stack to take it off; one
-//! always stays. Picking a place plays its record on the platter.
+//! the record drops and a gold ring flashes out, the arm settles back. Tap a disc in the stack to pick it; its plate
+//! takes it off and it flies back to the tray. One always stays. Picking a place plays its record on the platter.
 use crate::frame::Kit;
 use crate::dev::dev;
 use super::*;
@@ -49,6 +49,8 @@ pub(super) const RECORDS: [(usize, &str, usize, usize); 18] = [
 /// The picked place and its latest sleeve drop.
 static PLACE: Local<usize> = Local::new(0);
 static DROP: Local<Option<RecordDrop>> = Local::new(None);
+/// The stack disc she has picked (its track), waiting for the plate.
+static PICK: Local<Option<usize>> = Local::new(None);
 
 const CLEAR: f32 = 0.18;
 const CONTACT: f32 = 0.48;
@@ -277,6 +279,19 @@ fn plinth(jw: &Jewels, k: &Mock, pc: Vec2, pr: f32, now: f32) {
     }
 }
 
+/// One frame of the stack: a tap on disc `tapped` picks it (and never removes it); the plate takes the picked record
+/// off. Returns the track that came off.
+fn disc_step(r: &mut Records, place: usize, pick: &mut Option<usize>, tapped: Option<usize>, plate: bool) -> Option<usize> {
+    if let Some(j) = tapped {
+        *pick = r.stack(place).get(j).copied();
+    } else if plate {
+        let s = pick.take()?;
+        let j = r.stack(place).iter().position(|&t| t == s)?;
+        return r.remove(place, j).then_some(s);
+    }
+    None
+}
+
 /// The record player. Adding or taking off a record saves at once.
 pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
@@ -312,6 +327,7 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     }
     if place != PLACE.replace(place) {
         DROP.set(None);
+        PICK.set(None);
     }
 
     // the player: the plinth, the record on the platter dropping in when it's new, the spindle, the tonearm
@@ -346,35 +362,59 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     draw_triangle(a, b, c, fade(SILVER_PALE, 0.85));
     draw_triangle(a, c, d, fade(SILVER_PALE, 0.85));
 
-    // what's playing, and the stack as small discs (the playing one glows gold); tap one to take it off
-    text(Style::Heading.px(22.0 * m).tint(WHITE), record(top).1, px(195.0, 548.0), 0.5);
+    // what's playing, and the stack as small discs showing their covers (the playing one glows gold). Tap one to pick
+    // it: it lifts and its name and cover show here; only the plate under it takes it off
+    let n = stack.len();
+    let picked = PICK.get().filter(|s| n > 1 && stack.contains(s));
+    let shown = picked.unwrap_or(top);
+    text(Style::Heading.px(22.0 * m).tint(WHITE), record(shown).1, px(195.0, 548.0), 0.5);
+    if picked.is_some() {
+        sleeve(jw, px(62.0, 548.0), 0.8, 1.0, shown, false, m);
+    }
     let when = ["at home", "during challenges", "during focus"][place];
-    let line = match stack.len() {
+    let line = match n {
         1 => format!("plays {when}"),
         n => format!("{n} records take turns {when}"),
     };
     text(Style::Label.px(13.0 * m).tint(LABEL), &line, px(195.0, 570.0), 0.5);
-    let n = stack.len();
     let pitch = if n > 1 { (330.0 / (n - 1) as f32).min(40.0) } else { 0.0 };
     let dr = (pitch * 0.4).clamp(9.0, 13.0);
-    let mut off = None;
+    let slot_x = |j: usize| 195.0 + (j as f32 - (n - 1) as f32 / 2.0) * pitch;
+    let mut tapped = None;
     for (j, &slot) in stack.iter().enumerate() {
-        let c = px(195.0 + (j as f32 - (n - 1) as f32 / 2.0) * pitch, 616.0);
-        if j == n - 1 {
+        let lift = if picked == Some(slot) { 9.0 * m } else { 0.0 };
+        let c = px(slot_x(j), 616.0) - vec2(0.0, lift);
+        if j == n - 1 || picked == Some(slot) {
             jw.glow(c, (dr + 5.0) * m, fade(STAR_GOLD, 0.35 + 0.15 * (now * 2.0).sin()));
         }
+        let (_, _, pic, gem) = record(slot);
         dot(c, dr * m, VINYL);
         ring(c, dr * m, 1.0 * m, fade(SILVER_PALE, 0.7));
-        dot(c, dr * 0.38 * m, GEMS[record(slot).3]);
+        dot(c, dr * 0.78 * m, mix(GEMS[gem], NIGHT_FACE, 0.5));
+        cover_art(pic, c, dr * 0.05 * m, GEMS[gem], 1.0, m);
         let hit = (pitch.max(2.0 * dr) / 2.0).min(16.0) * m;
         if n > 1 && control::tap(Rect::new(c.x - hit, c.y - 16.0 * m, 2.0 * hit, 32.0 * m), None).tapped {
-            off = Some(j);
+            tapped = Some(j);
         }
     }
-    if off.is_some_and(|j| save.records.remove(place, j)) {
+    let at = picked.and_then(|s| stack.iter().position(|&t| t == s));
+    let plate_tapped = at.is_some_and(|j| {
+        let r = k.r((slot_x(j) - 80.0).clamp(25.0, 205.0), 640.0, 160.0, 26.0);
+        rrect_fill(r, 13.0 * m, |_| fade(mix(STAR_GOLD, NIGHT_FACE, 0.7), 0.95));
+        outline(&rrect_points(r, 13.0 * m), 1.2 * m, fade(STAR_GOLD, 0.8));
+        text(Style::Small.px(11.0 * m).tint(CREAM), "put it back in the tray", r.center(), 0.5);
+        control::tap(r, None).tapped
+    });
+    let mut pick = picked;
+    if let Some(gone) = disc_step(&mut save.records, place, &mut pick, tapped, plate_tapped) {
         DROP.set(None);
         store.write(save);
+        // the removed record flies back down to its sleeve in the tray (the swish-up in reverse)
+        if let (Some(i), Some(j)) = (RECORDS.iter().position(|r| r.0 == gone), at) {
+            swish::float_home(i, px(slot_x(j), 616.0));
+        }
     }
+    PICK.set(pick);
 
     // the tray: every record she has; swish one up onto the platter and it joins this place's turns, playing now
     let target = Rect::new(pc.x - 150.0 * m, pc.y - 150.0 * m, 300.0 * m, 300.0 * m);
@@ -418,6 +458,21 @@ mod tests {
             assert!(strokes.iter().any(|s| s.0), "rune {i} has a gold stroke");
             assert!(strokes.iter().all(|s| s.1.len() >= 2 && s.1.iter().all(|&(x, y)| x.abs() <= 18.0 && y.abs() <= 18.0)), "rune {i} stays near its -16..16 box");
         }
+    }
+
+    #[test]
+    fn a_tap_picks_a_disc_and_only_the_plate_takes_it_off() {
+        let _serial = crate::ui::local::serial();
+        let mut r = Records::default();
+        let before = r.stack(0).to_vec();
+        let mut pick = None;
+        assert_eq!(disc_step(&mut r, 0, &mut pick, Some(0), false), None);
+        assert_eq!(pick, Some(before[0]));
+        assert_eq!(r.stack(0).to_vec(), before, "a tap removes nothing");
+        disc_step(&mut r, 0, &mut pick, Some(1), false);
+        assert_eq!(pick, Some(before[1]), "another disc takes the pick");
+        assert_eq!(disc_step(&mut r, 0, &mut pick, None, true), Some(before[1]));
+        assert_eq!((pick, r.stack(0).len()), (None, before.len() - 1));
     }
 
     #[test]
