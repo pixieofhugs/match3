@@ -132,7 +132,7 @@ knobs! {
     melt = "SIGILS_MELT",
     /// `SIGILS_MINT=n` adds n mint mana.
     mint = "SIGILS_MINT",
-    /// `SIGILS_MOTH=n` gives n starshine, for the moth tailor's cart (`SIGILS_SCREEN=moth`; `SIGILS_DAY=3` finds him away).
+    /// `SIGILS_MOTH=n` gives n starshine, for the moth tailor's cart (`SIGILS_SCREEN=moth`; `SIGILS_DAY=3` advances his stock).
     moth = "SIGILS_MOTH",
     /// `SIGILS_MOVES=n` leaves n moves on the board.
     moves = "SIGILS_MOVES",

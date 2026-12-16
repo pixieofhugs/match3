@@ -189,6 +189,16 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     if Locket::new(fc, lr, Gem::SKY).label("focus").draw(jw, &|c| icon::stars(icon::Stars::Focus, c, m)).tapped {
         ev = Some(Event::OpenFocus);
     }
+    if coven_meta::shop::cart_open(save) {
+        let cart = pc - vec2(0.0, MAIN_ORBIT * m);
+        if Locket::new(cart, 26.0 * m, Gem::ROSE).label("shop").draw(jw, &|c| {
+            for stroke in screens::house_map::strokes("moth tailor", c, 0.36 * m) {
+                crate::ui::light::light(&stroke, 1.0, CREAM, 1.0, m);
+            }
+        }).tapped {
+            ev = Some(Event::OpenMoth);
+        }
+    }
     if seal {
         // a finished session's seal waits: its gem sits on the locket, and wins the tap (#259)
         let c = fc + vec2(26.0, -26.0) * m;

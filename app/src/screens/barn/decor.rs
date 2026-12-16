@@ -38,7 +38,7 @@ pub(super) fn draw_back(jw: &Jewels, foot: Vec2, lc: Vec2, u: f32, owned: &[bool
 }
 
 /// One decor's little picture at `c`, `s` wide.
-fn picture(d: Decor, c: Vec2, s: f32) {
+pub(in crate::screens) fn picture(d: Decor, c: Vec2, s: f32) {
     match d {
         Decor::Lantern => {
             Jewels::new().glow(c, s * 0.9, fade(PINK, 0.5));

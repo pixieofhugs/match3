@@ -79,7 +79,7 @@ fn wake_level(name: &str) -> Option<u32> {
 
 pub(super) fn awake(name: &str, s: &coven_meta::Save) -> bool {
     match name {
-        MOTH => true,
+        MOTH => coven_meta::shop::cart_open(s),
         "wardrobe" | "record player" | "research" if !s.ladder => true,
         "table" => woken(s, Wake::House),
         "garden" => woken(s, Wake::Garden),
@@ -643,17 +643,17 @@ mod tests {
         assert!(awake("wardrobe", &legacy) && awake("research", &legacy) && awake("record player", &legacy));
         let mut s = coven_meta::Save::fresh();
         let seen = |s: &coven_meta::Save| OUTDOORS.iter().chain(&ROOMS).filter(|sp| shown(sp.0, s)).map(|sp| sp.0).collect::<Vec<_>>();
-        assert_eq!(seen(&s), [MOTH], "a fresh ladder save draws only the moth's cart (#1133, #1376)");
+        assert!(seen(&s).is_empty());
         assert_eq!(seen(&legacy).len(), OUTDOORS.len() + ROOMS.len(), "old saves draw sleeping places as before");
-        assert!(awake(MOTH, &s));
+        assert!(!awake(MOTH, &s));
         assert!(!awake("table", &s));
         assert!(!awake("garden", &s));
         s.woke.extend([Wake::Moon, Wake::Garden]);
-        assert_eq!(seen(&s), ["garden", MOTH], "the first reachable Isle");
+        assert_eq!(seen(&s), ["garden"], "the first reachable Isle");
         s.woke.push(Wake::House);
         assert!(awake("table", &s) && awake("garden", &s));
         assert!(!awake("wardrobe", &s));
-        assert_eq!(seen(&s), ["garden", MOTH, "table"], "no barn, caves, kitchen or the rooms upstairs");
+        assert_eq!(seen(&s), ["garden", "table"], "no barn, caves, kitchen or the rooms upstairs");
         s.progress.xp = coven_meta::xp::xp_for(2);
         assert!(awake("kitchen", &s) && awake("wardrobe", &s));
         s.progress.xp = coven_meta::xp::xp_for(coven_meta::caves::wakes());

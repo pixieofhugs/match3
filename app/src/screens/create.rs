@@ -10,7 +10,7 @@ use coven_meta::Save;
 pub(super) static TYPING: Local<Option<usize>> = Local::new(None);
 pub(super) const TITLES: [Title; 4] = [Title::Princess, Title::Prince, Title::Royal, Title::None];
 pub(super) const BLANK: &str = "Bumbleina";
-const NOT_OWNED: &str = "the moth tailor sells it: find his cart on the isle \u{2728}";
+
 /// Seconds until a held Backspace deletes again.
 static REPEAT: Local<f32> = Local::new(0.0);
 
@@ -159,7 +159,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
             text(Style::Label.px(13.0 * m).tint(SILVER), label, vec2(r.center().x, r.y + 52.0 * m), 0.5);
         };
         let tile = Tile::new(k.r(16.0 + i as f32 * 123.3, 464.0, 111.3, 70.0), me.outfit as usize == i);
-        let tile = if can_pick(save, i as u8) { tile } else { tile.state(State::Disabled { why: NOT_OWNED }) };
+        let tile = if can_pick(save, i as u8) { tile } else { tile.state(State::Disabled { why: super::moth::outfit_hint(save) }) };
         if tile.draw(jw, &card).tapped {
             (me.worn, me.outfit) = (Some(i as u8), i as u8); // the chibi art comes from `chibi::Art::worn(&me)`
         }

@@ -2,7 +2,7 @@
 //! exist (the painted chibi in each) or, on the other tag, his records. Tapping a lantern is a plain try-on, or a 30 s
 //! taste of a record (the game's music steps aside, see `listening`); neither magic nor a charge. Buying spends
 //! starshine and bursts: a ribbon of moonlight thread spirals round her, or winds into the spinning record. He is
-//! here 3 nights and away 2 (`coven_meta::shop`); this screen draws only while he is here.
+//! always here after the cart opens; stock changes every three nights.
 //! Desktop testing: `SIGILS_SCREEN=moth SIGILS_MOTH=n` (n starshine), then `SIGILS_TAPS`; `SIGILS_DAY` moves the day.
 use crate::frame::Kit;
 use super::*;
@@ -14,11 +14,17 @@ use crate::ui::light::{arc, ease, light};
 use crate::ui::local::Local;
 use coven_meta::copy::Bumbleina;
 use coven_meta::records::PLACES;
-use coven_meta::shop::{self, Lack, Visit, OUTFIT_PRICE, RECORD_PRICE};
+use coven_meta::shop::{self, Lack, OUTFIT_PRICE, RECORD_PRICE};
 use coven_meta::Save;
 use std::f32::consts::{PI, TAU};
 
-/// The tag picked (0 outfits, 1 records), the lantern being tried (an outfit's index or a record's track), the last buy
+use crate::ui::icon::CartRoom;
+
+static ROOM: Local<CartRoom> = Local::new(CartRoom::DressUp);
+static ROTATION: Local<Option<u64>> = Local::new(None);
+static HOME: Local<usize> = Local::new(0);
+
+/// The tag picked (outfits, records, decor, sets), the lantern being tried (an outfit's index or a record's track), the last buy
 /// (when, which), when the tasted record began, and when a frame was last drawn (a gap means she came back in).
 static TAB: Local<usize> = Local::new(0);
 static TRY: Local<Option<usize>> = Local::new(None);
@@ -50,15 +56,6 @@ fn buy_outfit(me: &mut Bumbleina, save: &mut Save, i: usize) -> Result<(), Lack>
     save.buy_outfit(i as u8)?;
     put_on(me, save, i);
     Ok(())
-}
-
-/// "here 2 more nights · he always comes back".
-fn stay_line(nights_left: u64) -> String {
-    match nights_left {
-        0 => "here tonight · he always comes back".into(),
-        1 => "here 1 more night · he always comes back".into(),
-        n => format!("here {n} more nights · he always comes back"),
-    }
 }
 
 /// A price tag or a button's label: `word`, then the starshine shard and the number, all centred on `c` as one measured group.
@@ -131,7 +128,7 @@ fn cart_player(jw: &Jewels, k: &Mock, preview: Option<(usize, f32, Rect)>, now: 
 /// The buy's thread: from the moth's hand it spirals down round her (an outfit) or inward onto the record (a record), `age` s in.
 fn thread(jw: &Jewels, k: &Mock, fig: Rect, record_at: Option<Vec2>, age: f32) {
     let (m, u) = (k.m, (age / BURST).clamp(0.0, 1.0));
-    let from = k.p(325.0, 350.0);
+    let from = k.p(325.0, 441.0);
     let mut pts = vec![from];
     pts.extend((0..=36).map(|i| {
         let f = i as f32 / 36.0;
@@ -153,45 +150,140 @@ fn reset(tab: usize) {
     TASTE.set(None);
 }
 
+/// Centre the catalog when fewer than four items have finished art.
+fn lantern_x(index: usize, count: usize) -> f32 {
+    195.0 + (index as f32 - (count - 1) as f32 * 0.5) * 90.0
+}
+
+/// The same four decorations as the barn tray; try each in a specific stall before buying it there.
+fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64, jars: &str) {
+    use coven_meta::barn::{Animal, Barn, Decor, DECOR_PRICE};
+    let Kit { jw, store, .. } = *kit;
+    let homes: Vec<_> = save.barn.living(save.progress.level()).collect();
+    let home = homes.get(HOME.get()).copied();
+    let m = k.m;
+    for i in 0..Decor::ALL.len() {
+        let index = (i + (rotation % 4) as usize) % 4;
+        let d = Decor::ALL[index];
+        let x = lantern_x(i, 4);
+        let c = k.p(x, 270.0);
+        lantern(jw, c, k.p(0.0, 201.0).y, TRY.get() == Some(index), m);
+        super::barn::decor::picture(d, c, 40.0 * m);
+        if home.is_some_and(|a| save.barn.decor[a as usize][index]) {
+            text(Style::Label.px(14.0 * m).tint(OK_GREEN), "yours", k.p(x, 338.0), 0.5);
+        } else {
+            group(k.p(x, 338.0), "", DECOR_PRICE, Style::Body.px(15.0 * m).tint(CREAM), 1.0);
+        }
+        if control::tapped(k.r(x - 42.0, 214.0, 84.0, 136.0)) {
+            TRY.set(Some(index));
+        }
+    }
+    if homes.len() > 1 {
+        let names: Vec<_> = homes.iter().map(|a| a.name()).collect();
+        if let Some(i) = control::tags(jw, k, 365.0, &names, HOME.get()) {
+            HOME.set(i);
+        }
+    }
+    let home = homes.get(HOME.get()).copied();
+    let animal = home.unwrap_or(Animal::Hen);
+    let selected = TRY.get().map(|i| Decor::ALL[i]);
+    super::barn::preview_decor(jw, k, &save.barn, animal, selected);
+    let panel = k.r(13.0, 689.0, 364.0, 143.0);
+    sv(panel, 22.0 * m, m);
+    let Some(d) = selected else {
+        text(Style::Body.px(18.0 * m).tint(WHITE), "tap a lantern to dress a stall", k.p(195.0, 752.0), 0.5);
+        return;
+    };
+    text(Style::Heading.px(22.0 * m).tint(WHITE), d.name(), k.p(195.0, 722.0), 0.5);
+    let plate = k.r(75.0, 750.0, 240.0, 44.0);
+    let Some(a) = home else {
+        text(Style::Body.px(15.0 * m).tint(LABEL), "for when the barn wakes", plate.center(), 0.5);
+        return;
+    };
+    if save.barn.decor[a as usize][d as usize] {
+        text(Style::Body.px(15.0 * m).tint(OK_GREEN), "in the stall", plate.center(), 0.5);
+    } else {
+        let state = if save.starshine < DECOR_PRICE { State::Disabled { why: jars } } else { State::Normal };
+        let resp = Plate::new(plate, "", Gem::SUN).state(state).draw(jw);
+        group(plate.center(), "buy", DECOR_PRICE, Style::Ribbon.px(16.0 * m).tint(WHITE), 1.0);
+        if resp.tapped && Barn::buy_decor(save, a, d).is_ok() {
+            store.write(save);
+        }
+    }
+}
+
+pub(super) fn outfit_hint(save: &Save) -> &'static str {
+    if shop::cart_open(save) { "the moth tailor sells it: find his cart on the isle ✨" } else { "the moth tailor will bring it when his shop opens ✨" }
+}
+
 /// The cart.
 pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     if get_time() - SEEN.replace(get_time()) > 2.0 {
+        ROOM.set(CartRoom::DressUp);
+        HOME.set(0);
         reset(0); // she came in afresh
     }
     let back = header(jw, &k, "the moth tailor", true, None);
     let jars = format!("{STARSHINE_NAME} jars go on sale here soon");
     let balance = control::starshine_chip(jw, k.p(336.0, 45.0), m, save.starshine, 0.0, 1.0);
     control::tap(balance, Some(&jars));
-    let nights_left = match shop::visit(day) {
-        Visit::Here { nights_left } => nights_left,
-        Visit::Away { back_in } => {
-            text(Style::Heading.px(22.0 * m).tint(WHITE), "he's away", k.p(195.0, 360.0), 0.5);
-            text(Style::Label.px(14.0 * m).tint(LABEL), &format!("back in {back_in} night{}", if back_in == 1 { "" } else { "s" }), k.p(195.0, 388.0), 0.5);
-            return back.then_some(Event::Back);
+    let rotation = shop::visit_no(day);
+    if ROTATION.replace(Some(rotation)) != Some(rotation) {
+        reset(TAB.get());
+    }
+    for (i, room) in CartRoom::ALL.into_iter().enumerate() {
+        let gem = if ROOM.get() == room { Gem::ROSE } else { Gem::VIOLET };
+        let at = k.p(69.0 + i as f32 * 84.0, 101.0);
+        if Locket::new(at, 21.0 * m, gem).label(room.name()).draw(jw, &|c| room.draw(c, m, SILVER_PALE)).tapped {
+            ROOM.set(room);
+            reset(0);
         }
+    }
+    let waiting = match ROOM.get() {
+        CartRoom::DressUp => None,
+        CartRoom::Charms => Some("charm hooks are coming"),
+        CartRoom::Well => Some("the wishing well is coming"),
+        CartRoom::Starlight => Some("a constellation is coming"),
     };
-
-    // the canopy: a rose scalloped edge, with the two tags hanging under it
-    let scallops: Vec<Vec2> = (0..13).flat_map(|i| arc(k.p(15.0 + i as f32 * 30.0, 84.0), 15.0 * m, 7.0 * m, PI, 0.0, 8)).collect();
+    if let Some(line) = waiting {
+        super::barn::tailor(k.p(195.0, 436.0), 150.0 * m, 1.0);
+        cloud(&k, k.r(88.0, 260.0, 214.0, 62.0), &[line], k.p(0.0, 277.0).y, k.p(190.0, 370.0));
+        return back.then_some(Event::Back);
+    }
+    let scallops: Vec<Vec2> = (0..13).flat_map(|i| arc(k.p(15.0 + i as f32 * 30.0, 157.0), 15.0 * m, 7.0 * m, PI, 0.0, 8)).collect();
     light(&scallops, 1.0, PINK, 0.85, m);
+    for (tab, label) in ["outfits", "records", "decor", "sets"].into_iter().enumerate() {
+        let hook = k.p(lantern_x(tab, 4), 150.0);
+        if control::Tag::new(hook, label, tab == TAB.get()).phase(tab as f32).draw(jw).tapped {
+            reset(tab);
+        }
+    }
     let tab = TAB.get();
-    // the lanterns: this visit's three
-    let stock: Vec<usize> = if tab == 0 { shop::outfit_stock(shop::visit_no(day)).to_vec() } else { shop::record_stock(shop::visit_no(day)).to_vec() };
+    if tab == 2 {
+        decor(kit, &k, save, rotation, &jars);
+        return back.then_some(Event::Back);
+    }
+    if tab == 3 {
+        super::barn::tailor(k.p(195.0, 440.0), 150.0 * m, 1.0);
+        cloud(&k, k.r(88.0, 280.0, 214.0, 62.0), &["i'm sewing the first set"], k.p(0.0, 297.0).y, k.p(190.0, 374.0));
+        return back.then_some(Event::Back);
+    }
+    let stock: Vec<usize> = if tab == 0 { shop::outfit_stock(rotation).to_vec() } else { shop::record_stock(rotation).to_vec() };
     let picked = TRY.get();
     let owns = |it: usize| if tab == 0 { save.owns_outfit(it as u8) } else { save.owns_record(it) };
     let taste = tasting(get_time());
     let mut preview = None;
     for (i, &it) in stock.iter().enumerate() {
-        let (cx, on) = (81.0 + i as f32 * 114.0, picked == Some(it));
-        let c = k.p(cx, 182.0);
+        let (cx, on) = (lantern_x(i, stock.len()), picked == Some(it));
+        let c = k.p(cx, 270.0);
         if tab == 0 {
-            lantern(jw, c, k.p(0.0, 86.0).y, on, m);
-            chibi::draw_quiet(OUTFITS[it].1.unwrap_or_default(), Act::Create, k.r(cx - 27.0, 144.0, 54.0, 76.0), WHITE);
+            lantern(jw, c, k.p(0.0, 201.0).y, on, m);
+            chibi::draw_quiet(OUTFITS[it].1.unwrap_or_default(), Act::Create, k.r(cx - 27.0, 232.0, 54.0, 76.0), WHITE);
         } else {
-            light(&[vec2(c.x, k.p(0.0, 86.0).y), c - vec2(0.0, 36.0 * m)], 1.0, SILVER, 0.5, m);
+            light(&[vec2(c.x, k.p(0.0, 201.0).y), c - vec2(0.0, 36.0 * m)], 1.0, SILVER, 0.5, m);
             jw.glow(c, 60.0 * m, fade(LAMP, if on { 0.3 } else { 0.08 }));
             let pocket = c - vec2(6.0 * m, 0.0);
             if let Some((_, since)) = taste.filter(|&(track, _)| track == it) {
@@ -201,15 +293,15 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
             }
         }
         if owns(it) {
-            text(Style::Label.px(14.0 * m).tint(OK_GREEN), "yours", k.p(cx, 252.0), 0.5);
+            text(Style::Label.px(14.0 * m).tint(OK_GREEN), "yours", k.p(cx, 338.0), 0.5);
         } else {
-            group(k.p(cx, 250.0), "", if tab == 0 { OUTFIT_PRICE } else { RECORD_PRICE }, Style::Body.px(15.0 * m).tint(if on { WHITE } else { CREAM }), 1.0);
+            group(k.p(cx, 338.0), "", if tab == 0 { OUTFIT_PRICE } else { RECORD_PRICE }, Style::Body.px(15.0 * m).tint(if on { WHITE } else { CREAM }), 1.0);
         }
         if tab == 1 {
             let place = shop::place_of(it);
-            text(Style::Caption.px(12.0 * m).tint([GEMS[Gem::AMBER], GEMS[Gem::VIOLET], GEMS[Gem::SKY]][place]), &format!("for {}", PLACES[place]), k.p(cx, 269.0), 0.5);
+            text(Style::Caption.px(12.0 * m).tint([GEMS[Gem::AMBER], GEMS[Gem::VIOLET], GEMS[Gem::SKY]][place]), &format!("for {}", PLACES[place]), k.p(cx, 357.0), 0.5);
         }
-        if control::tap(k.r(cx - 46.0, 128.0, 92.0, 150.0), None).tapped {
+        if control::tap(k.r(cx - 42.0, 214.0, 84.0, 148.0), None).tapped {
             BOUGHT.set(None);
             if on {
                 TRY.set(None);
@@ -221,10 +313,6 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
         }
     }
 
-    if let Some(right) = control::two_way(&k, 195.0, 108.0, ["outfits", "records"], tab == 1) {
-        reset(right as usize);
-    }
-
     // the stage: the moth with his one line, her in the outfit being tried (a plain swap, no magic), the cart's player
     let bought = BOUGHT.get().filter(|b| Some(b.1) == TRY.get());
     let trying = TRY.get().filter(|_| tab == 0);
@@ -233,8 +321,8 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
         (_, Some(_)) => "oh, that suits you!",
         _ => "moonlight, freshly spun!",
     };
-    super::barn::tailor(k.p(338.0, 398.0), 112.0 * m, 1.0);
-    cloud(&k, k.r(100.0, 292.0, 170.0, 50.0), &[line], k.p(0.0, 304.0).y, k.p(310.0, 350.0));
+    super::barn::tailor(k.p(338.0, 490.0), 112.0 * m, 1.0);
+    cloud(&k, k.r(215.0, 375.0, 163.0, 50.0), &[line], k.p(0.0, 386.0).y, k.p(310.0, 441.0));
     let fig = k.r(105.0, 408.0, 180.0, 262.0);
     for (dx, rx) in [(-34.0, 26.0), (0.0, 34.0), (34.0, 26.0)] {
         dotted(&arc(k.p(195.0 + dx, 676.0), rx * m, 8.0 * m, 0.0, PI, 12), 4.5 * m, 1.1 * m, fade(SILVER_PALE, 0.5));
@@ -243,7 +331,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
     chibi::draw_tinted(art, Act::Create, fig, WHITE);
     if trying.is_some() && bought.is_none() {
         let (label, pen) = ("trying on", Style::Label.px(13.0 * m).tint(LAMP));
-        let (w, c) = (measure(pen, label) + 22.0 * m, k.p(195.0, 396.0));
+        let (w, c) = (measure(pen, label) + 22.0 * m, k.p(158.0, 396.0));
         outline(&rrect_points(Rect::new(c.x - w / 2.0, c.y - 11.0 * m, w, 22.0 * m), 11.0 * m), 1.4 * m, LAMP);
         text_mid(pen, label, c, 0.5);
     }
@@ -270,7 +358,6 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
             }
             None => {
                 text(Style::Body.px(18.0 * m).tint(WHITE), if tab == 0 { "tap a lantern to try it on" } else { "tap a record to hear it" }, mid(745.0), 0.5);
-                text(Style::Label.px(12.0 * m).tint(LABEL), &stay_line(nights_left), mid(792.0), 0.5);
             }
         }
         return back.then_some(Event::Back);
@@ -338,19 +425,11 @@ mod tests {
     }
 
     #[test]
-    fn the_stay_line_counts_the_nights_left() {
-        let _serial = crate::ui::local::serial();
-        assert_eq!(stay_line(2), "here 2 more nights · he always comes back");
-        assert_eq!(stay_line(1), "here 1 more night · he always comes back");
-        assert_eq!(stay_line(0), "here tonight · he always comes back");
-    }
-
-    #[test]
     fn the_disc_clears_its_sleeve_then_lands_at_the_spindle() {
         let _serial = crate::ui::local::serial();
         let platter = vec2(58.0, 595.0);
-        for x in [81.0, 195.0, 309.0] {
-            let cover = sleeve_rect(vec2(x - 6.0, 182.0), 1.3, 1.0);
+        for x in (0..4).map(|i| lantern_x(i, 4)) {
+            let cover = sleeve_rect(vec2(x - 6.0, 270.0), 1.3, 1.0);
             assert!(cover.contains(preview_pos(cover, platter, 0.0, false).0));
             let (free, progress) = preview_pos(cover, platter, SLIDE_END, false);
             assert!(free.x >= cover.right() + cover.h * 0.46 && free.y == cover.center().y && progress == 0.0);

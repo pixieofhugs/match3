@@ -3,7 +3,7 @@
 //! lantern with a ring of focus minutes. A tap on a full basket or one sweep across the barn collects; a tap on a dark
 //! lantern lights it; a hold shows the stall's card.
 pub(crate) mod homecoming;
-mod decor;
+pub(super) mod decor;
 
 use crate::frame::Kit;
 use super::place::{self, ease, pop, PlaceClock};
@@ -684,7 +684,17 @@ fn lantern(jw: &Jewels, lc: Vec2, u: f32, f: f32, lit: bool, t: Option<f32>, cha
     rrect_fill(Rect::new(glass.x - 3.0 * u, glass.bottom() - 1.0 * u, glass.w + 6.0 * u, 5.0 * u), 2.5 * u, |_| BRASS);
 }
 
-/// The single-stall view the homecoming draws: the wall with the lantern at the arch's middle, the window beside it.
+/// Show how an unbought decoration looks in the chosen animal's stall.
+pub(super) fn preview_decor(jw: &Jewels, k: &Mock, barn: &Barn, who: Animal, try_on: Option<coven_meta::barn::Decor>) {
+    let now = if motion::reduced() { 0.0 } else { get_time() as f32 };
+    let mut dressed = barn.clone();
+    if let Some(d) = try_on { dressed.decor[who as usize][d as usize] = true; }
+    let room = k.r(65.0, 422.0, 260.0, 237.0);
+    stall_back(jw, room, 1.0, true, k.m, now);
+    stall(jw, (k.p(195.0, 610.0), 1.26), k.p(219.0, 527.0), k.m, who, &dressed, barn.stall(who), None, (1.0, 0.0), true, 1.0, 0.0, now);
+}
+
+/// The single-stall wall, with its lantern and window.
 fn stall_back(jw: &Jewels, r: Rect, f: f32, lit: bool, m: f32, now: f32) {
     let lc = vec2(r.center().x, r.y + 92.0 * m);
     let (window, floor) = (vec2(r.x + r.w * 0.24, r.y + r.w * 0.62 - 6.0 * m), r.bottom() - 84.0 * m);
