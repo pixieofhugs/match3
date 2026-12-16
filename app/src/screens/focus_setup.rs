@@ -3,7 +3,7 @@ use super::*;
 use crate::ui::local::Local;
 use coven_meta::focus::{Preset, DEFAULT_PRESET};
 use coven_meta::wake::{woken, Wake};
-use coven_meta::Save;
+use coven_meta::{BellOffer, Save};
 use ui::control::{BodyLocket, Lit};
 use super::shelf_sheet;
 use std::collections::HashMap;
@@ -330,11 +330,21 @@ fn sockets_lit(n: u32) -> usize {
     (n as usize / 5).min(6)
 }
 
+/// Begin remembers the selected attunement while her bell permission screens are open.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub(crate) enum BellGate {
+    #[default]
+    Idle,
+    Offer(Option<usize>),
+    System,
+}
+
 /// What the dial keeps between visits, held by the caller.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct FocusPick {
     /// Minutes wound.
     pub minutes: u32,
+    pub(crate) bell: BellGate,
     /// The finger is on the dial.
     pub turning: bool,
     /// The stop held past the top.
@@ -343,10 +353,39 @@ pub struct FocusPick {
     pub glide: Option<u32>,
 }
 
+impl FocusPick {
+    pub(crate) fn from_save(save: &Save) -> Self {
+        match save.bell_offer {
+            Some(BellOffer::Waiting { minutes, .. }) => Self { minutes, bell: BellGate::System, ..Default::default() },
+            _ => Self { minutes: last_length(save), ..Default::default() },
+        }
+    }
+}
+
 /// `access`: usage access is granted. The shelf sheet (#1304) rides over the screen: while it is up nothing under it answers.
-pub fn draw(pick: &mut FocusPick, save: &mut Save, at: u64, access: (bool, bool), labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
-    let ev = ui::control::asleep(shelf_sheet::is_open(), || screen(pick, save, at, access, labels, jw, bee));
-    shelf_sheet::draw(jw, save, pick);
+pub fn draw(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+    let bell = pick.bell;
+    let ev = ui::control::asleep(bell != BellGate::Idle || shelf_sheet::is_open(), || screen(pick, save, at, access, labels, jw, bee));
+    match bell {
+        BellGate::Offer(pour) => {
+            let k = Mock::new();
+            backdrop(SCRIM.with_alpha(0.78));
+            popup_frame(k.r(22.0, 345.0, 346.0, 150.0), k.m);
+            text(Style::Label.px(16.0 * k.m).tint(SILVER), "can I ring you when it's time?", k.p(195.0, 390.0), 0.5);
+            let allow = Plate::new(k.r(38.0, 420.0, 148.0, 50.0), "allow", Gem::SKY).draw(jw).tapped;
+            let later = k.r(204.0, 420.0, 148.0, 50.0);
+            Pill::secondary(later, "not now").paint();
+            if allow {
+                save.bell_offer = Some(BellOffer::Waiting { minutes: pick.minutes, attune: pour.map(|g| g as u8) });
+                pick.bell = BellGate::System;
+            } else if ui::control::tap(later, None).tapped {
+                return start_picked(pick, save, at, pour);
+            }
+        }
+        BellGate::System if crate::platform::bell_permissions_returned() => return finish_bell_return(pick, save, at),
+        BellGate::System => {}
+        BellGate::Idle => shelf_sheet::draw(jw, save, pick),
+    }
     ev
 }
 
@@ -390,12 +429,14 @@ fn chip(k: &Mock, save: &Save, cy: f32) -> bool {
     ui::control::tap(r, None).tapped
 }
 
-fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, (access, ask_exact): (bool, bool), labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    take_want(pick);
-    glide(pick, get_frame_time(), crate::ui::motion::reduced());
-    let go = !TRAY.get() && !shelf_sheet::is_open(); // the tray and the sheet cover Begin and the card: nothing under them answers
+    if pick.bell == BellGate::Idle {
+        take_want(pick);
+        glide(pick, get_frame_time(), crate::ui::motion::reduced());
+    }
+    let go = pick.bell == BellGate::Idle && !TRAY.get() && !shelf_sheet::is_open(); // the tray and the sheet cover Begin and the card: nothing under them answers
     let simple = !woken(save, Wake::Ward); // #1134: no gentle/deep, ward or usage card until the Ward wakes
     let chip_on = !simple && woken(save, Wake::Charms); // #1304: the task chip comes with the Charms locket
     let lay = lay(simple, chip_on);
@@ -489,24 +530,11 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, (access, ask_exact): (
         if seal.draw().tapped && go {
             ev = Some(Event::OpenSeal);
         }
-    } else if !card_up && ask_exact {
-        // once: the Settings page opens on this tap, never unasked (#999)
-        let (x, y) = (k.p(195.0, 0.0).x, k.p(0.0, link_y).y);
-        let link = Link::new("so my bell rings right on time, let me keep the clock", vec2(x, y), 13.0 * m, 0.5);
-        jewel::sparkle(vec2(link.rect().right() + 2.0 * m, y - 6.0 * m), 9.0 * m, 0.0, CREAM);
-        if link.draw().tapped && go {
-            crate::platform::open_exact_alarm_settings();
-        }
     }
 
     let (label, gem) = pour.map_or(("begin".to_string(), Gem::SKY), |g| (format!("begin \u{b7} {}", coven_meta::garden::POUR), g));
     if Plate::new(k.r(begin[0], begin[1], begin[2], begin[3]), &label, gem).draw(jw).tapped && go {
-        self::begin(save, n, at);
-        if let Some(g) = pour {
-            save.attune(g as u8);
-        }
-        ATTUNE.set(None);
-        ev = Some(Event::Begin);
+        ev = request_begin(pick, save, at, pour);
     }
     ev = break_list(jw, &k, save, now, lay.list, chip_on).or(ev);
     if ev.is_some() {
@@ -549,6 +577,45 @@ fn preset(n: u32) -> Preset {
     Preset { focus_min: n, break_min: (n / 5).max(1) }
 }
 
+fn next_offer(previous: Option<BellOffer>, day: u64) -> Option<BellOffer> {
+    match previous {
+        None => Some(BellOffer::First(day)),
+        Some(BellOffer::First(first)) if day > first => Some(BellOffer::Finished),
+        _ => None,
+    }
+}
+
+pub fn request_begin(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>) -> Option<Event> {
+    if pick.bell != BellGate::Idle || save.focus.as_ref().is_some_and(|s| s.play_locked(at)) {
+        return None;
+    }
+    let day = coven_meta::bonus::day(at, super::focus_done::local_offset(at));
+    if let Some(offer) = next_offer(save.bell_offer, day).filter(|_| crate::platform::bell_permissions_missing()) {
+        save.bell_offer = Some(offer);
+        pick.bell = BellGate::Offer(pour);
+        return None;
+    }
+    start_picked(pick, save, at, pour)
+}
+
+/// Consume the persisted Begin only once, when Android returns to the foreground.
+fn finish_bell_return(pick: &mut FocusPick, save: &mut Save, at: u64) -> Option<Event> {
+    let Some(BellOffer::Waiting { minutes, attune }) = save.bell_offer else { return None };
+    save.bell_offer = Some(BellOffer::Finished);
+    pick.minutes = minutes;
+    start_picked(pick, save, at, attune.map(usize::from))
+}
+
+fn start_picked(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>) -> Option<Event> {
+    pick.bell = BellGate::Idle;
+    begin(save, pick.minutes, at);
+    if let Some(g) = pour {
+        save.attune(g as u8);
+    }
+    ATTUNE.set(None);
+    Some(Event::Begin)
+}
+
 /// Starts the picked session (Begin, or face-down). Pays an unbroken seal from the last session first; FocusRun shows the amount.
 pub fn begin(save: &mut Save, n: u32, at: u64) {
     save.set_day(coven_meta::bonus::day(at, super::focus_done::local_offset(at))); // the day may have turned since launch (#906)
@@ -572,6 +639,33 @@ fn sock_step((mut seen, mut start): Socks, lit: usize, now: f32) -> Socks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_bell_offer_waits_a_day_and_is_the_last_one() {
+        let mut save = Save::new();
+        save.bell_offer = next_offer(None, 42);
+        let saved = Save::from_json(&save.to_json()).unwrap();
+        assert_eq!(next_offer(saved.bell_offer, 42), None);
+        assert_eq!(next_offer(saved.bell_offer, 41), None);
+        save.bell_offer = next_offer(saved.bell_offer, 43);
+        assert_eq!(save.bell_offer, Some(BellOffer::Finished));
+        assert_eq!(next_offer(save.bell_offer, 45), None);
+    }
+
+    #[test]
+    fn returning_from_android_starts_the_saved_begin_once() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.bell_offer = Some(BellOffer::Waiting { minutes: 35, attune: None });
+        let mut restored = Save::from_json(&save.to_json()).unwrap();
+        let mut pick = FocusPick::from_save(&restored);
+        assert_eq!(pick.bell, BellGate::System);
+        assert_eq!(finish_bell_return(&mut pick, &mut restored, 100000), Some(Event::Begin));
+        assert_eq!(restored.focus.as_ref().unwrap().focus_secs, 35 * 60);
+        assert_eq!(finish_bell_return(&mut pick, &mut restored, 100100), None);
+        assert_eq!(restored.focus.as_ref().unwrap().start, 100000);
+        assert_eq!(restored.bell_offer, Some(BellOffer::Finished));
+    }
 
     #[test]
     fn every_rune_pours_now_that_gifts_and_golden_produce_roll() {
