@@ -200,11 +200,13 @@ pub struct Garden {
     pub hay: u32,
     /// The bonus day each pot was last petted (#1250); a missing entry or 0 is never. A loved pot rolls its shimmer at `ATTUNE_BOOST` that day.
     pub loved_day: Vec<u64>,
+    /// The bonus day each pot's loved boost was spent on a shimmer roll: one boost a day.
+    pub boosted_day: Vec<u64>,
 }
 
 impl Default for Garden {
     fn default() -> Garden {
-        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![], hay: 0, loved_day: vec![] }
+        Garden { pots: vec![None; 3], seeds: vec![], mana: [0; 6], herbarium: vec![], shimmers: vec![], blooms: vec![], since_shimmer: 0, food: vec![], decorations: vec![], crystals: vec![], energy: 0, grown: vec![], watered: vec![], hay: 0, loved_day: vec![], boosted_day: vec![] }
     }
 }
 

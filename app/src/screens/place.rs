@@ -215,8 +215,9 @@ static DOWN: Local<bool> = Local::new(false);
 static DEV_PET: Local<bool> = Local::new(false);
 
 /// One frame of watching for a rub (#1250): the item `over` the finger when a press that began on one has gone back and
-/// forth twice. `cell` sizes the strokes (a tenth of it is a stroke). Call before the tap and sweep code.
-pub fn rub(at: Vec2, down: bool, cell: f32, over: impl Fn(Vec2) -> Option<usize>) -> Option<usize> {
+/// forth twice. `cell` sizes the strokes (a tenth of it is a stroke). `sweeping`: this press already left its spot as a
+/// sweep (`Sweep::sweeping`), so it is no rub.
+pub fn rub(at: Vec2, down: bool, sweeping: bool, cell: f32, over: impl Fn(Vec2) -> Option<usize>) -> Option<usize> {
     if let Some(n) = crate::dev::dev().pet.as_deref().and_then(|s| s.parse().ok()).filter(|_| !DEV_PET.get() && get_time() > 11.8) {
         DEV_PET.set(true);
         return Some(n);
@@ -225,8 +226,8 @@ pub fn rub(at: Vec2, down: bool, cell: f32, over: impl Fn(Vec2) -> Option<usize>
         PETTED.set(false);
         RUB.set(over(at).map(|_| super::sweep::Rub::new(at)));
     }
-    if !down {
-        DOWN.set(false);
+    if !down || sweeping {
+        DOWN.set(down);
         RUB.set(None);
         return None;
     }

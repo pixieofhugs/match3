@@ -1,4 +1,5 @@
 //! A drag along a row of lockets (#615): which ones the finger crossed, and when a press turns from a tap into a sweep.
+//! A press is a sweep only once it leaves the locket it began on, so a rub in place (#1250) never acts as one.
 //! Pure, so sweep-to-plant (#616) reuses it: the caller says which lockets count (`over` returns None for the rest).
 use super::*;
 
@@ -9,6 +10,7 @@ pub struct Sweep {
     from: Vec2,
     last: Vec2,
     cell: f32,
+    home: usize,
     sweeping: bool,
     crossed: Vec<usize>,
 }
@@ -16,7 +18,7 @@ pub struct Sweep {
 impl Sweep {
     /// A press at `at` on a locket that counts (`over` is Some there); None if it isn't on one. `cell` is one locket's pitch.
     pub fn start(at: Vec2, cell: f32, over: impl Fn(Vec2) -> Option<usize>) -> Option<Sweep> {
-        over(at).map(|_| Sweep { from: at, last: at, cell, sweeping: false, crossed: vec![] })
+        over(at).map(|i| Sweep { from: at, last: at, cell, home: i, sweeping: false, crossed: vec![] })
     }
 
     /// Whether the press has become a sweep (and stays one until release).
@@ -25,10 +27,10 @@ impl Sweep {
     }
 
     /// The finger is now at `at`: the lockets newly crossed, in order. Nothing until the press has moved past the
-    /// threshold, then the one it started on first. Samples along the way so a fast flick skips none.
+    /// threshold and off the locket it began on, then that one first. Samples along the way so a fast flick skips none.
     pub fn feed(&mut self, at: Vec2, over: impl Fn(Vec2) -> Option<usize>) -> Vec<usize> {
         if !self.sweeping {
-            if at.distance(self.from) <= THRESHOLD * self.cell {
+            if at.distance(self.from) <= THRESHOLD * self.cell || over(at) == Some(self.home) {
                 return vec![];
             }
             self.sweeping = true;
@@ -49,7 +51,7 @@ impl Sweep {
 
 /// A slow rub (#1250): the finger going back and forth in place. It counts direction changes along either axis, each after
 /// at least `step` of travel, and fires on the second inside `RUB_WINDOW` seconds. A sweep is one direction, so it never
-/// fires; strokes small enough to stay inside the sweep's `THRESHOLD` never start one either.
+/// fires; a rub stays on its locket, so it never starts a sweep (`Sweep::feed`), and callers drop it once one runs.
 pub struct Rub {
     edge: [f32; 2],
     dir: [i8; 2],
@@ -125,9 +127,49 @@ pub fn drive(slot: &mut Option<Sweep>, press: bool, at: Vec2, down: bool, cell: 
     f
 }
 
+/// A whole press along `path` (one point a frame, 0.1 s apart) as the Barn and Garden run it (#1250): the sweep, then
+/// the rub, which only counts while no sweep runs and drops the sweep when it fires. (lockets picked, whether it petted).
+#[cfg(test)]
+pub fn gesture(path: &[Vec2], cell: f32, over: impl Fn(Vec2) -> Option<usize>) -> (Vec<usize>, bool) {
+    let (mut slot, mut rub, mut got, mut petted) = (None, Rub::new(path[0]), vec![], false);
+    for (k, &at) in path.iter().enumerate() {
+        drive(&mut slot, k == 0, at, true, cell, &over, |i| {
+            got.push(i);
+            true
+        });
+        if !slot.as_ref().is_some_and(Sweep::sweeping) && rub.feed(at, k as f64 * 0.1, cell * 0.1) && over(at).is_some() {
+            (petted, slot) = (true, None);
+        }
+    }
+    drive(&mut slot, false, path[path.len() - 1], false, cell, &over, |i| {
+        got.push(i);
+        true
+    });
+    (got, petted)
+}
+
+/// A rub path: from `c`, `reach` out and back along x, twice, ending on `c`.
+#[cfg(test)]
+pub fn rub_path(c: Vec2, reach: f32) -> Vec<Vec2> {
+    [0.0, 1.0, 0.0, -1.0, 0.0, 1.0, 0.0].iter().map(|&u| c + vec2(u * reach, 0.0)).collect()
+}
+
+/// A straight path from `a` to `b` in ten steps.
+#[cfg(test)]
+pub fn line_path(a: Vec2, b: Vec2) -> Vec<Vec2> {
+    (0..=10).map(|k| a.lerp(b, k as f32 / 10.0)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rub_past_the_threshold_only_pets_and_a_straight_drag_only_sweeps() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(gesture(&rub_path(vec2(50.0, 0.0), 40.0), 100.0, over), (vec![], true), "40 px strokes stay on locket 0");
+        assert_eq!(gesture(&line_path(vec2(50.0, 0.0), vec2(480.0, 0.0)), 100.0, over), (vec![0, 1, 3, 4], false));
+    }
 
     #[test]
     fn a_rub_is_two_turns_inside_a_second_or_so_and_a_sweep_or_a_slow_wander_is_not() {
@@ -161,7 +203,8 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut s = Sweep::start(vec2(50.0, 0.0), 100.0, over).unwrap();
         assert!(s.feed(vec2(70.0, 0.0), over).is_empty() && !s.sweeping());
-        assert_eq!(s.feed(vec2(90.0, 0.0), over), vec![0]);
+        assert!(s.feed(vec2(90.0, 0.0), over).is_empty() && !s.sweeping(), "past the threshold but still on its locket: maybe a rub");
+        assert_eq!(s.feed(vec2(110.0, 0.0), over), vec![0, 1]);
         assert!(s.sweeping());
     }
 

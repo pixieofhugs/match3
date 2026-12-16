@@ -410,17 +410,18 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art,
     let crop_from = |i: usize| (body(i), 80.0 * spots[i].1);
     if idle {
         // a slow rub on a plot pets it (#1250): hearts, a squash, a thirsty plant is watered, and its shimmer roll is doubled today
-        if let Some(i) = place::rub(pointer(), sweep::finger_down(), 80.0 * m, |p| plot_at(&spots, p, m)) {
+        if let Some(i) = place::rub(pointer(), sweep::finger_down(), SWEEP.with_borrow(|s| s.as_ref().is_some_and(Sweep::sweeping)), 80.0 * m, |p| plot_at(&spots, p, m)) {
             SWEEP.set(None); // a rub is no sweep
             let loved = save.garden.pet(i, place::today());
-            if save.garden.water(i) {
+            let watered = save.garden.water(i);
+            if watered {
                 crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
                 sfx::play("pour-mana");
                 WATERED.with_borrow_mut(|w| w.push((get_time(), i)));
             }
             place::pet(i, body(i), save.sounds[2]);
             sfx::play(sfx::PET_PLANT);
-            if loved {
+            if loved | watered {
                 store.write(save);
             }
         }
@@ -1363,9 +1364,10 @@ mod tests {
             let mut s = sweep::Sweep::start(vec2(from, 0.0), 100.0, over).unwrap();
             s.feed(vec2(to, 0.0), over)
         };
-        // a press on one ready locket that only moves past the threshold harvests it
+        // a press on one ready locket that drags off it harvests it; a stroke that stays on it (a rub, #1250) does not
         let (mut one, mut all) = (g.clone(), g.clone());
-        let hit = run(&mut one, 50.0, 90.0);
+        assert!(run(&mut one.clone(), 50.0, 90.0).is_empty());
+        let hit = run(&mut one, 50.0, -10.0);
         assert_eq!(hit, vec![0]);
         assert!(one.harvest(0).is_some() && one.bloom_in(0).is_none());
         // a long drag harvests each ready locket it crosses
@@ -1538,6 +1540,25 @@ mod tests {
         assert_eq!(crossed, vec![0, 2], "the finger skips the growing plot in between");
         crossed.into_iter().for_each(|i| _ = g.harvest(i));
         assert_eq!((g.pots[0], g.pots[1].is_some(), g.pots[2]), (None, true, None));
+    }
+
+    #[test]
+    fn a_rub_on_a_ripe_or_shimmer_bloom_only_pets_and_a_sweep_still_harvests() {
+        let _serial = crate::ui::local::serial();
+        let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
+        g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
+        g.blooms.iter_mut().for_each(|b| b.seen = true);
+        g.blooms[1].shimmer = true;
+        let spots = bed_plots(3, vec2(200.0, 400.0), 1.0);
+        let run = |start: usize, path: &[Vec2]| {
+            let kind = picks(&g, start).unwrap();
+            let counts: Vec<bool> = (0..3).map(|i| sweep_counts(&g, i, kind)).collect();
+            sweep::gesture(path, 80.0, |p: Vec2| plot_at(&spots, p, 1.0).filter(|&i| counts[i]))
+        };
+        let c = |i: usize| spots[i].0 - vec2(0.0, 45.0);
+        assert_eq!(run(0, &sweep::rub_path(c(0), 30.0)), (vec![], true), "a ripe bloom is petted, not harvested");
+        assert_eq!(run(1, &sweep::rub_path(c(1), 30.0)), (vec![], true), "a shimmer bloom is petted; its keep tray stays shut");
+        assert_eq!(run(0, &sweep::line_path(c(0), c(2))), (vec![0, 2], false), "a sweep harvests and skips the shimmer");
     }
 
     #[test]

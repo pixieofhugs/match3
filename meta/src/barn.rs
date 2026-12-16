@@ -181,8 +181,10 @@ pub struct Stall {
     pub done_min: u32,
     /// Made and not yet collected.
     pub basket: u32,
-    /// The bonus day she last petted it (#1250); 0 is never. A loved animal rolls its golden at `ATTUNE_BOOST` that day.
+    /// The bonus day she last petted it (#1250); 0 is never. A loved animal's next golden roll that day is at `ATTUNE_BOOST`.
     pub loved_day: u64,
+    /// The bonus day that boost was spent on a roll, so a day has one boost however many eggs roll.
+    pub boosted_day: u64,
 }
 
 /// Every stall (in `Animal::ALL` order) and the pantry's goods by animal. Old saves have neither.
@@ -389,9 +391,13 @@ impl Barn {
         if a != Animal::Hen || self.offer || self.egg_min.is_some() || self.second_hen.is_some() {
             return n;
         }
-        let loved = today != 0 && self.stalls[a as usize].loved_day == today;
+        let st = &mut self.stalls[a as usize];
+        let mut loved = n > 0 && today != 0 && st.loved_day == today && st.boosted_day != today;
+        if loved {
+            st.boosted_day = today; // only the first egg's roll is boosted
+        }
         for _ in 0..n {
-            if luck.roll_golden_loved(rng(), loved) {
+            if luck.roll_golden_loved(rng(), std::mem::take(&mut loved)) {
                 self.offer = true;
                 self.pantry[a as usize] -= 1;
                 return n - 1;
@@ -648,6 +654,14 @@ mod tests {
         let mut b = Barn { pantry: [3, 0, 0, 0], ..Default::default() };
         assert!(b.pet(Animal::Hen, 7) && !b.pet(Animal::Hen, 7), "the second pet the same day is not a new love");
         assert_eq!(b.find_golden(Animal::Hen, 1, 7, &mut Luck::default(), || 1), 0, "1 wins at the loved odds");
+        b.decide(false);
+        b.pet(Animal::Hen, 7);
+        assert_eq!(b.find_golden(Animal::Hen, 1, 7, &mut Luck::default(), || 1), 1, "the second roll that day is not boosted, petted again or not");
+        let mut b = Barn::default();
+        b.pet(Animal::Hen, 7);
+        let mut rolls = [5, 1].into_iter();
+        assert_eq!(b.find_golden(Animal::Hen, 2, 7, &mut Luck::default(), || rolls.next().unwrap()), 2, "one basket: its first egg spends the boost, so 1 misses on the second");
+        assert_eq!(b.stall(Animal::Hen).boosted_day, 7);
         let mut b = Barn::default();
         b.pet(Animal::Hen, 7);
         assert_eq!(b.find_golden(Animal::Hen, 1, 8, &mut Luck::default(), || 1), 1, "a day later it misses again");

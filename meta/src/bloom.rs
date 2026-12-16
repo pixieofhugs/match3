@@ -36,7 +36,7 @@ impl Garden {
     }
 
     /// `bloom` at `boost` (an attuned focus, #449): the shimmer odds and the pity count both run that many times faster.
-    /// A pot petted on bonus day `today` (#1250) runs at least `ATTUNE_BOOST`, never stacked on `boost`.
+    /// A pot petted on bonus day `today` (#1250) runs its first roll that day at least at `ATTUNE_BOOST`, never stacked on `boost`.
     pub fn bloom_with(&mut self, min: u32, boost: u64, today: u64, mut roll: impl FnMut() -> u64) -> Vec<Bloom> {
         let long = min >= LONG_MIN;
         let mut out = vec![];
@@ -53,7 +53,12 @@ impl Garden {
             let mut b = Bloom { pot, shimmer: false, new: false, seen: false };
             // crystals bloom too, but they aren't collectibles
             if let Bud::Plant(s) = bud {
-                let boost = if today != 0 && self.loved_day.get(pot) == Some(&today) { boost.max(crate::luck::ATTUNE_BOOST) } else { boost };
+                let loved = today != 0 && self.loved_day.get(pot) == Some(&today) && self.boosted_day.get(pot) != Some(&today);
+                if loved {
+                    self.boosted_day.resize(self.pots.len().max(self.boosted_day.len()), 0);
+                    self.boosted_day[pot] = today; // spent: one boost a day
+                }
+                let boost = if loved { boost.max(crate::luck::ATTUNE_BOOST) } else { boost };
                 b.shimmer = self.since_shimmer >= PITY || roll() % if long { LONG_ODDS } else { SHIMMER_ODDS } < boost;
                 self.since_shimmer = if b.shimmer { 0 } else { self.since_shimmer + boost as u32 };
                 b.new = !self.herbarium.contains(&s);
@@ -269,6 +274,10 @@ mod tests {
         assert!(g.pet(0, 7) && !g.pet(0, 7), "the second pet the same day is not a new love");
         let blooms = g.bloom_with(BLOOM_MIN, 1, 7, || 1);
         assert!(blooms[0].shimmer && !blooms[1].shimmer, "1 hits at the loved plot's doubled odds, and misses at the plain one");
+        g.harvest(0);
+        g.pots[0] = Some(Bud::Plant(Species::Kale));
+        g.pet(0, 7);
+        assert!(!g.bloom_with(BLOOM_MIN, 1, 7, || 1)[0].shimmer, "the second roll that day is not boosted, petted again or not");
         let mut g = kale();
         g.pet(0, 7);
         assert!(!g.bloom_with(BLOOM_MIN, 1, 8, || 1)[0].shimmer, "a day later the love is spent");

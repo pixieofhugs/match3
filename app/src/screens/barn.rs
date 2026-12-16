@@ -359,7 +359,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
 
     // a slow rub on a stall pets its animal (#1250): hearts, a squash, and its next golden roll is doubled today
     let over_body = |p: Vec2| place::spot_at(&spots, p, m, STALL);
-    if let Some(i) = place::rub(pointer(), sweep::finger_down(), PITCH * m, over_body) {
+    if let Some(i) = place::rub(pointer(), sweep::finger_down(), swept, PITCH * m, over_body) {
         SWEEP.set(None); // a rub is no sweep
         if save.barn.pet(awake[i], place::today()) {
             store.write(save);
@@ -922,6 +922,17 @@ mod tests {
         assert_eq!(crossed, [0, 2], "the finger skips the empty cow's stall in between");
         crossed.into_iter().for_each(|i| _ = barn.collect(awake[i]));
         assert_eq!(barn.pantry, [3, 0, 1, 0]);
+    }
+
+    #[test]
+    fn a_rub_on_a_full_basket_only_pets_and_a_sweep_still_collects() {
+        let _serial = crate::ui::local::serial();
+        let spots = place::rows(3, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
+        let full = [true, false, true];
+        let over = |p: Vec2| place::spot_at(&spots, p, 1.0, STALL).filter(|&i| full[i]);
+        let body = |i: usize| spots[i].0 - vec2(0.0, 40.0);
+        assert_eq!(sweep::gesture(&sweep::rub_path(body(0), 40.0), PITCH, over), (vec![], true), "40 px strokes over the hen pet her");
+        assert_eq!(sweep::gesture(&sweep::line_path(body(0), body(2)), PITCH, over), (vec![0, 2], false));
     }
 
     #[test]
