@@ -81,10 +81,13 @@ pub(super) fn awake(name: &str, s: &coven_meta::Save) -> bool {
     match name {
         MOTH => coven_meta::shop::cart_open(s),
         "wardrobe" | "record player" | "research" if !s.ladder => true,
-        "table" => woken(s, Wake::House),
+        "table" => woken(s, Wake::Table),
+        "research" => woken(s, Wake::Study),
+        "record player" => woken(s, Wake::Records),
+        "wardrobe" => woken(s, Wake::Wardrobe),
         "garden" => woken(s, Wake::Garden),
         "caves" => woken(s, Wake::Garden) && s.caves_awake(),
-        "kitchen" | "research" | "record player" | "wardrobe" if !woken(s, Wake::House) => false,
+        "kitchen" if !woken(s, Wake::House) => false,
         "barn" if !woken(s, Wake::Garden) => false,
         _ => wake_level(name).is_none_or(|at| s.progress.level() >= at),
     }
@@ -650,12 +653,13 @@ mod tests {
         assert!(!awake("garden", &s));
         s.woke.extend([Wake::Moon, Wake::Garden]);
         assert_eq!(seen(&s), ["garden"], "the first reachable Isle");
-        s.woke.push(Wake::House);
-        assert!(awake("table", &s) && awake("garden", &s));
-        assert!(!awake("wardrobe", &s));
-        assert_eq!(seen(&s), ["garden", "table"], "no barn, caves, kitchen or the rooms upstairs");
         s.progress.xp = coven_meta::xp::xp_for(2);
-        assert!(awake("kitchen", &s) && awake("wardrobe", &s));
+        s.woke.push(Wake::House);
+        assert!(awake("kitchen", &s) && awake("garden", &s) && !awake("table", &s));
+        assert!(!awake("wardrobe", &s) && !awake("research", &s) && !awake("record player", &s));
+        assert_eq!(seen(&s), ["garden", "kitchen"], "no table, barn, caves or the rooms upstairs");
+        s.woke.extend([Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe]);
+        assert!(awake("table", &s) && awake("research", &s) && awake("record player", &s) && awake("wardrobe", &s));
         s.progress.xp = coven_meta::xp::xp_for(coven_meta::caves::wakes());
         assert!(!awake("caves", &s));
         s.satchel.unlocked[0] = true;

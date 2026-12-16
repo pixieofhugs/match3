@@ -649,6 +649,7 @@ mod garden_entry_tests {
         assert!(garden_arrival(&mut save, Screen::FocusSetup, to, now).unwrap().is_empty());
         assert!(garden_arrival(&mut save, to, Screen::Main, now).is_none());
         save.garden.hay = 1;
+        save.progress.wins = wake::WINS_PER_WAKE; // the House waits for 3 wins or a spell after the Garden (#1441)
         assert_eq!(wake::take(&mut save, Moment::Main, day), Some(Wake::House));
     }
 }

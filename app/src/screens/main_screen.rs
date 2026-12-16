@@ -211,11 +211,11 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let lantern = |c: Vec2| jw.glow(c, (62.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.55));
     if woken(Wake::Garden) || woken(Wake::House) {
         if step != Step::Play { lantern(isle); }
-        for w in [Wake::Garden, Wake::House, Wake::Caves] { glow(w, isle); }
+        for w in [Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe, Wake::Caves] { glow(w, isle); }
         if Locket::new(isle, lr, Gem::MINT).label("isle").draw(jw, &|c| icon::stars(icon::Stars::Map, c, m)).tapped {
             ev = Some(Event::OpenIsle);
         }
-        for w in [Wake::Garden, Wake::House, Wake::Caves] { point(w, isle); }
+        for w in [Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe, Wake::Caves] { point(w, isle); }
         if isle_ready && step == Step::Play {
             screens::notify_dot(jw, isle + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
         }
@@ -381,6 +381,8 @@ mod tests {
         s.progress.xp = coven_meta::xp::xp_for(2);
         assert_eq!(her_tap(&s), Err("hehe, that tickles ✨"), "the House is still hidden");
         s.woke.push(Wake::House);
+        assert_eq!(her_tap(&s), Err("hehe, that tickles ✨"), "the wardrobe is the last room");
+        s.woke.push(Wake::Wardrobe);
         assert_eq!(her_tap(&s), Ok(Event::OpenWardrobe));
     }
 
