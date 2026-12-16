@@ -574,6 +574,9 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
         }
     }
 
+    if idle && !f.active && intro_shows(save) {
+        intro(kit, &k, save, &spots, e);
+    }
     if !save.swiped && idle && !f.active {
         let ripe: Vec<Vec2> = (0..n).filter(|&i| sweepable(&save.garden, i) || needs_look(&save.garden, i)).map(body).collect();
         place::ghost(jw, &ripe, e, m, now); // teaches the sweep, the only way to harvest by finger (#768)
@@ -1120,6 +1123,34 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
     }
 }
 
+/// The step id for the first-visit intro (#1431), kept in `Save::hints` so it shows once.
+const INTRO: &str = "garden:intro";
+
+/// Whether the first-visit intro is on: not yet seen, a seed in the tray and an empty plot to put it in.
+fn intro_shows(save: &Save) -> bool {
+    coven_meta::tutorial::due(save, INTRO) && !tray_seeds(save).is_empty() && save.garden.pots.iter().any(Option::is_none)
+}
+
+/// The first-visit intro (#1431): a ghost hand swishes the first seed up from the tray into the first empty plot, under one
+/// caption. It is done for good once she plants anything, or after it has played a few times.
+fn intro(kit: &Kit, k: &Mock, save: &mut Save, spots: &[(Vec2, f32)], e: f32) {
+    let m = k.m;
+    if e > 14.0 || PLANTED.with_borrow(|p| !p.is_empty()) {
+        coven_meta::tutorial::seen(save, INTRO);
+        kit.store.write(save);
+        return;
+    }
+    let s = coven_meta::copy::wake::GARDEN_INTRO;
+    text(Style::Label.px(14.0 * m).fit(s, 350.0 * m).tint(LABEL), s, k.p(195.0, 692.0), 0.5);
+    let Some(pot) = save.garden.pots.iter().position(Option::is_none) else { return };
+    let (n, pitch) = (tray_seeds(save).len() as f32, 78.0 * m);
+    let from = k.p(9.0, 752.0) + vec2(((232.0 * m - n * pitch) / 2.0).max(0.0) + pitch / 2.0, 0.0);
+    let to = spots[pot].0 - vec2(0.0, 40.0 * spots[pot].1 * m);
+    if let Some(u) = place::ghost_at(e).filter(|_| !motion::reduced()) {
+        place::ghost_between(kit.jw, from, to, u, m, get_time() as f32);
+    }
+}
+
 /// The shimmer: a soft glow and four sparkles circling `c`, `r` out. Drawn over a shimmer bloom anywhere it shows.
 pub fn shimmer(jw: &Jewels, c: Vec2, r: f32, now: f32) {
     let now = if motion::reduced() { 0.0 } else { now }; // every caller rests under reduced motion
@@ -1229,6 +1260,23 @@ fn planted_puffs(jw: &Jewels, art: [&Plants; 3], spots: &[(Vec2, f32)], m: f32) 
 mod tests {
     use super::*;
     use coven_meta::garden::Species;
+
+    #[test]
+    fn the_first_visit_intro_shows_once_and_only_with_a_seed_and_an_empty_plot() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::fresh();
+        save.garden.pots = vec![None, None];
+        assert!(!intro_shows(&save), "no seed in the tray, nothing to swish");
+        save.garden.seeds.push(Species::Kale);
+        assert!(intro_shows(&save));
+        coven_meta::tutorial::seen(&mut save, INTRO);
+        assert!(!intro_shows(&save), "seen once, never again");
+        let mut save = Save::from_json(&save.to_json()).unwrap();
+        assert!(!intro_shows(&save), "it survives the save");
+        coven_meta::tutorial::set(&mut save, false);
+        coven_meta::tutorial::set(&mut save, true);
+        assert!(intro_shows(&save), "the tutorial switch brings it back");
+    }
 
     #[test]
     fn a_plot_shows_its_growth_and_names_what_is_left() {
