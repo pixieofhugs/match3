@@ -141,7 +141,9 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         reset(0); // she came in afresh
     }
     let back = header(jw, &k, "the moth tailor", true, None);
-    control::starshine_chip(jw, k.p(336.0, 45.0), m, save.starshine, 0.0, 1.0);
+    let jars = format!("{STARSHINE_NAME} jars go on sale here soon");
+    let balance = control::starshine_chip(jw, k.p(336.0, 45.0), m, save.starshine, 0.0, 1.0);
+    control::tap(balance, Some(&jars));
     let nights_left = match shop::visit(day) {
         Visit::Here { nights_left } => nights_left,
         Visit::Away { back_in } => {
@@ -263,12 +265,11 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
             store.write(save);
         }
     } else {
-        let short = price.saturating_sub(save.starshine);
-        let why = format!("{short} more {STARSHINE_NAME}");
-        let resp = Plate::new(plate, "", Gem::SUN).state(if short > 0 { State::Disabled { why: &why } } else { State::Normal }).draw(jw);
+        let short = save.starshine < price;
+        let resp = Plate::new(plate, "", Gem::SUN).state(if short { State::Disabled { why: &jars } } else { State::Normal }).draw(jw);
         let (left, right) = control::plate_label_span(plate);
-        let pen = Style::Ribbon.px(17.0 * plate.h / 52.0).tint(if short > 0 { fade(SILVER, 0.45) } else { SILVER_PALE });
-        group(vec2((left + right) / 2.0, plate.center().y), "buy", price, pen, if short > 0 { 0.5 } else { 1.0 });
+        let pen = Style::Ribbon.px(17.0 * plate.h / 52.0).tint(if short { fade(SILVER, 0.45) } else { SILVER_PALE });
+        group(vec2((left + right) / 2.0, plate.center().y), "buy", price, pen, if short { 0.5 } else { 1.0 });
         if resp.tapped {
             let done = if tab == 0 { buy_outfit(me, save, it) } else { save.buy_record(it) };
             if done.is_ok() {
