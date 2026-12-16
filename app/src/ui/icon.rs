@@ -775,22 +775,22 @@ pub fn lay_down(c: Vec2, m: f32, t: f32) {
     }
 }
 
-/// The nightlight's moon (#301): a cream disc of radius `r` minus a shadow disc that slides off as the break fills
-/// (`f`, 0..1), drawn as scanlines.
+/// The nightlight's waxing moon. On every horizontal chord, the illuminated width is the rested fraction.
 pub fn rest_moon(c: Vec2, r: f32, f: f32, m: f32) {
     Jewels::new().glow(c, r * 2.0, fade(CREAM_GLOW, 0.18 + 0.2 * f));
-    let off = r * (0.35 + 1.5 * f);
-    let sc = c + vec2(off, -off * 0.25);
-    let mut y = c.y - r;
-    while y < c.y + r {
-        let w = (r * r - (y - c.y).powi(2)).max(0.0).sqrt();
-        let ws = (r * r - (y - sc.y).powi(2)).max(0.0).sqrt();
-        for (a, b) in [(c.x - w, (c.x + w).min(sc.x - ws)), ((c.x - w).max(sc.x + ws), c.x + w)] {
-            if b > a {
-                draw_rectangle(a, y, b - a, 1.0, fade(CREAM_PALE, 0.95));
-            }
+    draw_circle(c.x, c.y, r, NIGHT_DISC);
+    if f >= 1.0 {
+        draw_circle(c.x, c.y, r, CREAM_PALE);
+    } else if f > 0.0 {
+        let rows = (2.0 * r).ceil() as usize;
+        let height = 2.0 * r / rows as f32;
+        for row in 0..rows {
+            let y = -r + row as f32 * height;
+            let dy = y + height * 0.5;
+            let right = (r * r - dy * dy).max(0.0).sqrt();
+            let lit = 2.0 * right * f;
+            draw_rectangle(c.x + right - lit, c.y + y, lit, height, CREAM_PALE);
         }
-        y += 1.0;
     }
     draw_circle_lines(c.x, c.y, r + 6.0 * m, 1.0 * m, fade(SILVER, 0.35));
 }

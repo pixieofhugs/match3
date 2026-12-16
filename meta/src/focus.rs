@@ -66,6 +66,9 @@ pub struct Session {
     pub start: u64,
     pub focus_secs: u64,
     pub break_secs: u64,
+    /// Original length when “back early” shortened the break; the welcome moon keeps the fraction rested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    planned_break_secs: Option<u64>,
     /// Closed paused spans, (from, to).
     pub paused: Vec<(u64, u64)>,
     /// Start of the pause in progress, if any.
@@ -131,6 +134,7 @@ impl Session {
             start: now,
             focus_secs: p.focus_min as u64 * 60,
             break_secs: p.break_min as u64 * 60,
+            planned_break_secs: None,
             paused: vec![],
             paused_since: None,
             ended: None,
@@ -267,9 +271,16 @@ impl Session {
         self.awake.iter().map(|&(a, b)| b.saturating_sub(a)).sum()
     }
 
+    /// Fraction of the planned break actually spent resting, frozen at return.
+    pub fn rested_fraction(&self, now: u64) -> f32 {
+        let rested = self.active_secs(now).saturating_sub(self.focus_secs).min(self.break_secs);
+        rested as f32 / self.planned_break_secs.unwrap_or(self.break_secs).max(1) as f32
+    }
+
     /// "i'm back early" (#301): the break ends where it is, as if it had run out.
     pub fn end_break(&mut self, now: u64) {
-        self.break_secs = self.active_secs(now).saturating_sub(self.focus_secs);
+        self.planned_break_secs.get_or_insert(self.break_secs);
+        self.break_secs = self.active_secs(now).saturating_sub(self.focus_secs).min(self.break_secs);
         self.rest(now, false);
     }
 
@@ -628,6 +639,26 @@ mod tests {
         assert_eq!(s.phase(brk + 730), Phase::Done);
         assert!(s.break_over(brk + 730), "back early is a finished break");
         assert!(!s.rest(brk + 740, true), "nothing held after the break");
+    }
+
+    #[test]
+    fn the_moon_keeps_the_rested_fraction_through_pickup_and_return() {
+        let mut s = Session::start(T0, PRESETS[0]);
+        let start = T0 + s.focus_secs;
+        let half = start + s.break_secs / 2;
+        assert_eq!(s.rested_fraction(start), 0.0);
+        assert!(s.rest(half, true));
+        assert_eq!(s.rested_fraction(half + 20), 0.5);
+
+        let mut early = s.clone();
+        early.end_break(half + 20);
+        let loaded: Session = serde_json::from_str(&serde_json::to_string(&early).unwrap()).unwrap();
+        assert_eq!(loaded.rested_fraction(half + 500), 0.5);
+
+        s.rest(half + 20, false);
+        let end = start + s.break_secs + 20;
+        assert!(s.rested_fraction(end - 1) < 1.0);
+        assert_eq!((s.phase(end), s.rested_fraction(end)), (Phase::Done, 1.0));
     }
 
     #[test]
