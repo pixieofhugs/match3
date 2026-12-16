@@ -1,7 +1,8 @@
 """Style trial: re-light existing chibi art toward the board's glow language.
 Usage: relight.py in.png GEMHEX out_prefix   -> out_prefix-{orig,line,glass,lantern}.png on the night plate.
        relight.py --png in.png GEMHEX out.png line|lantern   -> a transparent PNG for the game (halo in the alpha,
-       300px wide plus a 24px margin, so the object draws about 86% of its old size in the same rect).
+       the same pixel size as the input: it is worked on at 300px wide plus a margin, then cropped and scaled back, so
+       the game's size-from-file maths (plants.rs, barn.rs) sees the art it always did).
 The ink outline (dark pixels joined to the silhouette's edge) becomes a light line in the gem colour; eyes stay ink."""
 import sys
 import numpy as np
@@ -18,6 +19,7 @@ def main(src, gemhex, out, png=None):
     gem = hexc(gemhex)
     pad = 24 if png else PAD
     im = Image.open(src).convert('RGBA')
+    size = im.size
     im = im.resize((W, round(im.height * W / im.width)), Image.LANCZOS)
     px = np.pad(np.asarray(im).astype(float) / 255, ((pad, pad), (pad, pad), (0, 0)))
     rgb, a = px[..., :3], px[..., 3]
@@ -72,7 +74,8 @@ def main(src, gemhex, out, png=None):
         ha = np.clip(blur(solid.astype(float), sig) * k * 1.6, 0, 1) * (1 - a)
         ao = np.clip(a + ha, 0, 1)
         col = (np.clip(fill, 0, 1) * a[..., None] + np.minimum(gem * 1.15, 1) * ha[..., None]) / np.maximum(ao, 1e-4)[..., None]
-        Image.fromarray((np.dstack([np.clip(col, 0, 1), ao]) * 255).astype(np.uint8), 'RGBA').save(out)
+        res = Image.fromarray((np.dstack([np.clip(col, 0, 1), ao]) * 255).astype(np.uint8), 'RGBA').crop((pad, pad, pad + W, pad + im.height))
+        res.resize(size, Image.LANCZOS).save(out)
         return
     for k, v in res.items():
         Image.fromarray((v * 255).astype(np.uint8)).save(f'{out}-{k}.png')

@@ -538,7 +538,7 @@ fn glyph(f: CharmKind, c: Vec2, face: Color, m: f32) {
         CharmKind::Wand => {
             let (a, b) = (c + vec2(-9.0, 10.0) * m, c + vec2(4.0, -3.0) * m);
             draw_line(a.x, a.y, b.x, b.y, 3.0 * m, WHITE);
-            jewel::sparkle(c + vec2(6.0, -6.0) * m, 13.0 * m, 0.0, WHITE);
+            jewel::sparkle_keep(c + vec2(6.0, -6.0) * m, 13.0 * m, 0.0, WHITE);
         }
         CharmKind::Item(_) => {}
     }

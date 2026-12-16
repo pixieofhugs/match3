@@ -56,6 +56,8 @@ knobs! {
     cleared = "SIGILS_CLEARED",
     /// `SIGILS_COLLECT=ms` holds the Barn's collect moment that many ms in.
     collect = "SIGILS_COLLECT",
+    /// `SIGILS_NOSPARK=1` (design prototype) hides loose sparkles; stars that mean something stay lit.
+    nospark = "SIGILS_NOSPARK",
     /// `SIGILS_DAY=n` moves today n days on, to reach a recall day.
     day = "SIGILS_DAY",
     /// `SIGILS_DEAL=n` is the board seed of a `SIGILS_STEP` run (default 1).

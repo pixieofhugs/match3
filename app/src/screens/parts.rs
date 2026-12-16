@@ -268,12 +268,12 @@ pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
     draw_poly_lines(bob.x, bob.y, 8, r * 0.56, rot, r * 0.06, fade(BLUSH, 0.7));
     draw_poly_lines(bob.x, bob.y, 8, r, rot, r * 0.07, fade(BLUSH, 0.55));
     draw_circle(bob.x - r * 0.42, bob.y - r * 0.46, r * 0.13, fade(WHITE, 0.95)); // the glint
-    jewel::sparkle(bob + vec2(-r * 0.42, -r * 0.46), r * 0.7 * (0.6 + 0.4 * (now * 3.0).sin().max(0.0)), 0.0, fade(WHITE, 0.9));
+    jewel::sparkle_keep(bob + vec2(-r * 0.42, -r * 0.46), r * 0.7 * (0.6 + 0.4 * (now * 3.0).sin().max(0.0)), 0.0, fade(WHITE, 0.9));
     if !mark.is_empty() {
         text(Style::Body.px(r * 1.35).tint(WHITE).drop(Drop::Soft).drop_tint(PENDANT_MARK), mark, vec2(bob.x, bob.y + r * 0.45), 0.5);
     }
     let orbit = bob + Vec2::from_angle(now * 2.0) * vec2(r * 1.7, r * 1.15);
-    jewel::sparkle(orbit, r * 0.55 * (0.7 + 0.3 * (now * 5.0).sin()), now * 90.0, WHITE);
+    jewel::sparkle_keep(orbit, r * 0.55 * (0.7 + 0.3 * (now * 5.0).sin()), now * 90.0, WHITE);
 }
 
 /// A Settings section heading at mock y: the section's `gem` with a glow, its title in Display, and a dotted line out to the edge.
@@ -372,7 +372,7 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
             let pop = super::focus_run::back_out((age / 0.5).min(1.0));
             let r = if newest { 13.0 * pop * (1.0 + 0.06 * (t * 2.4).sin()) } else { 8.0 } * su;
             jw.glow(p, r * 2.2, STAR_BLUE.with_alpha(0.7));
-            jewel::sparkle(p, r, 0.0, WHITE);
+            jewel::sparkle_keep(p, r, 0.0, WHITE);
             if newest && age < 0.9 {
                 draw_circle_lines(p.x, p.y, (6.0 + 44.0 * age) * su, 2.0 * m, fade(LIGHT[4], 1.0 - age / 0.9));
             }
