@@ -6,7 +6,7 @@ The biggest button goes where you need to go next. Focus is the target only when
 |---|---|---|---|
 | Kitchen (burners) | empty burner, pantry bare | "to the garden" → Garden | yes (was "set a pot") |
 | Kitchen (set a pot) | pantry bare | "to the garden" → Garden; the "pantry's empty" text is gone | yes (no plate; text only) |
-| Kitchen | cook plate, the fire short of amber mana | cook plate stays Normal and explains after a tap; target should be a level ("the fire needs N amber mana! a level makes more") | follow-up: the plate does not point at Play yet |
+| Kitchen | cook plate, the fire short of amber mana | the plate reads "the fire needs 1 amber! play" → LevelStart (Normal cook plate once the amber is enough; #1345) | yes |
 | Kitchen | pantry stocked | set a pot / collect dinner / cook again / cook | no |
 | Feed | pantry bare | "grow some" → Garden | no (already right, #969) |
 | Garden | an empty plot or a keep tray | seed tray (the garden is the place) | no |
