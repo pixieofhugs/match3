@@ -8,7 +8,7 @@ use super::*;
 use crate::chibi::{self, Act};
 use crate::frame::Kit;
 use crate::ui::icon::CartRoom;
-use crate::ui::light::{ease, light, ring};
+use crate::ui::light::{arc, ease, light, ring};
 use crate::ui::local::Local;
 use coven_meta::garden::STARSHINE_NAME;
 use coven_meta::shop::{Prize, Tier, Wished, MELT, ODDS, WISH_PRICE};
@@ -53,6 +53,16 @@ fn picture(jw: &Jewels, p: Prize, c: Vec2, s: f32, a: f32, m: f32) {
     }
 }
 
+/// The prize's glyph (the odds lockets' own) in one flat colour: the dark shape in the bubble before it lights.
+fn silhouette(p: Prize, c: Vec2, r: f32, col: Color, m: f32) {
+    let u = r / 47.0;
+    match p {
+        Prize::Record(_) => icon::draw(Icon::Music, c, r * 1.0, col),
+        Prize::Decor(..) => CartRoom::Charms.draw(c, m * u * 2.6, col),
+        Prize::Outfit(_) => CartRoom::DressUp.draw(c, m * u * 2.6, col),
+    }
+}
+
 /// The room: the odds garland, the well, the wish plate. The cart's header and starshine chip are already drawn.
 pub fn draw(kit: &Kit, k: &Mock, save: &mut Save) {
     let Kit { jw, store, .. } = *kit;
@@ -93,7 +103,16 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save) {
     }
     let body = |dy: f32| [k.p(100.0, 527.0 + dy), k.p(100.0, 600.0 + dy), k.p(195.0, 625.0 + dy), k.p(290.0, 600.0 + dy), k.p(290.0, 527.0 + dy)];
     light(&body(0.0), 1.0, SILVER, 0.9, m);
-    light(&[k.p(100.0, 575.0), k.p(195.0, 600.0), k.p(290.0, 575.0)], 1.0, SILVER_DEEP, 0.6, m);
+    for (row, dy) in [24.0, 48.0].into_iter().enumerate() {
+        light(&[k.p(100.0, 527.0 + dy), k.p(195.0, 552.0 + dy), k.p(290.0, 527.0 + dy)], 1.0, SILVER_DEEP, 0.6, m);
+        for j in 0..5 {
+            let x = 128.0 + j as f32 * 34.0 + row as f32 * 17.0;
+            let y = 527.0 + dy + 25.0 * (1.0 - ((x - 195.0) / 95.0).powi(2));
+            if x < 285.0 {
+                light(&[k.p(x, y), k.p(x, y + 24.0)], 1.0, SILVER_DEEP, 0.4, m);
+            }
+        }
+    }
     crate::stage::draw_ellipse(water.x, water.y, rx, ry, 0.0, fade(PICTURE_SKY, 1.0));
     crate::stage::draw_ellipse(water.x, water.y + 3.0 * m, rx * 0.8, ry * 0.7, 0.0, fade(NIGHT, 0.45));
     crate::stage::draw_ellipse_lines(water.x, water.y, rx, ry, 0.0, 1.6 * m, SILVER);
@@ -104,9 +123,17 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save) {
         crate::stage::draw_ellipse_lines(water.x, water.y, rx * r, ry * r, 0.0, 1.0 * m, fade(SILVER_PALE, 0.5));
     }
 
+    for j in 0..4 {
+        let u = (now as f32 * 0.35 + j as f32 * 0.27) % 1.0;
+        let g = water + vec2((u * TAU + j as f32 * 2.0).cos() * rx * 0.6, (u * TAU + j as f32 * 2.0).sin() * ry * 0.5);
+        jw.glow(g, 7.0 * m, fade(SILVER_PALE, 0.55 * (u * PI).sin()));
+    }
+    jw.glow(moon, 14.0 * m, fade(CREAM, 0.35 + 0.15 * (now as f32 * 2.0).sin()));
     // the bucket's shard: hanging at rest, falling when she wishes
-    let rest = k.p(195.0, 487.0);
-    light(&[k.p(195.0, 436.0), rest - vec2(0.0, 12.0 * m)], 1.0, SILVER, 0.5, m);
+    let rest = k.p(195.0, 462.0);
+    light(&[apex, k.p(195.0, 446.0)], 1.0, SILVER, 0.8, m); // the rope from the roof beam
+    light(&[k.p(180.0, 450.0), k.p(210.0, 450.0), k.p(206.0, 478.0), k.p(184.0, 478.0), k.p(180.0, 450.0)], 1.0, SILVER, 0.9, m);
+    light(&[k.p(182.0, 460.0), k.p(208.0, 460.0)], 1.0, SILVER_DEEP, 0.6, m);
     let fell = age.map_or(0.0, |a| ease((a / FALL).clamp(0.0, 1.0)));
     if fell < 1.0 {
         jw.glow(rest, 24.0 * m, fade(LAMP, 0.4));
@@ -130,7 +157,11 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save) {
         jw.glow(c, r * 1.8, fade(if lit > 0.0 { LAMP } else { PINK }, 0.18 + 0.3 * lit));
         crate::stage::draw_ellipse(c.x, c.y, r, r, 0.0, fade(BLUSH, 0.12));
         ring(c, r, 1.5 * m, fade(SILVER_PALE, 0.8));
-        crate::stage::draw_poly(c.x, c.y, 6, r * 0.55, TAU / 12.0, fade(NIGHT_FACE, 1.0 - lit));
+        let spin = now as f32 * 0.8;
+        light(&arc(c, r * 0.86, r * 0.86, -2.7 + spin.sin() * 0.2, -1.5 + spin.sin() * 0.2, 12), 1.0, WHITE, 0.8, m); // the rim's highlight
+        light(&arc(c, r * 0.86, r * 0.86, 0.5, 1.0, 6), 1.0, SILVER_PALE, 0.4, m);
+        jw.glow(c + vec2(-0.4, -0.45) * r, r * 0.25, fade(WHITE, 0.25 + 0.1 * (now as f32 * 3.0).sin()));
+        silhouette(w.prize, c, r, fade(NIGHT_FACE, 1.0 - lit), m);
         if lit > 0.0 {
             picture(jw, w.prize, c, r * 2.0, lit, m);
         }
