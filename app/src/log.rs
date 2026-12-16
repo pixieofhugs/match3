@@ -19,6 +19,12 @@ pub fn path() -> String {
     .clone()
 }
 
+/// Resident memory in MB from `/proc/self/statm` (field 2, in 4 KiB pages); works on Linux and Android.
+pub fn rss_mb() -> u64 {
+    let pages = std::fs::read_to_string("/proc/self/statm").ok().and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok());
+    pages.map_or(0, |p| p * 4096 / (1 << 20))
+}
+
 pub fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
@@ -71,7 +77,7 @@ impl Visit {
 
     pub(crate) fn enter(&mut self, to: Screen, now: f64) -> Option<String> {
         if to == self.screen { return None; }
-        let fields = format!("from={} to={} secs={}", screen_name(self.screen), screen_name(to), (now - self.since) as u64);
+        let fields = format!("from={} to={} secs={} rss_mb={}", screen_name(self.screen), screen_name(to), (now - self.since) as u64, rss_mb());
         self.screen = to;
         self.since = now;
         SCREEN.set(Some(to));
@@ -109,12 +115,14 @@ fn navigation_explanations_and_dead_taps_describe_the_visit() {
     let same = next(Screen::Main, Event::Resume, false).0;
     assert_eq!(visit.enter(same, 4.0), None);
     let to = next(Screen::Main, Event::OpenSettings, false).0;
-    assert_eq!(visit.enter(to, 8.5).as_deref(), Some("from=Main to=Settings secs=5"));
+    let line = visit.enter(to, 8.5).unwrap();
+    assert!(line.starts_with("from=Main to=Settings secs=5 rss_mb="), "{line}");
+    assert!(rss_mb() > 0 || !cfg!(target_os = "linux"));
     let at = vec2(12.2, 45.7);
     assert_eq!(visit.dead_tap(at, 10.0).as_deref(), Some("screen=Settings x=12 y=46"));
     assert_eq!(visit.dead_tap(at, 10.99), None);
     assert!(visit.dead_tap(at, 11.0).is_some());
-    assert_eq!(visit.enter(Screen::Play, 13.0).as_deref(), Some("from=Settings to=Play secs=4"));
+    assert!(visit.enter(Screen::Play, 13.0).unwrap().starts_with("from=Settings to=Play secs=4 "));
     assert_eq!(visit.dead_tap(at, 15.0), None);
     visit.enter(Screen::Feed, 16.0);
     assert_eq!(visit.dead_tap(at, 17.0), None);
