@@ -414,6 +414,17 @@ impl Save {
         self.focus = Some(s);
         paid
     }
+    /// Whether FocusSetup offers the setting-up spell (#1468): a journey is active and its star 2 isn't lit. Never expires.
+    pub fn spell_offered(&self) -> bool {
+        self.body_charms.journeys.active.is_some_and(|a| !a.spell_done)
+    }
+    /// Makes the session just begun the setting-up spell, when one is offered. #1469 hook: the face-down job rides on this.
+    pub fn begin_spell(&mut self) {
+        let offered = self.spell_offered();
+        if let Some(s) = self.focus.as_mut().filter(|_| offered) {
+            s.spell = Some(0);
+        }
+    }
     /// Pours `garden::POUR` of mana colour `g` into the session just begun (#449). False, nothing spent, when there is
     /// none or the mana is short.
     pub fn attune(&mut self, g: u8) -> bool {
@@ -444,7 +455,7 @@ impl Save {
         }
         let at = bonus::finished(s, now);
         // paid minutes, so wandered and away minutes (#136) bloom nothing and earn no XP
-        let min = s.paid_min;
+        let (min, spell) = (s.paid_min, s.spell.is_some());
         shelf.record_session(s.task, min, bonus::day(at, local_offset));
         luck.attuned = s.attune;
         if min > 0 {
@@ -470,6 +481,9 @@ impl Save {
             }
         }
         xp::grant_xp(self, min * xp::XP_PER_MINUTE);
+        if spell && min > 0 {
+            self.body_charms.spell_done(); // star 2 lights whatever the tick count (#1468)
+        }
         true
     }
     pub fn to_json(&self) -> String {
@@ -591,6 +605,28 @@ mod tests {
             s.body_charms.log(&c, 1_000_100, 0, &mut s.garden.mana);
         }
         assert_eq!(s.garden.mana, [1, 0, 1, 0, 0, 0], "laundry rose, stretch sun; no water, breathe or walk");
+    }
+
+    #[test]
+    fn the_setting_up_spells_end_lights_star_two_and_a_plain_focus_does_not() {
+        let (start, end) = (1_000_000, 1_000_000 + 50 * 60);
+        let mut s = Save::new();
+        let run = |s: &mut Save, spell: bool| {
+            s.begin(start, focus::PRESETS[2]);
+            if spell {
+                s.begin_spell();
+            }
+            s.focus.as_mut().unwrap().recalc(end, &mut s.bank, &[]);
+            assert!(s.settle(end, 0));
+        };
+        assert!(s.spell_offered());
+        run(&mut s, false);
+        assert!(s.spell_offered(), "a plain focus leaves the spell offered");
+        run(&mut s, true); // no job ticked: star 2 lights whatever the tick count
+        assert!(!s.spell_offered() && s.body_charms.journeys.active.unwrap().spell_done);
+        s.begin(end, focus::PRESETS[2]);
+        s.begin_spell();
+        assert_eq!(s.focus.as_ref().unwrap().spell, None, "done: never offered again");
     }
 
     #[test]

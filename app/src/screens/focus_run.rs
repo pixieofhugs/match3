@@ -331,7 +331,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
     lines.truncate(CLOUD_ROWS); // the test keeps every line inside this
     let r = k.r(160.0, 478.0, 208.0, 70.0_f32.max(25.0 + 19.0 * lines.len() as f32));
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
-    if !bubble_up() {
+    if !bubble_up() && s.spell.is_none() {
         cloud(&k, r, &words, r.y + 15.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)));
     }
 
@@ -351,6 +351,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
     };
     let count = |i: usize| save.body_charms.count(&charms[i].name, now, off);
     let tapped = super::body_charms::row_at(jw, &k, 616.0, true, &charms, &look, &|i| charms[i].name.clone(), &count);
+    spell_slip(jw, &k, save, c);
     let Some(s) = save.focus.as_mut() else { return ev };
     // pause / resume and end early: round lockets like Main's
     let pause = Locket::new(k.p(118.0, 752.0), 30.0 * m, Gem::SKY).label(if paused { "resume" } else { "pause" });
@@ -597,4 +598,83 @@ mod guard_tests {
         assert_eq!(wander_blocked(&log, guard(ward, true, &apps, &[]), 0, 6000), vec![]);
         assert_eq!(wander_blocked(&log, guard(true, false, &apps, &[]), 0, 6000), vec![(1000, 5000)], "woken: the listed app costs");
     }
+}
+
+/// Star motes in flight (#1468): where a ticked job's checkbox was, and when.
+static MOTES: Local<Vec<(Vec2, f64)>> = Local::new(Vec::new());
+const MOTE_SECS: f64 = 1.2;
+
+/// The setting-up spell's checklist (#1468): the active journey's setup jobs on a slip of paper under the circle. A tap
+/// ticks one and a star mote flies up to the circle's top star; unticked jobs are fine, the session's end lights star 2.
+/// #1469 hook: the face-down job (the journey's last) is where "turn me over" would tick itself.
+fn spell_slip(jw: &Jewels, k: &Mock, save: &mut Save, orb: Vec2) {
+    let (m, t) = (k.m, get_time() as f32);
+    let (Some(mask), Some(a)) = (save.focus.as_ref().and_then(|s| s.spell), save.body_charms.journeys.active) else { return };
+    let jobs = a.journey.setup();
+    let r = k.r(152.0, 462.0, 224.0, 142.0);
+    jw.glow(r.center(), 130.0 * m, fade(LAMP, 0.10 + 0.04 * (t * 1.3).sin()));
+    rrect_fill(r, 10.0 * m, |_| mix(CREAM_PALE, DIM_VIOLET, 0.1));
+    outline(&rrect_points(r, 10.0 * m), 1.6 * m, fade(STAR_GOLD, 0.75 + 0.2 * (t * 2.1).sin()));
+    text(Style::Handwriting.px(15.0 * m).tint(PLUM), "little jobs, just once", vec2(r.center().x, r.y + 21.0 * m), 0.5);
+    let pitch = ((r.h - 34.0 * m) / jobs.len() as f32).min(36.0 * m);
+    let mut new_mask = mask;
+    for (i, job) in jobs.iter().enumerate() {
+        let row = Rect::new(r.x + 4.0 * m, r.y + 32.0 * m + i as f32 * pitch, r.w - 8.0 * m, pitch);
+        let (c, done) = (vec2(r.x + 20.0 * m, row.center().y), mask & (1 << i) != 0);
+        if done {
+            jw.glow(c, 15.0 * m, fade(STAR_GOLD, 0.5));
+            draw_circle(c.x, c.y, 8.5 * m, STAR_GOLD);
+            jewel::sparkle(c, 5.0 * m, 0.0, WHITE);
+        } else {
+            draw_circle_lines(c.x, c.y, 8.5 * m, 1.6 * m, fade(PLUM, 0.7));
+        }
+        let pen = Style::Handwriting.px(13.0 * m).tint(if done { fade(PLUM, 0.6) } else { INK });
+        let pen = pen.fit(job, r.w - 50.0 * m);
+        let x = r.x + 36.0 * m;
+        text(pen, job, vec2(x, c.y + 4.5 * m), 0.0);
+        if done {
+            let w = measure(pen, job);
+            draw_line(x, c.y + 0.5 * m, x + w, c.y + 0.5 * m, 1.4 * m, fade(PLUM, 0.6));
+        }
+        if ui::control::tap(row, None).tapped {
+            new_mask ^= 1 << i;
+            if new_mask & (1 << i) != 0 {
+                MOTES.with_borrow_mut(|v| v.push((c, get_time())));
+            }
+        }
+    }
+    if new_mask != mask {
+        if let Some(s) = save.focus.as_mut() {
+            s.spell = Some(new_mask);
+        }
+    }
+    let top = orb + vec2(0.0, -150.0 * m);
+    let secs = |at: f64| ((get_time() - at) / MOTE_SECS) as f32;
+    MOTES.with_borrow_mut(|v| v.retain(|&(_, at)| secs(at) < 1.0));
+    MOTES.with_borrow(|v| {
+        for &(from, at) in v {
+            let u = secs(at);
+            // a curl up the left side to the star; a little trail lags behind the mote
+            let at_u = |u: f32| {
+                let (e, bend) = (1.0 - (1.0 - u).powi(2), (u * std::f32::consts::PI).sin() * -90.0 * m);
+                from.lerp(top, e) + vec2(bend, 0.0)
+            };
+            for j in 0..5 {
+                let v = (u - 0.06 * j as f32).max(0.0);
+                jewel::sparkle(at_u(v), (9.0 - j as f32 * 1.4) * m, v * 180.0, fade(STAR_GOLD, 0.95 - 0.17 * j as f32));
+            }
+            jw.glow(at_u(u), 18.0 * m, fade(LAMP, 0.5));
+            // a burst where it leaves, and where it lands
+            for (p, b) in [(from, u / 0.35), (top, (u - 0.8) / 0.2)] {
+                if (0.0..1.0).contains(&b) {
+                    for d in 0..6 {
+                        let a = d as f32 * TAU / 6.0 + 0.4;
+                        jewel::sparkle(p + vec2(a.cos(), a.sin()) * (6.0 + 22.0 * b) * m, 5.0 * m * (1.0 - b), 0.0, fade(WHITE, 1.0 - b));
+                    }
+                }
+            }
+        }
+    });
+    // the next star breathes
+    jewel::sparkle(vec2(r.right() - 6.0 * m, r.y + 5.0 * m), (6.0 + 1.5 * (t * 2.4).sin()) * m, t * 20.0, STAR_GOLD);
 }

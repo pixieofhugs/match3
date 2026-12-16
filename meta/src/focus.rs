@@ -107,6 +107,9 @@ pub struct Session {
     /// The shelf item this session is for (#1302); None is "just focus".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<u32>,
+    /// This session is the journey's setting-up spell (#1468); the bits are the setup jobs she has ticked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spell: Option<u8>,
     /// Deep mode (an allow-list) when it began, so flipping the pill mid-session never changes the rule (#1068); gentle by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deep: bool,
@@ -149,6 +152,7 @@ impl Session {
             welcomed: false,
             charms: vec![],
             task: None,
+            spell: None,
             deep: false,
             attune: None,
             found: None,
