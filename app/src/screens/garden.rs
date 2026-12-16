@@ -94,6 +94,7 @@ pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
         (Herbarium | FocusSetup, Main, Some(p)) | (Feed, House, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed | KitchenPlace))) => p,
         (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
+        (Research, House, Some(FocusDone)) => FocusDone, // the "bright idea!" charm (#1331)
         (BarnPlace, Map, Some(Research)) => Research, // a home opened from a finished blueprint
         (BodyCharms, Settings, Some(FocusSetup)) => FocusSetup, // the break list's "new" (#1097)
         _ => to,
@@ -109,7 +110,7 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
     let push = match (mode, to) {
         (_, Herbarium) => place,
         (_, Feed) => place || matches!(mode, Main | House), // Back from Feed goes to the House unless Main or a place opened it (#1303)
-        (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
+        (GardenPlace | BarnPlace | BankEmpty, FocusSetup) | (FocusDone, Research) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         (KitchenPlace, GardenPlace) => !s.contains(&KitchenPlace), // the bare pantry's "to the garden" (#1276), same rule
         _ => false,
@@ -1235,6 +1236,19 @@ mod tests {
         assert_eq!(go(&mut st, BarnPlace, Map), Research);
         assert!(st.is_empty());
         assert_eq!(go(&mut st, BarnPlace, Map), Map, "opened from the Map, it backs to the Map");
+    }
+
+    #[test]
+    fn barn_focus_and_the_find_charm_back_to_their_openers() {
+        let _serial = crate::ui::local::serial();
+        use Screen::*;
+        let mut st = vec![];
+        go(&mut st, BarnPlace, FocusSetup);
+        assert_eq!(go(&mut st, FocusSetup, Main), BarnPlace, "#1346");
+        let mut st = vec![];
+        go(&mut st, FocusDone, Research);
+        assert_eq!(go(&mut st, Research, House), FocusDone, "#1331");
+        assert_eq!(go(&mut st, Research, House), House, "opened from the House, it backs to the House");
     }
 
     #[test]
