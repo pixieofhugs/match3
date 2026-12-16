@@ -172,9 +172,9 @@ def frame_sets():
         x = 55 + i * 70
         s += locket(x, 494, 17, sel=i == 4, inner=tab_icon(i, x, 494, ROSE if i == 4 else SILVER))
         s += t(x, 525, name, 11.5, BODY, ROSE if i == 4 else SILVER_LO)
-    sets = (("first light", "$9.99", ("bumbleina/chibi/main-girl.png", "decor/star-lantern.png"), "#f6a8cc", True),
-            ("rainy day", "$4.99", ("bumbleina/chibi/garden-girl.png", "decor/paper-lantern.png"), "#9fd0ff", False),
-            ("tea party", "$4.99", ("bumbleina/chibi/feed-girl.png", "decor/curtains.png"), "#a8f0c0", False))
+    sets = (("first light", "$0.99", ("bumbleina/chibi/main-girl.png", "decor/star-lantern.png"), "#f6a8cc", True),
+            ("rainy day", "$0.99", ("bumbleina/chibi/garden-girl.png", "decor/paper-lantern.png"), "#9fd0ff", False),
+            ("tea party", "$0.99", ("bumbleina/chibi/feed-girl.png", "decor/curtains.png"), "#a8f0c0", False))
     for i, (nm, pr, (a, b), rune, sel) in enumerate(sets):
         x = 16 + i * 122
         s += card(x, 544, 114, 150, sel)
@@ -182,7 +182,7 @@ def frame_sets():
         s += t(x + 57, 660, nm, 13, BODY, "#f4f0ff") + t(x + 57, 680, pr, 13, BODY, GOLD)
         if sel:
             s += f'<g transform="rotate(6 {x+96} 552)"><rect x="{x+70}" y="540" width="48" height="18" rx="3" fill="url(#paper)"/>{t(x+94, 553, "just once", 11, HAND, INK)}</g>'
-    s += plate(726, "get it · $9.99", "pretend")
+    s += plate(726, "get it · $0.99", "pretend")
     return s
 
 
@@ -207,7 +207,7 @@ def frame_purse():
     s += f'<path d="M339,62 L339,150" stroke="{GOLD}" stroke-opacity=".5" stroke-dasharray="2 4"/>'
     s += t(195, 196, "starshine", 26, TITLE, "#f4f0ff")
     s += shard(195, 228, 9, halo=True)
-    packs = (("a pinch", 80, "$0.99", 6), ("a vial", 450, "$4.99", 12), ("a jar", 950, "$9.99", 20), ("a lantern", 2000, "$19.99", 32))
+    packs = (("a pinch", 80, "$0.99", 6), ("a vial", 450, "$0.99", 12), ("a jar", 950, "$0.99", 20), ("a lantern", 2000, "$0.99", 32))
     for i, (nm, n, pr, k) in enumerate(packs):
         cx, base = (110, 280)[i % 2], (392, 600)[i // 2]
         sz = (.7, .85, 1.0, 1.15)[i]
@@ -228,7 +228,7 @@ def frame_checkout():
     s += t(195, 312, "a jar of starshine", 24, TITLE, INK)
     s += jar(195, 352, 90, 132, 22, 7)
     s += shard(168, 520, 9) + t(184, 527, "950", 22, BODY, "#b07a1a", "start")
-    s += t(195, 572, "$9.99", 34, HAND, INK)
+    s += t(195, 572, "$0.99", 34, HAND, INK)
     s += t(195, 596, "pretend · no real money moves", 12, BODY, "#8a7a9a") + "</g>"
     s += locket(330, 240, 16, inner=f'<path d="M324,234 l12,12 M336,234 l-12,12" stroke="{SILVER}" stroke-width="2"/>')
     s += plate(670, "hold to buy")
@@ -287,7 +287,7 @@ def frame_pass():
             if got: s += f'<circle cx="{lx+11}" cy="{y-11}" r="5" fill="#8fe3b0"/>'
             if side == 1: s += f'<circle cx="{lx}" cy="{y}" r="16" fill="#120c30" opacity=".35"/>'
     s += t(195, 728, "12 more focus minutes", 12.5, HAND, SILVER_LO)
-    s += plate(742, "light the gold · $4.99", "pretend")
+    s += plate(742, "light the gold · $0.99", "pretend")
     return s
 
 
@@ -356,10 +356,137 @@ def frame_charms():
     return s
 
 
+# ===== round 2: the shop is the moth tailor's cart (#913), and buying stitches the constellation (#445) ==============
+def canopy(y):
+    d = f"M0,{y}" + "".join(f" q{12.2},{12} {24.4},0" for _ in range(16))
+    return f'<rect x="0" y="{y-8}" width="{W}" height="8" fill="#e98bb5" opacity=".35"/><path d="{d}" fill="none" stroke="{ROSE}" stroke-width="2.2"/>'
+
+
+def lantern(x, y, sprite, price, on=False, owned=False, dark=False):
+    g = f'<circle cx="{x}" cy="{y+40}" r="52" fill="url(#halo)"/>' if on else ""
+    rim = GOLD if on else "#c9a86a"
+    body = f"M{x-22},{y+6} h44 l8,14 v44 l-8,14 h-44 l-8,-14 v-44 z"
+    s = (g + f'<path d="M{x},{y-22} v28" stroke="{SILVER}" stroke-width="1"/>'
+         f'<path d="{body}" fill="#3b2a5e" fill-opacity=".8" stroke="{rim}" stroke-width="{2.4 if on else 1.6}"/>'
+         f'<path d="M{x-14},{y+2} h28 M{x-14},{y+82} h28" stroke="{rim}" stroke-width="3" stroke-linecap="round"/>')
+    pic = img(sprite, x - 25, y + 10, 50, 66)
+    s += f'<g filter="url(#dark)">{pic}</g>' if dark else pic
+    if owned:
+        s += t(x, y + 104, "yours", 13, BODY, "#8fe3b0")
+    else:
+        s += shard(x - 16, y + 99, 6) + t(x - 6, y + 104, str(price), 13.5, BODY, GOLD, "start")
+    return s
+
+
+def tag(x, y, word, on=False):
+    w = len(word) * 6.6 + 16
+    return (f'<path d="M{x},{y-14} v10" stroke="{SILVER}" stroke-width="1"/>'
+            f'<rect x="{x-w/2}" y="{y-4}" width="{w}" height="20" rx="10" fill="#2b2068" stroke="{GOLD if on else SILVER_LO}" stroke-width="{1.8 if on else 1}"/>'
+            + t(x, y + 10, word, 11.5, BODY, GOLD if on else SILVER))
+
+
+def cloud(x, y, w, line):
+    return (f'<rect x="{x-w/2}" y="{y-16}" width="{w}" height="30" rx="15" fill="#fff" stroke="{SILVER}" stroke-width="1.2"/>'
+            f'<circle cx="{x+w/2-10}" cy="{y+20}" r="4" fill="#fff"/><circle cx="{x+w/2-2}" cy="{y+28}" r="2.5" fill="#fff"/>'
+            + t(x, y + 5, line, 15, HAND, INK))
+
+
+def cart_room(purse="160"):
+    s = sky(2) + header(purse, 0).replace("the shop", "the moth tailor")
+    s += canopy(160)
+    for i, w in enumerate(("outfits", "hair", "records", "decor", "sets")):
+        s += tag(47 + i * 74, 188, w, i == 0)
+    return s
+
+
+STAGE = (120, 380, 150, 210)  # her box on the dotted cloud
+
+
+def her(sprite, dark=False):
+    x, y, w, h = STAGE
+    s = f'<path d="M110,600 q85,22 170,0" stroke="{SILVER}" stroke-dasharray="2 5" stroke-width="2" fill="none"/>'
+    pic = img(sprite, x, y, w, h)
+    return s + (f'<g filter="url(#dark)" opacity=".95">{pic}</g>' if dark else pic)
+
+
+def moth(line=None):
+    s = img("barn/moth-tailor.png", 280, 410, 104, 134)
+    if line:
+        s += cloud(300, 384, len(line) * 7.4 + 26, line)
+    return s
+
+
+def lanterns(on=1, owned=(0,), dark=False):
+    sprites = ("main-girl", "garden-girl", "reunion-girl", "bloom-girl")
+    prices = (90, 120, 140, 110)
+    return "".join(lantern(60 + i * 90, 232, f"bumbleina/chibi/{sp}.png", prices[i], on == i, i in owned, dark and i not in owned)
+                   for i, sp in enumerate(sprites))
+
+
+def panel(name, line, plate_label=None):
+    s = card(18, 640, 354, 92) + t(195, 674, name, 24, TITLE, "#f4f0ff") + t(195, 698, line, 12.5, BODY, SILVER_LO)
+    return s + (plate(752, plate_label, emblem="shard") if plate_label else "")
+
+
+def frame_try():
+    s = cart_room() + lanterns(on=1) + her("bumbleina/chibi/garden-girl.png") + moth("oh, that suits you!")
+    s += f'<rect x="160" y="362" width="70" height="20" rx="10" fill="none" stroke="{GOLD}" stroke-width="1.4"/>' + t(195, 376, "trying on", 12, BODY, GOLD)
+    return s + panel("garden frock", "comfy for garden days", "buy · 120")
+
+
+STARS = [(196, 398), (172, 424), (222, 426), (190, 468), (140, 470), (240, 478), (186, 520), (160, 572), (214, 574)]
+LINKS = [(0, 1), (0, 2), (1, 3), (2, 3), (3, 4), (3, 5), (3, 6), (6, 7), (6, 8)]
+
+
+def frame_stitch():
+    """0.1-1.4 s: shards leave the purse for his spool; the thread winds round her and stitches her constellation"""
+    s = cart_room("40") + lanterns(on=1) + her("bumbleina/chibi/garden-girl.png", dark=True) + moth()
+    for i in range(6):
+        k = i / 5
+        s += shard(318 + (318 - 318) * k - 10 * math.sin(k * math.pi), 45 + (440 - 45) * k, 5 + 2 * math.sin(k * math.pi))
+    # the thread: off his spool, spiralling round her
+    d = "M300,462 C260,440 250,600 195,600 C120,600 110,520 150,500 C200,470 260,520 240,450 C225,400 170,390 160,430"
+    s += f'<path d="{d}" stroke="{CREAM}" stroke-width="2.4" fill="none" filter="url(#glow)" opacity=".95"/>'
+    for a, b in LINKS[:6]:
+        s += f'<path d="M{STARS[a][0]},{STARS[a][1]} L{STARS[b][0]},{STARS[b][1]}" stroke="#fff" stroke-opacity=".75" stroke-width="1.3"/>'
+    for i, (x, y) in enumerate(STARS):
+        s += f'<circle cx="{x}" cy="{y}" r="{5 if i < 7 else 3}" fill="#fff" filter="url(#glow)" opacity="{1 if i < 7 else .45}"/>'
+    return s + panel("garden frock", "", None).replace(t(195, 698, "", 12.5, BODY, SILVER_LO), "")
+
+
+def frame_burst():
+    s = cart_room("40") + lanterns(on=1, owned=(0, 1))
+    s += f'<circle cx="195" cy="490" r="150" fill="{CREAM}" opacity=".22" filter="url(#soft)"/><circle cx="195" cy="490" r="118" fill="none" stroke="{GOLD}" stroke-width="2.5" opacity=".75"/>'
+    s += her("bumbleina/chibi/garden-girl.png") + moth()
+    for x, y in STARS:  # the constellation fades as she becomes the real thing
+        s += f'<circle cx="{x}" cy="{y}" r="2.5" fill="#fff" opacity=".35"/>'
+    s += cloud(110, 392, 92, "i love it!")
+    return s + panel("garden frock!", "spun from moonlight, just for you")
+
+
+def frame_pour():
+    """a pretend jar, bought: the cork pops and shards pour into the purse, like the moon forge's pour (#444)"""
+    s = cart_room("1030") + f'<rect width="{W}" height="{H}" fill="#0d0a24" opacity=".45"/>'
+    s += jar(160, 430, 100, 150, 8, 7)
+    s += f'<rect x="196" y="392" width="34" height="12" rx="4" fill="#c9b78f" transform="rotate(28 213 398)"/>'
+    for i in range(10):
+        k = i / 9
+        x = 165 + (318 - 165) * k + math.sin(k * math.pi) * 30
+        y = 420 + (45 - 420) * k - math.sin(k * math.pi) * 40
+        s += f'<circle cx="{x:.1f}" cy="{y:.1f}" r="6" fill="{CREAM}" opacity=".18"/>' + shard(x, y, 5 + 3 * math.sin(k * math.pi))
+    for dx, dy in ((-50, 0), (40, 30), (-30, 60), (60, -20)):
+        s += shard(160 + dx, 520 + dy, 5)
+    s += t(366, 82, "+950", 15, BODY, GOLD, "end")
+    s += img("barn/moth-tailor.png", 266, 470, 112, 145) + cloud(296, 446, 150, "thank you kindly!")
+    return s
+
+
+
 FC = os.path.join(OUT, "fonts.conf")
 with open(FC, "w") as f:
     f.write(f'<?xml version="1.0"?><fontconfig><dir>{ROOT}/app/fonts</dir><include ignore_missing="yes">/etc/fonts/fonts.conf</include></fontconfig>')
 for fn, name in ((frame_sets, "a-sets"), (frame_purse, "b-purse"), (frame_checkout, "c-checkout"), (frame_thanks, "d-thanks"),
-                 (frame_pass, "e-starlight"), (frame_well, "f-well"), (frame_charms, "g-charms")):
+                 (frame_pass, "e-starlight"), (frame_well, "f-well"), (frame_charms, "g-charms"),
+                 (frame_try, "h-try"), (frame_stitch, "i-stitch"), (frame_burst, "j-burst"), (frame_pour, "k-pour")):
     svg(fn(), name)
 os.remove(FC)
