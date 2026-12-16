@@ -334,6 +334,22 @@ fn spell_node(stars: usize, i: usize) -> usize {
     (i * k + if gcd(k, stars) == 1 { 0 } else { i * k / stars }) % stars
 }
 
+/// Stars in one circuit of the weave: all of them, or half of a cross / a third of a hexagram's two triangles.
+fn spell_run(stars: usize) -> usize {
+    let k = spell_stride(stars);
+    if gcd(k, stars) == 1 { stars } else { stars / k }
+}
+
+/// The `i`th thread (1..=n) as star indices: from star `i-1` on to `i`, or, at the end of a circuit, back to its own start.
+fn spell_thread(stars: usize, i: usize) -> Option<(usize, usize)> {
+    let run = spell_run(stars);
+    match (i.is_multiple_of(run), run > 2) {
+        (false, _) => Some((i - 1, i)),
+        (true, true) => Some((i - 1, i - run)),
+        _ => None,
+    }
+}
+
 /// The spell filling radius `rad` about `c`, in `state`: its rings, `n` stars in a single circuit with the first `lit`
 /// woven, the six runes in sockets and the focus-mana orb. Everything inside scales with `rad` (FocusRun's 150 is
 /// 1:1), so it is the same circle at every size; `m` only sets the hairlines.
@@ -353,7 +369,8 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
     let star = |i: usize| c + Vec2::from_angle(spell_node(n, i) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
     let charging = matches!(state, Spell::Charging { .. });
     for i in 1..lit {
-        let (p0, p1) = (star(i - 1), star(i));
+        let Some((a, b)) = spell_thread(n, i) else { continue };
+        let (p0, p1) = (star(a), star(b));
         if charging {
             // the newest threads glow, older ones settle back so the weave stays a constellation, not a tangle
             let a = 0.3 + 0.55 * ((i + 8) as f32 - lit as f32).clamp(0.0, 8.0) / 8.0;
@@ -363,8 +380,8 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
             draw_line(p0.x, p0.y, p1.x, p1.y, 1.0 * m, fade(SILVER, 0.55));
         }
     }
-    if lit == n && n > 2 && !charging {
-        draw_line(star(n - 1).x, star(n - 1).y, star(0).x, star(0).y, 1.0 * m, fade(SILVER, 0.55));
+    if let (true, false, Some((a, b))) = (lit == n && n > 2, charging, spell_thread(n, n)) {
+        draw_line(star(a).x, star(a).y, star(b).x, star(b).y, 1.0 * m, fade(SILVER, 0.55));
     }
     if charging && lit >= 2 {
         // a comet of light runs the woven path, start to newest star, every 12s
@@ -714,7 +731,7 @@ mod shelf_tests {
 
 #[cfg(test)]
 mod spell_tests {
-    use super::{spell_node, spell_stride};
+    use super::{spell_node, spell_stride, spell_thread};
     #[test]
     fn each_focus_minute_has_its_own_star() {
         let _serial = crate::ui::local::serial();
@@ -734,5 +751,19 @@ mod spell_tests {
             let k = spell_stride(n);
             assert!(![1, n - 1].contains(&(k % n)), "{n} stars walk the rim, stride {k}");
         }
+    }
+
+    #[test]
+    fn six_minutes_is_two_clean_triangles() {
+        let _serial = crate::ui::local::serial();
+        let mut edges: Vec<_> = (1..=6)
+            .filter_map(|i| spell_thread(6, i))
+            .map(|(a, b)| {
+                let (x, y) = (spell_node(6, a), spell_node(6, b));
+                (x.min(y), x.max(y))
+            })
+            .collect();
+        edges.sort_unstable();
+        assert_eq!(edges, [(0, 2), (0, 4), (1, 3), (1, 5), (2, 4), (3, 5)]);
     }
 }
