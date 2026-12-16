@@ -635,6 +635,11 @@ pub fn request_begin(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Optio
     if pick.bell != BellGate::Idle || save.focus.as_ref().is_some_and(|s| s.play_locked(at)) {
         return None;
     }
+    // #1469: the first focus is Body's setting-up spell however she begins it, pill or not
+    if save.vow_asked() {
+        save.vow_body();
+        pick.spell = true;
+    }
     let day = coven_meta::bonus::day(at, super::focus_done::local_offset(at));
     if let Some(offer) = next_offer(save.bell_offer, day).filter(|_| ask && crate::platform::bell_permissions_missing()) {
         save.bell_offer = Some(offer);
@@ -708,6 +713,18 @@ mod tests {
         request_begin(&mut pick, &mut save, 1_000_000, None, false);
         assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
         assert!(!pick.spell, "Begin uses the pick up");
+    }
+
+    #[test]
+    fn a_fresh_save_that_taps_plain_begin_still_gets_bodys_setting_up_spell() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        assert!(save.vow_asked());
+        let mut pick = FocusPick { minutes: SPELL_MINS, ..Default::default() };
+        request_begin(&mut pick, &mut save, 1_000_000, None, false);
+        assert!(save.body_charms.journeys.active.is_some_and(|a| a.vowed));
+        assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
+        assert!(!save.vow_asked());
     }
 
     #[test]
