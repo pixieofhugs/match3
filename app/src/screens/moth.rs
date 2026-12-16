@@ -275,7 +275,9 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
     }
     let waiting = match ROOM.get() {
         CartRoom::DressUp | CartRoom::Well => None,
-        CartRoom::Charms => Some("charm hooks are coming"),
+        // no charm is shown before it unlocks (#1131): one quiet line till the first one wakes
+        CartRoom::Charms if !save.satchel.unlocked.contains(&true) => Some("charms are coming"),
+        CartRoom::Charms => return super::charms_room::draw(kit, &k, save, day, back),
         CartRoom::Starlight => Some("a constellation is coming"),
     };
     if let Some(line) = waiting {
