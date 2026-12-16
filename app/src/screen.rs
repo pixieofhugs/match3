@@ -238,7 +238,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | FocusDone | Map | Journal | Research, OpenBarn, _) => (BarnPlace, vec![]),
         (Main | FocusDone | Map | Journal, OpenCaves, _) => (CavesPlace, vec![]),
         (Main | FocusDone | House | Journal | BarnPlace, OpenKitchen, _) => (KitchenPlace, vec![]),
-        (House, OpenWardrobe, _) => (Wardrobe, vec![]),
+        (Main | House, OpenWardrobe, _) => (Wardrobe, vec![]),
         (Map, OpenMoth, _) => (MothCart, vec![]),
         (House, OpenRecords, _) => (Records, vec![]),
         (House | FocusDone, OpenResearch, _) => (Research, vec![]),

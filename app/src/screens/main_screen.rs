@@ -9,8 +9,8 @@ pub(crate) fn way_home_lines() -> [String; 2] {
 }
 
 /// "Main" from the UI spec: the hub and start screen (#398). Real state: the player level, the move bank, kingdom
-/// progress (`kingdom` is levels won and levels there are) and the level to play. Her chibi (the wardrobe is not built, so
-/// a tap says so), her wish, the journal on its own place, and Play in the middle of four lockets on one orbit: Focus,
+/// progress (`kingdom` is levels won and levels there are) and the level to play. Her chibi (a tap opens the House wardrobe once it is there, else she giggles),
+/// her wish, the journal on its own place, and Play in the middle of four lockets on one orbit: Focus,
 /// Feed, the House and the Map (#578; the places live in those two).
 /// `wake`: the wake (#1132) just introduced; its line replaces her thoughts and a glow and the guide hand mark its locket. `save`: only what has woken is drawn (#1133), each locket in its fixed place. `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
 /// unbroken, so a gem on the Focus locket opens it (#259). `map_ready`: something waits at a place outside (#592). `step`: the locket of the place next_step leads to breathes a lantern glow (#904).
@@ -92,7 +92,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
     // her thoughts' note overlaps her wide sprite; a tap there opens the wish, not the wardrobe line
-    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
+    let next = screens::thoughts::next_hint(save, player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
     let wish = if woken(Wake::Garden) { wish } else { "" }; // her wish waits for the garden
     let (journal_up, ask) = (woken(Wake::Journal), ask && woken(Wake::Journal));
     // a dish wish (#866) is a card of its own in the strip beside her, so her rotating thoughts give way to it;
@@ -106,7 +106,11 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     };
     let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) && !card.is_some_and(|c| c.contains(pointer())) {
-        blocked(glass, "my wardrobe is still being sewn ✨");
+        // her clothes are in the House's wardrobe once it is there; before that she only giggles, no mention of one (#1347)
+        let wardrobe = wardrobe_open(save);
+        if ui::control::tap(glass, (!wardrobe).then_some("hehe, that tickles ✨")).tapped {
+            ev = Some(Event::OpenWardrobe);
+        }
     }
 
     // Bumbleina's wish (#14), pointing to her face
@@ -231,6 +235,11 @@ fn dish_card(save: &coven_meta::Save, line: Option<&str>) -> Option<coven_meta::
     save.dish_want.filter(|_| line.is_none() && wake::woken(save, Wake::House) && (!save.ladder || save.progress.level() >= coven_meta::kitchen::wakes())) // the House wakes before the kitchen (#1303)
 }
 
+/// A tap on her opens the wardrobe: only once the House has woken and its wardrobe is there (#1347).
+fn wardrobe_open(save: &coven_meta::Save) -> bool {
+    wake::woken(save, Wake::House) && screens::house_map::shown("wardrobe", save)
+}
+
 /// Her wish line was tapped (not while a wake line stands in for her thoughts).
 fn wish_tapped(tapped: Option<usize>, wish: &str, line: Option<&str>) -> bool {
     tapped == Some(0) && !wish.is_empty() && line.is_none()
@@ -349,6 +358,18 @@ mod tests {
         assert!(dish_card(&s, None).is_some() && wish_tapped(Some(0), "corn", None));
         let line = Some("a new thing");
         assert!(dish_card(&s, line).is_none() && !wish_tapped(Some(0), "corn", line));
+    }
+
+    #[test]
+    fn her_tap_opens_the_wardrobe_only_once_the_house_wakes() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::new();
+        s.ladder = true;
+        s.progress.xp = coven_meta::xp::xp_for(2);
+        assert!(super::screens::house_map::shown("wardrobe", &s), "level 2 has the wardrobe's level");
+        assert!(!wardrobe_open(&s), "the House is still hidden: she giggles");
+        s.woke.push(Wake::House);
+        assert!(wardrobe_open(&s));
     }
 
     #[test]
