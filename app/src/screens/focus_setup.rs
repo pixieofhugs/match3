@@ -744,6 +744,7 @@ mod tests {
 
     #[test]
     fn the_vow_needs_a_full_hold_and_letting_go_keeps_the_fill() {
+        let _serial = crate::ui::local::serial();
         let (mut save, mut pick) = (Save::new(), FocusPick::default());
         assert!(save.vow_asked());
         assert!(!hold_vow(&mut pick, &mut save, true, sweep::HOLD_SECS / 2.0), "half a hold is no vow");

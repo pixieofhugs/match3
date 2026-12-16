@@ -971,19 +971,6 @@ pub fn stars(which: Stars, c: Vec2, m: f32) {
     }
 }
 
-#[cfg(test)]
-mod body_tests {
-    use super::*;
-
-    #[test]
-    fn every_offered_glyph_draws_something() {
-        let _serial = crate::ui::local::serial();
-        for g in coven_meta::body_charm::ALL {
-            assert!(!charm_shapes::shapes(g).is_empty(), "{g:?} has no paths");
-        }
-    }
-}
-
 /// The one thing a poured colour makes likelier, as a tiny picture about `c`, `r` out (no numbers).
 pub fn reward(jw: &Jewels, gem: usize, c: Vec2, r: f32, now: f32) {
     jw.glow(c, r * 2.2, fade(GEMS[gem], 0.55));
@@ -992,13 +979,13 @@ pub fn reward(jw: &Jewels, gem: usize, c: Vec2, r: f32, now: f32) {
             // a gift: a box with its ribbon
             draw_rectangle(c.x - r * 0.8, c.y - r * 0.5, r * 1.6, r * 1.2, mix(GEMS[0], WHITE, 0.3));
             draw_rectangle(c.x - r * 0.12, c.y - r * 0.5, r * 0.24, r * 1.2, CREAM);
-            sparkle(c + vec2(0.0, -r * 0.7), r * 0.7, 0.0, CREAM);
+            jw.glow(c + vec2(0.0, -r * 0.6), r * 0.6, fade(CREAM, 0.7));
         }
         1 => crate::screens::kitchen::dish(coven_meta::kitchen::Dish::PumpkinSoup, c + vec2(0.0, r * 0.9), r * 2.4, 1.0),
         2 => {
             // a golden egg
             crate::stage::draw_ellipse(c.x, c.y, r * 0.7, r * 0.95, 0.0, crate::ui::theme::STAR_GOLD);
-            sparkle(c + vec2(r * 0.2, -r * 0.3), r * 0.5, 0.0, WHITE);
+            jw.glow(c + vec2(r * 0.2, -r * 0.3), r * 0.4, fade(WHITE, 0.8));
         }
         3 => {
             // a bloom: five petals, the shimmer over it
@@ -1013,14 +1000,27 @@ pub fn reward(jw: &Jewels, gem: usize, c: Vec2, r: f32, now: f32) {
             // a bright idea: a lamp bulb
             draw_circle(c.x, c.y - r * 0.15, r * 0.65, LAMP);
             draw_rectangle(c.x - r * 0.3, c.y + r * 0.45, r * 0.6, r * 0.3, SILVER);
-            sparkle(c, r * 0.9, 0.0, WHITE);
+            jw.glow(c, r * 0.9, fade(WHITE, 0.6));
         }
         _ => {
             // a crystal
             let pts = [c + vec2(0.0, -r), c + vec2(r * 0.6, -r * 0.1), c + vec2(0.0, r), c + vec2(-r * 0.6, -r * 0.1)];
             draw_triangle(pts[0], pts[1], pts[3], mix(GEMS[5], WHITE, 0.45));
             draw_triangle(pts[1], pts[2], pts[3], mix(GEMS[5], WHITE, 0.2));
-            sparkle(c + vec2(r * 0.2, -r * 0.3), r * 0.5, 0.0, WHITE);
+            jw.glow(c + vec2(r * 0.2, -r * 0.3), r * 0.4, fade(WHITE, 0.8));
+        }
+    }
+}
+
+#[cfg(test)]
+mod body_tests {
+    use super::*;
+
+    #[test]
+    fn every_offered_glyph_draws_something() {
+        let _serial = crate::ui::local::serial();
+        for g in coven_meta::body_charm::ALL {
+            assert!(!charm_shapes::shapes(g).is_empty(), "{g:?} has no paths");
         }
     }
 }
