@@ -46,7 +46,7 @@ knobs! {
     bloom = "SIGILS_BLOOM",
     /// `SIGILS_BODY_SWAP=1` loads the Body face from the first handwriting.
     body_swap = "SIGILS_BODY_SWAP",
-    /// `SIGILS_BREAK=cue|rest|back` starts a 15+3 session at the break, cast, or run out.
+    /// `SIGILS_BREAK=cue|rest[:seconds]|back` starts a 15+3 session at the break, cast, or run out.
     r#break = "SIGILS_BREAK",
     /// `SIGILS_BTNOFF=1` draws every button plate unavailable.
     btnoff = "SIGILS_BTNOFF",
@@ -441,7 +441,8 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     // cast); rest has it cast, so the launch wakes the nightlight; back has the break run out, for the welcome back (#301).
     // The hidden shots workspace draws in fits, which reads as the phone put down and picked up, so cue never wakes.
     if let Some(v) = dev().r#break.clone().filter(|_| test_run) {
-        let ago = if v == "back" { 18 * 60 + 30 } else { 15 * 60 + 60 };
+        let rested = v.strip_prefix("rest:").and_then(|n| n.parse::<u64>().ok()).unwrap_or(50).min(180);
+        let ago = if v == "back" { 18 * 60 + 30 } else { 15 * 60 + 10 + rested };
         let mut s = coven_meta::focus::Session::start(now - ago, coven_meta::focus::PRESETS[0]);
         s.awake.push((now - 20, now - 10)); // ten seconds of the break spent awake
         s.recalc(now, &mut save.bank, &[]);

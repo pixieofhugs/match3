@@ -25,8 +25,7 @@ pub fn rest(save: &mut Save, now: u64, bee: crate::chibi::Art) {
     let (m, t) = (k.m, get_time() as f32);
     let Some(s) = save.focus.as_mut() else { return };
     let left = (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(now));
-    let f = 1.0 - left as f32 / s.break_secs.max(1) as f32;
-    icon::rest_moon(k.p(195.0, 330.0), 118.0 * m, f, m);
+    icon::rest_moon(k.p(195.0, 330.0), 118.0 * m, s.rested_fraction(now), m);
     chibi::draw(bee, chibi::Act::BreakOver, k.r(65.0, 270.0, 170.0, 170.0));
     for j in 0..3 {
         let u = (t * 0.35 + j as f32 / 3.0).fract();
@@ -99,7 +98,9 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bo
     if let Some(ev) = leave(save, store, now, jw) {
         return Some(ev);
     }
-    let start = save.focus.as_ref().map_or(0, |s| s.start);
+    let session = save.focus.as_ref()?;
+    icon::rest_moon(k.p(293.0, 253.0), 44.0 * m, session.rested_fraction(now), m);
+    let start = session.start;
     ANSWERS.with_borrow_mut(|a| if a.0 != start { *a = (start, vec![]) });
     let said: Vec<String> = ANSWERS.with_borrow(|a| a.1.clone());
     let mut charms = save.session_charms();
