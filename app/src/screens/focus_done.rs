@@ -152,9 +152,14 @@ fn reveal_clock(arrived: f32, landed_ago: Option<f32>) -> f32 {
     landed_ago.unwrap_or(arrived)
 }
 
+/// A tap finished the staging (#1455): the cast is in and the moon rests, level shown. Cleared as the page opens.
+static SKIPPED: Local<bool> = Local::new(false);
+/// Seconds after the cast lands (or the page opens) that the level reveal still plays.
+const REVEAL_SECS: f32 = 2.4;
+
 fn level_indicator(jw: &Jewels, progress: &Progress, leveled: bool, landed_ago: Option<f32>, spell: Vec2, spell_radius: f32, m: f32) {
     let (since, leaving) = motion::arrival();
-    let since = if leaving || motion::reduced() { f32::INFINITY } else { reveal_clock(since, landed_ago) };
+    let since = if leaving || motion::reduced() || SKIPPED.get() { f32::INFINITY } else { reveal_clock(since, landed_ago) };
     let Some((grow, burst, title)) = reveal(leveled, since) else {
         ui::moon::draw(spell, 0.47 * spell_radius, moon_line(progress).0);
         return;
@@ -281,58 +286,6 @@ const CLOUD: (f32, f32, f32, f32) = (160.0, 440.0, 214.0, 68.0);
 const SPELL: (f32, f32, f32) = (195.0, 206.0, 92.0);
 const LOCKETS: ([f32; 3], f32) = ([57.0, 195.0, 333.0], 686.0);
 const LOCKET_R: (f32, f32) = (35.0, 56.0);
-
-/// Her second cloud, the daily check-in (#906): the question, then three faces. Under her first cloud, clear of the lockets.
-const FEEL: (f32, f32, f32, f32) = (164.0, 521.0, 210.0, 86.0);
-/// Where a face sits in that cloud: its centre's x as a share of the width, its y below the cloud's top, its radius, and its label's baseline.
-const FEEL_FACE: (f32, f32, f32, f32) = (0.17, 45.0, 16.0, 77.0);
-fn feel_at(i: usize) -> Vec2 {
-    vec2(FEEL.0 + FEEL.2 * (FEEL_FACE.0 + 0.30 * i as f32), FEEL.1 + FEEL_FACE.1)
-}
-const FEEL_WORDS: [&str; 3] = ["more", "just right", "too much"];
-
-/// The day's check-in: `(day, Some(t))` on screen since `t`, `(day, None)` let go for this run.
-type Feel = Option<(u64, Option<f32>)>;
-static FEELING: Local<Feel> = Local::new(None);
-/// Seconds on screen that count as seen: then the day's asking is saved even if she never answers.
-const FEEL_SEEN: f32 = 4.0;
-
-/// Asks today's check-in once the cast has landed (`ready`), unless today's is saved or already asked this run.
-fn feel_ask(f: Feel, saved: Option<u64>, day: u64, ready: bool, now: f32) -> Feel {
-    if ready && saved != Some(day) && f.map(|f| f.0) != Some(day) {
-        Some((day, Some(now)))
-    } else {
-        f
-    }
-}
-
-/// Whether the check-in shown since `since` is used up for the day: she answered, or it has really been seen.
-fn feel_marks(since: f32, now: f32, picked: bool) -> bool {
-    picked || now - since >= FEEL_SEEN
-}
-
-/// One round face (#906) centred `c`: wide-eyed and smiling, calm, or squeezed-shut and wobbly.
-fn feel_face(i: usize, c: Vec2, r: f32, m: f32) {
-    ui::light::dot(c, r, CREAM_PALE);
-    ui::light::ring(c, r, 1.6 * m, PLUM);
-    let (e, w) = (vec2(r * 0.38, -r * 0.18), r * 0.14);
-    for sx in [-1.0, 1.0] {
-        let eye = c + vec2(sx * e.x, e.y);
-        match i {
-            0 => ui::light::ink(&ui::light::arc(eye, w * 1.7, w * 1.7, std::f32::consts::PI, std::f32::consts::TAU, 8), PLUM, m),
-            1 => ui::light::dot(eye, w * 1.1, PLUM),
-            2 => ui::light::ink(&[eye - vec2(w * 1.6, 0.0), eye + vec2(w * 1.6, 0.0)], PLUM, m),
-            _ => {}
-        }
-        ui::light::dot(c + vec2(sx * r * 0.62, r * 0.2), w * 1.4, BLUSH.with_alpha(0.8));
-    }
-    let mouth = match i {
-        0 => ui::light::arc(c + vec2(0.0, r * 0.1), r * 0.42, r * 0.42, 0.2, 2.94, 12),
-        1 => ui::light::arc(c + vec2(0.0, r * 0.22), r * 0.3, r * 0.2, 0.3, 2.84, 10),
-        _ => (0..=8).map(|j| c + vec2((j as f32 / 8.0 - 0.5) * r * 0.8, r * 0.5 + if j % 2 == 0 { 0.0 } else { -r * 0.12 })).collect(),
-    };
-    ui::light::ink(&mouth, PLUM, m);
-}
 
 /// When a tap on a dimmed locket asked for the seal (#1135): the seal breathes and the hand points at it for a moment.
 static NUDGED: Local<Option<f32>> = Local::new(None);
@@ -529,15 +482,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     // after the cast (#301): the break begins with the cue, and once it has run out, the welcome back
     let s = save.focus.as_ref().filter(|s| s.bonus.as_ref().is_some_and(|b| !b.roll_due)); // cast, or no seal to cast
     let b = s.and_then(|s| s.bonus.clone()).unwrap_or_default();
-    // the check-in (#906) is asked once the cast has landed, and holds the break's cue until she answers or lets it go
-    let day = coven_meta::bonus::day(at, local_offset(at));
-    let fb = save.focus.as_ref().and_then(|s| s.bonus.clone()).unwrap_or_default();
-    let ready = !(fb.roll_due && fb.roll.is_none()) && dev().sealt.is_none() && (fb.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0);
-    let was = FEELING.get();
-    FEELING.set(feel_ask(was, save.feel_day, day, ready, get_time() as f32));
-    let asked = FEELING.get() != was;
-    let since = FEELING.get().filter(|f| f.0 == day).and_then(|f| f.1);
-    if let Some(s) = s.filter(|_| since.is_none() && (b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0)) {
+    if let Some(s) = s.filter(|_| b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0) {
         if s.phase(at) == Phase::OnBreak {
             let total = paid(Some(s), &b, b.roll.unwrap_or(0));
             return cue(save, store, at, total, jw, bee, wake_now);
@@ -552,7 +497,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     let next = save.next_step();
     let garden_woke = coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden); // the first break has no place to go (#1135)
     let caves_up = save.caves_awake();
-    let Save { bank, focus, rewards, garden, hints, feel_day, shelf, .. } = save;
+    let Save { bank, focus, rewards, garden, hints, shelf, .. } = save;
     let session = focus.as_ref();
     let task_end = session.and_then(|s| s.task).and_then(|id| shelf.item(id)).map(coven_meta::task_lines::end);
     let found = session.and_then(|s| s.found.zip(s.attune));
@@ -579,12 +524,18 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     let beat = if nudged || waited(0, seal_due && waiting, now, 1.5) { (now * 2.5).sin().abs() } else { 0.0 };
     spell(jw, sc, SPELL.2 * m * (1.0 + 0.06 * beat), n, (mins as usize).min(n), if waiting { Spell::Unlit(None) } else { Spell::Lit }, now, m);
     let (mut land, mut landed_ago) = (1.0, None);
+    if motion::arrival().0 < 0.05 {
+        SKIPPED.set(false);
+    }
+    let mut staging = super::last_cast::running(now); // before this frame's tap, which starts the cast
+    let mut fresh = false;
     if b.roll_due || b.roll.is_some() || pinned {
         let tap = super::last_cast::hero(jw, sc, SPELL.2 * m, k.p(195.0, 330.0), b.roll, now, m);
         if beat > 0.0 {
             ui::control::hand(sc + vec2(18.0 * m, 26.0 * m + 10.0 * m * (1.0 - beat)), 34.0 * m);
         }
-        if tap && b.roll.is_none() {
+        fresh = tap && b.roll.is_none();
+        if fresh {
             if seal_due {
                 hints.push("focus:seal".to_string());
             }
@@ -595,6 +546,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
         land = super::last_cast::landed(now);
         landed_ago = Some(super::last_cast::since_landed(now));
     }
+    staging |= !fresh && !leveled.is_empty() && !waiting && !SKIPPED.get() && !motion::reduced() && reveal_clock(motion::arrival().0, landed_ago) < REVEAL_SECS;
 
     // one number, then one quiet line that says where it came from; the roll joins them as the cast lands
     let roll = b.roll.unwrap_or(if pinned { 12 } else { 0 });
@@ -634,41 +586,8 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     let cloud_r = k.r(CLOUD.0, CLOUD.1, CLOUD.2, CLOUD.3);
     super::cloud(&k, cloud_r, &words, cloud_r.y + if words.len() > 1 { 14.0 } else { 26.0 } * m, super::her_face().unwrap_or(k.p(74.0, 452.0)));
-    // a held check-in on a break keeps her on the break page: the cloud's "come and see?" waits
-    let on_break = focus.as_ref().is_some_and(|s| s.phase(at) == Phase::OnBreak);
-    if go.is_some() && !(since.is_some() && on_break) && tapped(cloud_r) {
+    if go.is_some() && tapped(cloud_r) {
         ev = go;
-    }
-
-    // once a bonus day, a second cloud asks how play felt (#906): a face logs `feel`; a tap anywhere else lets it go
-    let mut mark = false;
-    if let Some(t) = since {
-        let r = k.r(FEEL.0, FEEL.1, FEEL.2, FEEL.3);
-        super::cloud(&k, r, &["how did play feel today?"], r.y + 3.0 * m, vec2(r.x - 20.0 * m, r.y));
-        let mut pick = None;
-        for (i, name) in FEEL_WORDS.iter().enumerate() {
-            let c = k.p(feel_at(i).x, feel_at(i).y);
-            text(Style::Small.px(9.5 * m).tint(PLUM), name, vec2(c.x, k.p(0.0, FEEL.1 + FEEL_FACE.3).y), 0.5);
-            if Locket::new(c, FEEL_FACE.2 * m, Gem::AMBER).draw(jw, &|c| feel_face(i, c, 12.0 * m, m)).tapped {
-                pick = Some(i);
-            }
-        }
-        if let Some(i) = pick {
-            crate::log::log("feel", &format!("v={}", coven_meta::trial::FEEL[i]));
-        }
-        // saved only once answered or really seen, so a stray tap in the first moment doesn't use up the day
-        mark = feel_marks(t, now, pick.is_some()) && coven_meta::trial::feel_due(feel_day, day);
-        if pick.is_some() || (ui::control::any_tap() && !asked) {
-            ui::control::claim_press();
-            FEELING.set(Some((day, None)));
-        }
-    }
-    if since.is_some() && on_break {
-        // the break's cue is next, and the break is off the phone: no Play or Focus again while she answers
-        if mark {
-            store.write(save);
-        }
-        return None;
     }
 
     // three Main-style lockets; the one most worth tapping next is big in the centre: a woken place, else Play
@@ -722,14 +641,16 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
         NUDGED.set(Some(now));
     }
     ev = gated;
+    if staging && ev.is_none() && ui::control::any_tap() {
+        // a tap on bare page while the cast or the level reveal plays finishes it at once (#1455)
+        super::last_cast::finish();
+        SKIPPED.set(true);
+    }
     if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {
         s.stop(at); // ends the break, which cancels its bell (#106)
     }
     if ev.is_some() && !leveled.is_empty() {
         save.told_news(); // shown, and acted on or left: no longer news
-    }
-    if mark {
-        store.write(save); // the asking is remembered, so a later session today doesn't ask again
     }
     ev
 }
@@ -939,45 +860,6 @@ mod tests {
         assert!(waited(0, true, 11.5, 1.5));
         assert!(!waited(0, false, 12.0, 1.5), "gone resets it");
         assert!(!waited(0, true, 12.1, 1.5));
-    }
-
-    #[test]
-    fn the_check_in_waits_for_the_cast_and_is_saved_only_once_seen_or_answered() {
-        let _serial = crate::ui::local::serial();
-        assert_eq!(feel_ask(None, None, 7, false, 1.0), None, "not while the cast is landing");
-        let f = feel_ask(None, None, 7, true, 1.0);
-        assert_eq!(f, Some((7, Some(1.0))), "asked once it has landed");
-        assert_eq!(feel_ask(f, None, 7, true, 2.0), f, "asked once, not restarted");
-        assert_eq!(feel_ask(Some((7, None)), None, 7, true, 2.0), Some((7, None)), "let go stays let go this run");
-        assert_eq!(feel_ask(None, Some(7), 7, true, 2.0), None, "today's already saved");
-        assert_eq!(feel_ask(Some((6, None)), Some(6), 7, true, 2.0), Some((7, Some(2.0))), "a new day asks again");
-        assert!(!feel_marks(1.0, 1.0, false), "not saved on the frame it shows");
-        assert!(!feel_marks(1.0, 1.0 + FEEL_SEEN - 0.1, false), "not saved before it has been seen");
-        assert!(feel_marks(1.0, 1.0 + FEEL_SEEN, false), "saved once seen");
-        assert!(feel_marks(1.0, 1.2, true), "saved on an answer");
-    }
-
-    #[test]
-    fn the_check_in_sits_clear_of_everything_and_its_faces_inside_it() {
-        let _serial = crate::ui::local::serial();
-        let cloud = Rect::new(FEEL.0, FEEL.1, FEEL.2, FEEL.3);
-        let gap = Rect::new(cloud.x - 12.0, cloud.y - 12.0, cloud.w + 24.0, cloud.h + 24.0); // a clear 12 mock px from every other control
-        let ([lx, mx, rx], ly) = LOCKETS;
-        let (sr, br) = (LOCKET_R.0 + 10.0, LOCKET_R.1 + 10.0);
-        for (n, r) in [("her", HER), ("cloud", CLOUD), ("spell", (SPELL.0 - SPELL.2, SPELL.1 - SPELL.2, 2.0 * SPELL.2, 2.0 * SPELL.2)), ("left", (lx - sr, ly - sr, 2.0 * sr, 2.0 * sr)), ("centre", (mx - br, ly - br, 2.0 * br, 2.0 * br)), ("right", (rx - sr, ly - sr, 2.0 * sr, 2.0 * sr))] {
-            assert!(!gap.overlaps(&Rect::new(r.0, r.1, r.2, r.3)), "the check-in is within 12 px of {n}");
-        }
-        let hits: Vec<Rect> = (0..3)
-            .map(|i| {
-                let (c, r) = (feel_at(i), ui::control::MIN_HIT / 2.0);
-                Rect::new(c.x - r, c.y - r, 2.0 * r, 2.0 * r)
-            })
-            .collect();
-        assert!(FEEL_FACE.1 + FEEL_FACE.2 + 4.0 < FEEL_FACE.3 - 10.0 + 1.0 && FEEL_FACE.3 + 8.0 <= FEEL.3, "the labels sit between the faces and the cloud's edge");
-        for (i, h) in hits.iter().enumerate() {
-            assert!(h.x >= cloud.x && h.right() <= cloud.right() && h.bottom() <= cloud.bottom(), "face {i} leaves its cloud");
-            assert!(hits[i + 1..].iter().all(|o| !h.overlaps(o)), "face {i} overlaps a neighbour");
-        }
     }
 
     #[test]

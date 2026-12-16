@@ -427,16 +427,35 @@ impl Save {
         self.focus = Some(s);
         paid
     }
-    /// Whether FocusSetup offers the setting-up spell (#1468): once Charms wakes, a journey she began is active and its star 2
-    /// isn't lit. Never expires.
+    /// Whether FocusSetup offers the setting-up spell (#1468): a journey she began is active and its star 2 isn't lit. Never
+    /// expires. Before Charms wakes only the very first focus has it (#1469: the Body vow's spell).
     pub fn spell_offered(&self) -> bool {
-        wake::woken(self, wake::Wake::Charms) && self.body_charms.journeys.active.is_some_and(|a| a.vowed && !a.spell_done)
+        (wake::woken(self, wake::Wake::Charms) || self.rewards.sessions == 0) && self.body_charms.journeys.active.is_some_and(|a| a.vowed && !a.spell_done)
     }
-    /// Makes the session just begun the setting-up spell, when one is offered. #1469 hook: the face-down job rides on this.
+    /// The first focus of a new save asks for Body's vow (#1469): the journey every save starts with, not yet vowed.
+    pub fn vow_asked(&self) -> bool {
+        self.rewards.sessions == 0 && self.body_charms.journeys.active.is_some_and(|a| a.journey == body_charm::Journey::Body && !a.vowed)
+    }
+    /// She holds Body's vow (#1469). shortcut: a tap stands in until #1467's vow hold lands; swap the call, not this.
+    pub fn vow_body(&mut self) {
+        let asked = self.vow_asked();
+        if let Some(a) = self.body_charms.journeys.active.as_mut().filter(|_| asked) {
+            a.vowed = true;
+        }
+    }
+    /// Makes the session just begun the setting-up spell, when one is offered.
     pub fn begin_spell(&mut self) {
         let offered = self.spell_offered();
         if let Some(s) = self.focus.as_mut().filter(|_| offered) {
             s.spell = Some(0);
+        }
+    }
+    /// She turned the phone over to begin the setting-up spell (#1469): its face-down job ticks and face-down focus stays on.
+    pub fn flipped_to_begin(&mut self) {
+        let job = body_charm::Journey::Body.setup().iter().position(|j| *j == "turn me face-down");
+        if let (Some(i), Some(mask)) = (job, self.focus.as_mut().and_then(|s| s.spell.as_mut())) {
+            *mask |= 1 << i;
+            self.facedown = true;
         }
     }
     /// Pours `garden::POUR` of mana colour `g` into the session just begun (#449). False, nothing spent, when there is
@@ -637,6 +656,7 @@ mod tests {
             assert!(s.settle(end, 0));
         };
         assert!(!s.spell_offered(), "a new save's Body journey is no vow");
+        s.rewards.sessions = 1;
         s.body_charms.journeys.active = None;
         s.take_journey(body_charm::Journey::People, 5, None).unwrap();
         assert!(!s.spell_offered(), "asleep until Charms wakes");
@@ -649,6 +669,19 @@ mod tests {
         s.begin(end, focus::PRESETS[2]);
         s.begin_spell();
         assert_eq!(s.focus.as_ref().unwrap().spell, None, "done: never offered again");
+    }
+
+    #[test]
+    fn a_new_saves_first_focus_asks_the_body_vow_and_flipping_the_phone_ticks_its_job() {
+        let mut s = Save::fresh();
+        assert!(s.vow_asked() && !s.spell_offered() && !s.facedown);
+        s.vow_body();
+        assert!(!s.vow_asked() && s.spell_offered(), "the vow arms the first focus as its spell, before Charms wakes");
+        s.begin(1_000_000, focus::DEFAULT_PRESET);
+        s.begin_spell();
+        s.flipped_to_begin();
+        assert_eq!(s.focus.as_ref().unwrap().spell, Some(0b100), "turn me face-down is Body's third job");
+        assert!(s.facedown);
     }
 
     #[test]
