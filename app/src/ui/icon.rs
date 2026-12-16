@@ -4,7 +4,7 @@
 //! board border's. A guard test (`app/tests/icons_only_in_kit.rs`) keeps hand-drawn shapes from growing elsewhere.
 use crate::jewel::{draw_circle, draw_circle_lines, sparkle, Jewels, GEMS, LIGHT, SHAPES};
 use macroquad::prelude::*;
-use crate::stage::{draw_mesh, draw_line, draw_rectangle, draw_triangle};
+use crate::stage::{draw_arc, draw_mesh, draw_line, draw_rectangle, draw_triangle};
 use crate::ui::text::{text, Drop, Style};
 use crate::ui::theme::{fade, mana_glass, mix, MOONLIGHT, ART_OUTLINE, CREAM, CREAM_GLOW, CREAM_PALE, GLOW_LAVENDER, LAMP, NIGHT_DISC, SHARD_FACET, SHARD_RIM, SILVER};
 pub use coven_meta::body_charm::Glyph;
@@ -1008,6 +1008,46 @@ pub fn reward(jw: &Jewels, gem: usize, c: Vec2, r: f32, now: f32) {
             draw_triangle(pts[0], pts[1], pts[3], mix(GEMS[5], WHITE, 0.45));
             draw_triangle(pts[1], pts[2], pts[3], mix(GEMS[5], WHITE, 0.2));
             jw.glow(c + vec2(r * 0.2, -r * 0.3), r * 0.4, fade(WHITE, 0.8));
+        }
+    }
+}
+
+/// One little moon (#1472): okay is full and smiling, tired is half-lit under a nightcap, sad peeks under a rain cloud.
+pub fn mood_moon(jw: &Jewels, c: Vec2, r: f32, face: coven_meta::mood::Feeling, on: bool, t: f32) {
+    let ink = fade(crate::ui::theme::MOON_INK, 0.95);
+    if on {
+        jw.glow(c, r * (2.3 + 0.15 * (t * 2.0).sin()), fade(crate::ui::theme::PINK_HI, 0.8));
+        draw_circle_lines(c.x, c.y, r * 1.45, 2.0, fade(crate::ui::theme::PINK_HI, 0.95));
+    } else {
+        jw.glow(c, r * 2.0, fade(MOON_GLOW, 0.5 + 0.2 * (t * 1.3).sin()));
+    }
+    let (eye, dy) = (r * 0.32, r * 0.1);
+    let eyes = |dy: f32| [-1.0, 1.0].map(|s| draw_circle(c.x + s * eye, c.y + dy, r * 0.09, ink));
+    match face {
+        coven_meta::mood::Feeling::Okay => {
+            draw_circle(c.x, c.y, r, crate::ui::theme::STAR_GOLD);
+            eyes(-dy);
+            draw_arc(c.x, c.y + r * 0.05, 14, r * 0.3, 0.0, 1.6, 180.0, ink);
+        }
+        coven_meta::mood::Feeling::Tired => {
+            draw_circle(c.x, c.y, r, fade(crate::ui::theme::STAR_GOLD, 0.6));
+            for s in [-1.0, 1.0] {
+                draw_line(c.x + s * eye - r * 0.12, c.y - dy, c.x + s * eye + r * 0.12, c.y - dy, 1.6, ink);
+            }
+            draw_triangle(vec2(c.x - r * 0.7, c.y - r * 0.55), vec2(c.x + r * 0.9, c.y - r * 1.5), vec2(c.x + r * 0.2, c.y - r * 0.9), crate::ui::theme::NIGHTCAP);
+            draw_circle(c.x + r * 0.9, c.y - r * 1.5, r * 0.16, WHITE);
+            text(Style::Handwriting.px(r * 0.8).tint(SILVER), "z", c + vec2(r * 1.15, -r * 0.3), 0.5);
+        }
+        coven_meta::mood::Feeling::Sad => {
+            draw_circle(c.x, c.y + r * 0.15, r * 0.9, crate::ui::theme::STAR_GOLD);
+            eyes(dy);
+            draw_arc(c.x, c.y + r * 0.7, 14, r * 0.28, 180.0, 1.6, 180.0, ink);
+            let cloud = crate::ui::theme::LABEL;
+            draw_circle(c.x - r * 0.45, c.y - r * 0.6, r * 0.45, cloud);
+            draw_circle(c.x + r * 0.35, c.y - r * 0.7, r * 0.55, cloud);
+            draw_rectangle(c.x - r * 0.9, c.y - r * 0.6, r * 1.8, r * 0.38, cloud);
+            let fall = (t * 1.5).fract();
+            draw_line(c.x + r * 0.5, c.y - r * 0.1 + fall * r * 0.5, c.x + r * 0.5, c.y + r * 0.1 + fall * r * 0.5, 1.6, crate::ui::theme::RAIN);
         }
     }
 }

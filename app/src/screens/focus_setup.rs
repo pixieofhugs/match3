@@ -3,6 +3,8 @@ use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
 use coven_meta::focus::{Preset, DEFAULT_PRESET};
+use coven_meta::mood::Feeling;
+use ui::icon;
 use coven_meta::wake::{woken, Wake};
 use coven_meta::{BellOffer, Save};
 use ui::control::{BodyLocket, Lit};
@@ -70,6 +72,9 @@ const MODE_Y: f32 = 528.0;
 const WARD_Y: f32 = 577.0;
 /// Bumbleina at the top left, and the cloud to her right (x, y, w, h). The charm garland (#898) hangs under the ward.
 pub const BEE: [f32; 4] = [-4.0, 63.0, 134.0, 165.0];
+/// The mood faces (#1472): first x, pitch, y; the yes/no pills share the row (x, y, w, h).
+const FACES: [f32; 3] = [205.0, 70.0, 88.0];
+const SAY: [f32; 4] = [150.0, 72.0, 104.0, 30.0];
 const CLOUD: [f32; 4] = [142.0, 112.0, 238.0, 46.0];
 /// The cloud's (y, h) when it holds two lines: it ends above the spell pill at y 176.
 const CLOUD_TWO: [f32; 2] = [108.0, 64.0];
@@ -171,11 +176,14 @@ fn slot_hit(c: Vec2, m: f32) -> Rect {
 /// above the garland dims under it. A tap on a hung charm takes it down, into the tray; "add" raises the tray; a tray
 /// charm swished up onto the add slot (or tapped) hangs; "new" (always first) opens the charm maker. While the tray
 /// is up it only picks, and `draw` ignores every tap underneath. Returns the maker's event.
-fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via_sheet: bool) -> Option<Event> {
+fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via_sheet: bool, felt: Option<Feeling>) -> Option<Event> {
     let (m, open) = (k.m, TRAY.get());
     // the focus task is the session's own: it is no charm in this row (#1304)
     let task = save.shelf.task().map(|i| i.name.clone());
-    let picks: Vec<_> = save.body_charms.picked().into_iter().filter(|c| Some(&c.name) != task.as_ref()).collect();
+    let mut picks: Vec<_> = save.body_charms.picked().into_iter().filter(|c| Some(&c.name) != task.as_ref()).collect();
+    if let Some(f) = felt {
+        picks = coven_meta::mood::lift(picks, f); // #1472: this session's list, as the break will show it
+    }
     let avail = save.body_charms.tray();
     let can_add = picks.len() < coven_meta::body_charm::PICKS && (!avail.is_empty() || via_sheet);
     let slots = picks.len() + usize::from(can_add);
@@ -492,14 +500,39 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     chibi::draw(bee, chibi::Act::FocusSetup, k.r(BEE[0], BEE[1], BEE[2], BEE[3]));
     let pour = attuned(save);
     let lean = pour.map(|g| format!("let's focus for {}!", LEAN[g]));
+    // #1472: the mood check-in, once she has 3+ charms and has not answered; her line softens under a sad or tired pick
+    let day = coven_meta::bonus::day(at, super::focus_done::local_offset(at));
+    save.mood.stale(day);
+    let asking = save.mood.asks(save.body_charms.garland.len()) && !says_ward && rune_line.is_none();
+    let felt = save.mood.leaning(day);
     let lines: Vec<&str> = match &rune_line {
         _ if says_ward => vec![coven_meta::copy::wake::WARD],
         Some(l) if pour.is_none() => l.iter().map(String::as_str).collect(),
+        _ if asking => vec!["want me to ask", "how you're feeling?"],
+        _ if pour.is_none() && felt.and_then(Feeling::line).is_some() => vec![felt.and_then(Feeling::line).unwrap_or_default()],
         _ => vec![lean.as_deref().unwrap_or(if save.deep { "only the good stuff, okay?" } else { "let's focus together!" })],
     };
     let (cy, ch) = if lines.len() > 1 { (CLOUD_TWO[0], CLOUD_TWO[1]) } else { (CLOUD[1], CLOUD[3]) }; // two lines grow the cloud
     let cloud_r = k.r(CLOUD[0], cy, CLOUD[2], ch);
     super::cloud(&k, cloud_r, &lines, cloud_r.y + 12.0 * m, super::her_face().unwrap_or(k.p(60.0, 130.0)));
+    if asking {
+        for (i, (label, yes)) in [("yes please", true), ("no thanks", false)].into_iter().enumerate() {
+            let r = k.r(SAY[0] + i as f32 * (SAY[2] + 10.0), SAY[1], SAY[2], SAY[3]);
+            Pill::secondary(r, label).paint();
+            if ui::control::tap(r, None).tapped && go {
+                save.mood.answer(yes);
+            }
+        }
+    } else if save.mood.on == Some(true) && !says_ward {
+        for (i, f) in [Feeling::Okay, Feeling::Tired, Feeling::Sad].into_iter().enumerate() {
+            let c = k.p(FACES[0] + i as f32 * FACES[1], FACES[2]);
+            let r = Rect::new(c.x - 26.0 * m, c.y - 26.0 * m, 52.0 * m, 52.0 * m);
+            icon::mood_moon(jw, c, 16.0 * m, f, felt == Some(f), now + i as f32 * 1.7);
+            if ui::control::tap(r, None).tapped && go {
+                save.mood.pick(day, f);
+            }
+        }
+    }
 
     // the spell to come, unlit: a full turn is an hour, one waiting star a minute clockwise from the top
     let (sc, rad) = (k.p(195.0, DIAL_Y), 104.0 * m);
@@ -603,7 +636,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     if Plate::new(k.r(begin[0], begin[1], begin[2], begin[3]), &label, gem).draw(jw).tapped && go {
         ev = request_begin(pick, save, at, pour, true);
     }
-    ev = break_list(jw, &k, save, now, lay.list, chip_on).or(ev);
+    ev = break_list(jw, &k, save, now, lay.list, chip_on, felt).or(ev);
     if ev.is_some() {
         TRAY.set(false);
         if says_ward {
@@ -666,7 +699,7 @@ fn next_offer(previous: Option<BellOffer>, day: u64) -> Option<BellOffer> {
     }
 }
 
-/// `ask`: a missing bell permission may open the Allow / Not now sheet first. Face-down passes false: she has already walked away.
+/// `ask`: a missing bell permission may open the Allow / Not now sheet first. Feeling-down passes false: she has already walked away.
 pub fn request_begin(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>, ask: bool) -> Option<Event> {
     if pick.bell != BellGate::Idle || save.focus.as_ref().is_some_and(|s| s.play_locked(at)) {
         return None;
