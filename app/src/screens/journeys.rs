@@ -175,12 +175,15 @@ pub struct Figure {
     pub r: f32,
     pub t: f32,
     pub calm: bool,
+    /// 1.0 normally; lower for a background keepsake (Main's sky), whose stars still flare to full on a burst.
+    pub dim: f32,
     pub labels: Option<([String; 5], Rect)>,
 }
 
 impl Figure {
     pub fn draw(&self, jw: &Jewels) {
         let (j, mode, m) = (self.j, self.mode, Mock::new().m);
+        let fade = |c: Color, a: f32| crate::fade(c, a * self.dim);
         let (steps, _, _, closed, _) = plan(j);
         let at = |u: f32| vec2(self.b.x, self.b.y) + shape(j, u) * vec2(self.b.w, self.b.h);
         let ghost = match mode {
@@ -246,10 +249,11 @@ impl Figure {
                 // uneven clocks: each star twinkles at its own pace and phase, and now and then throws a little burst
                 let pulse = 1.0 + 0.18 * (t * (1.3 + 1.4 * jewel::hash(seed, 1)) + jewel::hash(seed, 2) * TAU).sin();
                 let live = if mode == Mode::Paused { 0.6 } else { 1.0 };
-                jw.glow(p, r * 3.0 * pulse, fade(GLOW_GOLD, 0.5 * live));
-                jewel::sparkle_keep(p, r * 1.3 * pulse, 0.0, fade(col, live));
-                jewel::sparkle_keep(p, r * 0.7, 0.0, fade(WHITE, live));
                 let ph = (t / (2.6 + 2.4 * jewel::hash(seed, 3)) + jewel::hash(seed, 6)).fract();
+                let flare = if ph < 0.22 { 1.0 / self.dim } else { 1.0 }; // a soft star brightens as it bursts
+                jw.glow(p, r * 3.0 * pulse, fade(GLOW_GOLD, 0.5 * live * flare));
+                jewel::sparkle_keep(p, r * 1.3 * pulse, 0.0, fade(col, live * flare));
+                jewel::sparkle_keep(p, r * 0.7, 0.0, fade(WHITE, live * flare));
                 if !self.calm && mode != Mode::Paused && ph < 0.22 {
                     let q = ph / 0.22;
                     for d in 0..6 {
@@ -294,12 +298,12 @@ pub fn icon(jw: &Jewels, b: &BodyCharms, j: Journey, c: Vec2, size: f32, t: f32)
     let (w, h) = plan(j).4;
     let s = size / w.max(h);
     let calm = motion::reduced();
-    Figure { j, b: Rect::new(c.x - w * s / 2.0, c.y - h * s / 2.0, w * s, h * s), mode, lit, r: 2.6 * Mock::new().m, t, calm, labels: None }.draw(jw);
+    Figure { j, b: Rect::new(c.x - w * s / 2.0, c.y - h * s / 2.0, w * s, h * s), mode, lit, r: 2.6 * Mock::new().m, t, calm, dim: 1.0, labels: None }.draw(jw);
 }
 
 /// Each journey's own spot in Main's sky (mock px x, y, side), in `Journey` order: clear of her thought cloud, the way
 /// home, her, the journal and the lockets, so the sky fills like a sticker book (#1480).
-pub const MAIN_SPOTS: [(f32, f32, f32); 6] = [(84.0, 112.0, 60.0), (156.0, 112.0, 60.0), (322.0, 162.0, 60.0), (322.0, 228.0, 60.0), (92.0, 466.0, 60.0), (20.0, 466.0, 60.0)];
+pub const MAIN_SPOTS: [(f32, f32, f32); 6] = [(162.0, 117.0, 60.0), (228.0, 117.0, 60.0), (322.0, 162.0, 60.0), (322.0, 228.0, 60.0), (92.0, 466.0, 60.0), (20.0, 466.0, 60.0)];
 /// A constellation settling into its spot: which journey, and when it began.
 static SETTLE: Local<Option<(Journey, f32)>> = Local::new(None);
 const SETTLE_SECS: f32 = 3.6;
@@ -344,7 +348,7 @@ pub fn main_sky(jw: &Jewels, k: &Mock, save: &Save, t: f32) {
                 jewel::sparkle_keep(p, 2.4 * m * a, 0.0, fade(STAR_GOLD, a));
             }
         } else if matches!(mode, Mode::Done | Mode::Active) {
-            Figure { j, b, mode, lit, r: 2.2 * m, t, calm: motion::reduced(), labels: None }.draw(jw);
+            Figure { j, b, mode, lit, r: 2.2 * m, t, calm: motion::reduced(), dim: 0.5, labels: None }.draw(jw);
         }
     }
 }
@@ -361,7 +365,7 @@ pub fn sky(jw: &Jewels, k: &Mock, save: &Save, t: f32, calm: bool, live: bool) {
         let (mode, lit) = status(b, j);
         let (w, h) = plan(j).4;
         let n = lit.iter().filter(|l| **l).count();
-        Figure { j, b: k.r(cx - w / 2.0, top + 60.0 - h / 2.0, w, h), mode, lit, r: if mode == Mode::Open { 4.5 } else { 5.5 } * m, t, calm, labels: None }.draw(jw);
+        Figure { j, b: k.r(cx - w / 2.0, top + 60.0 - h / 2.0, w, h), mode, lit, r: if mode == Mode::Open { 4.5 } else { 5.5 } * m, t, calm, dim: 1.0, labels: None }.draw(jw);
         let (sub, tint) = match mode {
             Mode::Done => ("learned by heart ✨".to_string(), BLUSH),
             Mode::Active => (format!("on your path · {n} of 5"), BLUSH),
@@ -398,7 +402,7 @@ pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: 
     let (w, h) = plan(j).4;
     let s = (190.0 / w).min(270.0 / h); // its own proportions, as big as the labels leave room for
     let figure = k.r(195.0 - w * s / 2.0, 365.0 - h * s / 2.0, w * s, h * s);
-    Figure { j, b: figure, mode, lit, r: 7.0 * m, t, calm: motion::reduced(), labels: Some((step_names(j), k.r(30.0, 0.0, 330.0, 0.0))) }.draw(jw);
+    Figure { j, b: figure, mode, lit, r: 7.0 * m, t, calm: motion::reduced(), dim: 1.0, labels: Some((step_names(j), k.r(30.0, 0.0, 330.0, 0.0))) }.draw(jw);
     text(Style::Small.px(13.0 * m).tint(LABEL), "it brings three charms", k.p(195.0, 548.0), 0.5);
     for (i, c) in j.charms().iter().enumerate() {
         _ = BodyLocket::new(k.p(85.0 + 110.0 * i as f32, 592.0), 22.0 * m, c).lit(Lit::Suggested).draw(jw);
@@ -457,6 +461,45 @@ pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::main_screen::{MAIN_HER, MAIN_JOURNAL, MAIN_LOCKETS, MAIN_NOTE, MAIN_ORBIT, MAIN_PLAY};
+
+    #[test]
+    fn main_sky_spots_clear_everything_else_on_main() {
+        let spots: Vec<Rect> = MAIN_SPOTS.iter().map(|&(x, y, s)| Rect::new(x, y, s, s)).collect();
+        let tap = |c: Vec2, r: f32| Rect::new(c.x - r, c.y - r, 2.0 * r, 2.0 * r); // a circle's box
+        let mut taken = vec![
+            Rect::new(0.0, 0.0, 390.0, 84.0), // the top bar
+            Rect::new(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3),
+            Rect::new(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3 + 40.0), // her thought cloud, grown
+            Rect::new(MAIN_JOURNAL.0 - 40.0, MAIN_JOURNAL.1 - 45.0, 80.0, 100.0),
+            tap(MAIN_PLAY, 75.0), // Play and its halo
+        ];
+        taken.extend(MAIN_LOCKETS.iter().map(|a| tap(MAIN_PLAY + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT, 40.0)));
+        taken.push(tap(MAIN_PLAY - vec2(0.0, MAIN_ORBIT), 30.0)); // the shop cart
+        let road = screens::road::road_at(|x, y| vec2(x, y));
+        // the cloud stepping-stones and the dotted trail between them, then the castle's tap circle
+        taken.extend(road.windows(2).flat_map(|w| (0..4).map(move |i| tap(w[0].lerp(w[1], i as f32 / 4.0), 24.0))));
+        taken.extend(main_screen::road_circles(&road, None, 1.0).into_iter().skip(10).map(|(c, r)| tap(c, r)));
+        for (i, s) in spots.iter().enumerate() {
+            assert!(s.x >= 0.0 && s.right() <= 390.0, "spot {i} is on screen");
+            for t in &taken {
+                assert!(!s.overlaps(t), "spot {i} {s:?} sits on {t:?}");
+            }
+            for o in &spots[i + 1..] {
+                assert!(!s.overlaps(o), "spots overlap");
+            }
+        }
+    }
+
+    #[test]
+    fn a_finished_journey_settles_once() {
+        let _serial = crate::ui::local::serial();
+        let mut js = BodyCharms::default().journeys;
+        js.pending_settle = Some(Journey::Rest);
+        begin_settle(&mut js, 5.0);
+        assert_eq!((js.pending_settle, SETTLE.get()), (None, Some((Journey::Rest, 5.0))));
+        SETTLE.set(None);
+    }
 
     fn begun(j: Journey) -> BodyCharms {
         let mut b = BodyCharms::default();
