@@ -45,7 +45,7 @@ impl Lines {
                 "thanks" => &mut l.thanks,
                 "recall" if words.contains("{answer}") => &mut l.recalls,
                 "recall" => return Err(err("a recall line needs {answer}")),
-                "want" if words.contains("{plant}") => &mut l.wants,
+                "want" if words.contains("{plant}") || words.contains("{plants}") => &mut l.wants,
                 "want" => return Err(err("a want line needs {plant}")),
                 "granted" => &mut l.granted,
                 _ => return Err(err("the kind must be ask, thanks, recall, want or granted")),
@@ -71,11 +71,11 @@ impl Lines {
     }
     /// How Bumbleina asks for `want`, still to be filled; each species keeps its own line.
     pub fn want(&self, want: Species) -> String {
-        self.wants[want as usize % self.wants.len()].replace("{plant}", want.name())
+        self.wants[want as usize % self.wants.len()].replace("{plants}", want.many()).replace("{plant}", want.name())
     }
     /// What she says when `want` is granted, still to be filled.
     pub fn granted(&self, want: Species) -> String {
-        self.granted[want as usize % self.granted.len()].replace("{plant}", want.name())
+        self.granted[want as usize % self.granted.len()].replace("{plants}", want.many()).replace("{plant}", want.name())
     }
 }
 
@@ -156,6 +156,9 @@ mod tests {
         let me = crate::copy::Bumbleina::default();
         assert!(!l.wants.is_empty() && !l.granted.is_empty());
         assert_eq!(l.want(crate::garden::Species::BokChoy).matches("bok choy").count(), 1);
+        for s in crate::garden::Species::ALL.into_iter().filter(|s| s.many() != s.name()) {
+            assert!(l.want(s).contains(s.many()), "{}", l.want(s)); // a want reads the plural, never "grow strawberry"
+        }
         let wants: Vec<String> = crate::garden::Species::ALL.iter().flat_map(|&s| [l.want(s), l.granted(s)]).collect();
         for s in l.asks.iter().chain(&l.thanks).chain(&l.recalls).chain(&wants) {
             assert!(!me.fill(s).replace("{answer}", "").contains('{'), "{s}");
@@ -166,7 +169,7 @@ mod tests {
         }
         // Main's wish note wraps a want to three short lines; the shipped wants were all this long or less
         for s in &l.wants {
-            assert!(s.replace("{plant}", "").chars().count() <= 22, "too long for the wish note: {s}");
+            assert!(s.replace("{plants}", "").replace("{plant}", "").chars().count() <= 22, "too long for the wish note: {s}");
         }
     }
 
