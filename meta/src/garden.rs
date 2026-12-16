@@ -119,6 +119,19 @@ impl Species {
     pub fn name(self) -> &'static str {
         self.info().0
     }
+    /// The plural a want line reads: "strawberries". Mass nouns (corn, kale) keep their name.
+    pub fn many(self) -> &'static str {
+        use Species::*;
+        match self {
+            Edamame | Kale | Corn | BokChoy | Lavender | Moonflower | Sundew | Butterwort | Bladderwort => self.name(),
+            Strawberry => "strawberries", Blueberry => "blueberries", Cherry => "cherries", Daisy => "daisies",
+            Peach => "peaches", Tomato => "tomatoes", Pumpkin => "pumpkins", Watermelon => "watermelons",
+            Dragonfruit => "dragonfruits", Button => "button mushrooms", Enoki => "enoki mushrooms",
+            Chanterelle => "chanterelles", Morel => "morels", Toadstool => "toadstools", Glowcap => "glowcaps",
+            Tulip => "tulips", Sunflower => "sunflowers", Rose => "roses", PitcherPlant => "pitcher plants",
+            CobraLily => "cobra lilies", VenusFlytrap => "venus flytraps",
+        }
+    }
     /// The species a test env var names: its name with `_` for spaces ("bok_choy").
     pub fn from_slug(slug: &str) -> Option<Species> {
         let name = slug.replace('_', " ");

@@ -64,12 +64,12 @@ recall: i was reading our journal and found "{answer}". it made me smile.
 recall: you once said "{answer}". is that still true?
 recall: i wrote "{answer}" in my heart, too.
 
-# want:    how Bumbleina asks for the plant they wish for (#14). Must hold {plant} (its name). Keep it short: it sits in a small note.
-# granted: what they say when the plant they wished for is fed to them. May hold {plant}.
-want: can we grow {plant}?
-want: i want to grow {plant}!
-want: ooh, i could grow {plant}!
-want: i keep dreaming of {plant}
+# want:    how Bumbleina asks for the plant they wish for (#14). Must hold {plant} (its name) or {plants} (the plural, "strawberries"). Keep it short: it sits in a small note.
+# granted: what they say when the plant they wished for is fed to them. May hold {plant} or {plants}.
+want: can we grow {plants}?
+want: i want to grow {plants}!
+want: ooh, i could grow {plants}!
+want: i keep dreaming of {plants}
 
 granted: my wish came true! we grew it together!
 granted: {plant}! i grew it, just like i dreamed!
