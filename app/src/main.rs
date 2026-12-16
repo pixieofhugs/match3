@@ -1608,9 +1608,9 @@ async fn main() {
     let mut recent = Vec::new(); // apps recently in front, read when the block-list opens
     let mut labels = std::collections::HashMap::new(); // their names, read with them
     let mut bell = screens::focus_setup::Access::new();
-    let mut exact = screens::focus_setup::Access::new(); // FocusSetup's exact-alarm ask (#999)
     // SIGILS_SCREEN opens on a screen (dev.rs); a real launch opens where she left off
     let first = match screen::first(store.unreadable, save.bumbleina.is_some(), save.gifted, save.loop_pending, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
+        _ if !store.unreadable && matches!(save.bell_offer, Some(coven_meta::BellOffer::Waiting { .. })) => Screen::FocusSetup,
         Screen::Main if resumed => Screen::Pause, // a moment over the board before it plays on
         first => first,
     };
@@ -1620,7 +1620,7 @@ async fn main() {
     // screen-local picks: the focus dial (minutes, finger on it), the herbarium [tab, row], and Bumbleina (Create's draft while it's open)
     let mut face_down = platform::FaceDown::default();
     let (mut touch0, mut drifted, mut missed_logged) = (None::<Vec2>, false, false); // a touch that drifts is a scroll, not fabric (#1030)
-    let (mut focus_pick, mut herb) = (screens::focus_setup::FocusPick { minutes: screens::focus_setup::last_length(&save), ..Default::default() }, [dev().herb.as_deref().and_then(|v| v.parse().ok()).unwrap_or(0), 0]);
+    let (mut focus_pick, mut herb) = (screens::focus_setup::FocusPick::from_save(&save), [dev().herb.as_deref().and_then(|v| v.parse().ok()).unwrap_or(0), 0]);
     let mut garden_since = 0; // when the Garden last opened, for the time to the next FocusSetup
     let mut gift_preview = screens::feed::parcel::Preview::from_env();
     let mut barn_home = screens::barn::homecoming::Homecoming::new();
@@ -1781,7 +1781,7 @@ async fn main() {
         feed_pick.tapped = screens::feed::mid_edit(&feed_pick, matches!(mode, Screen::Feed));
         let on_break = frame::watch_face_down(frame::Watch { mode, save: &save, clock: &mut clock, face_down: &mut face_down, life: &mut life, touch0: &mut touch0, drifted: &mut drifted, missed_logged: &mut missed_logged });
         evs = frame::draw_screen(
-            frame::Draw { mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today: &today, flow: &flow, levels: &mut levels, idx: &mut idx, rate: &mut rate, save_err: &mut save_err, save: &mut save, store: &store, clock: &mut clock, me: &mut me, bee: &mut bee, lines: &lines, jw: &jw, plants: &plants, crystals: &crystals, mushrooms: &mushrooms, from: &from, stats: &stats, fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page, access: &mut access, exact: &mut exact, bell: &mut bell, recent: &recent, labels: &labels, focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview, feed_pick: &mut feed_pick, barn_home: &mut barn_home, herb: &mut herb, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl },
+            frame::Draw { mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today: &today, flow: &flow, levels: &mut levels, idx: &mut idx, rate: &mut rate, save_err: &mut save_err, save: &mut save, store: &store, clock: &mut clock, me: &mut me, bee: &mut bee, lines: &lines, jw: &jw, plants: &plants, crystals: &crystals, mushrooms: &mushrooms, from: &from, stats: &stats, fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page, access: &mut access, bell: &mut bell, recent: &recent, labels: &labels, focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview, feed_pick: &mut feed_pick, barn_home: &mut barn_home, herb: &mut herb, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl },
             evs,
         );
         frame::apply_effects(

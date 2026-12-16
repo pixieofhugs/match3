@@ -219,19 +219,25 @@ pub fn notifications_allowed() -> bool {
     true
 }
 
-/// Whether FocusSetup should offer the exact-alarm grant: missing, and not offered before. Desktop: never.
-pub fn exact_alarm_ask() -> bool {
+/// Whether Android has a missing bell permission that Begin can request.
+pub fn bell_permissions_missing() -> bool {
     #[cfg(target_os = "android")]
-    return android::exact_alarm_ask();
+    return android::bell_permissions_missing();
     #[cfg(not(target_os = "android"))]
-    false
+    { crate::store::test_bank().is_some() && dev().no_bell.is_some() }
 }
 
-pub fn open_exact_alarm_settings() {
+pub fn request_bell_permissions() {
     #[cfg(target_os = "android")]
-    android::open_exact_alarm_settings();
+    android::request_bell_permissions();
+}
+
+/// Both system screens have returned, even if permission was declined.
+pub fn bell_permissions_returned() -> bool {
+    #[cfg(target_os = "android")]
+    return android::bell_permissions_returned();
     #[cfg(not(target_os = "android"))]
-    eprintln!("exact alarm settings opened");
+    true
 }
 
 pub fn open_notification_settings() {
@@ -373,15 +379,21 @@ mod android {
         })
     }
 
-    pub fn exact_alarm_ask() -> bool {
+    pub fn bell_permissions_missing() -> bool {
         framed!(env, {
-            call_bool_method!(env, ACTIVITY, "exactAlarmAsk", "()Z") != 0
+            call_bool_method!(env, ACTIVITY, "bellPermissionsMissing", "()Z") != 0
         })
     }
 
-    pub fn open_exact_alarm_settings() {
+    pub fn request_bell_permissions() {
         framed!(env, {
-            call_void_method!(env, ACTIVITY, "openExactAlarmSettings", "()V");
+            call_void_method!(env, ACTIVITY, "requestBellPermissions", "()V");
+        })
+    }
+
+    pub fn bell_permissions_returned() -> bool {
+        framed!(env, {
+            call_bool_method!(env, ACTIVITY, "bellPermissionsReturned", "()Z") != 0
         })
     }
 

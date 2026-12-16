@@ -38,7 +38,6 @@ pub struct Draw<'a> {
     pub spell_page: bool,
     pub runes_page: bool,
     pub access: &'a mut screens::focus_setup::Access,
-    pub exact: &'a mut screens::focus_setup::Access,
     pub bell: &'a mut screens::focus_setup::Access,
     pub recent: &'a [String],
     pub labels: &'a std::collections::HashMap<String, String>,
@@ -57,7 +56,7 @@ pub struct Draw<'a> {
 
 /// The screen under `mode` (and its popups), drawn; the events it reports come back after those already in `evs`.
 pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
-    let Draw { mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow, levels, idx: idx_r, rate, save_err, save, store, clock, me, bee: bee_r, lines, jw, plants, crystals, mushrooms, from, stats, fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, exact, bell, recent, labels, focus_pick, face_down, gift_preview, feed_pick, barn_home, herb, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl } = f;
+    let Draw { mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow, levels, idx: idx_r, rate, save_err, save, store, clock, me, bee: bee_r, lines, jw, plants, crystals, mushrooms, from, stats, fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels, focus_pick, face_down, gift_preview, feed_pick, barn_home, herb, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page, mut bee) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r, *bee_r);
     let art = chibi::Art::worn(me); // the wardrobe's pick, else her title's (Create's draft included)
     // the wardrobe draws its own outfits, so a change there decodes her new sprites on the way out, not mid-door (#851)
@@ -123,8 +122,8 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         Screen::FocusSetup => {
             let deep = save.deep;
             let granted = access.check(get_time(), platform::has_usage_access);
-            let ask_exact = exact.check(get_time(), platform::exact_alarm_ask);
-            let ev = screens::focus_setup::draw(focus_pick, save, clock.now, (granted, ask_exact), labels, jw, bee);
+            let bell_offer = save.bell_offer;
+            let ev = screens::focus_setup::draw(focus_pick, save, clock.now, granted, labels, jw, bee);
             if save.deep != deep {
                 store.write(save); // the mode and its first allow-list survive a kill before Begin
             }
@@ -134,16 +133,23 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             }
             // a moving task (tidy, laundry, cook, or any marked moving) can't be face-down
             let moving = save.shelf.task.is_some_and(|t| save.shelf.moving(t));
-            if face_down.poll(save.facedown && !moving, ev.is_some() || drifted, get_time()) {
+            if face_down.poll(save.facedown && !moving && focus_pick.bell == screens::focus_setup::BellGate::Idle, ev.is_some() || drifted, get_time()) {
                 face_down.stop();
-                let n = focus_pick.minutes;
-                screens::focus_setup::begin(save, n, clock.now);
+                let begin = screens::focus_setup::request_begin(focus_pick, save, clock.now, None, false);
                 screens::shelf_sheet::reset(); // a static: it must not be open on the next visit
                 platform::buzz(save.sounds[2], platform::Buzz::Fire);
-                evs.push(Event::Begin);
+                evs.extend(begin);
+            }
+            if bell_offer != save.bell_offer {
+                store.write(save); // persist Begin before handing off to the system dialogs
+                if matches!(save.bell_offer, Some(coven_meta::BellOffer::Waiting { .. })) {
+                    platform::request_bell_permissions();
+                }
             }
             evs.extend(ev);
-            screens::poke::at_with(me, { let b = screens::focus_setup::BEE; Mock::new().r(b[0], b[1], b[2], b[3]) }, &coven_meta::copy::FOCUS_POKES); // focus lines, not the garden's (#338)
+            if focus_pick.bell == screens::focus_setup::BellGate::Idle {
+                screens::poke::at_with(me, { let b = screens::focus_setup::BEE; Mock::new().r(b[0], b[1], b[2], b[3]) }, &coven_meta::copy::FOCUS_POKES);
+            }
         }
         Screen::Apps { .. } => {
             let (ev, changed) = screens::apps::draw(save, recent, labels, jw);

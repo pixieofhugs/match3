@@ -138,6 +138,8 @@ knobs! {
     moves = "SIGILS_MOVES",
     /// `SIGILS_NO_ACCESS=1` shows the permission cards, which desktop otherwise counts as granted.
     no_access = "SIGILS_NO_ACCESS",
+    /// `SIGILS_NO_BELL=1` previews the pre-Begin bell consent sheet on a memory-only desktop run.
+    no_bell = "SIGILS_NO_BELL",
     /// `SIGILS_PAGE_T=s` holds a screen's arrival at s seconds in.
     page_t = "SIGILS_PAGE_T",
     /// `SIGILS_PAUSED=1` marks saving paused, to shoot Main's notice.
