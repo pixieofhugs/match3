@@ -359,11 +359,13 @@ impl BodyCharms {
         self.end_if_due();
     }
 
-    /// Whether `c` is one of the active journey's joined charms (#1465): it pays double while the journey runs. Matched
-    /// by name or icon, like `taken`, so her "sunshine" glows for "go outside" and a renamed charm keeps its glow.
+    /// Whether `c` is one of the active journey's joined charms (#1465): it pays double while the journey runs. One
+    /// garland charm per joined charm: the one by its name, else the first with its icon, so her "sunshine" glows for "go
+    /// outside" but a "meds" on the drop doesn't glow beside the real water.
     pub fn glowing(&self, c: &BodyCharm) -> bool {
         let Some(a) = &self.journeys.active else { return false };
-        a.journey.charms().iter().take(a.charms_joined as usize).any(|j| j.name == c.name || j.glyph == c.glyph)
+        let held = |j: &BodyCharm| self.garland.iter().find(|g| g.name == j.name).or_else(|| self.garland.iter().find(|g| g.glyph == j.glyph));
+        a.journey.charms().iter().take(a.charms_joined as usize).any(|j| held(j).is_some_and(|g| g.name == c.name))
     }
 
     /// Logs on `STEP_DAYS` different days since `last` (a day number).
@@ -579,14 +581,26 @@ impl BodyCharms {
 
     /// A learned charm comes back onto the garland, if there's room.
     pub fn relearn(&mut self, name: &str) -> bool {
-        let Some(at) = self.journeys.learned.iter().position(|c| c.name == name).filter(|_| self.garland.len() < MAX && self.garland.iter().all(|g| g.name != name)) else { return false };
-        let c = self.journeys.learned.remove(at);
-        self.hang(c)
+        let Some(at) = self.journeys.learned.iter().position(|c| c.name == name) else { return false };
+        let ok = self.hang(self.journeys.learned[at].clone());
+        if ok {
+            self.journeys.learned.remove(at);
+        }
+        ok
     }
 
-    /// Hangs `c` on the first open hook; false when the garland is full or already has one by that name.
+    /// Whether hanging `c` would take a hook the active journey still needs for a charm she doesn't hold (#1465).
+    /// Pausing or ending the journey frees them.
+    pub fn saved_hook(&self, c: &BodyCharm) -> bool {
+        let Some(a) = &self.journeys.active else { return false };
+        let needed = a.journey.charms().iter().filter(|j| !self.taken(j) && j.name != c.name && j.glyph != c.glyph).count();
+        self.garland.len() + needed >= MAX
+    }
+
+    /// Hangs `c` on the first open hook; false when the garland is full, a hook is saved for the journey, or it already
+    /// has one by that name.
     pub fn hang(&mut self, c: BodyCharm) -> bool {
-        let ok = self.garland.len() < MAX && !c.name.trim().is_empty() && self.garland.iter().all(|g| g.name != c.name);
+        let ok = self.garland.len() < MAX && !self.saved_hook(&c) && !c.name.trim().is_empty() && self.garland.iter().all(|g| g.name != c.name);
         if ok {
             self.dropped.retain(|n| *n != c.name);
             self.fresh.push(c.name.clone());
@@ -672,6 +686,7 @@ mod tests {
     #[test]
     fn the_garland_holds_six_and_no_repeats() {
         let mut c = BodyCharms::default();
+        c.journeys.active = None; // no journey saving a hook
         assert!(!c.hang(defaults()[0].clone()), "water is already on it");
         assert!(!c.hang(BodyCharm::new("  ", Glyph::Initial, 0)), "a name is needed");
         for s in shelf(&c.garland).into_iter().take(2) {
@@ -693,6 +708,7 @@ mod tests {
     #[test]
     fn a_charm_made_from_the_break_list_lands_on_it_while_there_is_room() {
         let mut c = BodyCharms::default();
+        c.journeys.active = None; // no journey saving a hook
         c.drop_pick("water");
         assert!(c.make(BodyCharm::new("laundry", Glyph::Drop, 1), true));
         assert_eq!(c.picked().last().unwrap().name, "laundry");
@@ -705,6 +721,7 @@ mod tests {
     #[test]
     fn the_break_list_starts_as_the_first_four_and_holds_four() {
         let mut c = BodyCharms::default();
+        c.journeys.active = None; // no journey saving a hook
         assert!(c.hang(shelf(&c.garland)[0].clone()) && c.hang(shelf(&c.garland)[0].clone()));
         assert_eq!(c.picked().len(), PICKS, "the garland's first four");
         assert!(!c.add_pick("say hi"), "full at four");
@@ -922,13 +939,44 @@ mod journey_tests {
     #[test]
     fn a_step_with_no_room_waits_instead_of_asking() {
         let (mut c, day) = logged(3);
-        for s in shelf(&c.garland).into_iter().chain([BodyCharm::new("laundry", Glyph::Washer, 0), BodyCharm::new("cat", Glyph::Cat, 0)]) {
-            c.hang(s);
-        }
+        let more: Vec<_> = shelf(&c.garland).into_iter().chain([BodyCharm::new("laundry", Glyph::Washer, 0), BodyCharm::new("cat", Glyph::Cat, 0)]).filter(|s| s.name != "eat something").take(MAX - 1).collect();
+        c.garland.extend(more); // a save filled before hooks were saved for the journey
         assert_eq!(c.garland.len(), MAX);
         assert_eq!(c.offer(1, day), None, "she filled it by hand mid-journey: no step until there's room");
         assert_eq!(c.take(Journey::Body, day, Some("water")), None);
         assert!(c.journeys.learned.is_empty(), "nothing graduates mid-journey");
+    }
+
+    #[test]
+    fn hand_made_charms_leave_the_journeys_hook_and_its_step_still_comes() {
+        let mut c = BodyCharms::default();
+        let cat = BodyCharm::new("cat", Glyph::Cat, 0);
+        assert!(c.hang(BodyCharm::new("laundry", Glyph::Washer, 0)));
+        assert!(c.saved_hook(&cat) && !c.hang(cat.clone()), "the last hook is saved for eat something");
+        let mut paused = BodyCharms::default();
+        paused.hang(BodyCharm::new("laundry", Glyph::Washer, 0));
+        paused.pause();
+        assert!(paused.hang(cat.clone()), "pausing frees the hook");
+        c.journeys.learned.push(cat.clone());
+        assert!(!c.relearn("cat") && c.journeys.learned.len() == 1, "a refused relearn keeps the habit");
+        let mut c = BodyCharms::default();
+        c.hang(BodyCharm::new("laundry", Glyph::Washer, 0));
+        c.hang(cat);
+        let water = c.garland[0].clone();
+        for d in 0..3 {
+            c.log(&water, T0 + d * DAY, 0, &mut [0; 6]);
+        }
+        let day = crate::bonus::day(T0 + 3 * DAY, 0);
+        assert_eq!(c.offer(1, day), Some(Offer::Walk(Journey::Body)));
+        assert_eq!(c.take(Journey::Body, day, None).unwrap().name, "eat something");
+    }
+
+    #[test]
+    fn only_the_journeys_water_glows_not_meds_on_the_drop() {
+        let mut c = BodyCharms::default();
+        let meds = BodyCharm::new("take my meds", Glyph::Drop, 0);
+        assert!(c.hang(meds.clone()));
+        assert!(c.glowing(&c.garland[0].clone()) && !c.glowing(&meds));
     }
 
     #[test]
@@ -954,6 +1002,7 @@ mod journey_tests {
     #[test]
     fn a_graduated_charm_pays_nothing_on_the_session_that_listed_it() {
         let mut s = Save::new();
+        s.body_charms.journeys.active = None;
         s.body_charms.hang(BodyCharm::new("laundry", Glyph::Washer, 0));
         s.body_charms.hang(BodyCharm::new("cat", Glyph::Cat, 0));
         s.begin(T0, crate::focus::DEFAULT_PRESET);

@@ -10,6 +10,8 @@ use ui::control::{BodyLocket, Lit};
 /// How long the "+1" rises, and how long her cloud keeps the charm's line.
 const RISE_SECS: f64 = 1.4;
 const SAID_SECS: f64 = 4.0;
+/// Why a hook won't take a charm while the active journey still needs it (#1465).
+const SAVED: &str = "this hook is saved for your journey ✨";
 
 /// The "+1"s rising now: the gem, where it left the charm, when.
 static RISES: Local<Vec<(usize, Vec2, f64)>> = Local::new(Vec::new());
@@ -18,7 +20,7 @@ static SAID: Local<Option<([String; 2], f64)>> = Local::new(None);
 /// The editor's garland charm under a finger, and when the press began (a hold lifts it).
 static HELD: Local<Option<(usize, f64)>> = Local::new(None);
 /// The editor's new charm: its name, its mana, whether the name is being typed, and its icon.
-static DRAFT: Local<(String, usize, bool, Glyph)> = Local::new((String::new(), 0, false, Glyph::Drop));
+static DRAFT: Local<(String, usize, bool, Glyph)> = Local::new((String::new(), 0, false, Glyph::Initial));
 
 /// Her cloud's two lines for a tap of `c`: a cheer, then what it paid.
 pub fn cheer(c: &BodyCharm) -> [String; 2] {
@@ -180,8 +182,12 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
             let at = k.p(140.0 + 54.0 * j as f32, 388.0);
             jewel::sparkle(at, 9.0 * m, 0.0, STAR_GOLD);
             text(Style::Small.px(10.0 * m).fit(&c.name, 50.0 * m).tint(STAR_GOLD), &c.name, vec2(at.x, at.y + 15.0 * m), 0.5);
-            if control::tap(Rect::new(at.x - 25.0 * m, at.y - 14.0 * m, 50.0 * m, 34.0 * m), None).tapped && save.relearn(&c.name) {
-                store.write(save);
+            if control::tap(Rect::new(at.x - 25.0 * m, at.y - 14.0 * m, 50.0 * m, 34.0 * m), None).tapped {
+                if save.relearn(&c.name) {
+                    store.write(save);
+                } else if save.body_charms.saved_hook(c) {
+                    why_not(SAVED);
+                }
             }
         }
     }
@@ -217,7 +223,7 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
     text(Style::Label.px(13.0 * m).tint(PLUM), "hang it", k.p(226.0, 666.0), 0.5);
     if Locket::new(k.p(286.0, 660.0), 26.0 * m, 0).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 22.0 * m, WHITE)).tapped && hang(save, store, new, for_list) {
         name.clear();
-        glyph = Glyph::Drop;
+        glyph = Glyph::Initial;
         type_name(false);
     }
     // every icon on the tray below, a row to swipe; a tap picks one
@@ -240,6 +246,8 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
 fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm, list: bool) -> bool {
     let why = if save.body_charms.garland.len() >= MAX {
         Some("your garland is full! drag one off first")
+    } else if save.body_charms.saved_hook(&c) {
+        Some(SAVED)
     } else if c.name.trim().is_empty() {
         Some("name it first~")
     } else if save.body_charms.garland.iter().any(|g| g.name == c.name) {
@@ -251,7 +259,9 @@ fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm, list: bool) 
         why_not(why);
         return false;
     }
-    save.body_charms.make(c, list);
+    if !save.body_charms.make(c, list) {
+        return false;
+    }
     save.sync_shelf();
     store.write(save);
     true

@@ -368,6 +368,7 @@ mod tests {
         assert!(s.shelf.by_name("text a friend").unwrap().hidden, "her own hide on a garland charm sticks");
         s.body_charms.journeys.learned.push(BodyCharm::new("tea", Glyph::Tea, 1));
         s.sync_shelf();
+        s.body_charms.pause(); // People's saved hooks free up
         assert!(s.shelf.by_name("tea").unwrap().hidden && s.relearn("tea"));
         let back = crate::Save::from_json(&s.to_json()).unwrap();
         assert!(!back.shelf.by_name("tea").unwrap().hidden, "a relearned charm is shown after a reload too");
