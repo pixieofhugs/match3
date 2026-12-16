@@ -143,7 +143,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     }
     let tapped_thought = screens::thoughts::draw(&k, note, face, &thoughts, now);
     if wish_tapped(tapped_thought, wish, line) {
-        let step = garden.wish_step(caves, save.want);
+        let step = save.crop_step();
         let (lines, go) = wish_card(save.want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
     }
@@ -352,6 +352,19 @@ mod wish_card_tests {
         let want = Some(Species::BokChoy);
         let step = g.wish_step(&Default::default(), want);
         assert_eq!(wish_card(want, step, &coven_meta::copy::Bumbleina::default()).1, Some(("plant it", Event::OpenPot)));
+    }
+
+    #[test]
+    fn a_harvested_wish_cooks_until_the_table_wakes() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::fresh();
+        s.woke.push(Wake::Garden);
+        s.want = Some(Species::Corn);
+        s.garden.food = vec![Species::Corn];
+        let me = coven_meta::copy::Bumbleina::default();
+        assert_eq!(wish_card(s.want, s.crop_step(), &me).1, Some(("cook", Event::OpenKitchen)), "no tea table yet");
+        s.woke.push(Wake::Table);
+        assert_eq!(wish_card(s.want, s.crop_step(), &me).1, Some(("feed", Event::OpenFeed)));
     }
 }
 

@@ -470,7 +470,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
     }
     // the wish card's button: its Plant opens the tray with the wished seed first (#694, #656)
     if screens::marked_go() {
-        let step = save.garden.wish_step(&save.caves, save.want);
+        let step = save.crop_step();
         let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
         log::log("wish_card", &format!("go={go}"));
     }
