@@ -82,8 +82,9 @@ mod tests {
         super::super::focus_setup::want(super::SHORT_MINS);
         super::super::focus_setup::take_want(&mut pick);
         assert_eq!(pick.minutes, 10);
+        pick.minutes = 25;
         super::super::focus_setup::take_want(&mut pick);
-        assert_eq!(pick.minutes, 10, "taken once");
+        assert_eq!(pick.minutes, 25, "taken once");
     }
 
     #[test]
