@@ -13,7 +13,7 @@ Molly selected the clips. Most were generated on the desktop with ComfyUI (`tool
 
 The seven music loops use restored masters of the original lossless picks. The boss loop (`music-hard.ogg`) also includes five locally synthesized answers to its lead melody.
 
-The sound effects use 38 remasters from matching lossless takes and eight from the previously shipped effects. The bomb effects also include locally synthesized low harmonics.
+The sound effects use 45 remasters (`power-made-bomb.ogg` was replaced by the synthesized chime, see its row): 38 from matching lossless takes and seven from the previously shipped effects. `bomb-fires.ogg` and the `combo-*-bomb.ogg` files also carry locally synthesized low harmonics.
 
 Encoded at 44.1 kHz (quad-snd resamples anything else badly at load). `pop-1`…`pop-4` are `pop-0` pitched up a whole tone per step with ffmpeg `asetrate`.
 
