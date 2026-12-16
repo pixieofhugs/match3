@@ -2620,6 +2620,35 @@ mod tests {
     }
 
     #[test]
+    fn a_combo_burst_ahead_of_a_wave_leaves_the_waves_gain_for_its_own_mote() {
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(12);
+        let mut pl = Play::new(&level, 12, 1);
+        pl.queue.push_back(Phase::Pop(Vec::new(), Vec::new(), Vec::new(), 2)); // mid-cascade, so the settle flush waits
+        let c = (0..6).find(|&c| !pl.game.goals.iter().any(|g| g.0 as usize == c)).unwrap();
+        let (base, mut cleared) = (pouch_base(&pl), [0; 6]);
+        cleared[c] = 3;
+        (pl.praise, pl.chain_cleared) = (Some(("nice!", 1.0)), cleared);
+        let b = Board { o: Vec2::ZERO, cs: 40.0, w: pl.game.w };
+        mana_burst(&mut pl, &b);
+        let burst = pl.pouch_due[c][0].motes;
+        assert!(burst > 0 && pl.pouch_due[c][0].shown);
+        let mut gain = [0; 6];
+        (gain[c], pl.pouch_pulse) = (3, [0.0; 6]);
+        land_wave(&mut pl, gain, gain.map(|g| g.min(1)), 1);
+        let targets = vec![Vec2::ZERO; base + 6];
+        let mote = jewel::Dust { pos: Vec2::ZERO, vel: Vec2::ZERO, color: WHITE, age: 1.0, goal: Some(base + c), spin: 0.0, tally: true };
+        pl.dust = vec![mote.clone(); burst as usize];
+        land_motes(&mut pl, &targets, 0.0, 1.0);
+        assert_eq!(pl.landed, Default::default(), "the burst's motes show no one's gain");
+        pl.dust = vec![mote];
+        land_motes(&mut pl, &targets, 0.0, 1.0);
+        let mut want = coven_meta::garden::Purse::default();
+        want.add_gems(c as u8, 3, 1);
+        assert_eq!(pl.landed, want, "the wave's own mote shows it");
+    }
+
+    #[test]
     fn timed_out_pouch_motes_still_show_once_the_board_settles() {
         let _serial = crate::ui::local::serial();
         let level = crate::dev::level(12);

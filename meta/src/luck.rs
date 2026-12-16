@@ -212,11 +212,11 @@ pub fn odds_lines(attuned: Option<u8>) -> Vec<String> {
         "what luck can bring".into(),
         format!("golden eggs, cream, honey and wool: about 1 in {}", one_in(GOLDEN_ODDS, SUN)),
         format!("a perfect dish: about 1 in {}", one_in(PERFECT_ODDS, AMBER)),
-        format!("{one}% of gifts are one charm, {two}% two, {rare}% a grown crystal (two charms if the caves are full)"),
+        format!("{one}% of gifts are one charm, {two}% two, {rare}% a grown crystal (two charms if the caves are full or still asleep)"),
         format!("a shimmer animal arriving: about 1 in {ANIMAL_ODDS}"),
         format!("a shimmer bloom: about 1 in {}", one_in(crate::bloom::SHIMMER_ODDS, GREEN)),
         format!("a shimmer crystal: about 1 in {}", one_in(crate::bloom::SHIMMER_ODDS, PURPLE)),
-        format!("a grown crystal always comes within {HARD_PITY} gifts"),
+        format!("something special always comes within {HARD_PITY} gifts"),
     ]
 }
 
@@ -407,7 +407,7 @@ mod tests {
     #[test]
     fn the_odds_sheet_shows_the_attuned_odds() {
         let sheet = |g| odds_lines(g).join("\n");
-        assert!(sheet(Some(ROSE)).contains("40% of gifts are one charm, 44% two, 16% a grown crystal (two charms if the caves are full)"));
+        assert!(sheet(Some(ROSE)).contains("40% of gifts are one charm, 44% two, 16% a grown crystal (two charms if the caves are full or still asleep)"));
         assert!(sheet(Some(AMBER)).contains("a perfect dish: about 1 in 6\n"));
         assert!(sheet(Some(SUN)).contains("about 1 in 12.5"));
         assert!(sheet(Some(GREEN)).contains("a shimmer bloom: about 1 in 15"));
@@ -424,7 +424,7 @@ mod tests {
     fn the_sheet_is_lowercase_and_reads_the_gift_odds() {
         let lines = odds_lines(None);
         assert!(lines.iter().all(|l| *l == l.to_lowercase()));
-        assert!(lines.concat().contains("70% of gifts are one charm, 22% two, 8% a grown crystal (two charms if the caves are full)"));
+        assert!(lines.concat().contains("70% of gifts are one charm, 22% two, 8% a grown crystal (two charms if the caves are full or still asleep)"));
     }
 
     #[test]
