@@ -310,7 +310,7 @@ fn week_card(jw: &Jewels, k: &Mock, save: &mut Save, store: &crate::store::Store
         TICKED.set(Some((id, get_time())));
     }
     let (w, h) = (screen_width(), screen_height());
-    control::scrim(Rect::new(0.0, 0.0, w, panel.y)) || control::scrim(Rect::new(0.0, panel.bottom(), w, h - panel.bottom()))
+    control::tap(Rect::new(0.0, 0.0, w, panel.y), None).tapped || control::tap(Rect::new(0.0, panel.bottom(), w, h - panel.bottom()), None).tapped
 }
 
 #[cfg(test)]

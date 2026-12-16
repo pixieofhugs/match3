@@ -219,11 +219,6 @@ pub fn hold_or_tap(r: Rect) -> HoldTap {
     out
 }
 
-/// A tap on the dim behind a sheet (`r`, the part of the screen the sheet doesn't cover): closes it.
-pub fn scrim(r: Rect) -> bool {
-    tap(r, None).tapped
-}
-
 static PULLED: Local<bool> = Local::new(false);
 
 /// A press that began in `r` and has been pulled down `dist` mock px: a swipe down to close a sheet. True once per press.
@@ -1353,6 +1348,7 @@ mod tests {
         hold_frame(at, false, false, t + HOLD_S + 0.6, 1.0);
         assert_eq!(hold_or_tap(r), HoldTap::default(), "and its lift is no tap");
         assert_eq!(hold_or_tap(r), HoldTap::default(), "nor on the next tile asked that frame");
+        assert!(SWALLOW.get(), "still swallowed after the lift frame's tiles");
         hold_frame(at, true, true, t + HOLD_S + 1.0, 1.0);
         assert!(!SWALLOW.get(), "the next press is its own");
     }
