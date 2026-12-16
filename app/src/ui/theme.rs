@@ -21,6 +21,12 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
     Color::new(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1.0)
 }
 
+/// Night glass lit by its mana colour, with a pale reflection from the upper left.
+pub fn mana_glass(gem: usize, tint: f32, reflection: f32) -> Color {
+    let body = mix(NIGHT_FACE, crate::jewel::GEMS[gem], tint);
+    mix(body, crate::jewel::LIGHT[gem], reflection)
+}
+
 // Night ground and panels
 pub const NIGHT: Color = hex(0x1b1033);
 pub const TILE: Color = hex(0x2c1d52);
@@ -205,7 +211,6 @@ pub const HONEY: Color = hex(0xffc94a);
 pub const SKY_TOP: Color = hex(0x18124a);
 pub const SKY_LOW: Color = hex(0x34307e);
 pub const SKY_MOONLIT: Color = hex(0x4c4aa0);
-pub const MOON_SHADOW: Color = hex(0x221a58);
 pub const MOON_FACE: Color = hex(0xfff3c4);
 /// Her moon (#879, `ui/moon.rs`): the lit part's core and lilac edge, the unlit night and its faint rim.
 pub const MOON_CORE: Color = hex(0xfffbe8);
@@ -228,7 +233,6 @@ pub const TUFT: Color = hex(0x8ed98a);
 pub const SOIL_DEEP: Color = hex(0x4a3026);
 pub const SOIL: Color = hex(0x6b4636);
 pub const SOIL_HI: Color = hex(0x8a5c45);
-pub const SOIL_LINE: Color = hex(0x3a2419);
 pub const ROCK: Color = hex(0x6c6596);
 pub const ROCK_HI: Color = hex(0x8a84b0);
 pub const PETAL_WHITE: Color = hex(0xfff6fb);
@@ -327,6 +331,14 @@ pub const OVEN_DARK: Color = hex(0x2a1426);
 pub const COPPER_DARK: Color = hex(0x9a4f3a);
 pub const COPPER: Color = hex(0xe08a5a);
 pub const COPPER_RIM: Color = hex(0xf2a878);
+/// A crop's own colour on a plate or book row (kitchen::crop_colour), so no dish draws two of its plants alike (#1130).
+pub const CROP_TOMATO: Color = hex(0xe8503a);
+pub const CROP_STRAWBERRY: Color = hex(0xe8365d);
+pub const CROP_CHANTERELLE: Color = hex(0xf2b84b);
+pub const CROP_MOREL: Color = hex(0xa8845c);
+pub const CROP_ENOKI: Color = hex(0xfff7e0);
+pub const CROP_TOADSTOOL: Color = hex(0xc2455e);
+pub const CROP_GLOWCAP: Color = hex(0x8fe3d0);
 pub const COPPER_HANDLE: Color = hex(0xe2a070);
 pub const COPPER_SMALL: Color = hex(0xc9744a);
 pub const LID: Color = hex(0xd98a5a);

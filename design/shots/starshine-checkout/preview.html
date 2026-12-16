@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Starshine · Purchase reveal</title>
+<style>
+@font-face{font-family:display;src:url(../../../app/fonts/MysteryQuest-Regular.ttf)}
+@font-face{font-family:body;src:url(../../../app/fonts/Grandstander-Medium.ttf)}
+*{box-sizing:border-box}body{margin:0;background:#100b21;color:#fff0cd;font:16px body,system-ui}
+main{position:relative;isolation:isolate;overflow:hidden;margin:auto;width:min(100%,650px);height:100svh;min-height:330px;border:1px solid #735a84;border-radius:22px;background:radial-gradient(ellipse at 50% 47%,#452446,#21132f 48%,#100c22 88%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+header,footer{position:absolute;left:5%;right:5%;display:flex;align-items:center;justify-content:space-between}
+header{top:5%;color:#e6cfe5}output{font-variant-numeric:tabular-nums;padding:8px 13px;background:#2c1a36;border:1px solid #ab855a;border-radius:30px;color:#ffe49a}
+article{position:absolute;top:60%;width:100%;text-align:center;pointer-events:none}h1{font:clamp(30px,7vw,50px)/1 display;margin:0;text-shadow:0 2px 16px #2a112d}p{margin:8px;color:#f7d9ad}
+footer{bottom:5%;justify-content:center}button{font:16px body;color:#fff1cf;border:1px solid #ddb77c;border-radius:30px;padding:11px 22px;background:linear-gradient(#674354,#3e2841);cursor:pointer}button:disabled{visibility:hidden}
+</style>
+<main><canvas aria-hidden="true"></canvas><header>starshine shop <output>✦ 20</output></header>
+<article><h1>pocket of starshine</h1><p>50 starshine</p></article><footer><button>preview purchase</button></footer></main>
+<script>
+const main=document.querySelector('main'),canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+const wallet=document.querySelector('output'),button=document.querySelector('button'),article=document.querySelector('article');
+const title=document.querySelector('h1'),detail=document.querySelector('p'),motion=matchMedia('(prefers-reduced-motion: reduce)');
+const tau=2*Math.PI,clamp=v=>Math.max(0,Math.min(1,v)),out=v=>1-(1-clamp(v))**3;
+const palette=['#fff4c7','#ffca67','#ff9d87','#ed9edf','#b6a4ff'];
+let audio,start=null,complete=false,raf;
+function note(at,hz,length,level,type='sine'){
+ const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+at;
+ osc.type=type;osc.frequency.value=hz;gain.gain.setValueAtTime(.0001,t);
+ gain.gain.exponentialRampToValueAtTime(level,t+.016);gain.gain.exponentialRampToValueAtTime(.0001,t+length);
+ osc.connect(gain).connect(audio.destination);osc.start(t);osc.stop(t+length);
+}
+function score(){
+ [330,370,440,494].forEach((f,i)=>note(i*.105,f,.33,.041,'triangle'));
+ [165,220,330,494,659].forEach((f,i)=>note(.61+i*.018,f,1.45,.07/(1+i*.28)));
+ for(let i=0;i<8;i++)note(1.65+i*.115,[659,740,880,988][i%4]*(i>3?2:1),.42,.021);
+ // A rising fanfare resolves exactly as the last star reaches the wallet.
+ [[2.50,330],[2.75,440],[3.01,494],[3.29,659],[3.54,880]].forEach(([at,f])=>{
+   note(at,f,.49,.045,'triangle');note(at+.02,f/2,.55,.037);
+ });
+ [110,165,220,330,440,659,880].forEach((f,i)=>note(3.84+i*.008,f,1.62,.062/(1+i*.34),'triangle'));
+ note(4.06,1318.5,1.16,.026);
+}
+function star(x,y,r,color,rotation=0){
+ ctx.save();ctx.translate(x,y);ctx.rotate(rotation);ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(0,-r);
+ for(let i=0;i<4;i++){ctx.quadraticCurveTo(r*.11,-r*.11,r,0);ctx.rotate(Math.PI/2)}ctx.fill();ctx.restore();
+}
+// Crown of seven stars. The two wings unfurl in sequence around the receipt.
+function constellation(x,y,unit,t){
+ const lift=out((t-.84)/.88),fade=1-clamp((t-3.20)/.64);
+ if(!lift||!fade)return;
+ const points=[[-.28,-.03],[-.21,-.13],[-.12,-.077],[0,-.23],[.12,-.077],[.21,-.13],[.28,-.03]];
+ ctx.save();ctx.translate(x,y);ctx.scale(unit,unit);
+ for(let i=0;i<points.length;i++){
+  const distance=Math.abs(i-3),appear=out((lift-distance*.16)/.42);
+  if(!appear)continue;
+  const [px,py]=points[i];ctx.globalAlpha=appear*fade;
+  if(distance){const [ax,ay]=points[i+(i<3?1:-1)];ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax+(px-ax)*appear,ay+(py-ay)*appear);ctx.lineWidth=.002;ctx.strokeStyle='#ffcd86';ctx.stroke()}
+  star(px,py,.009+(distance===0?.014:.003),palette[distance%2]);
+ }ctx.restore();
+}
+function victoryRing(x,y,unit,t){
+ const u=clamp((t-3.84)/1.08);if(!u||u===1)return;
+ ctx.save();ctx.globalAlpha=(1-u)**2;ctx.strokeStyle='#ffdc98';
+ for(const scale of [1,.78]){ctx.beginPath();ctx.arc(x,y,unit*(.035+.73*out(u))*scale,0,tau);ctx.lineWidth=1.5+(1-u)*2;ctx.stroke()}
+ for(let i=0;i<38;i++){const a=i*2.39996,r=unit*out(u)*(.15+.045*(i%7));star(x+r*Math.cos(a),y+r*Math.sin(a),2+i%4,palette[i%5],a+u)}
+ ctx.restore();
+}
+function draw(now){
+ const w=main.clientWidth,h=main.clientHeight,d=Math.min(devicePixelRatio,2);
+ if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)}
+ ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);
+ const x=w*.5,y=h*.42,unit=Math.min(w,h),t=start===null?-1:(now-start)/1000,quiet=motion.matches;
+ const burst=t>=.6&&!quiet?Math.exp(-2.05*(t-.6)):0;
+ const charge=t>=0&&!quiet&&t<.6?t/.6:0;
+ const aura=ctx.createRadialGradient(x,y,0,x,y,unit*(.35+.48*burst));
+ aura.addColorStop(0,'rgba(255,201,113,'+(.18+.58*burst)+')');aura.addColorStop(.42,'rgba(214,80,139,'+(.09+.30*burst)+')');aura.addColorStop(1,'transparent');ctx.fillStyle=aura;ctx.fillRect(0,0,w,h);
+ for(let i=0;i<68;i++){const px=((i*.618034)%1)*w,py=((i*.414214)%1)*h;ctx.globalAlpha=.16+(i%5)*.07;star(px,py,1+i%3,palette[i%5])}ctx.globalAlpha=1;
+ if(burst>.003){
+  ctx.save();ctx.translate(x,y);ctx.rotate(out((t-.6)/3)*.24);
+  for(let i=0;i<28;i++){ctx.rotate(tau/28);ctx.fillStyle=palette[i%5];ctx.globalAlpha=burst*(.09+.025*(i%4));ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(unit,.018*unit);ctx.lineTo(unit,.08*unit);ctx.fill()}
+  ctx.restore();
+  for(let i=0;i<64;i++){const a=i*2.39996,s=out((t-.6)/(1.1+i%7*.07)),r=unit*s*(.2+.055*(i%7));ctx.globalAlpha=1-s;star(x+Math.cos(a)*r,y+Math.sin(a)*r+unit*.11*s*s,2+i%5,palette[i%5],a+s)}
+  ctx.globalAlpha=1;
+ }
+ const core=unit*(.094-.038*charge+.092*burst);
+ ctx.save();ctx.translate(x,y);ctx.rotate(-Math.PI/4);ctx.strokeStyle='#dab479';ctx.globalAlpha=.45;ctx.strokeRect(-core*.77,-core*.77,core*1.54,core*1.54);ctx.restore();
+ star(x,y,core*1.26,'#dc9362',Math.PI/4);star(x,y,core*1.42,'#ffd583');star(x,y,core*.84,'#fff8d5');
+ const box=wallet.getBoundingClientRect(),bounds=main.getBoundingClientRect(),wx=box.left-bounds.left+box.width/2,wy=box.top-bounds.top+box.height/2;
+ if(!quiet)constellation(x,y,unit,t);
+ let landed=0;
+ if(t>=.6&&!quiet){
+ for(let i=0;i<24;i++){
+  const a=i*2.39996,spread=out((t-.6)/.55),r=unit*(.10+.027*(i%6)),sx=x+Math.cos(a)*r*spread,sy=y+Math.sin(a)*r*spread;
+  const u=clamp((t-1.25-i*.038)/.78);
+  if(u===1){landed++;continue}
+  const point=v=>{const k=v*v;return [sx+(wx-sx)*k+Math.sin(Math.PI*v)*(.5-i%2)*unit*.18,sy+(wy-sy)*k-Math.sin(Math.PI*v)*unit*.18]};
+  const [px,py]=point(u),[tx,ty]=point(Math.max(0,u-.09));
+  ctx.strokeStyle=palette[i%5];ctx.globalAlpha=.45;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(px,py);ctx.stroke();ctx.globalAlpha=1;star(px,py,2.5+i%4,palette[i%5],a*u);
+ }}
+ // One final, larger star carries the last two Starshine in a high arc.
+ if(!quiet&&t>=2.27){
+  const u=clamp((t-3.04)/.8),g=out((t-2.27)/.52);
+  const pos=v=>[x+(wx-x)*v*v,y+(wy-y)*v- Math.sin(Math.PI*v)*unit*.21];
+  if(u<1){for(let j=8;j>=0;j--){const [px,py]=pos(Math.max(0,u-j*.018));ctx.globalAlpha=j===0?1:(1-j/9)*.18;star(px,py,unit*(.023+.058*g)*(1-j*.08),j===0?'#fff4c7':'#ffbe68',u*.8)}ctx.globalAlpha=1}
+  else landed++;
+  victoryRing(wx,wy,unit,t);
+ }
+ if(start!==null){
+ const revealed=quiet||t>=.6;
+ title.textContent=revealed?'+50 starshine':'pocket of starshine';detail.textContent=revealed?'thank you':'50 starshine';
+ title.style.color=revealed?'#ffe4a1':'';
+ title.style.transform=quiet?'none':'scale('+(1+.20*burst+.072*Math.sin(Math.PI*clamp((t-3.84)/.65)))+')';
+ article.style.opacity=quiet?'1':String(t<.6?1-charge:out((t-.6)/.22));
+ article.style.transform=quiet?'none':'translateY('+((1-out((t-.6)/.4))*8*(revealed?1:0))+'px)';
+ wallet.textContent='✦ '+(quiet?70:20+landed*2);
+ wallet.style.transform='scale('+(quiet?1:1+.12*Math.sin(Math.PI*clamp((t-3.84)/.55)))+')';
+ if(quiet||t>=5.18){complete=true;button.disabled=false;button.textContent='replay purchase';}
+ }
+ if(start!==null&&!complete)raf=requestAnimationFrame(draw);
+}
+button.onclick=()=>{cancelAnimationFrame(raf);complete=false;button.disabled=true;start=performance.now();if(window.AudioContext){audio??=new AudioContext();audio.resume().then(score).catch(()=>{})}draw(start)};
+new ResizeObserver(()=>{cancelAnimationFrame(raf);draw(performance.now())}).observe(main);
+</script></html>

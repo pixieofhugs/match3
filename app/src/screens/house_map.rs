@@ -19,9 +19,14 @@ pub const MAP: [Spot; 4] = [("garden", 118.0, 630.0, 1.35), ("barn", 275.0, 470.
 /// The cart's spot name.
 pub const MOTH: &str = "moth tailor";
 /// The House's rooms: research in the attic (#577), the wardrobe (#851) and the record player (#852) upstairs, the
-/// kitchen downstairs.
-pub const HOUSE: [Spot; 4] =
-    [("research", 195.0, 206.0, 0.6), ("wardrobe", 122.0, 382.0, 0.8), ("record player", 268.0, 382.0, 0.8), ("kitchen", 215.0, 588.0, 0.95)];
+/// kitchen and its tea table (#1303, Feed's home) downstairs side by side.
+pub const HOUSE: [Spot; 5] = [
+    ("research", 195.0, 206.0, 0.6),
+    ("wardrobe", 122.0, 382.0, 0.8),
+    ("record player", 268.0, 382.0, 0.8),
+    ("table", 124.0, 588.0, 0.8),
+    ("kitchen", 245.0, 588.0, 0.95),
+];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Which {
@@ -40,6 +45,7 @@ pub fn opens(name: &str) -> Option<Event> {
         "wardrobe" => Some(Event::OpenWardrobe),
         "record player" => Some(Event::OpenRecords),
         "research" => Some(Event::OpenResearch),
+        "table" => Some(Event::OpenFeed),
         _ => None,
     }
 }
@@ -52,6 +58,7 @@ pub fn ready(name: &str, s: &coven_meta::Save) -> bool {
         "kitchen" => Place::Kitchen.ready(s),
         "caves" => Place::Caves.ready(s),
         "barn" => Place::Barn.ready(s),
+        "table" => s.next_step() == coven_meta::next::Step::Feed,
         _ => false,
     }
 }
@@ -87,7 +94,9 @@ fn shown(name: &'static str, s: &coven_meta::Save) -> bool {
     if name == MOTH {
         return !s.ladder || s.starshine > 0 || s.shop.bought(); // the cart comes once she has starshine to spend
     }
-    !s.ladder || (awake(name, s) && opens(name).is_some())
+    // the House wakes at the first harvest with only its table; the rooms upstairs come with the kitchen (#1303)
+    let room = matches!(name, "research" | "wardrobe" | "record player");
+    !s.ladder || (awake(name, s) && opens(name).is_some() && (!room || awake("kitchen", s)))
 }
 
 /// The draw-in's clock: when this page opened, and which page it was.
@@ -151,6 +160,23 @@ pub(crate) fn strokes(name: &str, c: Vec2, s: f32) -> Vec<Vec<Vec2>> {
             let mut v = vec![pot, vec![p(-30.0, -4.0), p(30.0, -4.0)], flame(-12.0), flame(0.0), flame(12.0)];
             v.extend(steam);
             v
+        }
+        // the tea table: a round top on a pedestal, a teapot and a cup with steam
+        "table" => {
+            let mut pot = arc(p(-8.0, 4.0), 12.0 * s, 10.0 * s, PI, 2.0 * PI, 10);
+            pot.insert(0, p(-20.0, 14.0));
+            pot.push(p(4.0, 14.0));
+            let cup = vec![p(14.0, 4.0), p(16.0, 14.0), p(26.0, 14.0), p(28.0, 4.0)];
+            let steam = arc(p(21.0, -6.0), 3.0 * s, 5.0 * s, 0.0, PI, 6);
+            vec![
+                vec![p(-40.0, 14.0), p(40.0, 14.0)],
+                vec![p(-34.0, 14.0), p(-34.0, 20.0), p(34.0, 20.0), p(34.0, 14.0)],
+                vec![p(0.0, 20.0), p(0.0, 32.0)],
+                vec![p(-18.0, 34.0), p(-8.0, 32.0), p(8.0, 32.0), p(18.0, 34.0)],
+                pot,
+                cup,
+                steam,
+            ]
         }
         // research: three test tubes in a rack
         "research" => {
@@ -222,6 +248,7 @@ pub(crate) fn colour(name: &str) -> Color {
         "kitchen" => Gem::AMBER,
         "research" => Gem::SKY,
         "wardrobe" | "record player" => Gem::SKY,
+        "table" => Gem::ROSE,
         "moth tailor" => Gem::ROSE,
         _ => Gem::VIOLET,
     }]
@@ -249,6 +276,8 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
             d => format!("{} lanterns dark", d.len()),
         },
         "caves" if nook_fillable(s) => "a nook is empty".into(),
+        "table" if lit => "snack time".into(),
+        "table" => "tea time".into(),
         "research" => match s.research.tubes.iter().filter(|t| t.study.is_some()).map(|t| coven_meta::research::STUDY_MIN - t.done_min).min() {
             Some(n) => format!("studying · {n} min to go"),
             None => "all quiet".into(),
@@ -552,7 +581,7 @@ mod tests {
             }
         }
         assert_eq!(opens("garden"), Some(Event::OpenGarden), "the garden is on the Map");
-        for (room, ev) in [("wardrobe", Event::OpenWardrobe), ("record player", Event::OpenRecords), ("research", Event::OpenResearch)] {
+        for (room, ev) in [("table", Event::OpenFeed), ("wardrobe", Event::OpenWardrobe), ("record player", Event::OpenRecords), ("research", Event::OpenResearch)] {
             assert!(HOUSE.iter().any(|s| s.0 == room), "the {room} is a room in the House");
             assert_eq!(opens(room), Some(ev), "the {room} is awake (#851, #852)");
         }
@@ -563,11 +592,13 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut s = coven_meta::Save::fresh();
         let seen = |s: &coven_meta::Save| MAP.iter().chain(&HOUSE).filter(|sp| shown(sp.0, s)).map(|sp| sp.0).collect::<Vec<_>>();
-        assert_eq!(seen(&s), ["garden", "research", "wardrobe", "record player"], "no barn, caves or kitchen");
+        assert_eq!(seen(&s), ["garden", "table"], "no barn, caves, kitchen or the rooms upstairs");
+        s.progress.xp = coven_meta::xp::xp_for(2);
+        assert_eq!(seen(&s), ["garden", "research", "wardrobe", "record player", "table", "kitchen"], "the kitchen brings the upstairs rooms (#1303)");
         s.progress.xp = coven_meta::xp::xp_for(coven_meta::caves::wakes());
         assert!(!seen(&s).contains(&"caves"), "moon 4 alone leaves the caves asleep");
         s.satchel.unlocked[0] = true;
-        assert_eq!(seen(&s), ["garden", "barn", "caves", "research", "wardrobe", "record player", "kitchen"]);
+        assert_eq!(seen(&s), ["garden", "barn", "caves", "research", "wardrobe", "record player", "table", "kitchen"]);
         s.credit_starshine(1);
         assert!(seen(&s).contains(&MOTH), "the moth tailor's cart comes once she has starshine (#913)");
         assert_eq!(opens(MOTH), Some(Event::OpenMoth), "his cart is on the Map, not Main");

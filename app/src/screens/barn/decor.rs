@@ -5,34 +5,35 @@ use super::*;
 use crate::ui::light;
 use coven_meta::barn::{Decor, Lack, DECOR_PRICE};
 
-/// The back of the stall: the wall paint's wash, the bunting along the beams, the rug on the floor, the lantern's rose glow.
-pub(super) fn draw_back(jw: &Jewels, pts: &[Vec2], r: Rect, owned: &[bool; 4], m: f32, now: f32) {
+/// The back of one stall (`foot` its floor, `lc` its lantern, `u` its scale): the wall paint's wash, the bunting along its
+/// top, the rug on the floor, the lantern's rose glow.
+pub(super) fn draw_back(jw: &Jewels, foot: Vec2, lc: Vec2, u: f32, owned: &[bool; 4], now: f32) {
     if owned[Decor::Paint as usize] {
-        place::hero_fill(r, pts, |_| fade(PINK, 0.2));
+        let wall = Rect::new(foot.x - 54.0 * u, lc.y - 50.0 * u, 108.0 * u, foot.y - lc.y + 54.0 * u);
+        rrect_fill(wall, 14.0 * u, |_| fade(PINK, 0.2));
     }
     if owned[Decor::Bunting as usize] {
-        let y = r.y + r.w * 0.5;
-        let swag = |u: f32| vec2(r.x + 16.0 * m + (r.w - 32.0 * m) * u, y + (u * 2.0 - 1.0).powi(2).mul_add(-26.0 * m, 26.0 * m));
+        let y = lc.y - 44.0 * u;
+        let swag = |t: f32| vec2(foot.x - 50.0 * u + 100.0 * u * t, y + (t * 2.0 - 1.0).powi(2).mul_add(-10.0 * u, 10.0 * u));
         for i in 0..14 {
-            light::line(swag(i as f32 / 14.0), swag((i + 1) as f32 / 14.0), 1.6 * m, SILVER_DEEP);
+            light::line(swag(i as f32 / 14.0), swag((i + 1) as f32 / 14.0), 1.4 * u, SILVER_DEEP);
         }
         for i in 0..7 {
             let p = swag((i as f32 + 0.5) / 7.0);
-            let sway = (now * 1.3 + i as f32).sin() * 1.5 * m;
-            draw_triangle(p + vec2(-9.0 * m, 0.0), p + vec2(9.0 * m, 0.0), p + vec2(sway, 20.0 * m), crate::jewel::GEMS[i % 6]);
+            let sway = (now * 1.3 + i as f32).sin() * 1.0 * u;
+            draw_triangle(p + vec2(-5.0 * u, 0.0), p + vec2(5.0 * u, 0.0), p + vec2(sway, 11.0 * u), crate::jewel::GEMS[i % 6]);
         }
     }
     if owned[Decor::Rug as usize] {
-        let c = vec2(r.center().x, r.bottom() - 30.0 * m);
-        draw_ellipse(c.x, c.y, 112.0 * m, 20.0 * m, 0.0, PINK);
-        draw_ellipse(c.x, c.y, 100.0 * m, 15.0 * m, 0.0, fade(DIM_VIOLET, 0.85));
+        let c = foot + vec2(0.0, 8.0 * u);
+        draw_ellipse(c.x, c.y, 56.0 * u, 11.0 * u, 0.0, PINK);
+        draw_ellipse(c.x, c.y, 50.0 * u, 8.0 * u, 0.0, fade(DIM_VIOLET, 0.85));
         for i in 0..5 {
-            light::dot(vec2(c.x + (i as f32 - 2.0) * 36.0 * m, c.y), 3.0 * m, STAR_GOLD);
+            light::dot(vec2(c.x + (i as f32 - 2.0) * 18.0 * u, c.y), 2.0 * u, STAR_GOLD);
         }
     }
     if owned[Decor::Lantern as usize] {
-        let lc = vec2(r.center().x, r.y + 92.0 * m);
-        jw.glow(lc, (62.0 + 4.0 * (now * 2.0).sin()) * m, fade(PINK, 0.5));
+        jw.glow(lc, (50.0 + 4.0 * (now * 2.0).sin()) * u, fade(PINK, 0.5));
     }
 }
 
@@ -62,7 +63,7 @@ fn picture(d: Decor, c: Vec2, s: f32) {
     }
 }
 
-/// The tray, with the starshine chip: swish a decor up into the stall to buy it for `a`. True while it is up.
+/// The tray, with the starshine chip: swish a decor up into the stall to buy it for `a`.
 pub(super) fn tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, a: Animal) {
     let m = k.m;
     control::starshine_chip(jw, k.p(195.0, 86.0), m, save.starshine, 0.0, 1.0);

@@ -4,9 +4,9 @@
 //! board border's. A guard test (`app/tests/icons_only_in_kit.rs`) keeps hand-drawn shapes from growing elsewhere.
 use crate::jewel::{draw_circle, draw_circle_lines, sparkle, Jewels, GEMS, LIGHT, SHAPES};
 use macroquad::prelude::*;
-use crate::stage::{draw_ellipse, draw_line, draw_rectangle, draw_triangle};
+use crate::stage::{draw_mesh, draw_line, draw_rectangle, draw_triangle};
 use crate::ui::text::{text, Drop, Style};
-use crate::ui::theme::{fade, mix, ART_OUTLINE, CREAM, CREAM_GLOW, CREAM_PALE, GLOW_LAVENDER, LAMP, NIGHT_DISC, SHARD_FACET, SHARD_RIM, SILVER};
+use crate::ui::theme::{fade, mana_glass, mix, ART_OUTLINE, CREAM, CREAM_GLOW, CREAM_PALE, GLOW_LAVENDER, LAMP, NIGHT_DISC, SHARD_FACET, SHARD_RIM, SILVER};
 pub use coven_meta::body_charm::Glyph;
 use std::f32::consts::TAU;
 
@@ -239,6 +239,7 @@ fn glyph(i: Icon) -> (Vec<(Path, f32)>, Vec<Path>) {
 
 /// A sigil centred on `c`, `size` px across (the page's 60-unit box), its glyph in `tint`.
 fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
+    if size <= 0.0 { return; }
     let jw = Jewels::new();
     let k = size / 60.0;
     let at = |(x, y): (f32, f32)| c + vec2(x, y) * k;
@@ -254,21 +255,42 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
         }
     };
 
-    // the soft glow, then the body: a radial gradient from a light tint at the top-left out to the full colour
+    // The broad face under the glyph is night glass. The cut edges return the gem's colour to the rim.
     jw.glow(c, r * 1.45 * k, col.with_alpha(0.7));
-    let focal = (-0.2 * r, -0.3 * r);
-    let grad = |t: f32| {
-        if t < 0.45 { mix(light, col, t / 0.45) } else { mix(col, mix(col, ART_OUTLINE, 0.25), (t - 0.45) / 0.55) }
-    };
-    const LAYERS: usize = 14;
-    for j in 0..LAYERS {
-        let s = 1.0 - j as f32 / LAYERS as f32;
-        let layer: Vec<Vec2> = pts.iter().map(|&(x, y)| at((focal.0 + (x - focal.0) * s, focal.1 + (y - focal.1) * s))).collect();
-        fan(&layer, at(focal), grad(s * 0.75));
-    }
-
-    // the dark outline with a thin white rim inside it (round joins)
     let ring: Vec<Vec2> = pts.iter().map(|&p| at(p)).collect();
+    let radius = r * k;
+    let moonward = vec2(-0.6, -0.8);
+    let table = |p: Vec2| c + (p - c) * 0.81 + moonward * (0.035 * radius);
+    let face = |p: Vec2| {
+        let pos = (p - c) / radius;
+        let lip = (0.5 + 0.5 * pos.dot(moonward)).clamp(0.0, 1.0);
+        mana_glass(g, 0.19 + 0.33 * lip, 0.32 * lip.powi(5))
+    };
+    let vertex = |p: Vec2, color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, color);
+    let mut vertices = Vec::with_capacity(5 * n + 1);
+    let mut indices = Vec::with_capacity(9 * n);
+    for i in 0..n {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        let (ia, ib) = (table(a), table(b));
+        let normal = ((a + b) * 0.5 - c).normalize_or_zero();
+        let lit = (0.5 + 0.5 * normal.dot(moonward)).powi(2);
+        let outer = mana_glass(g, 0.62, 0.12 + 0.58 * lit);
+        let inner = mana_glass(g, 0.25 + 0.48 * lit, 0.16 * lit);
+        let j = vertices.len() as u16;
+        vertices.extend([vertex(a, outer), vertex(b, outer), vertex(ib, inner), vertex(ia, inner)]);
+        indices.extend([j, j + 1, j + 2, j, j + 2, j + 3]);
+    }
+    let centre = vertices.len() as u16;
+    let reflection = c + moonward * (0.34 * radius);
+    vertices.push(vertex(reflection, mana_glass(g, 0.60, 0.14)));
+    for (i, &p) in ring.iter().enumerate() {
+        let q = table(p);
+        vertices.push(vertex(q, face(q)));
+        indices.extend([centre, centre + 1 + i as u16, centre + 1 + ((i + 1) % n) as u16]);
+    }
+    draw_mesh(&Mesh { vertices, indices, texture: None });
+
+    // A mana-coloured rim and a narrow silver core, as on the spell plate.
     let stroke = |poly: &[Vec2], w: f32, colr: Color, closed: bool| {
         let segs = if closed { poly.len() } else { poly.len() - 1 };
         for i in 0..segs {
@@ -279,8 +301,8 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
             draw_circle(p.x, p.y, w / 2.0, colr);
         }
     };
-    stroke(&ring, 4.0 * k, ART_OUTLINE, true);
-    stroke(&ring, 1.6 * k, WHITE.with_alpha(0.9), true);
+    stroke(&ring, 2.8 * k, mix(col, light, 0.60), true);
+    stroke(&ring, 0.95 * k, mix(light, WHITE, 0.72), true);
 
     // the glyph, bold white over a faint dark drop shadow
     let (lines, fills) = glyph(icon);
@@ -300,11 +322,11 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
     if sides == 0 {
         for a in 0..4 {
             let a = a as f32 * TAU / 4.0;
-            sparkle(at((r * a.cos(), r * a.sin())), 4.0 * k, 0.0, WHITE);
+            crate::jewel::sparkle_keep(at((r * a.cos(), r * a.sin())), 4.0 * k, 0.0, WHITE);
         }
     } else {
         for (i, &p) in pts.iter().enumerate() {
-            sparkle(at(p), 4.2 * k, 0.0, WHITE);
+            crate::jewel::sparkle_keep(at(p), 4.2 * k, 0.0, WHITE);
             if n <= 4 {
                 let q = pts[(i + 1) % n];
                 let m = at(((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0));
@@ -312,10 +334,6 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
             }
         }
     }
-    // the shine, top-left
-    let sh = Vec2::from_angle(-25f32.to_radians()).rotate(vec2(-6.0, -9.0));
-    let sp = at((sh.x, sh.y));
-    draw_ellipse(sp.x, sp.y, 6.0 * k, 3.0 * k, -25.0, WHITE.with_alpha(0.35));
 }
 
 /// The kit tick, written heel first at constant speed along its two strokes.

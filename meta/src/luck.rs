@@ -100,7 +100,12 @@ impl Luck {
 
     /// Golden produce (an egg, cream, honey or wool) as the Barn makes it.
     pub fn roll_golden(&mut self, roll: u64) -> bool {
-        let b = self.boost(SUN);
+        self.roll_golden_loved(roll, false)
+    }
+
+    /// `roll_golden` for an animal she petted today (#1250): it rolls at least at `ATTUNE_BOOST`, never stacked on an attuned focus.
+    pub fn roll_golden_loved(&mut self, roll: u64, loved: bool) -> bool {
+        let b = self.boost(SUN).max(if loved { ATTUNE_BOOST } else { 1 });
         hit(&mut self.since_golden, GOLDEN_PITY, GOLDEN_ODDS, roll, b)
     }
 
@@ -200,16 +205,18 @@ impl Save {
 pub fn odds_lines(attuned: Option<u8>) -> Vec<String> {
     let l = Luck { attuned, ..Default::default() };
     let one_in = |odds: u64, gem: u8| odds as f64 / l.boost(gem) as f64;
+    // handmade pays what rare does (energy.rs `gifted`) until #445, so the sheet folds it in
     let [one, two, rare, handmade] = shares(l.boost(ROSE)).map(|x| x / 10);
+    let rare = rare + handmade;
     vec![
         "what luck can bring".into(),
         format!("golden eggs, cream, honey and wool: about 1 in {}", one_in(GOLDEN_ODDS, SUN)),
         format!("a perfect dish: about 1 in {}", one_in(PERFECT_ODDS, AMBER)),
-        format!("{one}% of gifts are one charm, {two}% two, {rare}% a grown crystal (two charms if the caves are full), {handmade}% something {{they}} made"),
+        format!("{one}% of gifts are one charm, {two}% two, {rare}% a grown crystal (two charms if the caves are full)"),
         format!("a shimmer animal arriving: about 1 in {ANIMAL_ODDS}"),
         format!("a shimmer bloom: about 1 in {}", one_in(crate::bloom::SHIMMER_ODDS, GREEN)),
         format!("a shimmer crystal: about 1 in {}", one_in(crate::bloom::SHIMMER_ODDS, PURPLE)),
-        format!("something {{they}} made always comes within {HARD_PITY} gifts"),
+        format!("a grown crystal always comes within {HARD_PITY} gifts"),
     ]
 }
 
@@ -302,7 +309,7 @@ mod tests {
         let mut s = Save::new();
         s.rewards.rng = 3;
         s.luck.since_perfect = PERFECT_PITY;
-        s.kitchen.burners[0] = crate::kitchen::Burner { dish: Some(Dish::FruitCup), done_min: Dish::FruitCup.minutes() };
+        s.kitchen.burners[0] = crate::kitchen::Burner { dish: Some(Dish::FruitCup), done_min: Dish::FruitCup.minutes(), ..Default::default() };
         assert_eq!(s.collect_dish(0), Some((Dish::FruitCup, true)), "pity makes it perfect");
         assert_eq!(s.collect_dish(0), None);
         assert_eq!(s.luck.perfect_held, 1);
@@ -400,7 +407,7 @@ mod tests {
     #[test]
     fn the_odds_sheet_shows_the_attuned_odds() {
         let sheet = |g| odds_lines(g).join("\n");
-        assert!(sheet(Some(ROSE)).contains("40% of gifts are one charm, 44% two, 14% a grown crystal (two charms if the caves are full), 2% something {they} made"));
+        assert!(sheet(Some(ROSE)).contains("40% of gifts are one charm, 44% two, 16% a grown crystal (two charms if the caves are full)"));
         assert!(sheet(Some(AMBER)).contains("a perfect dish: about 1 in 6\n"));
         assert!(sheet(Some(SUN)).contains("about 1 in 12.5"));
         assert!(sheet(Some(GREEN)).contains("a shimmer bloom: about 1 in 15"));
@@ -417,7 +424,7 @@ mod tests {
     fn the_sheet_is_lowercase_and_reads_the_gift_odds() {
         let lines = odds_lines(None);
         assert!(lines.iter().all(|l| *l == l.to_lowercase()));
-        assert!(lines.concat().contains("70% of gifts are one charm, 22% two, 7% a grown crystal (two charms if the caves are full), 1% something {they} made"));
+        assert!(lines.concat().contains("70% of gifts are one charm, 22% two, 8% a grown crystal (two charms if the caves are full)"));
     }
 
     #[test]

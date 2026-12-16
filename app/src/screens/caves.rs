@@ -16,7 +16,7 @@ use coven_meta::Save;
 use super::sweep::{self, Sweep};
 
 const VIOLET: usize = PURPLE as usize;
-/// The magic moment's clock: a crystal's moment starts `CHOOSE` seconds in (the bench is its only use); it ends at `MAGIC_END`.
+/// The magic moment's clock: a crystal's moment starts `CHOOSE` seconds in (the bench, or a melt into starshine); it ends at `MAGIC_END`.
 const CHOOSE: f32 = 1.3;
 const MAGIC_END: f32 = 4.0;
 /// The charm bench the magic moment pours into: its label and where it sits on the mock.
@@ -24,7 +24,7 @@ const USES: &str = "charm bench";
 const USE_AT: (f32, f32) = (278.0, 230.0);
 
 /// A melt into starshine in progress (#444): (when it began, starshine paid, balance before). It outlives the crystal's
-/// moment by `CHIP_HOLD` seconds, the time the chip stays up.
+/// moment until `CHIP_OUT`, the time the chip stays up.
 static MELT: Local<Option<(f64, u32, u32)>> = Local::new(None);
 /// The melt moment's clock (seconds in, counting `CHOOSE`): the forge rises, the pour starts at 60% of the crystal's
 /// moment, the last shard lands `LAND` later, and the chip leaves at `CHIP_OUT`.
@@ -136,10 +136,16 @@ fn todo(save: &Save, i: usize) -> Option<&'static str> {
         (None, _) if c.sleeps_till(i, save.progress.level(), &save.satchel.unlocked).is_some() => None,
         (None, _) if i < CRYSTAL_NOOKS => Some("grow a crystal"),
         (None, _) => Some("plant a mushroom"),
+        (Some(Bud::Crystal(_)), Some(0)) if caves::satchel_full(&save.satchel) => None, // the bench rests; melting is the only job left
         (Some(Bud::Crystal(_)), Some(0)) => Some("use its magic"),
         (_, Some(0)) => Some(PICK_IT),
         _ => None, // growing: the rush is a sweep along the picker row (#688), not a plate
     }
+}
+
+/// Whether nook `i` offers the "melt it" plate: any grown crystal, even when `todo` has no job for it.
+fn melts(save: &Save, i: usize) -> bool {
+    matches!(save.caves.nooks[i].bud, Some(Bud::Crystal(_))) && save.caves.ready(i)
 }
 
 /// The magic moment running, as (seconds in, its nook, the crystal, the charm it made).
@@ -165,7 +171,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let pick = moving.map_or(PICK.get(), |(_, i, ..)| i);
     // a first pick's recipe reveal (#866) waits for the moment, the sweep and the crops' landing, then holds the screen till a tap
     let revealing = super::recipe_reveal::showing() && moving.is_none() && !SWEEPING.get() && CROPS.with_borrow(Vec::is_empty);
-    let idle = moving.is_none() && !revealing;
+    let idle = moving.is_none() && !revealing && melt_t().is_none();
     let mut ev = None;
     let level = save.progress.level();
     if FRESH.take() {
@@ -274,11 +280,13 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
         place::ghost(jw, &spots, e, m, now); // teaches the sweep, the way to pick by finger (#768)
     }
     // "pick it" is the hero tap and the sweep, never a plate (#768)
-    if let (true, Some(label)) = (idle, todo(save, pick).filter(|&l| l != PICK_IT)) {
-        // a grown crystal has two uses: set into a charm, or melt into starshine (#444)
-        let crystal = matches!(save.caves.nooks[pick].bud, Some(Bud::Crystal(_))) && save.caves.ready(pick);
-        if place::plate_at(jw, &k, label, VIOLET, e, 20.0, if crystal { 150.0 } else { 252.0 }, State::Normal) {
-            act(save, store, pick);
+    if idle {
+        // a grown crystal has two uses: set into a charm, or melt into starshine (#444); a full satchel leaves only the melt
+        let crystal = melts(save, pick);
+        if let Some(label) = todo(save, pick).filter(|&l| l != PICK_IT) {
+            if place::plate_at(jw, &k, label, VIOLET, e, 20.0, if crystal { 150.0 } else { 252.0 }, State::Normal) {
+                act(save, store, pick);
+            }
         }
         if crystal && place::plate_at(jw, &k, "melt it", VIOLET, e, 178.0, 94.0, State::Normal) {
             melt(save, store, pick);
@@ -381,10 +389,16 @@ fn sweep_nooks(save: &mut Save, store: &Store, shelf: &parts::Shelf, idle: bool)
         if let Some(hit) = sweep_one(save, i) {
             crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
             // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
-            sfx::play(["pop-1", "pop-2"][POPS.with_borrow(Vec::len).min(1)]);
+            let pop = ["pop-1", "pop-2"][POPS.with_borrow(Vec::len).min(1)];
             POPS.with_borrow_mut(|p| p.push((get_time(), i)));
             if let Hit::Picked(s) = hit {
-                CROPS.with_borrow_mut(|v| PickedCrop::record(v, Bud::Plant(s), vec2(shelf.x(i), Mock::new().p(0.0, 648.0).y), 32.0));
+                // a picked crop plays its pop as it lifts, 0.08 s apart down the sweep
+                CROPS.with_borrow_mut(|v| {
+                    PickedCrop::record(v, Bud::Plant(s), vec2(shelf.x(i), Mock::new().p(0.0, 648.0).y), 32.0);
+                    PickedCrop::pop_last(v, pop);
+                });
+            } else {
+                sfx::play(pop);
             }
             let (word, rushed, set) = marks(&hit);
             RUSHED.set(RUSHED.get() + rushed);
@@ -444,9 +458,14 @@ fn melt(save: &mut Save, store: &Store, i: usize) {
 }
 
 /// The balance the chip shows `t` seconds into a melt: the old one until shards land, then a share of `paid` per shard.
-fn chip_count(t: f32, old: u32, paid: u32, flying: bool) -> u32 {
-    let landed = if flying { (0..SHARDS).filter(|&j| t >= POUR_AT + 0.12 * j as f32 + 0.8).count() as u32 } else { u32::from(t >= POUR_AT) * SHARDS as u32 };
+fn chip_count(t: f32, old: u32, paid: u32) -> u32 {
+    let landed = (0..SHARDS).filter(|&j| t >= POUR_AT + 0.12 * j as f32 + 0.8).count() as u32;
     old + paid * landed / SHARDS as u32
+}
+
+/// Why the bench refuses crystal `c`: no unlocked charm for it comes before a full satchel.
+fn refusal(save: &Save, c: Crystal) -> &'static str {
+    if caves::charm_for(c, &save.satchel.unlocked).is_none() { "no_charm" } else { "satchel_full" }
 }
 
 /// The plate (or a tap on the hero) on nook `i`: grow or plant it, set its magic into the bench, or pick it.
@@ -475,13 +494,14 @@ fn act(save: &mut Save, store: &Store, i: usize) {
                 store.write(save);
                 MOMENT.set(Some((get_time(), i, c, k)));
             }
-            None if caves::satchel_full(&save.satchel) => {
-                crate::log::log("plate_refused", "reason=satchel_full");
-                why_not(&format!("satchel full \u{b7} use a charm or melt it to {STARSHINE_NAME} \u{2728}"));
-            }
             None => {
-                crate::log::log("plate_refused", "reason=no_charm");
-                why_not(&format!("the charm bench is napping till level {} \u{2728}", caves::charms_wake()));
+                let reason = refusal(save, c);
+                crate::log::log("plate_refused", &format!("reason={reason}"));
+                if reason == "no_charm" {
+                    why_not(&format!("the charm bench is napping till level {} \u{2728}", caves::charms_wake()));
+                } else {
+                    why_not(&format!("satchel full \u{b7} use a charm or melt it to {STARSHINE_NAME} \u{2728}"));
+                }
             }
         },
         (Some(Bud::Plant(_)), true) => pick_mushroom(save, store, i, Mock::new().p(195.0, 360.0), 160.0),
@@ -494,8 +514,10 @@ fn pick_mushroom(save: &mut Save, store: &Store, i: usize, from: Vec2, height: f
     if let Some(s) = save.caves.pick(i, &mut save.garden) {
         super::garden::teach(save, Bud::Plant(s));
         store.write(save);
-        CROPS.with_borrow_mut(|v| PickedCrop::record(v, Bud::Plant(s), from, height));
-        sfx::play("pop-1");
+        CROPS.with_borrow_mut(|v| {
+            PickedCrop::record(v, Bud::Plant(s), from, height);
+            PickedCrop::pop_last(v, "pop-1"); // plays as it lifts, like the sweep (#1265)
+        });
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
     }
 }
@@ -771,12 +793,12 @@ fn melt_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, paid: u32, old: u32, now:
     let c = chip - vec2(0.0, if calm { 0.0 } else { (1.0 - ease((t - 1.3) / 0.4)) * 14.0 * m });
     let land_end = if calm { POUR_AT + 0.6 } else { LAND };
     let glow = (1.0 - ((t - land_end - 0.25) / 0.5).abs()).max(0.0);
-    let shown = if calm { old + (paid as f32 * ease((t - POUR_AT) / 0.6)) as u32 } else { chip_count(t, old, paid, true) };
+    let shown = if calm { old + (paid as f32 * ease((t - POUR_AT) / 0.6)) as u32 } else { chip_count(t, old, paid) };
     let shown = if t >= land_end { old + paid } else { shown };
     if a > 0.0 {
         control::starshine_chip(jw, c, m, shown, glow, a);
     }
-    if t > 4.1 && !calm {
+    if t > LAND && !calm {
         return; // the forge and shards are done; only the chip and its "+N" linger
     }
     let up = pop(t, 1.3, 0.4) * (1.0 - ease((t - 3.8) / 0.3));
@@ -801,7 +823,7 @@ fn melt_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, paid: u32, old: u32, now:
         for j in 0..4 {
             let dir = Vec2::from_angle(j as f32 * TAU / 4.0 + 0.7);
             let q = forge + dir * 34.0 * m * ease(pu) + vec2(0.0, 36.0 * m * pu * pu);
-            icon::shard(q, 8.0 * m, false, 1.0 - pu * pu);
+            icon::shard(q, 4.5 * m, false, 1.0 - pu * pu);
         }
     }
     if !calm {
@@ -818,7 +840,7 @@ fn melt_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, paid: u32, old: u32, now:
                     jw.glow(q, (5.0 - back as f32 * 0.9) * m, fade(SHARD_FACET, 0.5 / back as f32));
                 }
             }
-            icon::shard(at(u), 15.0 * m, false, 1.0);
+            icon::shard(at(u), 8.0 * m, false, 1.0);
         }
     }
     // "+N" in lamp gold rises beside the forge
@@ -836,12 +858,22 @@ mod tests {
     use coven_meta::garden::Species;
 
     #[test]
+    fn a_full_satchel_with_no_charm_for_the_crystal_says_no_charm() {
+        let _serial = crate::ui::local::serial();
+        let mut s = Save::new();
+        s.satchel.uses = [caves::BENCH_CAP; coven_meta::satchel::ITEMS];
+        assert!(caves::satchel_full(&s.satchel));
+        assert_eq!(refusal(&s, Crystal::Ruby), "no_charm", "#1244: the napping bench comes first");
+        s.satchel.unlock(u32::MAX);
+        assert_eq!(refusal(&s, Crystal::Ruby), "satchel_full");
+    }
+
+    #[test]
     fn the_chip_counts_up_as_shards_land_and_settles_on_the_new_balance() {
         let _serial = crate::ui::local::serial();
-        let counts: Vec<u32> = (0..60).map(|i| chip_count(i as f32 * 0.1, 340, 30, true)).collect();
+        let counts: Vec<u32> = (0..60).map(|i| chip_count(i as f32 * 0.1, 340, 30)).collect();
         assert_eq!((counts[0], counts[59]), (340, 370));
         assert!(counts.windows(2).all(|w| w[0] <= w[1]) && counts.contains(&352), "it climbs shard by shard");
-        assert_eq!((chip_count(1.0, 340, 30, false), chip_count(3.0, 340, 30, false)), (340, 370), "reduced motion: just the count");
     }
 
     #[test]
@@ -863,6 +895,8 @@ mod tests {
         s.satchel.uses[0] = caves::BENCH_CAP;
         assert_eq!(plaque_text(&s, 0).1, format!("satchel full \u{b7} melt it to {STARSHINE_NAME}"));
         assert!(!starts_sweep(&s, 0), "the full bench takes nothing");
+        assert_eq!(todo(&s, 0), None, "no plate for an action the full bench refuses");
+        assert!(melts(&s, 0), "a full satchel still offers the melt");
         s.satchel.uses[0] = 0;
         assert_eq!(plaque_text(&s, 3).1, format!("{} focused min to grow again", caves::MUSHROOM_MIN - 5));
         assert_eq!(todo(&s, 3), None, "no violet to help");

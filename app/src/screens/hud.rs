@@ -206,7 +206,7 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     // the mana pouch (#1247): six small orbs under the level label that fill and pulse as each colour's dust lands
     for c in 0..6 {
         let (p, r) = (hud + pouch_orb(c) * m, POUCH_R * m);
-        let fill = (pl.pouch[c] as f32 / (8 * jewel::MOTES_PER_GEM) as f32).min(1.0);
+        let fill = (pl.landed.mana()[c] as f32 / 3.0).min(1.0); // ticks as each wave pops, not at the swipe
         let pulse = pl.pouch_pulse[c];
         if pulse > 0.0 {
             jw.glow(p, r * (2.2 + pulse), fade(GEMS[c], 0.7 * pulse));
@@ -377,6 +377,11 @@ mod tests {
         pl.arrived_motes[0] += 1;
         assert!(goal_arrived(&pl, 0, goal, 0, 12));
         assert!(!goal_arrived(&pl, 1, GoalIcon::Gem(4), 9, 12));
+        // the finale's last cascade: motes short and a queue still running, the goal counts as arrived only while `fin` is up
+        pl.arrived_motes[0] = 0;
+        assert!(!goal_arrived(&pl, 0, goal, 0, 12));
+        pl.fin = Some(crate::Finale::new(&pl.game));
+        assert!(goal_arrived(&pl, 0, goal, 0, 12));
         pl.goal_finished_at = vec![Some(2.0), None];
         assert!(finishing_goal(&pl, 2.1));
         assert!(!finishing_goal(&pl, 2.5));

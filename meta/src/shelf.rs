@@ -1,0 +1,363 @@
+//! The charms shelf (#1302): one shared list of items. Any item can be a body charm or the session's focus task, so
+//! charms and tasks are the same thing. Also the per-item history: every session and every ticked charm, forever.
+use crate::body_charm::{BodyCharm, BodyCharms, Glyph};
+use crate::bonus::day;
+use serde::{Deserialize, Serialize};
+
+/// The most items the shelf holds.
+pub const CAP: usize = 16;
+/// How many days "recent" looks back, today included.
+pub const WEEK: u64 = 7;
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Item {
+    /// Stable across renames; history refers to it.
+    pub id: u32,
+    pub name: String,
+    pub glyph: Glyph,
+    /// Its mana colour, a gem index; what a paid tap gives.
+    pub gem: u8,
+    /// A task she does on her feet: the focus skips face-down.
+    pub moving: bool,
+    pub hidden: bool,
+    /// The last focus length used with it as the task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes: Option<u32>,
+    /// A starter item can be renamed and hidden but never deleted.
+    pub starter: bool,
+}
+
+impl Item {
+    /// The body charm this item is when it hangs on the garland.
+    pub fn charm(&self) -> BodyCharm {
+        BodyCharm::new(&self.name, self.glyph, self.gem)
+    }
+}
+
+/// One line of history: a session (its task, or none for "just focus") or a ticked charm (1 minute).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Entry {
+    pub item: Option<u32>,
+    pub min: u32,
+    /// `bonus::day`.
+    pub day: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Shelf {
+    pub items: Vec<Item>,
+    /// The focus task the next session carries; the last pick is remembered. None is "just focus".
+    #[serde(default)]
+    pub task: Option<u32>,
+    #[serde(default)]
+    pub history: Vec<Entry>,
+}
+
+/// The starters, in shelf order: (id, name, glyph, gem, moving). Ids are explicit and never shift: 1 and 3 were water and
+/// breathe, which are ordinary items now (#1317), so old saves keep them; the three new starters took 11-13.
+const STARTERS: [(u32, &str, Glyph, u8, bool); 11] = [
+    (2, "stretch", Glyph::Stretch, 2, false),
+    (4, "walk", Glyph::Steps, 3, false),
+    (5, "tidy", Glyph::Broom, 3, true),
+    (6, "laundry", Glyph::Washer, 4, true),
+    (7, "cook", Glyph::Kettle, 1, true),
+    (8, "read", Glyph::Book, 5, false),
+    (9, "make", Glyph::Yarn, 0, false),
+    (10, "work", Glyph::Pencil, 2, false),
+    (11, "meditate", Glyph::Meditate, 4, false),
+    (12, "study", Glyph::Journal, 0, false),
+    (13, "socialize", Glyph::Phone, 1, false),
+];
+
+fn starter_item(i: usize) -> Item {
+    let (id, name, glyph, gem, moving) = STARTERS[i];
+    Item { id, name: name.into(), glyph, gem, moving, hidden: false, minutes: None, starter: true }
+}
+
+impl Default for Shelf {
+    fn default() -> Shelf {
+        Shelf { items: (0..STARTERS.len()).map(starter_item).collect(), task: None, history: vec![] }
+    }
+}
+
+impl Shelf {
+    /// Brings an old save's shelf to the current starters (#1317): water and breathe (ids 1, 3) stay, history and all, as
+    /// ordinary items, hidden unless they hang on `garland`; each missing starter is added (past the cap), and an item
+    /// sitting on its id moves to a free one. Returns the (old, new) id moves, so the caller can follow a running session's task.
+    pub fn migrate(&mut self, garland: &[BodyCharm]) -> Vec<(u32, u32)> {
+        let mut moved = vec![];
+        for i in self.items.iter_mut().filter(|i| (i.id == 1 || i.id == 3) && i.starter) {
+            i.starter = false;
+            i.hidden |= garland.iter().all(|c| c.name != i.name); // off the task shelf unless she hangs it, still there to unhide
+        }
+        for k in 0..STARTERS.len() {
+            let new = starter_item(k);
+            if self.items.iter().any(|i| i.id == new.id && i.starter) || self.by_name(&new.name).is_some_and(|i| i.id != new.id) {
+                continue; // there already, or her own item has the name (it keeps it)
+            }
+            if self.items.iter().any(|i| i.id == new.id) {
+                let free = self.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+                self.items.iter_mut().filter(|i| i.id == new.id).for_each(|i| i.id = free);
+                self.history.iter_mut().filter(|e| e.item == Some(new.id)).for_each(|e| e.item = Some(free));
+                if self.task == Some(new.id) {
+                    self.task = Some(free);
+                }
+                moved.push((new.id, free));
+            }
+            self.items.push(new);
+        }
+        moved
+    }
+
+    pub fn item(&self, id: u32) -> Option<&Item> {
+        self.items.iter().find(|i| i.id == id)
+    }
+    pub fn by_name(&self, name: &str) -> Option<&Item> {
+        self.items.iter().find(|i| i.name == name)
+    }
+    /// The items she hasn't hidden.
+    pub fn shown(&self) -> impl Iterator<Item = &Item> {
+        self.items.iter().filter(|i| !i.hidden)
+    }
+    fn edit(&mut self, id: u32, f: impl FnOnce(&mut Item)) -> bool {
+        self.items.iter_mut().find(|i| i.id == id).map(f).is_some()
+    }
+
+    /// Adds her own item; false when the shelf is full, the name is empty or taken.
+    pub fn add(&mut self, name: &str, glyph: Glyph, gem: u8, moving: bool) -> bool {
+        self.shown().count() < CAP && self.put(name, glyph, gem, moving, false)
+    }
+    /// `add` without the cap: what absorb uses, so no charm she can tap is ever left off.
+    fn put(&mut self, name: &str, glyph: Glyph, gem: u8, moving: bool, hidden: bool) -> bool {
+        let name = name.trim();
+        let ok = !name.is_empty() && self.by_name(name).is_none();
+        if ok {
+            let id = self.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
+            self.items.push(Item { id, name: name.into(), glyph, gem, moving, hidden, minutes: None, starter: false });
+        }
+        ok
+    }
+    /// False for an empty name, one another item has, or an unknown id.
+    pub fn rename(&mut self, id: u32, name: &str) -> bool {
+        let name = name.trim();
+        let ok = !name.is_empty() && self.items.iter().all(|i| i.id == id || i.name != name);
+        ok && self.edit(id, |i| i.name = name.into())
+    }
+    pub fn set_glyph(&mut self, id: u32, glyph: Glyph) -> bool {
+        self.edit(id, |i| i.glyph = glyph)
+    }
+    pub fn set_moving(&mut self, id: u32, moving: bool) -> bool {
+        self.edit(id, |i| i.moving = moving)
+    }
+    /// Hiding the focus task clears it; showing one is refused when `CAP` are already shown.
+    pub fn set_hidden(&mut self, id: u32, hidden: bool) -> bool {
+        if !hidden && self.item(id).is_some_and(|i| i.hidden) && self.shown().count() >= CAP {
+            return false;
+        }
+        if hidden && self.task == Some(id) {
+            self.task = None;
+        }
+        self.edit(id, |i| i.hidden = hidden)
+    }
+    /// Deletes her own item (its history stays, unlisted); a starter can't go, so false.
+    pub fn remove(&mut self, id: u32) -> bool {
+        let at = self.items.iter().position(|i| i.id == id && !i.starter);
+        if let Some(at) = at {
+            self.items.remove(at);
+            if self.task == Some(id) {
+                self.task = None;
+            }
+        }
+        at.is_some()
+    }
+
+    /// Sets the next session's task (None is "just focus"); false for an item that isn't on the shelf or is hidden.
+    pub fn set_task(&mut self, id: Option<u32>) -> bool {
+        let ok = id.is_none_or(|i| self.shown().any(|s| s.id == i));
+        if ok {
+            self.task = id;
+        }
+        ok
+    }
+    pub fn task(&self) -> Option<&Item> {
+        self.task.and_then(|id| self.item(id))
+    }
+    /// The length to wind to when `id` becomes the task: the last one used with it.
+    pub fn minutes(&self, id: u32) -> Option<u32> {
+        self.item(id).and_then(|i| i.minutes)
+    }
+    pub fn moving(&self, id: u32) -> bool {
+        self.item(id).is_some_and(|i| i.moving)
+    }
+
+    /// A session began on `task` for `min` minutes: it's now that item's remembered length.
+    pub fn began(&mut self, task: Option<u32>, min: u32) {
+        if let Some(t) = task {
+            self.edit(t, |i| i.minutes = Some(min));
+        }
+    }
+    /// Records a settled session: its task and the minutes it paid, on `day`.
+    pub fn record_session(&mut self, task: Option<u32>, min: u32, day: u64) {
+        self.history.push(Entry { item: task, min, day });
+    }
+    /// Records one ticked charm: 1 minute of that item.
+    pub fn record_tick(&mut self, name: &str, day: u64) {
+        if let Some(id) = self.by_name(name.trim()).map(|i| i.id) {
+            self.history.push(Entry { item: Some(id), min: 1, day });
+        }
+    }
+    /// Minutes per item over the last 7 days (today included), items with none left out, in shelf order.
+    pub fn last7(&self, now: u64, off: i32) -> Vec<(u32, u32)> {
+        let today = day(now, off);
+        let mut per: Vec<(u32, u32)> = self.items.iter().map(|i| (i.id, 0)).collect();
+        for e in self.history.iter().filter(|e| e.day <= today && e.day + WEEK > today) {
+            if let Some(p) = per.iter_mut().find(|p| Some(p.0) == e.item) {
+                p.1 += e.min;
+            }
+        }
+        per.retain(|p| p.1 > 0);
+        per
+    }
+
+    /// Makes sure every charm she can tap is on the shelf (an old save's own, a learned one, a break-list extra, one
+    /// just made), so every tick reaches the history: added by name, past the cap, all hidden but her own garland charms.
+    pub fn absorb(&mut self, b: &BodyCharms) {
+        let pool = b.pool();
+        let extra = b.journeys.learned.iter().chain(&pool).map(|c| (c, true));
+        for (c, hidden) in b.garland.iter().map(|c| (c, false)).chain(extra) {
+            self.put(&c.name, c.glyph, c.gem, false, hidden);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const T0: u64 = 1_700_000_000;
+    const DAY: u64 = 86_400;
+
+    #[test]
+    fn eleven_starters_with_ids_that_never_shift() {
+        let s = Shelf::default();
+        let got: Vec<_> = s.items.iter().map(|i| (i.id, i.name.as_str())).collect();
+        assert_eq!(got, [(2, "stretch"), (4, "walk"), (5, "tidy"), (6, "laundry"), (7, "cook"), (8, "read"), (9, "make"), (10, "work"), (11, "meditate"), (12, "study"), (13, "socialize")]);
+        assert_eq!(s.items.iter().filter(|i| i.moving).map(|i| i.name.as_str()).collect::<Vec<_>>(), ["tidy", "laundry", "cook"]);
+        assert_eq!((s.by_name("meditate").unwrap().glyph, s.by_name("study").unwrap().glyph, s.by_name("socialize").unwrap().glyph), (Glyph::Meditate, Glyph::Journal, Glyph::Phone));
+    }
+
+    #[test]
+    fn add_rename_hide_remove_and_the_cap() {
+        let mut s = Shelf::default();
+        assert!(!s.add("walk", Glyph::Drop, 0, false) && !s.add("  ", Glyph::Drop, 0, false));
+        assert!(["plants", "cat", "tea", "bath", "bed"].iter().all(|n| s.add(n, Glyph::Sprout, 3, false)));
+        assert!(!s.add("one more", Glyph::Star, 0, false), "full at 16");
+        let id = s.by_name("plants").unwrap().id;
+        assert!(s.rename(id, "watering plants") && !s.rename(id, "walk") && !s.rename(id, ""));
+        assert!(s.set_task(Some(id)) && s.set_hidden(id, true) && s.task.is_none(), "hiding the task clears it");
+        assert!(!s.set_task(Some(id)), "hidden: not pickable");
+        assert!(!s.remove(2) && s.remove(id) && s.item(id).is_none());
+    }
+
+    #[test]
+    fn a_fresh_save_shows_water_hides_breathe_and_takes_her_own() {
+        let mut s = crate::Save::fresh();
+        assert_eq!(s.shelf.shown().count(), 12, "the eleven starters and water, her one garland charm");
+        let (water, breathe) = (s.shelf.by_name("water").unwrap(), s.shelf.by_name("breathe").unwrap());
+        assert!(!water.hidden && breathe.hidden && !water.starter && !breathe.starter, "breathe is off the garland, so hidden");
+        let id = water.id;
+        assert!(s.shelf.add("plants", Glyph::Sprout, 3, false), "room under the cap");
+        assert!(s.shelf.remove(id), "water is deletable");
+        assert!(crate::Save::new().shelf.shown().count() <= CAP, "a new save's whole garland fits");
+    }
+
+    #[test]
+    fn the_task_is_remembered_with_its_length() {
+        let mut s = Shelf::default();
+        assert!(s.set_task(Some(5)) && !s.set_task(Some(99)));
+        s.began(s.task, 40);
+        assert_eq!((s.task().unwrap().name.as_str(), s.minutes(5), s.minutes(2)), ("tidy", Some(40), None));
+        assert!(s.set_task(None) && s.task().is_none());
+    }
+
+    #[test]
+    fn last7_sums_sessions_and_ticks_per_item_over_seven_days() {
+        let mut s = Shelf::default();
+        let d = day(T0, 0);
+        s.record_session(Some(5), 25, d - 7); // too old
+        s.record_session(Some(5), 25, d - 6);
+        s.record_session(Some(5), 10, d);
+        s.record_session(None, 25, d); // just focus: no item
+        s.record_tick("stretch", d);
+        s.record_tick("stretch", d - 1);
+        s.record_tick("nope", d);
+        assert_eq!(s.last7(T0, 0), [(2, 2), (5, 35)]);
+        assert!(s.last7(T0 + 7 * DAY, 0).is_empty(), "a week on, all of it has rolled off");
+    }
+
+    #[test]
+    fn absorb_keeps_her_own_charms_and_hides_learned_ones() {
+        let mut b = BodyCharms::default();
+        b.garland.push(BodyCharm::new("dishes", Glyph::Plate, 0));
+        b.journeys.learned.push(BodyCharm::new("tea", Glyph::Tea, 1));
+        let mut s = Shelf::default();
+        s.absorb(&b);
+        s.absorb(&b);
+        assert_eq!(s.items.len(), 19, "no repeats: 11 starters, water, breathe, dishes, tea, 4 break-list extras");
+        assert!(s.by_name("tea").unwrap().hidden && !s.by_name("dishes").unwrap().hidden);
+    }
+
+    #[test]
+    fn thirteen_learned_charms_all_land_and_the_13th_records_a_tick() {
+        let mut s = crate::Save::new();
+        for n in 0..14 {
+            s.body_charms.journeys.learned.push(BodyCharm::new(&format!("learned {n}"), Glyph::Star, 0));
+        }
+        s.sync_shelf();
+        assert!((0..14).all(|n| s.shelf.by_name(&format!("learned {n}")).is_some_and(|i| i.hidden)), "past the cap, hidden");
+        let c = s.body_charms.journeys.learned[12].clone();
+        s.log_charm(&c, T0, 0, true);
+        assert_eq!(s.shelf.last7(T0, 0), [(s.shelf.by_name("learned 12").unwrap().id, 1)]);
+    }
+
+    #[test]
+    fn every_charm_the_break_list_can_hold_records_a_tick() {
+        let mut s = crate::Save::new();
+        s.body_charms.garland = ["water", "eat something", "stretch", "go outside", "dance", "text a friend"].map(|n| BodyCharm::new(n, Glyph::Star, 0)).to_vec();
+        s.body_charms.journeys.learned.push(BodyCharm::new("tea", Glyph::Tea, 1));
+        let pool = s.body_charms.pool();
+        assert!(pool.iter().any(|c| c.name == "say hi"), "has pool extras");
+        for c in &pool {
+            s.log_charm(c, T0, 0, true);
+        }
+        let ids: Vec<u32> = pool.iter().map(|c| s.shelf.by_name(&c.name).unwrap().id).collect();
+        let got = s.shelf.last7(T0, 0);
+        assert!(ids.iter().all(|id| got.contains(&(*id, 1))), "{got:?}");
+        assert_eq!(got.len(), pool.len());
+        assert!(s.shelf.by_name("say hi").unwrap().hidden && !s.shelf.by_name("dance").unwrap().hidden);
+    }
+
+    #[test]
+    fn a_session_carries_its_task_and_settles_into_history() {
+        let mut s = crate::Save::new();
+        s.shelf.set_task(Some(5));
+        s.begin(T0, crate::focus::DEFAULT_PRESET);
+        assert_eq!((s.focus.as_ref().unwrap().task, s.shelf.minutes(5)), (Some(5), Some(25)));
+        s.focus.as_mut().unwrap().recalc(T0 + 26 * 60, &mut s.bank, &[]);
+        s.settle(T0 + 26 * 60, 0);
+        assert_eq!(s.shelf.last7(T0 + 26 * 60, 0), [(5, 25)]);
+        s.settle(T0 + 27 * 60, 0);
+        assert_eq!(s.shelf.history.len(), 1, "settled once");
+    }
+
+    #[test]
+    fn a_tick_outside_focus_logs_but_pays_nothing() {
+        let mut s = crate::Save::new();
+        let water = s.body_charms.garland[0].clone();
+        let id = s.shelf.by_name("water").unwrap().id;
+        s.log_charm(&water, T0, 0, false);
+        assert_eq!((s.garden.mana, s.body_charms.count("water", T0, 0), s.shelf.last7(T0, 0)), ([0; 6], 1, vec![(id, 1)]));
+        s.log_charm(&water, T0, 0, true);
+        assert_eq!(s.garden.mana[4], 1, "a paid tap still pays");
+    }
+}

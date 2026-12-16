@@ -156,7 +156,7 @@ fn tend(save: &mut Save, sc: &Scenario, c: &mut Circle) {
     for a in save.barn.living(level).collect::<Vec<_>>() {
         save.barn.light(a, &mut save.garden.mana, level);
         if save.barn.stall(a).basket > 0 {
-            save.collect_barn(a);
+            save.collect_barn(a, 0);
             if save.barn.offer {
                 c.golden += 1;
                 save.barn.decide(false); // sent to the pantry; keeping it would hatch a second hen, which the sim doesn't follow
@@ -256,10 +256,11 @@ pub fn run(sc: &Scenario) -> Report {
                 let hard = HARD.contains(&(at + 1));
                 let placed: Vec<usize> = (0..if hard { sc.pre_hard } else { 0 }).filter_map(|_| take_best(&mut save.satchel, &CHARMS)).collect();
                 let pay = &LEVEL_PAY[at];
-                let mut cleared = pay.cleared;
+                let (mut cleared, mut weighted) = (pay.cleared, pay.weighted);
                 // five colours = sky seen, violet not; sky-goal levels aren't in the table, so the sim swaps a few too many
                 if crate::caves::swaps_sky(at, if cleared[4] > 0 && cleared[5] == 0 { 5 } else { 0 }, false, save.progress.level()) {
                     (cleared[4], cleared[5]) = (0, cleared[4]);
+                    (weighted[4], weighted[5]) = (0.0, weighted[4]);
                 }
                 play ^= play << 13;
                 play ^= play >> 7;
@@ -283,7 +284,7 @@ pub fn run(sc: &Scenario) -> Report {
                 }
                 if win {
                     day.wins += 1;
-                    let (seed, _) = save.level_won_par(save.progress.reached as usize, cleared, play, pay.left, HARD.contains(&(at + 1)), false);
+                    let (seed, _) = save.level_won_par(save.progress.reached as usize, &crate::garden::Purse::from_pay(weighted, cleared, pay.left), play, HARD.contains(&(at + 1)), false);
                     save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }
@@ -413,7 +414,7 @@ mod tests {
     fn the_default_month_of_the_circle_is_pinned() {
         let c = run(&Scenario::default()).circle;
         // seeded: any change to gifts, luck, the Caves, the kitchen or the charm policy moves these, so look at `--example month` before re-pinning (#441)
-        let want = Circle { gifts: 21, gift_charms: 27, bench: 3, free: 21, spent_pre: 23, spent_in: 18, held: 10, dishes: 23, perfect: 2, golden: 2, starshine: 1302 };
+        let want = Circle { gifts: 21, gift_charms: 26, bench: 3, free: 21, spent_pre: 22, spent_in: 18, held: 10, dishes: 23, perfect: 2, golden: 2, starshine: 1302 };
         assert_eq!(c, want);
         // every charm held or used came from a gift, the bench or an item's free uses
         assert_eq!(c.held, c.gift_charms + c.bench + c.free - c.spent_pre - c.spent_in);

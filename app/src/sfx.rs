@@ -10,8 +10,9 @@ macro_rules! clips {
 }
 
 pub const POUR_MANA: &str = "pour-mana";
+pub const PET_PLANT: &str = "pet-plant";
 
-const CLIPS: [(&str, &[u8]); 46] = clips!(
+const CLIPS: [(&str, &[u8]); 50] = clips!(
     "swap-1", "swap-2", "swap-back", "pop-0", "pop-1", "pop-2", "pop-3", "pop-4", "reshuffle",
     "praise-sweet", "praise-lovely", "praise-wonderful", "praise-magical", "praise-iconic",
     "power-made-clearer-1", "power-made-clearer-2", "power-made-clearer-4", "power-made-bomb", "power-made-star", "clearer-fires", "bomb-fires", "star-fires",
@@ -20,6 +21,7 @@ const CLIPS: [(&str, &[u8]); 46] = clips!(
     "focus-start", "focus-complete", "ui-tap", "ui-back", "popup-open", "popup-close",
     "create-confirm", "starter-gift", "reunion", "bloom-reveal", "land",
     "pour-mana", "plant-not-ready", "tap-reaction",
+    "pet-hen", "pet-cow", "pet-bee", "pet-plant",
 );
 
 static ON: Local<bool> = Local::new(true);

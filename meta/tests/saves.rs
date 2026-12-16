@@ -72,6 +72,13 @@ fn current_save_loads_and_round_trips() {
 }
 
 #[test]
+fn bowl25_era_save_loads_and_round_trips() {
+    let s = load("v1_bowl25");
+    assert_eq!(s.kitchen.dishes.len(), 46);
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
 fn a_save_from_before_journeys_has_body_started_and_no_days() {
     let s = load("v1_current");
     assert_eq!(s.body_charms.journeys, Default::default(), "from before #1085: Body started, nothing learned");
@@ -87,10 +94,10 @@ fn no_reveals_era_save_has_revealed_no_recipes() {
 }
 
 #[test]
-fn no_bowl25_era_save_keeps_a_part_cooked_dragonfruit_bowl() {
-    // her phone's save (a097a9f, after #1129): 46 dishes, no `bowl25`, a bowl 15 min into its 25
+fn a_46_dish_save_keeps_a_part_cooked_dragonfruit_bowl() {
+    // her phone's save (a097a9f, after #1129): 46 dishes, a bowl 15 min into its 25
     let s = load("v1_no_bowl25");
-    assert_eq!((s.kitchen.dishes.len(), s.kitchen.burners[1].done_min, s.kitchen.bowl25), (46, 15, true));
+    assert_eq!((s.kitchen.dishes.len(), s.kitchen.burners[1].done_min), (46, 15));
     assert!(!s.kitchen.ready(1));
     assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
 }
@@ -125,7 +132,7 @@ fn caves_era_save_greets_every_animal_once() {
 fn greeted_era_save_gets_an_empty_kitchen() {
     let s = load("v1_greeted");
     assert_eq!((s.bank.moves, s.barn.greeted), (77, [false; 4]));
-    assert_eq!(s.kitchen, coven_meta::kitchen::Kitchen { bowl25: true, ..Default::default() }, "from before the Kitchen: no pots, no book, no dishes");
+    assert_eq!(s.kitchen, coven_meta::kitchen::Kitchen::default(), "from before the Kitchen: no pots, no book, no dishes");
 }
 
 #[test]
@@ -292,4 +299,79 @@ fn no_homes_era_save_keeps_the_animals_its_level_had_and_grants_no_more() {
     later.progress.xp = xp::xp_for(6);
     assert!(!later.barn.here(coven_meta::barn::Animal::Sheep, later.progress.level()), "a level never grants one");
     assert_eq!(Save::from_json(&s.to_json()).unwrap(), s, "saved once, it never moves animals in again");
+}
+
+#[test]
+fn a_save_from_before_petting_has_nobody_loved() {
+    let s = load("v1_no_loved");
+    assert!(s.garden.loved_day.is_empty() && s.barn.stalls.iter().all(|t| t.loved_day == 0));
+    assert!(s.garden.boosted_day.is_empty() && s.barn.stalls.iter().all(|t| t.boosted_day == 0));
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
+fn a_spent_loved_boost_survives_a_save_and_load() {
+    let mut s = load("v1_current");
+    s.barn.stalls[0].boosted_day = 7;
+    s.garden.boosted_day = vec![0, 7];
+    let back = Save::from_json(&s.to_json()).unwrap();
+    assert_eq!((back.barn.stalls[0].boosted_day, back.garden.boosted_day.clone()), (7, vec![0, 7]));
+}
+
+#[test]
+fn the_shelf_survives_a_round_trip() {
+    let s = load("v1_current");
+    let sh = &s.shelf;
+    assert_eq!((sh.items.len(), sh.task().unwrap().name.as_str(), sh.minutes(5), sh.by_name("read").unwrap().hidden), (18, "tidy", Some(40), true));
+    assert_eq!(sh.history.len(), 3);
+    assert_eq!(Save::from_json(&s.to_json()).unwrap().shelf, s.shelf);
+}
+
+#[test]
+fn a_save_from_before_the_shelf_gets_the_starters_and_keeps_its_own_charms() {
+    let s = load("v1_no_shelf");
+    let names: Vec<&str> = s.shelf.shown().map(|i| i.name.as_str()).collect();
+    assert_eq!(names, ["stretch", "walk", "tidy", "laundry", "cook", "read", "make", "work", "meditate", "study", "socialize", "water", "take my meds"], "her garland charms stay shown; breathe is hidden");
+    let pool = s.body_charms.pool();
+    assert!(pool.iter().all(|c| s.shelf.by_name(&c.name).is_some()), "every break-list charm is on the shelf, extras hidden");
+    assert!(s.shelf.task.is_none() && s.shelf.history.is_empty());
+    assert_eq!(s.focus.as_ref().unwrap().task, None);
+}
+
+#[test]
+fn a_ten_starter_save_keeps_water_and_breathe_as_plain_items_and_gains_the_three_new_starters() {
+    let s = load("v1_ten_starters");
+    let sh = &s.shelf;
+    let (water, breathe) = (sh.by_name("water").unwrap(), sh.by_name("breathe").unwrap());
+    assert!(!water.starter && !water.hidden, "water hangs on her garland: a shown, deletable item");
+    assert!(!breathe.starter && breathe.hidden, "breathe is off her garland: hidden");
+    assert_eq!((sh.by_name("water").unwrap().id, sh.by_name("breathe").unwrap().id, sh.task), (1, 3, Some(5)), "ids and the task stay");
+    assert_eq!(sh.history[2].item, Some(1), "her water tick still points at water");
+    let ids = ["meditate", "study", "socialize"].map(|n| sh.by_name(n).map(|i| (i.id, i.starter)));
+    assert_eq!(ids, [Some((11, true)), Some((12, true)), Some((13, true))]);
+    assert_eq!(sh.by_name("take my meds").unwrap().id, 16, "the item that sat on id 11 moved");
+    assert_eq!(Save::from_json(&s.to_json()).unwrap().shelf, s.shelf, "migrating twice changes nothing");
+}
+
+/// A #1309 save (ten starters, garland water, stretch and her own "Dance", a few ticks) after #1317's migration.
+#[test]
+fn a_1309_save_with_water_on_the_garland_keeps_it_shown_and_every_tick() {
+    let p = format!("{}/tests/saves/v1_ten_starters/save.json", env!("CARGO_MANIFEST_DIR"));
+    let json = std::fs::read_to_string(p).unwrap().replace("take my meds", "Dance").replace(
+        r#"{ "name": "water", "glyph": "Drop", "gem": 4 }, "#,
+        r#"{ "name": "water", "glyph": "Drop", "gem": 4 }, { "name": "stretch", "glyph": "Stretch", "gem": 2 }, "#,
+    );
+    let json = json.replace(r#"{ "item": 1, "min": 1, "day": 20600 }]"#, r#"{ "item": 1, "min": 1, "day": 20600 }, { "item": 11, "min": 1, "day": 20600 }, { "item": 3, "min": 1, "day": 20600 }, { "item": 2, "min": 1, "day": 20600 }]"#);
+    let mut s = Save::from_json(&json).unwrap();
+    assert_eq!(s.body_charms.garland.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["water", "stretch", "Dance"]);
+    let sh = &s.shelf;
+    let water = sh.by_name("water").unwrap();
+    assert!(!water.hidden && water.id == 1, "on her garland: water stays shown");
+    assert!(sh.by_name("breathe").unwrap().hidden, "breathe isn't on her garland: hidden");
+    let had = ["water", "stretch", "breathe", "walk", "tidy", "laundry", "cook", "read", "make", "work", "Dance", "say hi", "kitchen", "sunshine", "text a friend"];
+    assert!(had.iter().all(|n| sh.by_name(n).is_some()), "nothing she had is lost");
+    let ticks: Vec<Option<&str>> = sh.history.iter().map(|e| e.item.map(|id| sh.item(id).unwrap().name.as_str())).collect();
+    assert_eq!(ticks, [Some("tidy"), None, Some("water"), Some("Dance"), Some("breathe"), Some("stretch")], "every tick still names its item");
+    assert_eq!(sh.shown().count(), 12);
+    assert!(s.shelf.add("plants", coven_meta::body_charm::Glyph::Sprout, 3, false), "room to add");
 }

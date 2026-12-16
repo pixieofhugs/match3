@@ -95,6 +95,11 @@ impl Game {
         }
     }
 
+    /// Drops every blocker goal, so a level is won on its colour goals alone (the SIGILS_END=win shot hook).
+    pub fn clear_blocker_goals(&mut self) {
+        self.blocker_goals.clear();
+    }
+
     /// Cloud and frost layers, star seeds, ribbons, jar charges, stones, brambles and tower hits still to
     /// clear for the level's blocker goals.
     pub fn blockers_left(&self) -> u32 {

@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 
 /// XP per focused (paid) minute.
 pub const XP_PER_MINUTE: u32 = 1;
-/// Total XP for levels 1 to 7, front-loaded (#855): the first 25-minute session reaches level 2 (the Kitchen), the
+/// Total XP for levels 1 to 7, front-loaded (#855): the first session, even the short 10-minute one (#1254), reaches level 2 (the Kitchen), the
 /// Barn comes about day 3 and the Caves about day 5 at one session a day (with the daily question).
-pub const CURVE: [u32; 7] = [0, 25, 75, 150, 275, 450, 700];
+pub const CURVE: [u32; 7] = [0, 10, 75, 150, 275, 450, 700];
 /// Past `CURVE`, going from level n to n + 1 costs `STEP * n` XP: level 8 at 1225, level 10 at 2500.
 pub const STEP: u32 = 75;
 /// Pots the garden starts with; each `Unlock::Pot` adds one. Main draws four.
@@ -100,6 +100,16 @@ pub struct Progress {
     pub reached: u32,
     /// The homecoming card (#1039) has shown: it shows once, the first time `reached` hits the last level.
     pub home_seen: bool,
+    /// The level (1-based) last lost and not won since, 0 for none: its retry's hint comes sooner (#1255).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub lost: u32,
+    /// Wins in a row that beat par (#1007), capped at 3: three makes the idle hint patient (#1255).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub par_run: u8,
+}
+
+fn is_zero<T: Default + PartialEq>(n: &T) -> bool {
+    *n == T::default() // keeps a fresh save's JSON as it was before these fields
 }
 
 /// The kingdom's level count; `from_json` clamps an old save's `wins` to it.
@@ -129,6 +139,13 @@ impl Progress {
     pub fn won(&mut self, idx: usize) {
         self.wins += 1;
         self.reached = self.reached.max(idx as u32 + 1);
+        if self.lost == idx as u32 + 1 {
+            self.lost = 0;
+        }
+    }
+    /// A win's par result (#1255): extends the streak of par-beaten wins, or breaks it.
+    pub fn par(&mut self, beaten: bool) {
+        self.par_run = if beaten { (self.par_run + 1).min(3) } else { 0 };
     }
     /// The level index to start on, of `n`: the one after the furthest won, wrapping after the last.
     pub fn start(&self, n: usize) -> usize {
@@ -223,7 +240,7 @@ mod tests {
     #[test]
     fn the_curve_starts_at_level_one() {
         let at = |xp| Progress { xp, ..Default::default() }.level();
-        assert_eq!([at(0), at(24), at(25), at(74), at(75), at(150), at(275), at(450), at(699), at(700), at(1225), at(2500)], [1, 1, 2, 2, 3, 4, 5, 6, 6, 7, 8, 10]);
+        assert_eq!([at(0), at(9), at(10), at(74), at(75), at(150), at(275), at(450), at(699), at(700), at(1225), at(2500)], [1, 1, 2, 2, 3, 4, 5, 6, 6, 7, 8, 10]);
         assert!((1..40).all(|n| xp_for(n + 1) > xp_for(n)), "every level costs something");
         assert_eq!([old_level(74), old_level(75), old_level(224), old_level(225)], [1, 2, 2, 3], "#12's curve, for old saves");
     }
@@ -243,9 +260,9 @@ mod tests {
         assert_eq!(s.garden.pots.len(), 4);
         // one level at a time: level 2 is the kitchen, level 4 violet and the fourth pot
         let mut s = Save::new();
-        assert_eq!(grant_xp(&mut s, 24), []);
+        assert_eq!(grant_xp(&mut s, 9), []);
         assert_eq!(grant_xp(&mut s, 1), &UNLOCKS[..3], "the Kitchen and its two seeds");
-        let got = grant_xp(&mut s, 150 - 25);
+        let got = grant_xp(&mut s, 150 - 10);
         assert!(got.contains(&(3, Unlock::Seeds("pumpkin", &[Pumpkin]))) && got.contains(&(4, Unlock::Pot)));
         assert_eq!((s.progress.level(), s.garden.pots.len()), (4, 4));
         assert_eq!(level_of(Unlock::Pot), Some(4));
@@ -255,9 +272,9 @@ mod tests {
     fn level_ups_stay_news_until_told_and_old_saves_hear_the_new_curve() {
         let mut s = Save::new();
         assert!(s.news().is_empty());
-        grant_xp(&mut s, 25);
+        grant_xp(&mut s, 10);
         assert_eq!(s.news(), &UNLOCKS[..3]);
-        grant_xp(&mut s, 50); // a second level before the card showed: both levels' rows, in order
+        grant_xp(&mut s, 65); // a second level before the card showed: both levels' rows, in order
         assert_eq!(s.news().len(), 7);
         let back = Save::from_json(&s.to_json()).unwrap();
         assert_eq!(back.news(), s.news(), "kept through an app kill");
@@ -285,7 +302,7 @@ mod tests {
         assert!(UNLOCKS.iter().filter(|r| matches!(r.1, Unlock::Seeds(_, l) if l.iter().any(|s| s.grows_in_caves()))).all(|r| caves <= r.0), "mushroom seeds wait for the Caves");
         let mut g = crate::garden::Garden::default();
         for r in 0..300 {
-            assert!(START_SEEDS.contains(&g.win([1; 6], r, 1, 0, false).0));
+            assert!(START_SEEDS.contains(&g.win_purse(&crate::garden::Purse::default(), r, 1, false, false).0));
         }
         g.mana[PURPLE as usize] = 10;
         assert_eq!(g.pour(None, PURPLE, 0, 3), None, "no crystals before the Caves");
@@ -304,6 +321,21 @@ mod tests {
         let g = Garden { pots: vec![Some(Bud::Plant(Button)), None, None], ..Default::default() };
         assert!(category_open(Category::Mushrooms, 1, &g), "growing in a pot");
         assert!(!category_open(Category::Flowers, 1, &g));
+    }
+
+    #[test]
+    fn a_fresh_save_that_takes_the_short_first_focus_reaches_the_kitchen() {
+        let mut s = Save::new();
+        s.bank.moves = 0;
+        let t = 1_000_000;
+        s.begin(t, crate::focus::Preset { focus_min: 10, break_min: 2 });
+        let end = t + 10 * 60;
+        let mut f: Session = s.focus.take().unwrap();
+        f.recalc(end, &mut s.bank, &[]);
+        s.focus = Some(f);
+        assert!(s.settle(end, 0));
+        assert_eq!(s.progress.level(), 2);
+        assert!(s.news().iter().any(|r| r.1 == Unlock::Place(Place::Kitchen)), "the Kitchen is news");
     }
 
     #[test]
@@ -341,7 +373,22 @@ mod tests {
         let mut s = Save::new();
         grant_xp(&mut s, 500);
         s.progress.wins = 3;
-        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0, home_seen: false });
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().progress, Progress { xp: 500, wins: 3, reached: 0, home_seen: false, lost: 0, par_run: 0 });
+        (s.progress.lost, s.progress.par_run) = (8, 3);
+        let back = Save::from_json(&s.to_json()).unwrap().progress;
+        assert_eq!((back.lost, back.par_run), (8, 3), "a lost level and a par streak survive the save");
+    }
+
+    #[test]
+    fn par_wins_build_the_streak_and_a_win_clears_the_loss() {
+        let mut s = Save::new();
+        s.progress.lost = 8;
+        (0..3).for_each(|_| _ = s.level_won_par(3, &Default::default(), 1, false, true));
+        assert_eq!((s.progress.par_run, s.progress.lost), (3, 8), "a win elsewhere leaves the loss");
+        s.level_won_par(3, &Default::default(), 1, false, false);
+        assert_eq!(s.progress.par_run, 0, "a win above par breaks the streak");
+        s.progress.won(7);
+        assert_eq!(s.progress.lost, 0, "winning the lost level clears it");
     }
 
     #[test]

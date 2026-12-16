@@ -2,13 +2,13 @@
 # This list may only shrink: draw an icon with ui::icon::draw and lower the file's count.
 main.rs 2
 screens/apps.rs 2
-screens/barn.rs 27
+screens/barn.rs 26
 screens/board.rs 7
 screens/caves.rs 14
 screens/feed.rs 15
 screens/focus_run.rs 1
 screens/focus_setup.rs 1
-screens/garden.rs 15
+screens/garden.rs 13
 screens/herbarium.rs 1
 screens/hud.rs 13
 screens/intro.rs 3

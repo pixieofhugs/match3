@@ -1,4 +1,4 @@
-//! Guard (#584): the fonts have few symbols beyond ASCII, and `ui/text.rs` draws ✨ and ✓ itself. Any other
+//! Guard (#584): the fonts have few symbols beyond ASCII, and `ui/text.rs` draws ✨, ✓ and ♡ itself. Any other
 //! non-ASCII character in a string literal would draw a missing-glyph box, so it fails here. To use a new
 //! one, check all three faces have it (or draw it in `ui/text.rs`), then add it to `OK`.
 #[allow(dead_code)] // this guard needs only `literals` and `rs_files`
@@ -6,8 +6,8 @@ mod scan;
 use scan::{literals, rs_files};
 use std::{fs, path::Path};
 
-/// In every face (· × “ ”) or drawn by the kit (✨ ✓).
-const OK: [char; 6] = ['·', '×', '\u{201c}', '\u{201d}', '\u{2728}', '\u{2713}'];
+/// In every face (· × “ ”) or drawn by the kit (✨ ✓ ♡).
+const OK: [char; 7] = ['·', '×', '\u{201c}', '\u{201d}', '\u{2728}', '\u{2713}', '\u{2661}'];
 
 /// `lit` with each `\u{hex}` escape turned into its char, so escapes are checked like typed chars.
 fn unescape(lit: &str) -> String {

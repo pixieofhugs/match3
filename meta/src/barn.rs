@@ -5,9 +5,7 @@ use crate::garden::{Category, Garden, SKY};
 use crate::luck::Luck;
 use crate::research::{Research, Study};
 use serde::{Deserialize, Serialize};
-
-/// Sun mana, the colour that lights the lanterns (GEMS order: rose, amber, sun, ...).
-pub const SUN: u8 = 2;
+pub use crate::garden::SUN;
 /// Sun mana one lighting costs: the same as a pot's pour (`garden::POUR`).
 pub const LIGHT_COST: u32 = crate::garden::POUR;
 
@@ -30,7 +28,7 @@ const SECOND_HEN_EXTRA: (u32, u32) = (1, 2);
 pub const COW_HAY: u32 = 5;
 pub const COW_SUN: u32 = 6;
 pub const HIVE_FLOWERS: u32 = 3;
-pub const PEN_SKY: u32 = 8;
+pub const PEN_SKY: u32 = 7;
 
 /// One material a home is built from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -68,7 +66,7 @@ impl Need {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Animal {
     Hen,
     Cow,
@@ -181,6 +179,10 @@ pub struct Stall {
     pub done_min: u32,
     /// Made and not yet collected.
     pub basket: u32,
+    /// The bonus day she last petted it (#1250); 0 is never. A loved animal's next golden roll that day is at `ATTUNE_BOOST`.
+    pub loved_day: u64,
+    /// The bonus day that boost was spent on a roll, so a day has one boost however many eggs roll.
+    pub boosted_day: u64,
 }
 
 /// Every stall (in `Animal::ALL` order) and the pantry's goods by animal. Old saves have neither.
@@ -235,6 +237,11 @@ impl Barn {
     /// `a`'s first-arrival line the first time it is asked for, then never again.
     pub fn greet(&mut self, a: Animal) -> Option<&'static str> {
         (!std::mem::replace(&mut self.greeted[a as usize], true)).then(|| a.hello())
+    }
+
+    /// Pets `a` on bonus day `today`: true the first time that day, false when it was already loved (no second boost).
+    pub fn pet(&mut self, a: Animal, today: u64) -> bool {
+        std::mem::replace(&mut self.stalls[a as usize].loved_day, today) != today
     }
 
     pub fn stall(&self, a: Animal) -> Stall {
@@ -378,12 +385,17 @@ impl Barn {
     /// After `n` eggs were collected from the hen: one may be golden (#447's odds), pulled out of the count and
     /// offered. Nothing rolls while an egg is offered or kept, or once a second hen is here: the rest are ordinary. Returns the eggs
     /// left for the pantry's tally.
-    pub fn find_golden(&mut self, a: Animal, n: u32, luck: &mut Luck, mut rng: impl FnMut() -> u64) -> u32 {
+    pub fn find_golden(&mut self, a: Animal, n: u32, today: u64, luck: &mut Luck, mut rng: impl FnMut() -> u64) -> u32 {
         if a != Animal::Hen || self.offer || self.egg_min.is_some() || self.second_hen.is_some() {
             return n;
         }
+        let st = &mut self.stalls[a as usize];
+        let mut loved = n > 0 && today != 0 && st.loved_day == today && st.boosted_day != today;
+        if loved {
+            st.boosted_day = today; // only the first egg's roll is boosted
+        }
         for _ in 0..n {
-            if luck.roll_golden(rng()) {
+            if luck.roll_golden_loved(rng(), std::mem::take(&mut loved)) {
                 self.offer = true;
                 self.pantry[a as usize] -= 1;
                 return n - 1;
@@ -466,9 +478,9 @@ mod tests {
         b.credit(24, LEVEL);
         assert_eq!(b.stall(Animal::Hen).basket, 0);
         b.credit(1, LEVEL);
-        assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 0, basket: 1 });
+        assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 0, basket: 1, ..Default::default() });
         b.credit(60, LEVEL); // a long session lays two and keeps the rest toward the third
-        assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 10, basket: 3 }, "still lit, the spare minutes kept");
+        assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 10, basket: 3, ..Default::default() }, "still lit, the spare minutes kept");
     }
 
     #[test]
@@ -491,13 +503,13 @@ mod tests {
     fn a_full_basket_carries_minutes_up_to_one_item_and_collecting_takes_it_all() {
         let (mut b, mut mana) = lit_hen();
         b.credit(EGG_MIN * 3, LEVEL);
-        assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 0, basket: EGG_BASKET });
+        assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: 0, basket: EGG_BASKET, ..Default::default() });
         assert!(!b.light(Animal::Hen, &mut mana, Animal::Hen.arrives()), "a lit lantern stays lit: nothing to pay");
         // resting: nothing extra is made, the minutes carry up to one item and the rest are lost (only the hen is here)
         assert_eq!(b.credit(500, Animal::Hen.arrives()), 500 - EGG_MIN);
-        assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: EGG_MIN, basket: EGG_BASKET });
+        assert_eq!(b.stall(Animal::Hen), Stall { lit: EGG_BASKET, done_min: EGG_MIN, basket: EGG_BASKET, ..Default::default() });
         assert_eq!(b.collect(Animal::Hen), EGG_BASKET);
-        assert_eq!((b.stall(Animal::Hen), b.pantry), (Stall { lit: EGG_BASKET, done_min: 0, basket: 1 }, [3, 0, 0, 0]), "the carried minutes laid the next egg");
+        assert_eq!((b.stall(Animal::Hen), b.pantry), (Stall { lit: EGG_BASKET, done_min: 0, basket: 1, ..Default::default() }, [3, 0, 0, 0]), "the carried minutes laid the next egg");
         assert_eq!(Barn::default().collect(Animal::Hen), 0);
     }
 
@@ -636,18 +648,37 @@ mod tests {
     const MISS: u64 = 1; // and one they all miss, at the plain boost
 
     #[test]
+    fn a_loved_hen_rolls_golden_at_double_odds_once_a_day_and_old_saves_start_unloved() {
+        let mut b = Barn { pantry: [3, 0, 0, 0], ..Default::default() };
+        assert!(b.pet(Animal::Hen, 7) && !b.pet(Animal::Hen, 7), "the second pet the same day is not a new love");
+        assert_eq!(b.find_golden(Animal::Hen, 1, 7, &mut Luck::default(), || 1), 0, "1 wins at the loved odds");
+        b.decide(false);
+        b.pet(Animal::Hen, 7);
+        assert_eq!(b.find_golden(Animal::Hen, 1, 7, &mut Luck::default(), || 1), 1, "the second roll that day is not boosted, petted again or not");
+        let mut b = Barn::default();
+        b.pet(Animal::Hen, 7);
+        let mut rolls = [5, 1].into_iter();
+        assert_eq!(b.find_golden(Animal::Hen, 2, 7, &mut Luck::default(), || rolls.next().unwrap()), 2, "one basket: its first egg spends the boost, so 1 misses on the second");
+        assert_eq!(b.stall(Animal::Hen).boosted_day, 7);
+        let mut b = Barn::default();
+        b.pet(Animal::Hen, 7);
+        assert_eq!(b.find_golden(Animal::Hen, 1, 8, &mut Luck::default(), || 1), 1, "a day later it misses again");
+        assert_eq!(serde_json::from_str::<Stall>("{}").unwrap().loved_day, 0);
+    }
+
+    #[test]
     fn a_golden_egg_is_offered_once_then_kept_or_cooked() {
         let (mut b, mut luck) = (Barn::default(), Luck::default());
         b.pantry[0] = 3;
-        assert_eq!(b.find_golden(Animal::Cow, 3, &mut luck, || HIT), 3, "only the hen lays golden eggs");
-        assert_eq!(b.find_golden(Animal::Hen, 3, &mut luck, || MISS), 3);
+        assert_eq!(b.find_golden(Animal::Cow, 3, 0, &mut luck, || HIT), 3, "only the hen lays golden eggs");
+        assert_eq!(b.find_golden(Animal::Hen, 3, 0, &mut luck, || MISS), 3);
         assert!(!b.offer);
-        assert_eq!(b.find_golden(Animal::Hen, 3, &mut luck, || HIT), 2, "the golden egg leaves the ordinary count");
+        assert_eq!(b.find_golden(Animal::Hen, 3, 0, &mut luck, || HIT), 2, "the golden egg leaves the ordinary count");
         assert!((b.offer, b.pantry[0]) == (true, 2));
-        assert_eq!(b.find_golden(Animal::Hen, 3, &mut luck, || HIT), 3, "one offer at a time");
+        assert_eq!(b.find_golden(Animal::Hen, 3, 0, &mut luck, || HIT), 3, "one offer at a time");
         assert!(b.decide(true) && !b.offer && b.egg_min == Some(0));
         assert!(!b.decide(true), "nothing left to decide");
-        assert_eq!(b.find_golden(Animal::Hen, 3, &mut luck, || HIT), 3, "one egg in the nest: the next goes to the pantry");
+        assert_eq!(b.find_golden(Animal::Hen, 3, 0, &mut luck, || HIT), 3, "one egg in the nest: the next goes to the pantry");
         assert!(!b.offer);
         let mut c = Barn { offer: true, ..Default::default() };
         assert!(c.decide(false) && c.egg_min.is_none() && c.pantry[0] == 1, "to the pantry");
@@ -702,6 +733,14 @@ mod tests {
         let old: Barn = serde_json::from_str(r#"{"stalls":[{"lit":3},{},{},{}]}"#).unwrap();
         assert_eq!(old.decor, [[false; 4]; 4]);
         assert!(!serde_json::to_string(&old).unwrap().contains("decor"));
+    }
+
+    #[test]
+    fn owned_decor_survives_a_save() {
+        let mut b = Barn::default();
+        b.decor[Animal::Hen as usize][Decor::Rug as usize] = true;
+        let back: Barn = serde_json::from_str(&serde_json::to_string(&b).unwrap()).unwrap();
+        assert_eq!(back, b);
     }
 
     #[test]

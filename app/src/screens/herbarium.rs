@@ -23,11 +23,11 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewe
 
     // the book: one cream page; the shelves are bookmark ribbons tucked into its top edge, each in its own gem
     let page = k.r(16.0, 136.0, 358.0, 560.0);
-    // the fifth ribbon is the barn's page (#448): the shimmer animals, always open
+    // the fifth ribbon is the barn's page (#448): the shimmer animals, open once the Barn wakes
     let mut left = 28.0;
     for (i, (label, cat)) in TABS.map(|(l, c)| (l, Some(c))).into_iter().chain([("barn", None)]).enumerate() {
         let on = i == sel[0];
-        let open = cat.is_none_or(|c| coven_meta::xp::category_open(c, level, g));
+        let open = cat.map_or_else(|| coven_meta::xp::level_of(coven_meta::xp::Unlock::Place(coven_meta::xp::Place::Barn)).is_none_or(|l| level >= l), |c| coven_meta::xp::category_open(c, level, g));
         let gem = GEMS[[Gem::MINT, Gem::ROSE, Gem::VIOLET, Gem::AMBER, Gem::SUN][i]];
         // the picked ribbon hangs longer and is lit; the rest sit shorter; a locked one is short and violet
         let top = if !open { 84.0 } else if on { 78.0 } else { 94.0 };
@@ -53,10 +53,14 @@ pub fn draw(sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32, jw: &Jewe
                 *sel = [i, 0];
             }
         } else {
-            let at = cat.and_then(opens_at);
+            let at = cat.map_or(coven_meta::xp::level_of(coven_meta::xp::Unlock::Place(coven_meta::xp::Place::Barn)), opens_at);
             let face = Rect::new(r.x, r.y + n, r.w, page.y - r.y - n);
             State::Moon { at }.lock_mark(face, m);
-            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &at.map_or(format!("{label} are still growing ✨"), |lv| format!("{label} are napping till moon {lv} ✨")));
+            blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &match (at, cat) {
+                (Some(lv), None) => format!("the barn wakes at moon {lv} ✨"),
+                (Some(lv), _) => format!("{label} are napping till moon {lv} ✨"),
+                _ => format!("{label} are still growing ✨"),
+            });
         }
     }
     rrect_fill(Rect::new(page.x + 4.0 * m, page.y + 6.0 * m, page.w, page.h), 14.0 * m, |_| SHADOW_DEEP.with_alpha(0.6));

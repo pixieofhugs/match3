@@ -9,8 +9,7 @@ use crate::garden::{Category, Garden, Species};
 use crate::xp::{unlocked, Unlock};
 use serde::{Deserialize, Serialize};
 
-/// Amber mana, the fire under a pot (GEMS order: rose, amber, ...).
-pub const AMBER: u8 = 1;
+pub use crate::garden::AMBER;
 /// Amber runes one pot costs.
 pub const FIRE_COST: u32 = 1;
 /// Focus minutes by how many ingredients go in (#453's defaults sheet): a snack is ready at once.
@@ -22,7 +21,7 @@ pub const START_BURNERS: usize = 2;
 pub const MAX_BURNERS: usize = 3;
 
 /// One thing a pot can take: a harvested plant or a Barn good (an egg, milk or honey).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Ingredient {
     Plant(Species),
     Barn(Animal),
@@ -200,8 +199,8 @@ impl Dish {
             StarlightPie => ("starlight pie", &[Plant(Glowcap), Plant(Blueberry), EGG], Sparkly),
             FruitCup => ("fruit cup", &[], Sweet),
             VeggieSoup => ("veggie soup", &[], Cozy),
-            MushroomSkewer => ("mushroom skewer", &[], Hearty),
-            CozyMess => ("a cozy mess", &[], Cozy),
+            MushroomSkewer => ("sautéed mushrooms", &[], Hearty),
+            CozyMess => ("a confounding concoction", &[], Cozy),
         }
     }
     /// A fallback: what a mix of 2 or more that is no recipe cooks as.
@@ -231,7 +230,7 @@ impl Dish {
         })
     }
     /// What `mix` cooks, in any order: its recipe, else (for 2 or more) a fallback by what most of it is: fruit, veggies,
-    /// mushrooms, or a cozy mess. A named recipe always wins. None for an empty mix or a lone ingredient that is no snack.
+    /// mushrooms, or a confounding concoction. A named recipe always wins. None for an empty mix or a lone ingredient that is no snack.
     pub fn of(mix: &[Ingredient]) -> Option<Dish> {
         let named = Dish::NAMED.into_iter().find(|d| {
             let r = d.ingredients();
@@ -276,6 +275,10 @@ pub fn burners(level: u32) -> usize {
     (START_BURNERS + unlocked(level).iter().filter(|r| r.1 == Unlock::Burner).count()).min(MAX_BURNERS)
 }
 
+fn is_bare(m: &[Option<Ingredient>; 3]) -> bool {
+    m.iter().all(Option::is_none)
+}
+
 /// One burner's pot. A missing field reads as empty.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -283,6 +286,9 @@ pub struct Burner {
     pub dish: Option<Dish>,
     /// Focus minutes cooked, up to the dish's `minutes`.
     pub done_min: u32,
+    /// What went in a fallback pot (#1285), so its dinner shows the real ingredients; empty for a named recipe.
+    #[serde(skip_serializing_if = "is_bare")]
+    pub mix: [Option<Ingredient>; 3],
 }
 
 /// How many of each dish she holds, by `Dish::ALL`. An old save's shorter list (12 dishes then) pads with zeros; a longer one
@@ -334,8 +340,6 @@ pub struct Kitchen {
     /// Crops whose first harvest has taught a recipe, and the recipes taught (#866): the book shows these recipes' ingredients.
     pub revealed_crops: Vec<Species>,
     pub revealed: Vec<Dish>,
-    /// Set once the #1129 dragonfruit-bowl migration has looked at this save, so it never runs again.
-    pub bowl25: bool,
 }
 
 impl Kitchen {
@@ -416,7 +420,11 @@ impl Kitchen {
         }
         g.mana[AMBER as usize] -= FIRE_COST;
         mix.iter().for_each(|x| x.spend(g, b));
-        self.burners[i] = Burner { dish: Some(d), done_min: 0 };
+        let mut kept = [None; 3];
+        if d.is_fallback() {
+            mix.iter().take(3).enumerate().for_each(|(n, &x)| kept[n] = Some(x));
+        }
+        self.burners[i] = Burner { dish: Some(d), done_min: 0, mix: kept };
         let new = !d.is_fallback() && !self.book.contains(&d);
         if new {
             self.book.push(d);
@@ -517,6 +525,22 @@ mod tests {
         let fb = [Dish::FruitCup, Dish::VeggieSoup, Dish::MushroomSkewer, Dish::CozyMess];
         assert!(fb.iter().all(|d| d.is_fallback() && d.ingredients().is_empty() && !Dish::NAMED.contains(d)));
         assert!(Dish::NAMED.iter().all(|d| !d.is_fallback()));
+    }
+
+    #[test]
+    fn an_old_save_with_a_mushroom_skewer_loads_as_sauteed_mushrooms() {
+        let old: Burner = serde_json::from_str(r#"{"dish":"mushroom_skewer","done_min":2}"#).unwrap();
+        assert_eq!(old.dish, Some(Dish::MushroomSkewer));
+        assert_eq!(Dish::MushroomSkewer.name(), "sautéed mushrooms");
+        assert!(serde_json::to_string(&Dish::MushroomSkewer).unwrap().contains("mushroom_skewer"));
+    }
+
+    #[test]
+    fn an_old_save_with_a_cozy_mess_still_loads_and_a_pot_keeps_its_mix() {
+        let old: Burner = serde_json::from_str(r#"{"dish":"cozy_mess","done_min":2}"#).unwrap();
+        assert_eq!((old.dish, old.mix), (Some(Dish::CozyMess), [None; 3]));
+        let b = Burner { dish: Some(Dish::CozyMess), done_min: 0, mix: [Some(MILK), Some(Ingredient::Plant(Pumpkin)), None] };
+        assert_eq!(serde_json::from_str::<Burner>(&serde_json::to_string(&b).unwrap()).unwrap(), b);
     }
 
     #[test]

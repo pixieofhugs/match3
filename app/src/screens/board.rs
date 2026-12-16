@@ -181,7 +181,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
         draw_piece(jw, *c, p, r, fall(b, p, pl.shown.len()), now, pl.ids[i], pose);
     }
     // power pieces going off
-    if let Some(Phase::Pop(cleared, fired, _)) = pl.queue.front() {
+    if let Some(Phase::Pop(cleared, fired, ..)) = pl.queue.front() {
         let fade = 1.0 - u;
         let (bw, bh) = (b.cs * b.w as f32, b.cs * pl.game.h as f32);
         for &(i, k) in fired {

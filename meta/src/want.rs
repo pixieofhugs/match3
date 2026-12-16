@@ -333,7 +333,7 @@ mod tests {
         s.garden.food = vec![Species::Strawberry, Species::Blueberry];
         assert_eq!(s.dish_step(d), WishStep::Cook);
         s.garden.food.clear();
-        s.kitchen.burners[0] = Burner { dish: Some(d), done_min: 3 };
+        s.kitchen.burners[0] = Burner { dish: Some(d), done_min: 3, ..Default::default() };
         assert_eq!(s.dish_step(d), WishStep::Focus);
         s.kitchen.burners[0].done_min = d.minutes();
         assert_eq!(s.dish_step(d), WishStep::Collect);

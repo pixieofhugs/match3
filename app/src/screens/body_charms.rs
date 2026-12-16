@@ -36,7 +36,7 @@ pub fn cheer(c: &BodyCharm) -> [String; 2] {
 
 /// Logs `c` for today, pays its +1, starts the "+1" rising from `at` and sets her line; saves.
 pub fn log(save: &mut Save, store: &crate::store::Store, c: &BodyCharm, at: Vec2, now: u64) {
-    save.body_charms.log(c, now, focus_done::local_offset(now), &mut save.garden.mana);
+    save.log_charm(c, now, focus_done::local_offset(now), true);
     store.write(save);
     crate::log::log("body_charm", &format!("name={} gem={}", c.name.replace(' ', "_"), c.gem));
     RISES.with_borrow_mut(|r| r.push((c.gem as usize % 6, at, get_time())));
@@ -250,6 +250,7 @@ fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm, list: bool) 
         return false;
     }
     save.body_charms.make(c, list);
+    save.sync_shelf();
     store.write(save);
     true
 }
