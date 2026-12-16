@@ -14,4 +14,6 @@ The biggest button goes where you need to go next. Focus is the target only when
 | Win / FocusDone | step known | next step: play, harvest, plant, feed, collect | no (`step_plate`) |
 | Caves | nook empty / grown | grow, use its magic; growing has no plate | no (blocked cost says why) |
 | Moth cart | short of starshine | disabled with why | no |
-| Barn | all | after #1275 | not edited |
+| Barn | two or more dark lanterns, she can pay for all | "light them all" (sun) → lights every lantern in place; the barn is where the next step is | no |
+| Barn | one dark lantern, or sun short | no plate: tap the lantern (its cost is said) | no (no wrong target) |
+| Barn | a basket full | no plate: the sweep or a tap collects | no |

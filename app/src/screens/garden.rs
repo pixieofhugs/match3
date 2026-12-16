@@ -664,6 +664,9 @@ pub(super) fn draw_harvests(crops: &mut Vec<PickedCrop>, jw: &Jewels, art: [&Pla
         }
         if calm {
             jw.glow(crop.from, 56.0 * m, fade(harvest_colour(crop.bud), 0.7 * (1.0 - ease(t / 0.28))));
+            if rare(crop.bud) {
+                shimmer(jw, crop.from, 40.0 * m, 0.0); // a still shimmer, as the old reveal drew
+            }
         } else if t < PICK_FLIGHT {
             crop.draw(art, jw, t, pantry, m);
         }
@@ -954,7 +957,7 @@ fn tray_seeds(save: &Save) -> Vec<(Species, usize, bool, bool)> {
             Some(e) => e.1 += 1,
             None => {
                 let need = save.kitchen.book.iter().any(|d| d.ingredients().contains(&Ingredient::Plant(s))) && Ingredient::Plant(s).held(&save.garden, &save.barn) == 0;
-                v.push((s, 1, save.want == Some(s), need));
+                v.push((s, 1, save.tray_lead() == Some(s), need));
             }
         }
     }
