@@ -318,9 +318,20 @@ pub fn spell_rune_at(c: Vec2, rad: f32, i: usize) -> Vec2 {
     c + Vec2::from_angle(-TAU / 4.0 + TAU / 12.0 + i as f32 * TAU / 6.0) * rad * (116.0 / 150.0)
 }
 
-/// A prime step walks the whole rim when it does not divide the star count.
+fn gcd(a: usize, b: usize) -> usize {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+/// The step round the rim: the coprime one in 2..=n/2 nearest 0.45n (a spiky star). 4 and 6 have none, so they get
+/// 2 and `spell_node` weaves two circuits (a cross, a hexagram); 3 is a plain triangle.
 fn spell_stride(stars: usize) -> usize {
-    [7, 5, 3, 2].into_iter().find(|&step| !stars.is_multiple_of(step)).unwrap_or(1)
+    (2..=stars / 2).filter(|&k| gcd(k, stars) == 1).min_by_key(|&k| (k * 100).abs_diff(stars * 45)).unwrap_or(if stars >= 4 { 2 } else { 1 })
+}
+
+/// Which rim slot the `i`th star sits on; the second circuit of a two-circuit weave starts one slot over.
+fn spell_node(stars: usize, i: usize) -> usize {
+    let k = spell_stride(stars);
+    (i * k + if gcd(k, stars) == 1 { 0 } else { i * k / stars }) % stars
 }
 
 /// The spell filling radius `rad` about `c`, in `state`: its rings, `n` stars in a single circuit with the first `lit`
@@ -339,8 +350,7 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
     let turn = t * TAU / 240.0; // the dotted ring turns once every four minutes
     dotted_ring(&(0..160).map(|i| c + Vec2::from_angle(i as f32 * TAU / 160.0 + turn) * rad * 1.047).collect::<Vec<_>>(), 7.0 * m, 1.0 * m, fade(SILVER, 0.5));
     draw_circle_lines(c.x, c.y, rad, 10.0 * u, fade(SILVER, 0.12));
-    let stride = spell_stride(n);
-    let star = |i: usize| c + Vec2::from_angle((i * stride % n) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
+    let star = |i: usize| c + Vec2::from_angle(spell_node(n, i) as f32 / n as f32 * TAU - TAU / 4.0) * rad;
     let charging = matches!(state, Spell::Charging { .. });
     for i in 1..lit {
         let (p0, p1) = (star(i - 1), star(i));
@@ -704,16 +714,25 @@ mod shelf_tests {
 
 #[cfg(test)]
 mod spell_tests {
-    use super::spell_stride;
+    use super::{spell_node, spell_stride};
     #[test]
     fn each_focus_minute_has_its_own_star() {
         let _serial = crate::ui::local::serial();
         for n in 1..=60 {
-            let stride = spell_stride(n);
-            let mut stars: Vec<_> = (0..n).map(|i| i * stride % n).collect();
+            let mut stars: Vec<_> = (0..n).map(|i| spell_node(n, i)).collect();
             stars.sort_unstable();
-            assert!(stars.into_iter().eq(0..n), "{n} stars, stride {stride}");
+            assert!(stars.into_iter().eq(0..n), "{n} stars");
         }
-        assert_eq!(spell_stride(25), 7);
+        assert_eq!(spell_stride(25), 11);
+        assert_eq!(spell_stride(8), 3);
+    }
+
+    #[test]
+    fn no_spell_is_a_plain_polygon() {
+        let _serial = crate::ui::local::serial();
+        for n in 4..=60 {
+            let k = spell_stride(n);
+            assert!(![1, n - 1].contains(&(k % n)), "{n} stars walk the rim, stride {k}");
+        }
     }
 }
