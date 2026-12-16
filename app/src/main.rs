@@ -1831,6 +1831,14 @@ async fn main() {
             if !save.kitchen.book.contains(&d) {
                 save.kitchen.book.push(d);
             }
+        }
+        if let Some(v) = dev().kmix.clone() {
+            let all: Vec<Ingredient> = Dish::ALL.iter().flat_map(|d| d.ingredients()).copied().collect();
+            let mut mix = [None; 3];
+            for (slot, name) in mix.iter_mut().zip(v.split(',')) {
+                *slot = all.iter().copied().find(|i| i.name() == name.trim().replace('_', " "));
+            }
+            save.kitchen.burners[0] = Burner { dish: Some(Dish::CozyMess), done_min: Dish::CozyMess.minutes(), mix };
         } // found; corn chowder is cookable from this pantry, the other two are not
     }
     // desktop testing (with SIGILS_BANK): SIGILS_DISHES=1 puts a shortcake x2, a dragonfruit bowl and a punch in the dish store

@@ -123,7 +123,7 @@ mod tests {
         s.garden.pots = vec![Some(Bud::Plant(Species::Daisy))];
         assert_eq!(s.doing(), Activity::Garden);
         let d = kitchen::Dish::ALL[0];
-        s.kitchen.burners[0] = kitchen::Burner { dish: Some(d), done_min: 0 };
+        s.kitchen.burners[0] = kitchen::Burner { dish: Some(d), done_min: 0, ..Default::default() };
         let left = s.garden.minutes_left(0).unwrap();
         s.kitchen.burners[0].done_min = d.minutes().saturating_sub(left.saturating_sub(1));
         assert_eq!(s.doing(), Activity::Kitchen);
