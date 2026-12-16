@@ -93,8 +93,7 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
             woken(save, Wake::Feed) || g.hay > 0 || !g.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0) || save.progress.level() >= crate::kitchen::wakes()
         }
         Wake::Caves => save.caves_awake(),
-        // shortcut: #1378's starshine jars aren't built, so the cart never wakes; make this `woken(save, Wake::House)` when they land.
-        Wake::Cart => false,
+        Wake::Cart => woken(save, Wake::House),
         // the book remembers the first dish even if it was fed before a spaced Main visit; a fallback dish never enters it
         Wake::Table => woken(save, Wake::House) && (!save.kitchen.book.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0)),
         Wake::Study => woken(save, Wake::Table) && save.progress.level() >= STUDY_LEVEL,
@@ -284,7 +283,7 @@ mod tests {
         assert!(!s.caves_awake() && !s.caves_ready());
         assert!((0..9).all(|_| take(&mut s, Moment::Main, 5) != Some(Wake::Caves)));
         s.satchel.unlocked[0] = true;
-        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House, Wake::Cart];
         s.rewards.sessions = 1;
         assert!(s.caves_awake());
         assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Caves));
@@ -306,8 +305,8 @@ mod tests {
     #[test]
     fn a_fresh_save_day_wakes_the_house_in_order_one_gap_apart() {
         // W = a won level, S = a 15-minute spell, M = back on Main (asked twice, as a double visit would)
-        let day = "WWWSMWWWMWWWMMSMWWWMW";
-        assert_eq!((day.matches('W').count(), day.matches('S').count()), (13, 2));
+        let day = "WWWSMWWWMWWWMMSMWWWMWWWWMWWWM";
+        assert_eq!((day.matches('W').count(), day.matches('S').count()), (19, 2));
         let mut s = eager();
         let mut got = vec![];
         for c in day.chars() {
@@ -323,12 +322,12 @@ mod tests {
             }
         }
         let names: Vec<_> = got.iter().map(|g| g.0).collect();
-        assert_eq!(names, [Wake::Moon, Wake::Garden, Wake::House, Wake::Table, Wake::Study, Wake::Records]);
+        assert_eq!(names, [Wake::Moon, Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe]);
         for pair in got.windows(2).skip(1) {
             let ((_, (s0, w0)), (_, (s1, w1))) = (pair[0], pair[1]);
             assert!(s1 > s0 || w1 >= w0 + WINS_PER_WAKE, "{:?} came with no spell or 3 wins since {:?}", pair[1].0, pair[0].0);
         }
-        assert!(!woken(&s, Wake::Cart) && !crate::shop::cart_open(&s), "the cart waits for #1378");
+        assert!(woken(&s, Wake::Cart) && crate::shop::cart_open(&s));
     }
 
     #[test]
@@ -336,11 +335,11 @@ mod tests {
         let mut s = eager();
         s.woke = vec![Wake::Moon, Wake::Garden];
         let mut order = vec![];
-        for _ in 0..8 {
+        for _ in 0..9 {
             s.rewards.sessions += 1;
             order.extend(take(&mut s, Moment::Main, 5));
         }
-        assert_eq!(order, [Wake::House, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe]);
+        assert_eq!(order, [Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe]);
     }
 
     #[test]
