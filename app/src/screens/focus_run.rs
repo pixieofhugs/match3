@@ -231,14 +231,22 @@ fn clock_text(secs: u64) -> String {
     format!("{:02}:{:02}", secs / 60, secs % 60)
 }
 
+/// The timer sits below the orbit and above the vanity, clear of the Isle locket's padded hit area.
+fn main_timer(k: &Mock) -> (Rect, Rect) {
+    let play = main_screen::MAIN_PLAY;
+    let pill = k.r(play.x - 90.0, play.y + 125.0, 180.0, 32.0);
+    (pill, grow(pill, 8.0 * k.m))
+}
+
 /// Main while focusing: the Play compact rests, and a pill under it shows the timer and leads back to the circle.
 pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     let s = save.focus.as_ref().filter(|s| s.play_locked(now))?;
     let k = Mock::new();
     let m = k.m;
-    let c = k.p(206.0, 656.0);
-    draw_circle(c.x, c.y, 84.0 * m, HALO_DARK.with_alpha(0.55));
-    let pill = k.r(106.0, 718.0, 200.0, 30.0);
+    let play = main_screen::MAIN_PLAY;
+    let c = k.p(play.x, play.y);
+    draw_circle(c.x, c.y, 66.0 * m, HALO_DARK.with_alpha(0.55));
+    let (pill, hit) = main_timer(&k);
     sv(pill, 15.0 * m, m);
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(pill.x + 18.0 * m, pill.center().y), 12.0 * m, MOON_GLOW);
     let left = s.focus_secs.saturating_sub(s.active_secs(now));
@@ -246,7 +254,7 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     let pen = Style::Label.px(13.0 * m);
     text(pen.tint(SILVER), &say, vec2(pill.x + 30.0 * m, pill.center().y + 4.5 * m), 0.0);
     icon::draw(Icon::Chevron, vec2(pill.x + 30.0 * m + measure(pen, &say) + 10.0 * m, pill.center().y), 12.0 * m, SILVER);
-    tapped(grow(pill, 8.0 * m)).then_some(Event::OpenFocus)
+    tapped(hit).then_some(Event::OpenFocus)
 }
 
 pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
@@ -415,6 +423,25 @@ fn looking(front: bool, circle: bool, down: bool) -> bool {
 pub(super) fn back_out(x: f32) -> f32 {
     let x = x - 1.0;
     1.0 + 2.7 * x * x * x + 1.7 * x * x
+}
+
+#[cfg(test)]
+mod main_timer_tests {
+    use super::*;
+
+    #[test]
+    fn timer_target_clears_the_play_and_orbit_lockets() {
+        let _serial = crate::ui::local::serial();
+        let k = Mock { o: Vec2::ZERO, m: 1.0 };
+        let (pill, hit) = main_timer(&k);
+        assert!(hit.contains(pill.center()) && hit.h >= 48.0);
+        let play = main_screen::MAIN_PLAY;
+        assert!(hit.y > play.y + 62.0 + 10.0);
+        for a in main_screen::MAIN_LOCKETS {
+            let c = play + Vec2::from_angle(a.to_radians()) * main_screen::MAIN_ORBIT;
+            assert!(hit.y > c.y + 35.0 + 10.0, "timer overlaps the locket at {a}°");
+        }
+    }
 }
 
 #[cfg(test)]

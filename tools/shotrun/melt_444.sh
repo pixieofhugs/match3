@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Shoots the Caves' melt into starshine (#444): the grown crystal's two plates at rest, then the melt moment (the forge
-# rises, the chip slides in under the mana count, the shards pour into it, the count goes up and settles), on the hidden
-# special:shots workspace, silent. SIGILS_MELT=ms holds the melt that many ms in, over a balance of 340.
+# Shoots the moon forge (#444): the forge pouring mana into the header.
+# Numeric SIGILS_BANK keeps the game and save in memory.
 # Usage: tools/shotrun/melt_444.sh [OUT_DIR]   (default design/shots/444)
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -16,5 +15,5 @@ for s in "rest:$cave" "melt-a:$cave SIGILS_MELT=1500" "melt-b:$cave SIGILS_MELT=
   hyprctl -q eval "hl.exec_cmd('env HOME=$home $base $e SIGILS_SHOT=$out/$n.png SIGILS_SHOT_AT=${SHOT_AT:-13} $bin', { workspace = 'special:shots silent', float = true, size = '390 844' })"
   for _ in $(seq 60); do [ -s "$out/$n.png" ] && break; sleep 1; done
   [ -s "$out/$n.png" ] || echo "melt_444: $n timed out" >&2
+  rm -rf "$home"
 done
-rm -rf /tmp/s444-*
