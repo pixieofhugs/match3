@@ -125,8 +125,13 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             });
             let ask = save.can_answer(today) && save.journal_declined != Some(today);
             screens::journeys::begin_settle(&mut save.body_charms.journeys, get_time() as f32);
-            let ev = screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref());
+            // the exit check-in's cloud (#1453) takes the taps under it before Main does: nothing on Main answers through it
+            let feel = screens::feel::on_main(save, clock.now);
+            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref()));
             screens::reunion::bunny(save.reunion.mess);
+            if let Some(cloud) = feel {
+                screens::feel::draw(&Mock::new(), kit.jw, kit.store, save, cloud, clock.now);
+            }
             evs.extend(ev);
         }
         Screen::Settings => {
@@ -296,6 +301,9 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                     store.write(save);
                 }
                 if std::mem::take(&mut pl.swapped) {
+                    if !gift {
+                        save.today.spend(); // an earned move, for the day's play check-in on the way out (#1453)
+                    }
                     draw_swap(&mut save.bank, gift); // every legal swap draws one move; illegal swaps never set `swapped`
                     save.run = Some(pl.rec.clone()); // the same write, so a resumed run never draws its moves again
                     // two takes of the same kerplunk, picked at random so swaps don't sound stamped
@@ -624,6 +632,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             save.today.mark_nudged();
             store.write(save);
         }
+        screens::feel::on_move(mode, to, screens::feel::earned(save));
         if to != mode && (to == Screen::Main || (to == Screen::FocusDone && save.news().is_empty())) {
             let moment = if to == Screen::Main { coven_meta::wake::Moment::Main } else { coven_meta::wake::Moment::FocusDone };
             fresh = coven_meta::wake::take(save, moment, coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now))).map(|w| (w, get_time()));

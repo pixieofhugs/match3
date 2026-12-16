@@ -4,7 +4,7 @@ use super::*;
 use crate::ui::local::Local;
 
 /// The cloud's size in mock px; faces and their words sit inside it.
-pub const SIZE: (f32, f32) = (190.0, 132.0);
+pub const SIZE: (f32, f32) = (172.0, 132.0);
 /// A face's centre as a share of the width (first, then the pitch), its y below the cloud's top, its radius, and its word's baseline.
 const FACE: (f32, f32, f32, f32, f32) = (0.21, 0.26, 76.0, 16.0, 112.0);
 const WORDS: [&str; 3] = ["more", "just right", "too much"];
@@ -18,6 +18,46 @@ type Feel = Option<(u64, Option<f32>)>;
 static FEELING: Local<Feel> = Local::new(None);
 /// Seconds on screen that count as seen: then the day's asking is saved even if she never answers.
 const SEEN: f32 = 4.0;
+
+/// Set when she leaves the board after spending earned moves (#1453): Main then shows the check-in, until she leaves Main.
+static EXIT: Local<bool> = Local::new(false);
+
+pub fn exiting() -> bool {
+    EXIT.get()
+}
+
+/// The next value of `EXIT` for a move `from` -> `to`: armed by any way home from the board (Pause, Win's castle locket,
+/// OutOfMoves) after earned play, dropped on leaving Main. Pause -> Garden doesn't ask: Main is the one place it's asked.
+fn exit_after(armed: bool, from: Screen, to: Screen, spent: bool) -> bool {
+    match (from, to) {
+        (Screen::Pause | Screen::Win | Screen::OutOfMoves, Screen::Main) => spent,
+        (Screen::Main, t) if t != Screen::Main => false,
+        _ => armed,
+    }
+}
+
+pub fn on_move(from: Screen, to: Screen, spent: bool) {
+    EXIT.set(exit_after(EXIT.get(), from, to, spent));
+}
+
+/// Earned moves were spent today, and not as a brand-new player's starter gift before her first focus (BankEmpty's rule).
+pub fn earned(save: &coven_meta::Save) -> bool {
+    save.today.spent() && !super::bank_empty::first(save)
+}
+
+/// Where the exit check-in sits on Main, beside her head and clear of her (mock px x, y; `SIZE`).
+const ON_MAIN: (f32, f32) = (216.0, 168.0);
+
+/// The check-in's cloud on Main when it shows this frame, so Main's taps under it give way (#1453).
+pub fn on_main(save: &coven_meta::Save, at_s: u64) -> Option<Rect> {
+    shows(save, at_s).then(|| Mock::new().r(ON_MAIN.0, ON_MAIN.1, SIZE.0, SIZE.1))
+}
+
+/// Armed by the way home, and today's check-in is still to ask or on screen (once a day, shared with BankEmpty's).
+fn shows(save: &coven_meta::Save, at_s: u64) -> bool {
+    let day = coven_meta::bonus::day(at_s, super::focus_done::local_offset(at_s));
+    exiting() && ask(FEELING.get(), save.feel_day, day, 0.0).is_some_and(|f| f.0 == day && f.1.is_some())
+}
 
 /// Asks today's check-in unless today's is saved or already asked this run.
 fn ask(f: Feel, saved: Option<u64>, day: u64, now: f32) -> Feel {
@@ -102,6 +142,46 @@ mod tests {
         assert_eq!(ask(None, Some(7), 7, 2.0), None, "today's already saved");
         assert_eq!(ask(Some((6, None)), Some(6), 7, 2.0), Some((7, Some(2.0))), "a new day asks again");
         assert!(!marks(1.0, 1.0 + SEEN - 0.1, false) && marks(1.0, 1.0 + SEEN, false) && marks(1.0, 1.2, true));
+    }
+
+    #[test]
+    fn the_exit_check_in_needs_earned_play_and_goes_with_main() {
+        let _serial = crate::ui::local::serial();
+        assert!(exit_after(false, Screen::Pause, Screen::Main, true));
+        assert!(!exit_after(false, Screen::Pause, Screen::Main, false), "nothing earned was played");
+        assert!(exit_after(false, Screen::Win, Screen::Main, true), "the castle locket home from Win asks too");
+        assert!(exit_after(false, Screen::OutOfMoves, Screen::Main, true), "so does home from OutOfMoves");
+        assert!(!exit_after(false, Screen::Win, Screen::Main, false));
+        assert!(!exit_after(false, Screen::FocusDone, Screen::Main, true), "never from a focus");
+        assert!(exit_after(true, Screen::Main, Screen::Main, true));
+        assert!(!exit_after(true, Screen::Main, Screen::GardenPlace, true), "leaving Main drops it");
+    }
+
+    #[test]
+    fn the_starter_gift_is_not_earned_play() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::fresh();
+        s.today.spend();
+        assert!(!earned(&s), "a brand-new player's first board never asks");
+        s.rewards.sessions = 1;
+        assert!(earned(&s), "after her first focus it does");
+        s.today = Default::default();
+        assert!(!earned(&s), "nothing spent today");
+    }
+
+    #[test]
+    fn the_cloud_on_main_shows_only_when_armed_and_unasked() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::fresh();
+        let (t, was) = (1_000_000, EXIT.get());
+        EXIT.set(false);
+        assert!(!shows(&s, t), "not armed");
+        EXIT.set(true);
+        assert!(shows(&s, t), "armed and not asked today: Main gives way under it");
+        assert!(ON_MAIN.0 + SIZE.0 <= 390.0, "on the screen");
+        s.feel_day = Some(coven_meta::bonus::day(t, super::super::focus_done::local_offset(t)));
+        assert!(!shows(&s, t), "already asked today (BankEmpty's or here): no cloud");
+        EXIT.set(was);
     }
 
     #[test]

@@ -645,6 +645,11 @@ public class MainActivity extends Activity {
         return bellStep == BELL_IDLE && resumed;
     }
 
+    // In front with a permission screen still owed (#1457): only this time counts toward FocusSetup's lost-callback timeout.
+    public boolean bellPending() {
+        return bellStep != BELL_IDLE && resumed;
+    }
+
     // #1473 weather nudge: coarse location only, asked when Bumbleina's "can i peek at the sky?" gets a yes.
     private static final int LOCATION_REQUEST = 14172;
     private volatile boolean locationAsking = false;

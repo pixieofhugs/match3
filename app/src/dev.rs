@@ -62,6 +62,8 @@ knobs! {
     collect = "SIGILS_COLLECT",
     /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars, `3` seeds the sky (Body done, People active), `4` the same with none active, `5` the same plus soft nights just ended (its completion on FocusDone's break), `6` Body and Mornings done, People active, `7` a morning and a night charm on the garland (#1471), `8` water, walk, go outside, stretch (#1473).
     charms = "SIGILS_CHARMS",
+    /// `SIGILS_FEEL=1` (with `SIGILS_SCREEN=main`) is Main as she arrives from the board after earned play: the day's "how did play feel?" check-in (#1453).
+    feel = "SIGILS_FEEL",
     /// `SIGILS_MOOD=1` is the check-in on and unpicked (#1472), `2` with sad picked, `3` with tired; unset leaves it unasked.
     mood = "SIGILS_MOOD",
     /// `SIGILS_NOSPARK=1` (design prototype) hides loose sparkles; stars that mean something stay lit.
@@ -222,6 +224,9 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     }
     if num(&dev().water).is_some() {
         save.body_charms.garland.truncate(1); // desktop testing: SIGILS_WATER=1 is a water-only garland, like a new save
+    }
+    if num(&dev().feel).is_some() {
+        screens::feel::on_move(Screen::Pause, Screen::Main, true);
     }
     if let Some(n) = num(&dev().mood) {
         use coven_meta::mood::Feeling;
