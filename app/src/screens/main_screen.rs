@@ -154,7 +154,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 
     stage::part(3, k.r(8.0, 500.0, 374.0, 340.0));
 
-    // the vanity top, and over it the Play locket with Focus, Feed, the House and the Map on one orbit round it
+    // the vanity top, and over it the Play locket with Focus, the House and the Map on one orbit round it
     let ty = 812.0;
     let (t0, t1) = (k.p(8.0, ty), k.p(382.0, ty));
     jw.glow((t0 + t1) / 2.0, 200.0 * m, GLOW_LAVENDER.with_alpha(0.1));
@@ -166,7 +166,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let pc = k.p(MAIN_PLAY.x, MAIN_PLAY.y);
     let orbit: Vec<Vec2> = (0..120).map(|i| pc + Vec2::from_angle(i as f32 * TAU / 120.0 + now * 0.02) * MAIN_ORBIT * m).collect();
     dotted_ring(&orbit, 5.0 * m, 0.8 * m, fade(SILVER, 0.28));
-    let [fc, hc, house, map] = MAIN_LOCKETS.map(|a| pc + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT * m);
+    let [fc, house, map] = MAIN_LOCKETS.map(|a| pc + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT * m);
     let lr = 35.0 * m;
     if Locket::new(fc, lr, Gem::SKY).label("focus").draw(jw, &|c| icon::stars(icon::Stars::Focus, c, m)).tapped {
         ev = Some(Event::OpenFocus);
@@ -179,23 +179,14 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
             ev = Some(Event::OpenSeal);
         }
     }
-    let energy = garden.energy;
     use coven_meta::next::Step;
     let lantern = |c: Vec2| jw.glow(c, (62.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.55));
     match step {
         Step::Play => {}
-        Step::Feed if woken(Wake::Feed) => lantern(hc),
-        Step::Kitchen if woken(Wake::House) => lantern(house),
+        Step::Feed | Step::Kitchen if woken(Wake::House) => lantern(house),
         Step::Feed | Step::Kitchen => {}
         _ if woken(Wake::Garden) => lantern(map),
         _ => {}
-    }
-    if woken(Wake::Feed) {
-        glow(Wake::Feed, hc);
-        if Locket::new(hc, lr, Gem::ROSE).label("feed").draw(jw, &|c| screens::star_heart(jw, c + vec2(0.0, -1.0) * m, 0.62 * m, energy, &|_| 0.0, now)).tapped {
-            ev = Some(Event::OpenFeed);
-        }
-        point(Wake::Feed, hc);
     }
     if woken(Wake::House) {
         glow(Wake::House, house);
@@ -229,7 +220,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
 
 /// The dish wish's card, if one shows: a wake line (#1132) outranks it, and dishes wait for the kitchen.
 fn dish_card(save: &coven_meta::Save, line: Option<&str>) -> Option<coven_meta::kitchen::Dish> {
-    save.dish_want.filter(|_| line.is_none() && wake::woken(save, Wake::House))
+    save.dish_want.filter(|_| line.is_none() && wake::woken(save, Wake::House) && (!save.ladder || save.progress.level() >= coven_meta::kitchen::wakes())) // the House wakes before the kitchen (#1303)
 }
 
 /// Her wish line was tapped (not while a wake line stands in for her thoughts).
@@ -256,8 +247,8 @@ pub(crate) const MAIN_JOURNAL: (f32, f32) = (332.0, 448.0);
 /// Play's centre on Main, mock px, and the orbit round it that the four small lockets sit on.
 pub(crate) const MAIN_PLAY: Vec2 = vec2(195.0, 646.0);
 pub(crate) const MAIN_ORBIT: f32 = 136.0;
-/// Focus, Feed, the House and the Map on the orbit, degrees (y down): 30° above and below level, so every gap to Play is equal.
-pub(crate) const MAIN_LOCKETS: [f32; 4] = [210.0, 330.0, 150.0, 30.0];
+/// Focus, the House and the Map on the orbit, degrees (y down): 30° above and below level. The upper right is left free for the Charms locket (#1300).
+pub(crate) const MAIN_LOCKETS: [f32; 3] = [210.0, 150.0, 30.0];
 
 /// Her ask while the wish's seed waits on mana; the colour and resource words come in from the name table (#383).
 pub(crate) fn plant_line(colour: &str, mana: &str) -> String {

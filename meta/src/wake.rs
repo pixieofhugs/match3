@@ -12,11 +12,11 @@ pub enum Wake {
     Moon,
     /// The Map locket, her wish, seeds on Win.
     Garden,
-    /// The Feed locket (after the first harvest).
+    /// Retired (#1303): the Feed locket moved into the House. Kept so saves that list it still load; never taken.
     Feed,
     /// The journal, on a later day than the moon. Silent.
     Journal,
-    /// The House locket at moon 2. Silent: the level-up card already said "kitchen".
+    /// The House locket (#1303), at the first harvest, with only the kitchen table in it.
     House,
     /// The Caves, when the moon and the board have both reached them (`Save::caves_awake`).
     Caves,
@@ -31,14 +31,14 @@ pub enum Moment {
     FocusDone,
 }
 
-pub const ORDER: [Wake; 7] = [Wake::Moon, Wake::Garden, Wake::Feed, Wake::Journal, Wake::House, Wake::Caves, Wake::Ward];
+pub const ORDER: [Wake; 6] = [Wake::Moon, Wake::Garden, Wake::House, Wake::Journal, Wake::Caves, Wake::Ward];
 
 impl Wake {
     /// Her one line, or None for a silent wake. Show it with a glow and the guide hand on the new thing.
     pub fn line(self) -> Option<&'static str> {
         match self {
             Wake::Garden => Some(copy::wake::GARDEN),
-            Wake::Feed => Some(copy::wake::FEED),
+            Wake::House => Some(copy::wake::HOUSE),
             Wake::Caves => Some(copy::wake::CAVES),
             Wake::Ward => Some(copy::wake::WARD),
             _ => None,
@@ -59,9 +59,9 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
     match w {
         Wake::Moon => save.rewards.sessions > 0 || save.progress.xp > 0 || save.focus.as_ref().is_some_and(|s| s.bonus.is_some()),
         Wake::Garden => woken(save, Wake::Moon),
-        Wake::Feed => !save.garden.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0),
+        Wake::Feed => false,
         Wake::Journal => save.moon_day.is_some_and(|d| day > d),
-        Wake::House => save.progress.level() >= 2,
+        Wake::House => !save.garden.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0), // the first harvest
         Wake::Caves => save.caves_awake(),
         Wake::Ward => save.rewards.sessions >= 3,
     }
@@ -118,7 +118,7 @@ mod tests {
         s.progress.xp = crate::xp::xp_for(2);
         s.garden.food.push(crate::garden::Species::Kale);
         let got: Vec<_> = (0..5).map(|_| take(&mut s, Moment::Main, 5)).collect();
-        assert_eq!(got, [Some(Wake::Moon), Some(Wake::Garden), Some(Wake::Feed), Some(Wake::House), None]);
+        assert_eq!(got, [Some(Wake::Moon), Some(Wake::Garden), Some(Wake::House), None, None]);
     }
 
     #[test]

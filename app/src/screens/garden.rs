@@ -90,7 +90,7 @@ pub fn pin_moment(g: &mut Garden, t: f32) {
 pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
     use Screen::*;
     match (mode, to, from.last().copied()) {
-        (Herbarium | Feed | FocusSetup, Main, Some(p)) => p,
+        (Herbarium | FocusSetup, Main, Some(p)) | (Feed, House, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed | KitchenPlace))) => p,
         (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
         (BarnPlace, Map, Some(Research)) => Research, // a home opened from a finished blueprint
@@ -106,7 +106,8 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
     let place = matches!(mode, GardenPlace | KitchenPlace | CavesPlace | BarnPlace);
     let keep = to == mode || matches!((mode, to), (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup));
     let push = match (mode, to) {
-        (_, Herbarium | Feed) => place,
+        (_, Herbarium) => place,
+        (_, Feed) => place || matches!(mode, Main | House), // Back from Feed goes to the House unless Main or a place opened it (#1303)
         (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         (KitchenPlace, GardenPlace) => !s.contains(&KitchenPlace), // the bare pantry's "to the garden" (#1276), same rule
@@ -1241,9 +1242,18 @@ mod tests {
             for to in [Feed, Herbarium] {
                 let mut st = vec![];
                 go(&mut st, place, to);
-                assert_eq!(go(&mut st, to, Main), place);
+                assert_eq!(go(&mut st, to, if to == Feed { House } else { Main }), place);
             }
         }
+        // the House's table and Main's wish both open Feed and get themselves back (#1303)
+        for (opener, back) in [(House, House), (Main, Main)] {
+            let mut st = vec![];
+            go(&mut st, opener, Feed);
+            assert_eq!(go(&mut st, Feed, House), back);
+        }
+        let mut st = vec![];
+        assert_eq!(go(&mut st, FocusDone, Feed), Feed);
+        assert_eq!(go(&mut st, Feed, House), House, "from anywhere else it ends at the House");
     }
 
     #[test]
