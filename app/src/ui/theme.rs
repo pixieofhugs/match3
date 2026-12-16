@@ -74,6 +74,10 @@ pub const LOCKED_TINT: Color = Color::new(0.36, 0.33, 0.62, 1.0);
 
 // Text
 pub const TITLE: Color = hex(0xf4f1ff);
+/// The mood moons' (#1472) face ink, nightcap and rain.
+pub const MOON_INK: Color = hex(0x8a6a3a);
+pub const NIGHTCAP: Color = hex(0x8f7ae0);
+pub const RAIN: Color = hex(0x8fd0ff);
 pub const LABEL: Color = hex(0xc9c0ee);
 pub const GALLERY_INK: Color = hex(0xfffdfa);
 pub const INK: Color = hex(0x2a1a5a);
