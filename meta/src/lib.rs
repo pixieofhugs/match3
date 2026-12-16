@@ -108,7 +108,8 @@ pub struct Run {
 pub enum BellOffer {
     First(u64),
     /// The player tapped Allow. Keep her Begin intent if Android recreates the activity in Settings.
-    Waiting { minutes: u32, attune: Option<u8> },
+    /// `day` (bonus day) lets a launch long after a kill drop it instead of starting a spell with no tap.
+    Waiting { minutes: u32, attune: Option<u8>, #[serde(default)] day: u64 },
     Finished,
 }
 
@@ -262,6 +263,11 @@ pub struct Save {
     pub shop: shop::Shop,
 }
 
+/// The record drop's own roll: salted so it is not tied to the seed's (a shared roll reached only some seeds).
+pub(crate) fn drop_roll(roll: u64) -> u64 {
+    garden::mix(roll ^ 0x5245_434F_5244)
+}
+
 fn yes() -> bool {
     true
 }
@@ -271,8 +277,8 @@ fn switches() -> [bool; 3] {
 }
 
 impl Save {
-    /// A level won: the garden pays the matched mana in `purse` and the kingdom steps on. The caller credits the spare sparks separately.
-    /// Each swap drew its own move, so `moves_left` stays in the bank (#853). Returns the seed and matched mana.
+    /// A level won: the garden pays `purse` (the matched mana plus the spare sparks) and the kingdom steps on.
+    /// Each swap drew its own move, so `moves_left` stays in the bank (#853). Returns the seed and the mana paid.
     pub fn level_won(&mut self, idx: usize, purse: &garden::Purse, roll: u64, moves_left: u32, hard: bool) -> (garden::Species, [u32; 6]) {
         self.level_won_par(idx, purse, roll, hard, par::beaten(idx + 1, moves_left))
     }
@@ -280,7 +286,7 @@ impl Save {
     /// `level_won` with par-beaten given: the sims pay the bot's mean left, which is par itself, so they pass false (humans beat it about half the time).
     pub fn level_won_par(&mut self, idx: usize, purse: &garden::Purse, roll: u64, hard: bool, bonus: bool) -> (garden::Species, [u32; 6]) {
         let paid = self.garden.win_purse(purse, roll, self.progress.level(), hard, bonus);
-        self.find_record(garden::mix(roll));
+        self.find_record(drop_roll(roll));
         self.progress.won(idx); // one step up the road home
         self.progress.par(bonus);
         self.wins_since_place += 1;
@@ -756,6 +762,14 @@ mod tests {
         assert_eq!(s.barn.stalls[0].done_min, 3, "the Barn runs on the same paid minutes");
         assert_eq!(s.caves.nooks[0].grown, 3, "and the Caves");
         assert_eq!(s.kitchen.burners[0].done_min, 3, "and the Kitchen's pots");
+    }
+
+    #[test]
+    fn a_record_drop_roll_reaches_every_seed() {
+        let g = garden::Garden::default();
+        let open: std::collections::BTreeSet<_> = garden::Species::ALL.into_iter().filter(|&s| xp::seed_open(s, 1)).map(|s| s as u8).collect();
+        let hit: std::collections::BTreeSet<_> = (0..20_000u64).filter(|&r| drop_roll(r).is_multiple_of(32)).map(|r| g.seed_for(r, 1, false) as u8).collect();
+        assert_eq!(hit, open);
     }
 
     #[test]
