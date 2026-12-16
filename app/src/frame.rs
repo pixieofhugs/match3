@@ -361,3 +361,206 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
     (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r, *bee_r) = (idx, gift, gift_restarts, nudge, paid, fx_page, bee);
     evs
 }
+
+/// The loop's state that `apply_effects` reads or writes, borrowed from `main()` for one frame.
+pub struct Apply<'a> {
+    pub desktop: bool,
+    pub on_break: bool,
+    pub paid_seed: Option<coven_meta::garden::Species>,
+    pub mode: &'a mut Screen,
+    pub idx: &'a mut usize,
+    pub seed: &'a mut u64,
+    pub gift: &'a mut bool,
+    pub gift_restarts: &'a mut u8,
+    pub nudge: &'a mut bool,
+    pub garden_since: &'a mut u64,
+    pub fresh: &'a mut Option<(coven_meta::wake::Wake, f64)>,
+    pub flow: &'a mut screen::Flow,
+    pub from: &'a mut Vec<Screen>,
+    pub recent: &'a mut Vec<String>,
+    pub labels: &'a mut std::collections::HashMap<String, String>,
+    pub stats: &'a mut log::Stats,
+    pub me: &'a mut coven_meta::copy::Bumbleina,
+    pub pl: &'a mut Play,
+    pub save: &'a mut coven_meta::Save,
+    pub store: &'a store::Store,
+    pub clock: &'a screens::focus_run::Clock,
+    pub levels: &'a [Level],
+    pub playing: &'a mut Option<usize>,
+    pub music: &'a mut [Option<audio::Sound>; TRACKS.len()],
+}
+
+/// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
+pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
+    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, pl, save, store, clock, levels, playing, music } = f;
+    let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
+    let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
+    let locked = clock.play_locked(save);
+    let resting = on_break && matches!(mode, Screen::Main | Screen::FocusDone);
+    if evs.contains(&Event::OpenLevel) && (locked || resting) {
+        // route keeps the screen; say why
+        screens::why_not(if locked { "focus first, then we play on your break! ✨" } else { "rest first, then we play! ✨" });
+    }
+    // step calls route for each event until one routes, so only that one may sound
+    let route = |ev| {
+        let sound = event_sound(&ev);
+        let (to, effects) = screen::route(mode, ev, desktop, locked, resting);
+        let to = screens::garden::back_to(from, mode, to);
+        if screen::moves(mode, to, card, &effects) {
+            if !press_sounds(true, sound).contains(&"ui-tap") {
+                TICK.set(false); // one click, never a double
+            }
+            sound.into_iter().for_each(sfx::play);
+        }
+        (to, effects)
+    };
+    // route is Fn, so the plot is picked here; "come and see" shows the first bloom
+    if let Some(pot) = evs.iter().find_map(|e| if let Event::OpenPotBloom(p) = *e { Some(p) } else { None }) {
+        screens::garden::show(&save.garden, Some(pot));
+    } else if evs.contains(&Event::OpenBloom) {
+        screens::garden::show(&save.garden, None);
+    }
+    // planting opens the Garden's seed tray on an empty plot (#656): Win's won seed first, else her wish
+    if evs.contains(&Event::OpenPot) {
+        screens::garden::plant_next(if mode == Screen::Win { paid_seed } else { save.tray_lead() });
+    }
+    // the wish card's button: its Plant opens the tray with the wished seed first (#694, #656)
+    if screens::marked_go() {
+        let step = save.garden.wish_step(&save.caves, save.want);
+        let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
+        log::log("wish_card", &format!("go={go}"));
+    }
+    if is_key_pressed(KeyCode::Back) {
+        evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
+    }
+    if let Some((to, effects)) = flow.step(mode, exit_dt(flow, get_frame_time()), evs, card, route) {
+        land_gift(&mut gift, &mut gift_restarts, mode, &effects); // any other new board is never the gift
+        for e in effects {
+            if e == Effect::NewLevel {
+                idx = (idx + 1) % levels.len();
+                // Win and LevelStart are both board screens, so drop the board track here or music_slot keeps it
+                if let Some(p) = playing.take_if(|p| save.records.stack(records::LEVELS).contains(p)) {
+                    audio::stop_sound(track(music, p).await);
+                }
+            }
+            seed = seed.wrapping_add(1);
+            let won = pl.game.won();
+            return_charms(pl, &mut save.satchel, won); // a restart is a give-up: the charms come back as on a loss (#530)
+            save.run = None;
+            store.write(save);
+            *pl = dealt(&levels[idx], idx + 1, seed, save);
+        }
+        let named = |s: &Screen| matches!(s, Screen::Apps { .. } | Screen::FocusSetup); // the screens that show app names
+        let is_apps = |s: &Screen| matches!(s, Screen::Apps { .. });
+        if is_apps(&to) && !is_apps(&mode) {
+            let now_ms = clock.now * 1000;
+            *recent = coven_meta::wander::recent(&platform::foreground_log(now_ms.saturating_sub(86_400_000), now_ms)); // FocusSetup never reads `recent` (#989)
+        }
+        if named(&to) && (!named(&mode) || is_apps(&to) && !is_apps(&mode)) {
+            for p in recent.iter().chain(save.apps.iter().map(|a| &a.pkg)) {
+                labels.entry(p.clone()).or_insert_with(|| platform::app_label(p));
+            }
+        }
+        if named(&mode) && !named(&to) {
+            (*recent, *labels) = (Vec::new(), Default::default()); // a day of app history needn't outlive the screen
+        }
+        if matches!(to, Screen::Stats { .. }) && !matches!(mode, Screen::Stats { .. }) {
+            *stats = log::summary(&log::read_all(&log::path()), log::now_ms(), save.created_ms, screens::focus_done::local_offset(clock.now));
+        }
+        if mode == Screen::Create && to != mode {
+            // leaving Create drops an unsaved draft
+            *me = save.bumbleina.clone().unwrap_or_default();
+        }
+        if screen::gift_ends(mode, to, pl.touched) {
+            gift = false;
+        }
+        if mode == Screen::Play && to != mode {
+            // however Play is left (HUD pause, back gesture, level end), the hint must not wait behind it or return on Resume
+            pl.idle = 0.0;
+            pl.hint = None;
+        }
+        if mode == Screen::Journal && to != mode {
+            screens::journal::leave();
+        }
+        if mode == Screen::BodyCharms && to != mode {
+            screens::body_charms::stop_typing();
+        }
+        if to == Screen::GardenPlace && from.last() != Some(&Screen::GardenPlace) && mode != to {
+            screens::garden::open();
+            log::log("nav", &format!("garden_reached_from={mode:?}"));
+            garden_since = clock.now;
+        }
+        if to == Screen::FocusSetup && mode == Screen::GardenPlace {
+            log::log("nav", &format!("focus_from_garden_secs={}", clock.now.saturating_sub(garden_since)));
+        }
+        *from = screens::garden::opened_from(from, mode, to);
+        if to != mode && (mode == Screen::Research || to == Screen::Research) {
+            screens::coop_study::visit(save, to == Screen::Research);
+        }
+        if to == Screen::BarnPlace && mode != to {
+            screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) }, save.barn.due());
+        }
+        if to == Screen::CavesPlace && mode != to {
+            screens::caves::open(page_pin());
+        }
+        if to == Screen::Feed && mode != to {
+            log::log("feed_open", &format!("food_held={}", screens::feed::food_held(save)));
+        }
+        if to == Screen::KitchenPlace && mode != to {
+            screens::kitchen::open(save, page_pin());
+        }
+        if to != mode {
+            screens::hush();
+            if to == Screen::FocusDone && clock.ran_out {
+                sfx::play("focus-complete"); // however it ran out, from any screen; End early stays quiet
+                platform::buzz(save.sounds[2], platform::Buzz::Bell);
+            }
+            screen_sound(mode, to);
+        }
+        if to == Screen::BankEmpty && mode != Screen::BankEmpty {
+            log::log("bank_empty", ""); // the trial's "one more turn" pressure (#906)
+        }
+        if to == Screen::Play && mode != Screen::Play {
+            pl.wait_lift = true;
+            if let Some(start) = pl.start.take() {
+                log::log("start", &start);
+            }
+        }
+        if to == Screen::LevelStart && mode != Screen::LevelStart {
+            pl.arrived = get_time() as f32; // whatever closed onto it, a quick second tap must not Cast
+        }
+        if to == Screen::Play && mode == Screen::LevelStart {
+            // the picked charms (already on their cells) are spent and fly in; a charm's first board
+            // (tutorial on) was placed where one swap fires it best, and the guide points at that swap (#428)
+            let teach = cast_charms(pl, &mut save.satchel, get_time() as f32).map(|(n, swap)| {
+                pl.lesson = Some(n); // marked seen at the first swap, so a kill before it keeps the guide (#746)
+                swap
+            });
+            start_intro(pl, save, idx as u32 + 1, teach);
+            save.run = Some(cast_run(pl, &levels[idx], gift)); // the cast charms are spent: keep their board
+            store.write(save);
+        }
+        nudge = screens::stop_nudge::shows(to, card, save.today.nudge_due()); // the one call site
+        if nudge {
+            save.today.mark_nudged();
+            store.write(save);
+        }
+        if to != mode && (to == Screen::Main || (to == Screen::FocusDone && save.news().is_empty())) {
+            let moment = if to == Screen::Main { coven_meta::wake::Moment::Main } else { coven_meta::wake::Moment::FocusDone };
+            fresh = coven_meta::wake::take(save, moment, coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now))).map(|w| (w, get_time()));
+            if let Some((w, _)) = fresh {
+                log::log("wake", &format!("{w:?}"));
+                store.write(save);
+            }
+        }
+        if visits_place(to) {
+            save.wins_since_place = 0; // she visited a place (#904)
+        }
+        if wake_ward_from_settings(save, to) {
+            store.write(save);
+        }
+        mode = to;
+    }
+
+    (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r) = (mode, idx, seed, gift, gift_restarts, nudge, garden_since, fresh);
+}
