@@ -471,7 +471,7 @@ fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: V
     jewel::sparkle_keep(c, 34.0 * m * beat, 0.0, STAR_GOLD);
     jw.glow(c, 14.0 * m * beat, fade(WHITE, 0.9));
     if v.fill < 1.0 {
-        let word = if v.fill > 0.0 { "keep holding…" } else { "hold the star" };
+        let word = if v.fill > 0.0 { "keep holding..." } else { "hold the star" };
         text(Style::Handwriting.px(18.0 * m).tint(STAR_GOLD), word, k.p(195.0, 580.0), 0.5);
         if !held && v.fill == 0.0 {
             control::hand(c + vec2(40.0 * m, 44.0 * m), 34.0 * m);
