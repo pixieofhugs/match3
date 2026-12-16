@@ -172,7 +172,7 @@ fn scroll_icon(k: &Mock, c: Vec2, scale: f32, alpha: f32, w: rs::Study) {
 /// Why a study can't start, in her words.
 fn lack(l: Lack) -> String {
     match l {
-        Lack::Mana => format!("needs {PRICE} {} {MANA}! a challenge makes more \u{2728}", colour_name(Gem::SKY as u8)),
+        Lack::Mana => needs_mana(PRICE, Gem::SKY as u8),
         Lack::Asleep | Lack::Busy | Lack::Running => "the tube is busy studying \u{2728}".into(),
         Lack::Learned => "this plan is already learned \u{2728}".into(),
         Lack::Level(n) => format!("opens at level {n} \u{2728}"),

@@ -567,7 +567,7 @@ fn runes(jw: &Jewels, save: &Save, sc: Vec2, rad: f32, taps: bool, now: f32, m: 
             continue;
         }
         let hit = Rect::new(p.x - 22.0 * m, p.y - 22.0 * m, 44.0 * m, 44.0 * m);
-        let short = (save.garden.mana[i] < coven_meta::garden::POUR).then(|| format!("needs {} {} {}", coven_meta::garden::POUR, coven_meta::garden::name(i as u8), coven_meta::garden::MANA));
+        let short = (save.garden.mana[i] < coven_meta::garden::POUR).then(|| needs_mana(coven_meta::garden::POUR, i as u8));
         if control::tap(hit, short.as_deref()).tapped {
             ATTUNE.set(if poured == Some(i) { None } else { Some(i) });
         }
