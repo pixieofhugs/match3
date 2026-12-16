@@ -664,6 +664,9 @@ pub(super) fn draw_harvests(crops: &mut Vec<PickedCrop>, jw: &Jewels, art: [&Pla
         }
         if calm {
             jw.glow(crop.from, 56.0 * m, fade(harvest_colour(crop.bud), 0.7 * (1.0 - ease(t / 0.28))));
+            if rare(crop.bud) {
+                shimmer(jw, crop.from, 40.0 * m, 0.0); // a still shimmer, as the old reveal drew
+            }
         } else if t < PICK_FLIGHT {
             crop.draw(art, jw, t, pantry, m);
         }

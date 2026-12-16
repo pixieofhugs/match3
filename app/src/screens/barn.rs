@@ -508,12 +508,7 @@ fn nest(jw: &Jewels, spot: (Vec2, f32), m: f32, barn: &Barn, offer: bool, now: f
         jw.glow(c - vec2(0.0, 10.0 * s), 34.0 * s, fade(GOLD, 0.45));
         standing(8, c + vec2(0.0, 10.0 * s), 38.0 * s);
         let ring = c - vec2(0.0, 16.0 * s);
-        for i in 0..20 {
-            let p = ring + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + i as f32 * TAU / 20.0) * 40.0 * s;
-            let on = (i as f32 + 0.5) / 20.0 <= min as f32 / HATCH_MIN as f32;
-            let d = if on { 2.2 } else { 1.3 } * s;
-            draw_ellipse(p.x, p.y, d, d, 0.0, if on { GOLD } else { fade(DIM_VIOLET, 0.8) });
-        }
+        dot_ring(ring, 40.0 * s, 20, min as f32 / HATCH_MIN as f32, |on| if on { (2.2 * s, GOLD) } else { (1.3 * s, fade(DIM_VIOLET, 0.8)) });
     } else if let Some(shimmer) = hatched {
         let t = HATCHED.get().map_or(1.0, |(at, _)| ((get_time() - at) as f32 / 1.6).clamp(0.0, 1.0));
         jw.glow(c - vec2(0.0, 16.0 * s), 46.0 * s, fade(if shimmer { GEMS[Gem::VIOLET] } else { GOLD }, 0.4));
@@ -616,6 +611,20 @@ fn barn_back(jw: &Jewels, r: Rect, floor: f32, lamps: &[Vec2], wc: Vec2, m: f32,
     }
 }
 
+/// `n` dots round `c`, `r` out, starting at the top; the first `f` (0..1) of them are on. `look(on)` is a dot's radius and colour;
+/// an on dot also gets a soft halo (the lantern's and the nest's focus minutes).
+fn dot_ring(c: Vec2, r: f32, n: usize, f: f32, look: impl Fn(bool) -> (f32, Color)) {
+    for i in 0..n {
+        let p = c + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + i as f32 * TAU / n as f32) * r;
+        let on = (i as f32 + 0.5) / n as f32 <= f;
+        let (d, col) = look(on);
+        if on {
+            draw_circle(p.x, p.y, d * 1.7, fade(col, 0.25));
+        }
+        draw_circle(p.x, p.y, d, col);
+    }
+}
+
 /// The lantern at `lc` on its `chain` of links, `u` the stall's scale, its ring of focus minutes (`f`, 0..1) round it; it flares
 /// as a basket is collected `t` seconds ago.
 #[allow(clippy::too_many_arguments)]
@@ -630,14 +639,7 @@ fn lantern(jw: &Jewels, lc: Vec2, u: f32, f: f32, lit: bool, t: Option<f32>, cha
         jw.glow(lc, (22.0 + 16.0 * flare) * u, fade(LAMP, 0.8));
     }
     let ring_r = 30.0 * u;
-    for i in 0..24 {
-        let p = lc + Vec2::from_angle(-std::f32::consts::FRAC_PI_2 + i as f32 * TAU / 24.0) * ring_r;
-        let on = (i as f32 + 0.5) / 24.0 <= f;
-        if on {
-            draw_circle(p.x, p.y, 3.4 * u, fade(GEMS[SUN as usize], 0.25));
-        }
-        draw_circle(p.x, p.y, if on { 2.0 } else { 1.2 } * u, if on { GEMS[SUN as usize] } else { fade(DIM_VIOLET, if lit { 1.0 } else { 0.5 }) });
-    }
+    dot_ring(lc, ring_r, 24, f, |on| if on { (2.0 * u, GEMS[SUN as usize]) } else { (1.2 * u, fade(DIM_VIOLET, if lit { 1.0 } else { 0.5 })) });
     // the brass lantern: cap, glass with its flame (dark glass when unlit), cage, base
     let (bw, bh) = (20.0 * u, 26.0 * u);
     let glass = Rect::new(lc.x - bw / 2.0, lc.y - bh / 2.0, bw, bh);
@@ -855,7 +857,7 @@ fn draw_pickups(picks: &[Pickup], age: impl Fn(&Pickup) -> f32, jw: &Jewels, k: 
     if let Some((t, _)) = latest.filter(|(t, _)| *t < RECEIPT) {
         let words = receipt(&counts);
         let alpha = 1.0 - ease((t - 0.76) / (RECEIPT - 0.76));
-        text(Style::Body.px(19.0 * m).fit(&words, 344.0 * m).tint(fade(BUTTER, alpha)), &words, k.p(354.0, 725.0), 1.0);
+        text(Style::Body.px(19.0 * m).fit(&words, 344.0 * m).tint(fade(BUTTER, alpha)), &words, k.p(354.0, 694.0), 1.0);
     }
     tapped
 }
