@@ -29,6 +29,7 @@ pub mod herbarium;
 pub mod hud;
 pub mod house_map;
 pub mod intro;
+pub mod jars;
 pub mod journal;
 pub mod kitchen;
 pub mod level_start;

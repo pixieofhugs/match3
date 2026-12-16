@@ -474,7 +474,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
         log::log("wish_card", &format!("go={go}"));
     }
-    if is_key_pressed(KeyCode::Back) && !(mode == Screen::FocusSetup && screens::shelf_sheet::back(save)) { // the shelf sheet's card, then the sheet, go first
+    if is_key_pressed(KeyCode::Back) && !(mode == Screen::FocusSetup && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && screens::jars::back()) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
         evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
     }
     if let Some((to, effects)) = flow.step(mode, exit_dt(flow, get_frame_time()), evs, card, route) {
@@ -550,6 +550,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         if to != mode && (mode == Screen::Research || to == Screen::Research) {
             screens::coop_study::visit(save, to == Screen::Research);
         }
+        screens::jars::arrive(mode, to);
         if to == Screen::BarnPlace && mode != to {
             screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) }, save.barn.due());
         }

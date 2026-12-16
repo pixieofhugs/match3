@@ -269,7 +269,17 @@ fn lightable(s: Stall) -> bool {
     s.lit == 0 && s.basket == 0
 }
 
+/// The barn, with the starshine jars over it when they are open (#1378): the page's taps sleep under them.
 pub fn draw(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
+    let open = super::jars::is_open();
+    let ev = control::asleep(open, || page(kit, save, home));
+    if open {
+        super::jars::draw(kit, save, Mock::new().p(195.0, 86.0));
+    }
+    ev
+}
+
+fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     if let Some(a) = HOME.get() {
         match home.draw(save, store, jw, a) {
