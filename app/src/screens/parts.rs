@@ -613,15 +613,6 @@ pub fn shelf_cancel() {
 }
 
 impl Shelf {
-    /// The item under screen point `p` in the view, if any.
-    pub fn index_at(&self, p: Vec2) -> Option<usize> {
-        let i = ((p.x - self.area.x + self.off) / self.pitch).floor();
-        (self.area.contains(p) && i >= 0.0 && (i as usize) < self.n).then_some(i as usize)
-    }
-    /// How far apart the items are.
-    pub fn pitch(&self) -> f32 {
-        self.pitch
-    }
     /// Item `i`'s centre x.
     pub fn x(&self, i: usize) -> f32 {
         self.area.x + (i as f32 + 0.5) * self.pitch - self.off

@@ -100,6 +100,8 @@ pub enum Style {
     Ribbon,
     Tab,
     CharmLabel,
+    /// A written note or packet label in the player’s chosen hand.
+    Handwriting,
     Speech,
     SpeechLarge,
     Number,
@@ -117,7 +119,7 @@ pub struct Spec {
 
 impl Style {
     #[cfg(test)]
-    pub const ALL: [Style; 17] = [
+    pub const ALL: [Style; 18] = [
         Style::ScreenTitle,
         Style::PopupTitle,
         Style::Heading,
@@ -130,6 +132,7 @@ impl Style {
         Style::Ribbon,
         Style::Tab,
         Style::CharmLabel,
+        Style::Handwriting,
         Style::Speech,
         Style::SpeechLarge,
         Style::Number,
@@ -152,6 +155,7 @@ impl Style {
             Style::Ribbon => (Display, Drop::Pink(2.0), WHITE, 18.0),
             Style::Tab => (Body, Drop::Pink(1.0), WHITE, 15.0),
             Style::CharmLabel => (Body, Drop::None, SILVER, 13.0),
+            Style::Handwriting => (Voice, Drop::None, LABEL, 15.0),
             Style::Speech => (Voice, Drop::None, BLUSH, 15.0),
             Style::SpeechLarge => (Voice, Drop::None, BLUSH, 20.0),
             Style::Number => (Display, Drop::None, SILVER, 18.0),

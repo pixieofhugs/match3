@@ -332,7 +332,7 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     if let Some(n) = num(&dev().caves) {
         use coven_meta::garden::{Species, POUR, PURPLE};
         let level = save.progress.level();
-        save.satchel.unlock(u32::MAX);
+        save.satchel.unlocked.fill(true); // open every mould without filling the bench with free unlock gifts
         for i in 0..coven_meta::caves::NOOKS {
             save.garden.mana[PURPLE as usize] += POUR;
             save.garden.seeds.push([Species::Glowcap, Species::Button, Species::Chanterelle][i % 3]);
