@@ -105,12 +105,21 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let glass = match doing { // what is running, in her place's pose (#579)
         coven_meta::next::Activity::Idle => chibi::reaction::draw(bee, chibi::reaction::Reaction::Hello, her),
         coven_meta::next::Activity::Garden => chibi::draw(bee, chibi::Act::Garden, her),
-        coven_meta::next::Activity::Kitchen => {
-            // her pose is cut at the waist, to sink into the Kitchen's pot, its rim on her crop line
-            super::kitchen::pot_body(vec2(her.center().x, her.bottom()), her.w * 0.7, her.h * 0.2, m);
-            chibi::draw(bee, chibi::Act::Kitchen, her)
-        }
+        // whole beside her: the waist-cut Kitchen pose only fits inside the Kitchen (#1458)
+        coven_meta::next::Activity::Kitchen => chibi::reaction::draw(bee, chibi::reaction::Reaction::Hello, her),
     };
+    if doing == coven_meta::next::Activity::Kitchen {
+        let (pw, now) = (her.w * 0.32, get_time() as f32);
+        let ph = pw * 0.6;
+        let pc = vec2(her.x + her.w * 0.1, her.bottom() - ph);
+        super::kitchen::pot_body(pc, pw, ph, m);
+        if !motion::reduced() {
+            for j in 0..3 {
+                let u = (now * 0.55 + j as f32 / 3.0).fract();
+                jw.glow(pc + vec2((j as f32 - 1.0) * 8.0 + (u * TAU).sin() * 4.0, -10.0 - 44.0 * u) * m, (6.0 + 12.0 * u) * m, fade(WHITE, 0.55 * (u * std::f32::consts::PI).sin()));
+            }
+        }
+    }
     // The journal beside her takes its own taps.
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
@@ -280,9 +289,9 @@ pub(crate) const MAIN_ORBIT: f32 = 136.0;
 /// Focus, Isle and Charms orbit Play, in degrees clockwise from the right.
 pub(crate) const MAIN_LOCKETS: [f32; 3] = [210.0, 30.0, 330.0];
 
-/// Her ask while the wish's seed waits on mana; the colour and resource words come in from the name table (#383).
-pub(crate) fn plant_line(colour: &str, mana: &str) -> String {
-    format!("we need {} {colour} {mana} to plant it! a challenge makes more ✨", coven_meta::garden::POUR)
+/// Her ask while the wish's seed waits on mana, in the shared "needs N colour mana" wording (#383, #1479).
+pub(crate) fn plant_line(colour: u8) -> String {
+    format!("the seed {}", screens::needs_mana(coven_meta::garden::POUR, colour))
 }
 
 /// The wish card (#236, #694): the wish, one line in her voice for the step you're on, and that step's button.
@@ -290,10 +299,10 @@ pub(crate) fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_m
     use coven_meta::want::WishStep::*;
     let Some(w) = want.filter(|_| step != NoWish) else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
     let (n, cave) = (w.name(), w.grows_in_caves());
-    let colour = screens::colour_name(if cave { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN });
+    let colour = if cave { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN };
     let (line, go) = match step {
         NoWish | Seed => (format!("can we win a challenge? i'd love a {n} seed ✨"), ("play", Event::OpenLevel)),
-        Plant { mana: false } => (plant_line(colour, screens::MANA), ("play", Event::OpenLevel)),
+        Plant { mana: false } => (plant_line(colour), ("play", Event::OpenLevel)),
         Plant { mana: true } => (format!("can we plant the {n} seed? ✨"), ("plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
         Focus => ("it needs one more focus to bloom!".into(), ("start a focus", Event::OpenFocus)),
         Harvest(_) if cave => (format!("the {n} bloomed! can we pick it?"), ("harvest", Event::OpenCaves)),
@@ -313,8 +322,7 @@ mod wish_card_tests {
     #[test]
     fn the_plant_line_follows_the_name_table() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(plant_line("moss", "energy"), "we need 3 moss energy to plant it! a challenge makes more ✨");
-        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", coven_meta::garden::GEM_NAMES[3], screens::MANA)));
+        assert!(plant_line(coven_meta::garden::GREEN).contains(&format!("3 {} {}", coven_meta::garden::GEM_NAMES[3], screens::MANA)));
     }
 
     #[test]
@@ -324,7 +332,7 @@ mod wish_card_tests {
         let me = coven_meta::copy::Bumbleina::default();
         let cases = [
             (Seed, ("play", Event::OpenLevel), "corn seed"),
-            (Plant { mana: false }, ("play", Event::OpenLevel), "we need 3"),
+            (Plant { mana: false }, ("play", Event::OpenLevel), "needs 3"),
             (Plant { mana: true }, ("plant it", Event::OpenPot), "can we plant the corn seed?"),
             (Focus, ("start a focus", Event::OpenFocus), "one more focus to bloom"),
             (Harvest(2), ("harvest", Event::OpenPotBloom(2)), "the corn bloomed"),
