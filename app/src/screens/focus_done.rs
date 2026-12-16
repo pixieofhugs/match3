@@ -136,14 +136,17 @@ fn moonburst(jw: &Jewels, c: Vec2, radius: f32, burst: f32) {
 }
 
 /// Only a session that leveled plays the moon's grow, burst and title (#1336); any other draws her moon at rest.
+fn reveal(leveled: bool, since: f32) -> Option<(f32, f32, f32)> {
+    leveled.then(|| level_reveal(since))
+}
+
 fn level_indicator(jw: &Jewels, progress: &Progress, leveled: bool, spell: Vec2, spell_radius: f32, m: f32) {
-    if !leveled {
-        ui::moon::draw(spell, 0.47 * spell_radius, moon_line(progress).0);
-        return;
-    }
     let (since, leaving) = motion::arrival();
     let since = if leaving || motion::reduced() { f32::INFINITY } else { since };
-    let (grow, burst, title) = level_reveal(since);
+    let Some((grow, burst, title)) = reveal(leveled, since) else {
+        ui::moon::draw(spell, 0.47 * spell_radius, moon_line(progress).0);
+        return;
+    };
     let r = 0.47 * spell_radius * grow;
     if burst == 0.0 && grow > 0.0 {
         ui::moon::draw(spell, r, 1.0);
@@ -792,6 +795,18 @@ mod tests {
         assert_eq!(line, "full in 40 focused min");
         assert!((fill - 135.0 / 175.0).abs() < 1e-6);
         assert_eq!(moon_line(&Progress::default()), (0.0, "full in 10 focused min".to_string()));
+    }
+
+    #[test]
+    fn only_a_level_up_plays_the_reveal() {
+        let _serial = crate::ui::local::serial();
+        for since in [1.0, 2.0, 3.5] {
+            assert_eq!(reveal(false, since), None);
+            assert_eq!(reveal(true, since), Some(level_reveal(since)));
+        }
+        let p = Progress { xp: xp::xp_for(5) + 135, ..Default::default() };
+        assert_eq!(moon_label(&p, false), format!("level {} · full in 40 focused min", p.level()));
+        assert!(!moon_label(&p, true).contains("level "));
     }
 
     #[test]
