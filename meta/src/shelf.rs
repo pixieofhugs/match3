@@ -100,7 +100,7 @@ impl Shelf {
 
     /// Adds her own item; false when the shelf is full, the name is empty or taken.
     pub fn add(&mut self, name: &str, glyph: Glyph, gem: u8, moving: bool) -> bool {
-        self.items.len() < CAP && self.put(name, glyph, gem, moving, false)
+        self.shown().count() < CAP && self.put(name, glyph, gem, moving, false)
     }
     /// `add` without the cap: what absorb uses, so no charm she can tap is ever left off.
     fn put(&mut self, name: &str, glyph: Glyph, gem: u8, moving: bool, hidden: bool) -> bool {
@@ -124,8 +124,11 @@ impl Shelf {
     pub fn set_moving(&mut self, id: u32, moving: bool) -> bool {
         self.edit(id, |i| i.moving = moving)
     }
-    /// Hiding the focus task clears it.
+    /// Hiding the focus task clears it; showing one is refused when `CAP` are already shown.
     pub fn set_hidden(&mut self, id: u32, hidden: bool) -> bool {
+        if !hidden && self.item(id).is_some_and(|i| i.hidden) && self.shown().count() >= CAP {
+            return false;
+        }
         if hidden && self.task == Some(id) {
             self.task = None;
         }
@@ -228,6 +231,17 @@ mod tests {
         assert!(s.set_task(Some(id)) && s.set_hidden(id, true) && s.task.is_none(), "hiding the task clears it");
         assert!(!s.set_task(Some(id)), "hidden: not pickable");
         assert!(!s.remove(1) && s.remove(id) && s.item(id).is_none());
+    }
+
+    #[test]
+    fn a_new_save_takes_two_of_her_own_then_is_full() {
+        let mut s = crate::Save::new();
+        assert!(s.shelf.items.len() > 12, "hidden extras are on it");
+        assert!(s.shelf.add("plants", Glyph::Sprout, 3, false) && s.shelf.add("cat", Glyph::Cat, 0, false));
+        assert!(!s.shelf.add("one more", Glyph::Star, 0, false), "12 shown: full");
+        let hi = s.shelf.by_name("say hi").unwrap().id;
+        assert!(!s.shelf.set_hidden(hi, false), "showing a 13th is refused");
+        assert!(s.shelf.set_hidden(1, true) && s.shelf.set_hidden(hi, false), "room once one is hidden");
     }
 
     #[test]
