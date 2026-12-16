@@ -58,7 +58,7 @@ knobs! {
     cleared = "SIGILS_CLEARED",
     /// `SIGILS_COLLECT=ms` holds the Barn's collect moment that many ms in.
     collect = "SIGILS_COLLECT",
-    /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars.
+    /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars, `3` seeds the sky (Body done, People active), `4` the same with none active.
     charms = "SIGILS_CHARMS",
     /// `SIGILS_NOSPARK=1` (design prototype) hides loose sparkles; stars that mean something stay lit.
     nospark = "SIGILS_NOSPARK",
@@ -229,7 +229,13 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
             let id = save.shelf.by_name(name).map(|i| i.id);
             (0..days).for_each(|k| save.shelf.record_session(id, min, d - k * 2 % 7));
         }
-        if n >= 2 {
+        if n >= 3 {
+            // the sky: Body done, People walked two stars (4: none active), the rest open (SIGILS_XP=300 for level 5)
+            save.body_charms.garland.truncate(2); // room for a whole journey
+            let js = &mut save.body_charms.journeys;
+            js.done.push((coven_meta::body_charm::Journey::Body, 1));
+            js.active = (n == 3).then_some(coven_meta::body_charm::Active { journey: coven_meta::body_charm::Journey::People, charms_joined: 1, spell_done: true, last_step_day: d, vowed: true });
+        } else if n >= 2 {
             save.body_charms.pause();
             (0..2).for_each(|_| drop(save.body_charms.take(coven_meta::body_charm::Journey::Move, d, None)));
             save.sync_shelf();

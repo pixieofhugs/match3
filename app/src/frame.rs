@@ -525,7 +525,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             screens::journal::leave();
         }
         if mode == Screen::Charms && to != mode {
-            screens::charms::leave();
+            screens::charms::leave(to);
         }
         if mode == Screen::BodyCharms && to != mode {
             screens::body_charms::stop_typing();

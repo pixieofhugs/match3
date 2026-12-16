@@ -1,0 +1,441 @@
+//! The journey sky (#1466): every open journey drawn as the picture it is about (a drop, a heart, a crescent, a
+//! sunrise, a sneaker, a teacup), done in gold, the active one bright with its next star breathing, the rest faint.
+//! A tap opens that journey's card: its goal, its charms, and Begin (or what it is doing now).
+use super::*;
+use crate::frame::Kit;
+use crate::ui::local::Local;
+use coven_meta::Save;
+use coven_meta::body_charm::{Active, BodyCharms, Journey, JOURNEYS};
+use std::f32::consts::{PI, TAU};
+use ui::control::{self, BodyLocket, Link, Lit, Plate};
+
+/// The journey whose card is open.
+static CARD: Local<Option<Journey>> = Local::new(None);
+
+/// Opens `j`'s card the next time the page draws (FocusDone's "a new path!" offer, #1466).
+pub fn open_card(j: Journey) {
+    CARD.set(Some(j));
+}
+
+/// The open card, if any.
+pub fn card() -> Option<Journey> {
+    CARD.get()
+}
+
+/// Clears the open card on the way out.
+pub fn leave() {
+    CARD.set(None);
+}
+
+/// How a journey stands in the sky.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Done,
+    Active,
+    Paused,
+    Open,
+}
+
+/// What `j`'s card offers.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Card {
+    Begin,
+    WalkAgain,
+    CarryOn,
+    OnPath,
+    /// Another journey is active: no button, "one path at a time".
+    OneAtATime,
+    /// The garland lacks room for its charms: ask which one is a habit now (graduation) before it begins.
+    Graduate,
+}
+
+/// The card state for `j`: the button's meaning, or why there is none.
+pub fn card_state(b: &BodyCharms, j: Journey) -> Card {
+    let js = &b.journeys;
+    match js.active.map(|a| a.journey) {
+        Some(a) if a == j => Card::OnPath,
+        Some(_) => Card::OneAtATime,
+        None if js.paused.iter().any(|p| p.journey == j) => Card::CarryOn,
+        None if !b.fits(j) => Card::Graduate,
+        None if js.done.iter().any(|d| d.0 == j) => Card::WalkAgain,
+        None => Card::Begin,
+    }
+}
+
+/// The five steps lit so far: the vow (a begun journey has made it), the setting-up spell, then the charms joined.
+fn lit_of(a: &Active) -> [bool; 5] {
+    [true, a.spell_done, a.charms_joined >= 1, a.charms_joined >= 2, a.charms_joined >= 3]
+}
+
+/// How `j` stands, and which of its five steps are lit.
+pub fn status(b: &BodyCharms, j: Journey) -> (Mode, [bool; 5]) {
+    let js = &b.journeys;
+    if let Some(a) = js.active.filter(|a| a.journey == j) {
+        (Mode::Active, lit_of(&a))
+    } else if let Some(a) = js.paused.iter().find(|a| a.journey == j) {
+        (Mode::Paused, lit_of(a))
+    } else if js.done.iter().any(|d| d.0 == j) {
+        (Mode::Done, [true; 5])
+    } else {
+        (Mode::Open, [false; 5])
+    }
+}
+
+/// Catmull-Rom through hand-placed points, so a figure stays soft and never a polygon.
+fn spline(p: &[(f32, f32)], closed: bool, u: f32) -> Vec2 {
+    let n = p.len();
+    let m = if closed { n } else { n - 1 };
+    let x = u * m as f32;
+    let i = (x as usize).min(m - 1);
+    let t = x - i as f32;
+    let g = |k: isize| {
+        let k = if closed { k.rem_euclid(n as isize) as usize } else { k.clamp(0, n as isize - 1) as usize };
+        vec2(p[k].0, p[k].1)
+    };
+    let (p0, p1, p2, p3) = (g(i as isize - 1), g(i as isize), g(i as isize + 1), g(i as isize + 2));
+    0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t)
+}
+
+/// A sneaker from the side: heel, sole, toe, laces, ankle.
+const SHOE: [(f32, f32); 11] = [(0.1, 0.1), (0.3, 0.12), (0.4, 0.36), (0.6, 0.5), (0.86, 0.58), (0.99, 0.7), (0.96, 0.85), (0.55, 0.88), (0.12, 0.88), (0.04, 0.78), (0.05, 0.42)];
+/// A teacup: rim, bowl, foot.
+const CUP: [(f32, f32); 8] = [(0.02, 0.3), (0.06, 0.55), (0.18, 0.78), (0.38, 0.88), (0.58, 0.78), (0.7, 0.55), (0.74, 0.3), (0.38, 0.27)];
+
+/// A point `u` (0..1) along `j`'s picture, in a 0..1 square.
+fn shape(j: Journey, u: f32) -> Vec2 {
+    let a = u * TAU;
+    match j {
+        Journey::Body => vec2(0.5 + 0.5 * a.sin() * (a / 2.0).sin().powf(1.4), (1.0 - a.cos()) / 2.0),
+        Journey::People => {
+            let (x, y) = (16.0 * a.sin().powi(3), 13.0 * a.cos() - 5.0 * (2.0 * a).cos() - 2.0 * (3.0 * a).cos() - (4.0 * a).cos());
+            vec2(0.5 + x / 34.0, 0.42 - y / 34.0)
+        }
+        Journey::Nights => {
+            // the outer circle's left edge, then the bite (a second circle) back up, tipped like a resting moon
+            let (d, r2) = (0.22f32, 0.42f32);
+            let ix = (d * d + 0.25 - r2 * r2) / (2.0 * d);
+            let h = (0.25 - ix * ix).sqrt();
+            let (a1, a2) = (h.atan2(ix), h.atan2(ix - d));
+            let (x, y) = if u < 0.6 {
+                let a = a1 + u / 0.6 * (TAU - 2.0 * a1);
+                (0.5 * a.cos(), 0.5 * a.sin())
+            } else {
+                let a = (TAU - a2) - (u - 0.6) / 0.4 * (TAU - 2.0 * a2);
+                (d + r2 * a.cos(), r2 * a.sin())
+            };
+            let (c, s) = ((-0.35f32).cos(), (-0.35f32).sin());
+            vec2(0.5 + x * c - y * s, 0.5 - (x * s + y * c))
+        }
+        Journey::Mornings if u < 0.7 => {
+            let a = PI - u / 0.7 * PI;
+            vec2(0.5 + 0.4 * a.cos(), 0.78 - 0.55 * a.sin())
+        }
+        Journey::Mornings => vec2(0.9 * (1.0 - (u - 0.7) / 0.3), 0.78),
+        Journey::Move => spline(&SHOE, true, u),
+        Journey::Rest => spline(&CUP, true, u),
+    }
+}
+
+/// Where `j`'s five step stars sit along its picture (the vow, the spell, three charms), how many small stars fill
+/// each gap (and the last, closing one), whether the picture closes on itself, and its box in mock px.
+fn plan(j: Journey) -> ([f32; 5], usize, usize, bool, (f32, f32)) {
+    match j {
+        Journey::Body => ([0.0, 0.22, 0.5, 0.66, 0.84], 2, 2, true, (110.0, 120.0)),
+        Journey::People => ([0.0, 0.2, 0.5, 0.7, 0.86], 2, 2, true, (130.0, 115.0)),
+        Journey::Nights => ([0.02, 0.16, 0.3, 0.44, 0.58], 1, 5, true, (105.0, 140.0)),
+        Journey::Mornings => ([0.0, 0.17, 0.35, 0.53, 0.7], 1, 1, false, (140.0, 100.0)),
+        Journey::Move => ([0.0, 0.22, 0.42, 0.6, 0.8], 1, 1, true, (130.0, 100.0)),
+        Journey::Rest => ([0.0, 0.2, 0.38, 0.56, 0.74], 1, 1, true, (120.0, 110.0)),
+    }
+}
+
+/// Every star in walking order as (u along the picture, its step if it is one of the five).
+fn stars(j: Journey) -> Vec<(f32, Option<usize>)> {
+    let (steps, fill, close_fill, closed, _) = plan(j);
+    let ends: Vec<f32> = steps.iter().copied().chain([if closed { 1.0 } else { steps[4] + (1.0 - steps[4]) * 0.999 }]).collect();
+    let mut out = vec![];
+    for k in 0..5 {
+        out.push((ends[k], Some(k)));
+        let nf = if k == 4 && closed { close_fill } else { fill };
+        out.extend((0..nf).map(|i| (ends[k] + (ends[k + 1] - ends[k]) * (i + 1) as f32 / (nf + 1) as f32, None)));
+    }
+    if !closed {
+        out.push((1.0, None));
+    }
+    out
+}
+
+/// One journey's figure, drawn into `b` (screen px): its faint picture, gold lines to the last star lit, and the stars.
+/// `labels` names each step beside its star (the card), kept inside the given rect. `calm` rests every twinkle.
+pub struct Figure {
+    pub j: Journey,
+    pub b: Rect,
+    pub mode: Mode,
+    pub lit: [bool; 5],
+    pub r: f32,
+    pub t: f32,
+    pub calm: bool,
+    pub labels: Option<([String; 5], Rect)>,
+}
+
+impl Figure {
+    pub fn draw(&self, jw: &Jewels) {
+        let (j, mode, m) = (self.j, self.mode, Mock::new().m);
+        let (steps, _, _, closed, _) = plan(j);
+        let at = |u: f32| vec2(self.b.x, self.b.y) + shape(j, u) * vec2(self.b.w, self.b.h);
+        let ghost = match mode {
+            Mode::Done => 0.32,
+            Mode::Active | Mode::Paused => 0.2,
+            Mode::Open => 0.14,
+        };
+        let curve: Vec<Vec2> = (0..=120).map(|i| at(i as f32 / 120.0)).collect();
+        for w in curve.windows(2) {
+            ui::light::line(w[0], w[1], 5.0 * m, fade(STAR_GOLD, ghost * 0.35));
+            ui::light::line(w[0], w[1], 1.0 * m, fade(STAR_GOLD, ghost * 0.9));
+        }
+        let (bx, by, bw, bh) = (self.b.x, self.b.y, self.b.w, self.b.h);
+        let faint = fade(STAR_GOLD, ghost * 1.4);
+        match j {
+            Journey::Mornings => {
+                for k in 0..5 {
+                    let a = PI * (0.15 + k as f32 * 0.175);
+                    let ray = |s: f32, h: f32| vec2(bx + bw * (0.5 + s * a.cos()), by + bh * (0.78 - h * a.sin()));
+                    ui::light::line(ray(0.48, 0.66), ray(0.6, 0.82), 1.2 * m, faint);
+                }
+            }
+            Journey::Rest => draw_ellipse_lines(bx + bw * 0.83, by + bh * 0.5, bw * 0.11, bh * 0.15, 0.0, 2.2 * m, faint), // the handle
+            Journey::Move => ui::light::line(vec2(bx + bw * 0.06, by + bh * 0.76), vec2(bx + bw * 0.97, by + bh * 0.76), 1.0 * m, faint), // the ground
+            _ => {}
+        }
+        let col = if mode == Mode::Open { SILVER_PALE } else if mode == Mode::Paused { mix(STAR_GOLD, SILVER, 0.4) } else { STAR_GOLD };
+        let reach = match mode {
+            Mode::Done => 1.0,
+            Mode::Active | Mode::Paused => (0..5).rev().find(|&k| self.lit[k]).map_or(-1.0, |k| steps[k]),
+            Mode::Open => -1.0,
+        };
+        let seq = stars(j);
+        let t = if self.calm { 0.0 } else { self.t };
+        let ends = seq.iter().map(|s| s.0).skip(1).chain(closed.then_some(1.0));
+        for (i, (&(u1, _), u2)) in seq.iter().zip(ends).enumerate() {
+            let (a, b) = (at(u1), at(u2));
+            if u2 <= reach + 1e-6 {
+                ui::light::line(a, b, 1.2 * m, fade(col, 0.85));
+                if !self.calm && mode != Mode::Paused {
+                    // a shimmer runs along every gold line, each on its own clock
+                    let s = (t * (0.3 + 0.12 * jewel::hash(j as u32 * 31 + i as u32, 4)) + jewel::hash(j as u32 * 31 + i as u32, 5)).fract();
+                    let p = a.lerp(b, s);
+                    jw.glow(p, 9.0 * m, fade(GLOW_GOLD, 0.45 * (s * PI).sin()));
+                    ui::light::dot(p, 1.5 * m, fade(WHITE, 0.9 * (s * PI).sin()));
+                }
+            } else {
+                dotted(&[a, b], 5.0 * m, 0.6 * m, fade(col, 0.3));
+            }
+        }
+        let next = (mode == Mode::Active).then(|| self.lit.iter().position(|l| !l)).flatten();
+        for (i, &(u, step)) in seq.iter().enumerate() {
+            let p = at(u);
+            let Some(k) = step else {
+                let tw = 0.75 + 0.25 * (t * 1.7 + i as f32 * 2.1).sin();
+                ui::light::dot(p, (1.1 + jewel::hash(j as u32, i as u32) * 1.0) * m, fade(WHITE, if mode == Mode::Open { 0.45 } else { 0.8 * tw }));
+                continue;
+            };
+            let seed = j as u32 * 10 + k as u32;
+            let r = self.r * if k == 0 || k == 4 { 1.15 } else { 0.9 };
+            let lit = self.lit[k] && mode != Mode::Open;
+            if lit {
+                // uneven clocks: each star twinkles at its own pace and phase, and now and then throws a little burst
+                let pulse = 1.0 + 0.18 * (t * (1.3 + 1.4 * jewel::hash(seed, 1)) + jewel::hash(seed, 2) * TAU).sin();
+                let live = if mode == Mode::Paused { 0.6 } else { 1.0 };
+                jw.glow(p, r * 3.0 * pulse, fade(GLOW_GOLD, 0.5 * live));
+                jewel::sparkle_keep(p, r * 1.3 * pulse, 0.0, fade(col, live));
+                jewel::sparkle_keep(p, r * 0.7, 0.0, fade(WHITE, live));
+                let ph = (t / (2.6 + 2.4 * jewel::hash(seed, 3)) + jewel::hash(seed, 6)).fract();
+                if !self.calm && mode != Mode::Paused && ph < 0.22 {
+                    let q = ph / 0.22;
+                    for d in 0..6 {
+                        let a = d as f32 * TAU / 6.0 + jewel::hash(seed, 7);
+                        ui::light::dot(p + Vec2::from_angle(a) * r * (1.2 + 2.2 * q), r * 0.16 * (1.0 - q), fade(STAR_GOLD, 0.9 * (1.0 - q)));
+                    }
+                }
+            } else if next == Some(k) {
+                // the next star breathes
+                let br = 0.5 + 0.5 * (t * 2.2 + jewel::hash(seed, 2) * TAU).sin();
+                jw.glow(p, r * (2.2 + 0.8 * br), fade(GLOW_GOLD, 0.25 + 0.2 * br));
+                ui::light::ring(p, r * (1.25 + 0.25 * br), 1.0 * m, fade(STAR_GOLD, 0.6 + 0.3 * br));
+                jewel::sparkle_keep(p, r * (0.8 + 0.2 * br), 0.0, fade(WHITE, 0.7 + 0.3 * br));
+            } else {
+                jewel::sparkle_keep(p, r * 0.75, 0.0, fade(col, 0.55));
+            }
+            if let Some((names, within)) = &self.labels {
+                let left = shape(j, u).x < 0.45;
+                let tint = if lit { STAR_GOLD } else if next == Some(k) { SILVER } else { LABEL };
+                let x = p.x + if left { -(r * 2.0 + 6.0 * m) } else { r * 2.0 + 6.0 * m };
+                let room = if left { x - within.x } else { within.right() - x };
+                let line = format!("{} · {}", k + 1, names[k]);
+                text(Style::Small.px(12.0 * m).fit(&line, room).tint(tint), &line, vec2(x, p.y + 4.0 * m), if left { 1.0 } else { 0.0 });
+            }
+        }
+    }
+}
+
+/// Draws `j`'s figure small in a square around `c`, as Main's locket icon (the active journey's picture).
+pub fn icon(jw: &Jewels, b: &BodyCharms, j: Journey, c: Vec2, size: f32, t: f32) {
+    let (mode, lit) = status(b, j);
+    let (w, h) = plan(j).4;
+    let s = size / w.max(h);
+    let calm = motion::reduced();
+    Figure { j, b: Rect::new(c.x - w * s / 2.0, c.y - h * s / 2.0, w * s, h * s), mode, lit, r: 2.6 * Mock::new().m, t, calm, labels: None }.draw(jw);
+}
+
+/// The sky tab: every journey she can walk, two to a row. A tap opens its card. `live` is false under a card.
+pub fn sky(jw: &Jewels, k: &Mock, save: &Save, t: f32, calm: bool, live: bool) {
+    let m = k.m;
+    text(Style::Small.px(13.0 * m).tint(LABEL), "one path at a time", k.p(195.0, 148.0), 0.5);
+    let level = save.progress.level();
+    let b = &save.body_charms;
+    let shown = JOURNEYS.into_iter().filter(|&j| j.moon() <= level || status(b, j).0 != Mode::Open);
+    for (i, j) in shown.enumerate() {
+        let (cx, top) = (100.0 + 190.0 * (i % 2) as f32, 170.0 + 205.0 * (i / 2) as f32);
+        let (mode, lit) = status(b, j);
+        let (w, h) = plan(j).4;
+        let n = lit.iter().filter(|l| **l).count();
+        Figure { j, b: k.r(cx - w / 2.0, top + 60.0 - h / 2.0, w, h), mode, lit, r: if mode == Mode::Open { 4.5 } else { 5.5 } * m, t, calm, labels: None }.draw(jw);
+        let (sub, tint) = match mode {
+            Mode::Done => ("learned by heart ✨".to_string(), BLUSH),
+            Mode::Active => (format!("on your path · {n} of 5"), BLUSH),
+            Mode::Paused => (format!("resting · {n} of 5"), LABEL),
+            Mode::Open => ("tap to look closer".to_string(), LABEL),
+        };
+        text(Style::Handwriting.px(19.0 * m).tint(if mode == Mode::Open { SILVER_PALE } else { STAR_GOLD }), j.name(), k.p(cx, top + 142.0), 0.5);
+        text(Style::Small.px(11.5 * m).tint(tint), &sub, k.p(cx, top + 160.0), 0.5);
+        if live && control::tap(k.r(cx - 90.0, top, 180.0, 175.0), None).tapped {
+            CARD.set(Some(j));
+        }
+    }
+}
+
+/// The step names a card shows beside each star.
+fn step_names(j: Journey) -> [String; 5] {
+    let c = j.charms();
+    let short = |i: usize| c[i].name.rsplit(": ").next().unwrap_or_default().to_string();
+    ["vow".into(), "setting-up spell".into(), short(0), short(1), short(2)]
+}
+
+/// `j`'s card: its goal, its picture with each step named, the charms it brings, and Begin or what the journey is
+/// doing. True to close it.
+pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: f32) -> bool {
+    let Kit { store, jw, .. } = *kit;
+    let m = k.m;
+    scrim(jw, k);
+    let panel = k.r(18.0, 96.0, 354.0, 704.0);
+    sv(panel, 26.0 * m, m);
+    text(Style::Heading.px(34.0 * m).fit(j.name(), panel.w - 24.0 * m).tint(CREAM), j.name(), k.p(195.0, 150.0), 0.5);
+    text(Style::Handwriting.px(16.0 * m).tint(BLUSH), j.goal(), k.p(195.0, 178.0), 0.5);
+    let (mode, lit) = status(&save.body_charms, j);
+    let mode = if mode == Mode::Open { Mode::Active } else { mode }; // not begun: its first star waits, breathing
+    let (w, h) = plan(j).4;
+    let s = (190.0 / w).min(270.0 / h); // its own proportions, as big as the labels leave room for
+    let figure = k.r(195.0 - w * s / 2.0, 365.0 - h * s / 2.0, w * s, h * s);
+    Figure { j, b: figure, mode, lit, r: 7.0 * m, t, calm: motion::reduced(), labels: Some((step_names(j), k.r(30.0, 0.0, 330.0, 0.0))) }.draw(jw);
+    text(Style::Small.px(13.0 * m).tint(LABEL), "it brings three charms", k.p(195.0, 548.0), 0.5);
+    for (i, c) in j.charms().iter().enumerate() {
+        _ = BodyLocket::new(k.p(85.0 + 110.0 * i as f32, 592.0), 22.0 * m, c).lit(Lit::Suggested).draw(jw);
+    }
+    text(Style::Small.px(12.5 * m).tint(LABEL), "about 2 weeks · missed days wait for you", k.p(195.0, 684.0), 0.5);
+    let plate = k.r(40.0, 704.0, 310.0, 58.0);
+    let day = coven_meta::bonus::day(now, focus_done::local_offset(now));
+    let say = |s: &str| text(Style::Heading.px(21.0 * m).tint(STAR_GOLD), s, plate.center(), 0.5);
+    let mut changed = false;
+    match card_state(&save.body_charms, j) {
+        Card::Begin | Card::WalkAgain => {
+            let label = if card_state(&save.body_charms, j) == Card::Begin { "begin this path" } else { "walk it again" };
+            // shortcut: Begin starts at once until #1467's vow hold
+            if Plate::new(plate, label, 2).draw(jw).tapped && save.take_journey(j, day, None).is_some() {
+                crate::log::log("journey_begin", &format!("name={}", j.name().replace(' ', "_")));
+                changed = true;
+            }
+        }
+        Card::CarryOn => changed = Plate::new(plate, "carry on", 2).draw(jw).tapped && save.body_charms.resume(j),
+        Card::OnPath => {
+            say("on your path ✨");
+            if Link::new("pause this path", k.p(195.0, 782.0), 14.0 * m, 0.5).draw().tapped {
+                save.body_charms.pause();
+                changed = true;
+            }
+        }
+        Card::OneAtATime => say("one path at a time ✨"),
+        Card::Graduate => {
+            // as FocusDone's old offer did: each tap graduates one charm, until the path's charms fit and it begins
+            text(Style::Body.px(14.0 * m).tint(STAR_GOLD), "your garland's full: is one a habit now?", k.p(195.0, 716.0), 0.5);
+            let garland = save.body_charms.garland.clone();
+            let pitch = (330.0 / garland.len().max(1) as f32).min(56.0);
+            for (i, c) in garland.iter().enumerate() {
+                let at = k.p(195.0 + pitch * (i as f32 - (garland.len() as f32 - 1.0) / 2.0), 756.0);
+                if BodyLocket::new(at, 17.0 * m, c).lit(Lit::Suggested).draw(jw).tapped {
+                    let learned = save.body_charms.journeys.learned.len();
+                    let begun = save.take_journey(j, day, Some(&c.name)).is_some();
+                    if save.body_charms.journeys.learned.len() > learned {
+                        crate::log::log("charm_graduate", &format!("name={}", c.name.replace(' ', "_")));
+                    }
+                    changed = true;
+                    if begun {
+                        crate::log::log("journey_begin", &format!("name={}", j.name().replace(' ', "_")));
+                    }
+                }
+            }
+        }
+    }
+    if changed {
+        store.write(save);
+    }
+    let (w, h) = (screen_width(), screen_height());
+    control::tap(Rect::new(0.0, 0.0, w, panel.y), None).tapped || control::tap(Rect::new(0.0, panel.bottom(), w, h - panel.bottom()), None).tapped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn begun(j: Journey) -> BodyCharms {
+        let mut b = BodyCharms::default();
+        b.pause();
+        b.journeys.paused.clear();
+        assert!(b.begin(j, 5, None).is_some());
+        b
+    }
+
+    #[test]
+    fn a_card_offers_what_its_journey_can_do() {
+        let _serial = crate::ui::local::serial();
+        let mut b = BodyCharms::default(); // Body is active
+        assert_eq!(card_state(&b, Journey::Body), Card::OnPath);
+        assert_eq!(card_state(&b, Journey::People), Card::OneAtATime, "Begin is off while another path is active");
+        b.pause();
+        b.garland.truncate(2);
+        assert_eq!(card_state(&b, Journey::Body), Card::CarryOn);
+        assert_eq!(card_state(&b, Journey::People), Card::Begin);
+        b.journeys.done.push((Journey::People, 1));
+        assert_eq!(card_state(&b, Journey::People), Card::WalkAgain);
+        assert!(b.resume(Journey::Body));
+        assert_eq!(card_state(&b, Journey::People), Card::OneAtATime, "done ones wait too");
+        assert_eq!(status(&b, Journey::People), (Mode::Done, [true; 5]));
+        assert_eq!(status(&b, Journey::Body).0, Mode::Active);
+        assert_eq!(status(&b, Journey::Nights), (Mode::Open, [false; 5]));
+        b.pause();
+        b.garland = coven_meta::body_charm::shelf(&[]).into_iter().take(coven_meta::body_charm::MAX).collect();
+        assert_eq!(card_state(&b, Journey::Nights), Card::Graduate, "a full garland asks which is a habit first");
+    }
+
+    #[test]
+    fn begun_steps_light_and_every_figure_has_its_five_stars() {
+        let _serial = crate::ui::local::serial();
+        let b = begun(Journey::Move);
+        assert_eq!(status(&b, Journey::Move), (Mode::Active, [true, false, true, false, false]));
+        for j in JOURNEYS {
+            let s = stars(j);
+            assert_eq!(s.iter().filter(|x| x.1.is_some()).count(), 5);
+            assert!(s.windows(2).all(|w| w[0].0 < w[1].0), "{j:?} stars run in order");
+            assert!(s.iter().all(|x| (-0.05..=1.05).contains(&shape(j, x.0).x) && (-0.05..=1.05).contains(&shape(j, x.0).y)), "{j:?} stays in its box");
+        }
+    }
+}

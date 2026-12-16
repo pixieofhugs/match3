@@ -223,9 +223,10 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         }
     }
     if woken(Wake::Charms) {
-        // her magic (#1306): a little orb of this week's light, where Feed's locket was
+        // the journey (#1466): the active journey's picture, where her magic's orb was
+        let journey = save.body_charms.journeys.active.or(save.body_charms.journeys.paused.first().copied()).map_or(coven_meta::body_charm::Journey::Body, |a| a.journey);
         glow(Wake::Charms, charms);
-        if Locket::new(charms, lr, Gem::ROSE).label("charms").draw(jw, &|c| screens::mana_orb(c, 15.0 * m, 0.55, now, 0.0, Some(0.3), Some(Gem::VIOLET), m)).tapped {
+        if Locket::new(charms, lr, Gem::ROSE).label("journey").draw(jw, &|c| screens::journeys::icon(jw, &save.body_charms, journey, c, 34.0 * m, now)).tapped {
             ev = Some(Event::OpenCharms);
         }
         point(Wake::Charms, charms);
