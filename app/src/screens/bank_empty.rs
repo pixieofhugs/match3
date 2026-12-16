@@ -7,7 +7,7 @@ const SHORT_MINS: u32 = 10;
 const LONG_MINS: u32 = 25;
 
 /// No focus yet, ever (#1254). Moon wakes only on Main, but FocusDone's "play" skips Main, so a done focus is `due` before it is `woken`.
-fn first(save: &coven_meta::Save) -> bool {
+pub(crate) fn first(save: &coven_meta::Save) -> bool {
     use coven_meta::wake::{due, woken, Wake};
     !woken(save, Wake::Moon) && !due(save, Wake::Moon, 0)
 }
@@ -35,7 +35,7 @@ pub(crate) fn draw(kit: &Kit, save: &mut coven_meta::Save, at: u64) -> Option<Ev
     screens::cloud(&k, say, words, say.y + 22.0 * m, screens::her_face().unwrap_or(k.p(98.0, 230.0)));
     if !first {
         // the day's "how did play feel?" (#1453): at the end of a play stretch, never before her first earned play
-        let feel = k.r(178.0, 282.0, screens::feel::SIZE.0, screens::feel::SIZE.1);
+        let feel = k.r(187.0, 282.0, screens::feel::SIZE.0, screens::feel::SIZE.1);
         stage::part(7, feel);
         screens::feel::draw(&k, jw, store, save, feel, at);
     }

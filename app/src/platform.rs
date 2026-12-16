@@ -240,6 +240,14 @@ pub fn bell_permissions_returned() -> bool {
     true
 }
 
+/// The app is in front and a bell permission screen is still owed (#1457); not while paused under a system dialog.
+pub fn bell_pending() -> bool {
+    #[cfg(target_os = "android")]
+    return android::bell_pending();
+    #[cfg(not(target_os = "android"))]
+    false
+}
+
 /// Coarse location is granted (#1473). Desktop has none to give: it always "has" the fake forecast.
 pub fn location_granted() -> bool {
     #[cfg(target_os = "android")]
@@ -439,6 +447,12 @@ mod android {
     pub fn bell_permissions_returned() -> bool {
         framed!(env, {
             call_bool_method!(env, ACTIVITY, "bellPermissionsReturned", "()Z") != 0
+        })
+    }
+
+    pub fn bell_pending() -> bool {
+        framed!(env, {
+            call_bool_method!(env, ACTIVITY, "bellPending", "()Z") != 0
         })
     }
 
