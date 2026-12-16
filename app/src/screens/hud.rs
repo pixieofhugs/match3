@@ -117,7 +117,9 @@ fn mana_crown(pl: &Play, jw: &Jewels, hud: Vec2, centre: Vec2, m: f32, now: f32)
         for i in 0..stars {
             let angle = crown_angle(c) + (13.0 + i as f32 * 5.5).to_radians();
             let at = centre + Vec2::from_angle(angle) * radius;
-            jewel::sparkle_keep(at, if i + 1 == stars { 3.6 * m } else { 3.0 * m }, 0.0, GEMS[c]);
+            let size = if i + 1 == stars { 3.6 * m } else { 3.0 * m };
+            jw.glow(at, size * 2.4, fade(GEMS[c], 0.65));
+            jewel::sparkle_keep(at, size, 0.0, mix(GEMS[c], WHITE, 0.22));
         }
         if whole > 7 {
             let at = centre + Vec2::from_angle(crown_angle(c) + 30.0_f32.to_radians()) * radius;
@@ -200,8 +202,10 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
         }
         draw_circle(p.x, p.y, radius, OUTLINE);
         jewel::silver_ring(p, radius, 1.8 * m);
-        goal_icon(jw, g, p - vec2(0.0, 2.0 * m), 9.5 * m, now, 9000 + k as u32);
-        // what is left, on a cream tag over the socket's lower edge; a tick once it is done
+        // On the crowded upper rim, the tag faces away from the moves orb.
+        let tag_above = n >= 5 && p.y < sc.y - m;
+        goal_icon(jw, g, p + vec2(0.0, if tag_above { 2.0 } else { -2.0 } * m), 9.5 * m, now, 9000 + k as u32);
+        // what is left, on a cream tag over the socket's edge; a tick once it is done
         if live {
             let card = match g {
                 GoalIcon::Gem(c) => format!("{} gems: {} ✨", coven_meta::garden::name(c), if done { "all gathered".to_string() } else { format!("match {left} more") }),
@@ -211,7 +215,7 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
         }
         let tag = left.to_string();
         let tw = if done { 24.0 * m } else { measure(Style::Caption.px(12.0 * m), &tag).max(14.0 * m) + 10.0 * m };
-        let tr = Rect::new(p.x - tw / 2.0, p.y + 9.0 * m, tw, 15.0 * m);
+        let tr = Rect::new(p.x - tw / 2.0, p.y + if tag_above { -24.0 } else { 9.0 } * m, tw, 15.0 * m);
         rrect_fill(tr, 7.5 * m, |_| if done { mix(SILVER, col, 0.24) } else { SILVER });
         if done {
             let trace = if quiet { 1.0 } else { (u / 0.72).min(1.0) };
@@ -409,7 +413,8 @@ mod tests {
                     for k in 0..n {
                         let g = socket_at(layout.hud, m, k, n);
                         assert!(g.distance(p) > (17.0 + CROWN_SOCKET) * m);
-                        let label = g + vec2(0.0, 16.5 * m);
+                        let upper = n >= 5 && g.y < layout.hud.y + (SPELL.1 - 1.0) * m;
+                        let label = g + vec2(0.0, if upper { -16.5 } else { 16.5 } * m);
                         let offset = ((p - label).abs() - vec2(13.0, 7.5) * m).max(Vec2::ZERO);
                         assert!(offset.length() > CROWN_SOCKET * m, "goal label {k} of {n} touches socket {c}");
                     }
