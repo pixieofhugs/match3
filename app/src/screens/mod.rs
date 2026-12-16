@@ -39,6 +39,7 @@ pub mod level_start;
 pub mod lose;
 pub mod main_screen;
 pub mod moth;
+pub mod starlight;
 pub mod pause;
 pub mod onboard;
 pub mod place;
