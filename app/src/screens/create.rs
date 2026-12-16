@@ -178,6 +178,7 @@ pub fn draw(me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw
         store.write(save);
         ev = Some(Event::Meet);
     } else if is_mouse_button_pressed(MouseButton::Left) && !hit_field && typing_in.is_some() {
+        control::claim_press();
         type_in(None);
     }
     ev

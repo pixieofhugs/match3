@@ -56,6 +56,13 @@ pub fn why_not(reason: &str) {
 
 /// `why_not` with a button that offers the way round, e.g. ("start a focus", Event::OpenFocus), and the clip it plays.
 pub fn why_not_go(reason: &str, go: Option<(&'static str, Event)>, clip: &str) {
+    explain(reason, reason, go, clip);
+}
+
+/// The displayed line may include a player-chosen name. Only the game-authored reason goes to the log.
+pub(crate) fn explain(reason: &str, log_reason: &str, go: Option<(&'static str, Event)>, clip: &str) {
+    crate::ui::control::claim_press();
+    crate::log::why_not(log_reason, go.map(|(_, event)| event));
     say(reason, pointer(), if go.is_some() { 5.0 } else { 3.0 }, go);
     sfx::play(clip); // "swap-back" is the board's own "that swap won't go"
 }
@@ -164,6 +171,7 @@ fn draw_popover() -> Option<Event> {
     let m = k.m;
     let mut cell = POP.with(|w| w.borrow_mut().take())?;
     let tap = !cell.fresh && tap_now();
+    if tap { crate::ui::control::claim_press(); }
     cell.fresh = false;
     if tap && !cell.rect.contains(pointer()) {
         return None; // closes; the tap still reached whatever is under it
@@ -224,6 +232,7 @@ fn speech() -> Option<Event> {
     if now - cell.since > cell.life {
         return None;
     }
+    if tap { crate::ui::control::claim_press(); }
     let lines = wrap(Style::Speech, &cell.line, 124.0 * m); // narrow, so it stays a puff (mock SpeechBubbleB)
     let widest = lines.iter().map(|l| measure(Style::Speech, l) / m).fold(0.0, f32::max);
     let pill = cell.go.map_or(0.0, |(label, _)| measure(Style::Button.px(12.6 * m), label) / m + 46.0);

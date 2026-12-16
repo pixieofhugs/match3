@@ -182,6 +182,7 @@ pub fn draw(me: &Bumbleina, save: &mut Save, store: &Store, lines: &Lines, day: 
             store.write(save);
             ev = Some(Event::Back);
         } else if pressed() && typing {
+            ui::control::claim_press();
             type_in(false);
         }
     }

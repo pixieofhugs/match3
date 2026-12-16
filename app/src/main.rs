@@ -1647,6 +1647,7 @@ async fn main() {
     let over_board = |s: Screen| matches!(s, Screen::LevelStart | Screen::Play | Screen::Pause | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty);
     // screen transitions (#90)
     let mut flow = screen::Flow::new();
+    let mut visit = log::Visit::new(mode, get_time());
     // ghost player: SIGILS_GHOST=out.tsv taps a grid over the opening screen, resetting after each tap
     let mut ghost = tour::Ghost::from_env(test_run, mode, &save, tour::Picks { feed: feed_pick, focus: focus_pick, herb, me: me.clone() });
     let mut tour = tour::Tour::from_env(test_run);
@@ -1767,6 +1768,19 @@ async fn main() {
             evs,
         )
         .await;
+        if let Some(fields) = visit.enter(mode, get_time()) {
+            control::claim_press();
+            log::log("screen", &fields);
+        }
+        if flow.busy(mode) {
+            control::claim_press();
+        }
+        if let Some(at) = control::unclaimed_tap() {
+            let k = Mock::new();
+            if let Some(fields) = visit.dead_tap((at - k.o) / k.m, get_time()) {
+                log::log("dead_tap", &fields);
+            }
+        }
         frame::music(frame::Music { mode, board: over_board(mode), test_run, idx, save: &save, flow: &flow, levels: &levels, playing: &mut playing, music: &mut music, turns: &mut turns }).await;
         if TICK.replace(false) {
             sfx::play("ui-tap");
