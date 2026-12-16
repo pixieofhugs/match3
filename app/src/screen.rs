@@ -241,11 +241,11 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Isle | FocusDone, OpenResearch, _) => (Research, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
-        (Main, OpenCharms, _) => (Charms, vec![]),
+        (Main | Settings | FocusDone, OpenCharms, _) => (Charms, vec![]),
         (Main | FocusDone, OpenPotBloom(_), _) => (GardenPlace, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
-        (Settings | FocusSetup, OpenBodyCharms, _) => (BodyCharms, vec![]),
+        (Settings | FocusSetup | Charms, OpenBodyCharms, _) => (BodyCharms, vec![]), // Charms' "add a charm"; its Back is garden::back_to's
         (BodyCharms, Back, _) => (Settings, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),

@@ -66,7 +66,10 @@ pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm:
                 match kind {
                     Stats => *ev = Some(Event::OpenStats),
                     Apps => *ev = Some(Event::OpenApps),
-                    Charms => *ev = Some(Event::OpenBodyCharms),
+                    Charms => {
+                        screens::charms::show_charms_tab(); // one editor: the journey screen's charms tab
+                        *ev = Some(Event::OpenCharms);
+                    }
                     Usage => platform::open_usage_settings(),
                     Tutorial => *tutorial = !*tutorial,
                     Calm => *calm = !*calm,

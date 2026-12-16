@@ -30,6 +30,7 @@ pub mod hud;
 pub mod house_map;
 pub mod intro;
 pub mod journal;
+pub mod journeys;
 pub mod kitchen;
 pub mod level_start;
 pub mod lose;
