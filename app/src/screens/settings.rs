@@ -19,15 +19,15 @@ pub(crate) enum Setting {
     Calm,
     /// The face-down focus switch (`Save::facedown`).
     FaceDown,
+    /// The weather nudge switch (`Save::weather`, #1473).
+    Sky,
     /// The mood check-in switch (#1472).
     Mood,
-    /// Not built yet.
-    Soon,
 }
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with her bust.
 /// `deep`: the last focus mode (#899); `apps_on`: apps switched on in its list (the block-list, or deep's allow-list).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, mood: &mut bool, deep: bool, name: &str, apps_on: usize, charms: usize, access: bool) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, mood: &mut bool, sky: &mut bool, deep: bool, name: &str, apps_on: usize, charms: usize, access: bool) -> Option<Event> {
     let Kit { jw, bee, .. } = *kit;
     use Setting::*;
     let k = Mock::new();
@@ -42,7 +42,7 @@ pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm:
         }
     }
 
-    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, mood: &mut bool| {
+    let rows = |top: f32, gem: usize, items: &[(&str, Setting)], ev: &mut Option<Event>, tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, mood: &mut bool, sky: &mut bool| {
         sv_calm(k.r(16.0, top, 358.0, items.len() as f32 * 46.0), 18.0 * m, m);
         for (i, &(label, kind)) in items.iter().enumerate() {
             let ry = top + i as f32 * 46.0;
@@ -61,8 +61,8 @@ pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm:
                 Tutorial => on_off(*tutorial),
                 Calm => on_off(*calm),
                 FaceDown => on_off(*facedown),
+                Sky => on_off(*sky),
                 Mood => on_off(*mood),
-                Soon => Tail::Soon,
             };
             if control::Row::new(ry, gem, label, tail).draw(jw, &k).tapped {
 
@@ -77,14 +77,14 @@ pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm:
                     Tutorial => *tutorial = !*tutorial,
                     Calm => *calm = !*calm,
                     FaceDown => *facedown = !*facedown,
+                    Sky => *sky = !*sky,
                     Mood => *mood = !*mood,
-                    Soon => {}
                 }
             }
         }
     };
     screens::section_head(jw, &k, 215.0, 4, "Focus", now);
-    rows(240.0, 4, &[("face-down focus", FaceDown), ("mood check-in", Mood), ("your charms", Charms), (if deep { "allowed apps" } else { "distraction apps" }, Apps), ("usage access", Usage)], &mut ev, tutorial, calm, facedown, mood);
+    rows(240.0, 4, &[("face-down focus", FaceDown), ("mood check-in", Mood), ("your charms", Charms), (if deep { "allowed apps" } else { "distraction apps" }, Apps), ("usage access", Usage)], &mut ev, tutorial, calm, facedown, mood, sky);
 
     screens::section_head(jw, &k, 484.0, 5, name, now);
     sv_calm(k.r(16.0, 509.0, 358.0, 84.0), 18.0 * m, m);
@@ -100,8 +100,8 @@ pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm:
     }
 
     screens::section_head(jw, &k, 607.0, 2, "About", now);
-    rows(632.0, 2, &[("play stats", Stats), ("credits and licences", Soon), ("tutorial", Tutorial), ("calm pages", Calm)], &mut ev, tutorial, calm, facedown, mood);
-    let fy = k.p(0.0, 834.0).y; // the Focus card grew a row (#1472) and About lost the unbuilt backup row, so the footer stays
+    rows(632.0, 2, &[("play stats", Stats), ("weather peek", Sky), ("tutorial", Tutorial), ("calm pages", Calm)], &mut ev, tutorial, calm, facedown, mood, sky);
+    let fy = k.p(0.0, 834.0).y; // Focus grew mood (#1472); About traded unbuilt credits for weather peek (#1473), so the footer stays
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 14.0 * m, MOON_GLOW);
     text(Style::Caption.px(13.0 * m).tint(LABEL), &format!("starshine sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
     ev
