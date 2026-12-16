@@ -90,7 +90,7 @@ fn awake(name: &'static str, s: &coven_meta::Save) -> bool {
 }
 
 /// Drawn at all (#1133): a new save draws only what is awake; an old save draws every spot, as before.
-fn shown(name: &'static str, s: &coven_meta::Save) -> bool {
+pub(crate) fn shown(name: &'static str, s: &coven_meta::Save) -> bool {
     if name == MOTH {
         return !s.ladder || s.starshine > 0 || s.shop.bought(); // the cart comes once she has starshine to spend
     }

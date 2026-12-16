@@ -91,7 +91,7 @@ pub fn pin_moment(g: &mut Garden, t: f32) {
 pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
     use Screen::*;
     match (mode, to, from.last().copied()) {
-        (Herbarium | FocusSetup, Main, Some(p)) | (Feed, House, Some(p)) => p,
+        (Herbarium | FocusSetup, Main, Some(p)) | (Feed | Wardrobe, House, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed | KitchenPlace))) => p,
         (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
         (BarnPlace, Map, Some(Research)) => Research, // a home opened from a finished blueprint
@@ -108,6 +108,7 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
     let keep = to == mode || matches!((mode, to), (FocusSetup, Apps { .. }) | (Apps { .. }, FocusSetup));
     let push = match (mode, to) {
         (_, Herbarium) => place,
+        (Main, Wardrobe) => true, // her tap on Main (#1347): Back returns there, not to the House
         (_, Feed) => place || matches!(mode, Main | House), // Back from Feed goes to the House unless Main or a place opened it (#1303)
         (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
@@ -1270,6 +1271,17 @@ mod tests {
         let mut st = vec![];
         assert_eq!(go(&mut st, FocusDone, Feed), Feed);
         assert_eq!(go(&mut st, Feed, House), House, "from anywhere else it ends at the House");
+    }
+
+    #[test]
+    fn the_wardrobe_goes_back_to_main_when_her_tap_opened_it() {
+        let _serial = crate::ui::local::serial();
+        use Screen::*;
+        for (opener, back) in [(Main, Main), (House, House)] {
+            let mut st = vec![];
+            go(&mut st, opener, Wardrobe);
+            assert_eq!(go(&mut st, Wardrobe, House), back);
+        }
     }
 
     #[test]

@@ -75,6 +75,13 @@ pub fn next_place(level: u32) -> Option<(u32, coven_meta::xp::Place)> {
     })
 }
 
+/// `next_place` as a save may hear it (#1343): once "moon" means something (`Wake::Moon`) and the place's home is in sight,
+/// the House for the kitchen, the Map (with the Garden) for the caves and the barn. Old saves hear it always.
+pub fn next_hint(save: &coven_meta::Save, level: u32) -> Option<(u32, coven_meta::xp::Place)> {
+    use coven_meta::{wake::{woken, Wake}, xp::Place};
+    next_place(level).filter(|&(_, p)| woken(save, Wake::Moon) && woken(save, if p == Place::Kitchen { Wake::House } else { Wake::Garden }))
+}
+
 #[derive(Clone, Copy)]
 struct Run {
     idx: usize,
@@ -245,6 +252,20 @@ mod tests {
         ripe.grown = vec![coven_meta::garden::BLOOM_MIN - coven_meta::garden::BLOOM_MIN / 2];
         assert!(plant_soon(&ripe));
         assert_eq!([next_place(1), next_place(2), next_place(4)], [Some((2, coven_meta::xp::Place::Kitchen)), Some((3, coven_meta::xp::Place::Barn)), None]);
+    }
+
+    #[test]
+    fn a_fresh_save_hears_no_next_place_until_its_home_wakes() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::wake::Wake;
+        let mut s = coven_meta::Save::fresh();
+        assert_eq!(next_hint(&s, 1), None);
+        s.woke.extend([Wake::Moon, Wake::Garden]);
+        assert_eq!(next_hint(&s, 2), Some((3, coven_meta::xp::Place::Barn)));
+        assert_eq!(next_hint(&s, 1), None, "the kitchen waits for the House");
+        s.woke.push(Wake::House);
+        assert_eq!(next_hint(&s, 1).map(|n| n.1), Some(coven_meta::xp::Place::Kitchen));
+        assert!(next_hint(&coven_meta::Save::new(), 1).is_some());
     }
 
     #[test]

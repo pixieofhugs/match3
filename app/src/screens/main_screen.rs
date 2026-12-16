@@ -9,8 +9,8 @@ pub(crate) fn way_home_lines() -> [String; 2] {
 }
 
 /// "Main" from the UI spec: the hub and start screen (#398). Real state: the player level, the move bank, kingdom
-/// progress (`kingdom` is levels won and levels there are) and the level to play. Her chibi (the wardrobe is not built, so
-/// a tap says so), her wish, the journal on its own place, and Play in the middle of four lockets on one orbit: Focus,
+/// progress (`kingdom` is levels won and levels there are) and the level to play. Her chibi (a tap opens the House wardrobe once it is there, else she giggles),
+/// her wish, the journal on its own place, and Play in the middle of four lockets on one orbit: Focus,
 /// Feed, the House and the Map (#578; the places live in those two).
 /// `wake`: the wake (#1132) just introduced; its line replaces her thoughts and a glow and the guide hand mark its locket. `save`: only what has woken is drawn (#1133), each locket in its fixed place. `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
 /// unbroken, so a gem on the Focus locket opens it (#259). `map_ready`: something waits at a place outside (#592). `step`: the locket of the place next_step leads to breathes a lantern glow (#904).
@@ -92,7 +92,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
     // her thoughts' note overlaps her wide sprite; a tap there opens the wish, not the wardrobe line
-    let next = screens::thoughts::next_place(player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
+    let next = screens::thoughts::next_hint(save, player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
     let wish = if woken(Wake::Garden) { wish } else { "" }; // her wish waits for the garden
     let (journal_up, ask) = (woken(Wake::Journal), ask && woken(Wake::Journal));
     // a dish wish (#866) is a card of its own in the strip beside her, so her rotating thoughts give way to it;
@@ -106,7 +106,11 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     };
     let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) && !card.is_some_and(|c| c.contains(pointer())) {
-        blocked(glass, "my wardrobe is still being sewn ✨");
+        // her clothes are in the House's wardrobe once it is there; before that she only giggles, no mention of one (#1347)
+        let wardrobe = screens::house_map::shown("wardrobe", save);
+        if ui::control::tap(glass, (!wardrobe).then_some("hehe, that tickles ✨")).tapped {
+            ev = Some(Event::OpenWardrobe);
+        }
     }
 
     // Bumbleina's wish (#14), pointing to her face
