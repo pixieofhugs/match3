@@ -277,6 +277,11 @@ fn plate_label(a: Act) -> Option<String> {
     }
 }
 
+/// "to the garden" takes the plate from setting a pot when the pantry has nothing to put in one (#1276).
+fn garden_plate(a: Act, pantry_bare: bool) -> bool {
+    a == Act::Set && pantry_bare
+}
+
 /// The plate's mana for `act`: collecting is sun, cooking amber, and setting a pot spends nothing, so violet.
 fn plate_gem(a: Act) -> usize {
     match a {
@@ -562,7 +567,11 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
     let ready = save.kitchen.ready(pick);
     let on_plate = act(b.dish.is_some(), ready, again, false);
     if let (None, Some(label)) = (moving, plate_label(on_plate)) {
-        if place::plate(jw, k, &label, plate_gem(on_plate), e, State::Normal) {
+        if garden_plate(on_plate, larder(save, [None; 3]).is_empty()) {
+            if place::plate(jw, k, "to the garden", Gem::MINT, e, State::Normal) {
+                ev = Some(Event::OpenGarden);
+            }
+        } else if place::plate(jw, k, &label, plate_gem(on_plate), e, State::Normal) {
             do_act(save, store, pick, on_plate, level);
         }
     }
@@ -790,9 +799,6 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
     }
     DRAG.set(drag);
     shelf.dots(jw, k.p(195.0, 0.0).x, k.p(0.0, 714.0).y, m, now);
-    if held.is_empty() && moving.is_none() {
-        text(Style::Label.px(13.0 * m).tint(LABEL), "the pantry's empty! the garden and the barn fill it \u{2728}", vec2(k.p(195.0, 0.0).x, k.p(0.0, 652.0).y), 0.5);
-    }
 
     // cook; the recipe book sits where the pantry was, so a known recipe is one tap away
     stage::part(3, k.r(8.0, 716.0, 374.0, 110.0));
@@ -800,6 +806,10 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
         if place::plate(jw, k, &format!("cook \u{b7} {}", if d.minutes() == 0 { "now".into() } else { format!("{} focused min", d.minutes()) }), Gem::AMBER, e, State::Normal) {
             cook(save, store, PICK.get(), d, level, "set");
         }
+    }
+    let mut ev = None;
+    if held.is_empty() && moving.is_none() && place::plate(jw, k, "to the garden", Gem::MINT, e, State::Normal) {
+        ev = Some(Event::OpenGarden); // the garden and the barn fill the pantry (#1276)
     }
     let bk = k.p(330.0, 762.0);
     if e > 0.6 {
@@ -818,7 +828,7 @@ fn set_pot(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
     if let Some((t, picks, d, new, _)) = moving {
         cook_moment(jw, k, big, art, picks, d, new, t, bk, now);
     }
-    None
+    ev
 }
 
 /// The recipe book: an open plum book with a cream page of six recipes, swiped a page at a time. Found ones show their
@@ -1603,6 +1613,8 @@ mod tests {
         assert_eq!(act(true, false, None, true), Act::Nothing);
         assert_eq!(plate_label(Act::Nothing), None);
         // the plate lights in the mana it spends (#595)
+        // a bare pantry sends the set-a-pot plate to the garden (#1276); nothing else changes
+        assert!(garden_plate(Act::Set, true) && !garden_plate(Act::Set, false) && !garden_plate(Act::Collect, true));
         assert_eq!([Act::Collect, Act::Again(soup), Act::Set].map(plate_gem), [Gem::SUN, Gem::AMBER, Gem::VIOLET]);
     }
 
