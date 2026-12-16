@@ -7,7 +7,7 @@ screens/barn.rs 2
 screens/board.rs 1
 screens/body_charms.rs 1
 screens/break_over.rs 1
-screens/caves.rs 6
+screens/caves.rs 4
 screens/feed.rs 6
 screens/focus_run.rs 1
 screens/focus_setup.rs 3
