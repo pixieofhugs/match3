@@ -86,12 +86,12 @@ pub fn pin_moment(g: &mut Garden, t: f32) {
     }
 }
 
-/// Closing a sheet returns to the screen that opened it (`from.last()`); the Garden's own back returns to the Pause, BankEmpty or Feed that opened it, the Kitchen's to the Barn.
+/// Closing a sheet returns to the screen that opened it (`from.last()`); the Garden's own back returns to the Pause, BankEmpty, Feed or Kitchen that opened it, the Kitchen's to the Barn.
 pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
     use Screen::*;
     match (mode, to, from.last().copied()) {
         (Herbarium | Feed | FocusSetup, Main, Some(p)) => p,
-        (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed))) => p,
+        (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed | KitchenPlace))) => p,
         (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
         (BarnPlace, Map, Some(Research)) => Research, // a home opened from a finished blueprint
         (BodyCharms, Settings, Some(FocusSetup)) => FocusSetup, // the break list's "new" (#1097)
@@ -109,6 +109,7 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
         (_, Herbarium | Feed) => place,
         (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
+        (KitchenPlace, GardenPlace) => !s.contains(&KitchenPlace), // the bare pantry's "to the garden" (#1276), same rule
         _ => false,
     };
     if keep {
@@ -1227,6 +1228,18 @@ mod tests {
         go(&mut st, Feed, GardenPlace);
         go(&mut st, GardenPlace, Feed);
         assert_eq!(go(&mut st, Feed, Main), Main);
+    }
+
+    #[test]
+    fn the_garden_backs_to_the_kitchen_that_opened_it() {
+        let _serial = crate::ui::local::serial();
+        use Screen::*;
+        let mut st = vec![];
+        go(&mut st, KitchenPlace, GardenPlace);
+        assert_eq!(go(&mut st, GardenPlace, Map), KitchenPlace);
+        let mut st = vec![];
+        go(&mut st, Map, GardenPlace);
+        assert_eq!(go(&mut st, GardenPlace, Map), Map);
     }
 
     #[test]
