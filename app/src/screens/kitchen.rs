@@ -257,7 +257,7 @@ fn why_not_cook(save: &Save, d: Dish, level: u32) -> String {
     if let Some(i) = d.ingredients().iter().find(|i| i.held(&save.garden, &save.barn) == 0) {
         return format!("we need {} for {}! the garden and the barn grow more \u{2728}", i.name(), d.name());
     }
-    format!("the fire needs {FIRE_COST} {} {MANA}! a challenge makes more \u{2728}", colour_name(AMBER))
+    format!("the fire {}", needs_mana(FIRE_COST, AMBER))
 }
 
 /// The ingredients the pantry holds that some recipe uses, and any in the slots: plants first, then the Barn's goods.

@@ -59,6 +59,11 @@ pub mod win;
 pub use coven_meta::garden::{name as colour_name, MANA, STARSHINE_NAME};
 pub use crate::ui::voice::*;
 
+/// A short mana balance, including where the player can earn the colour.
+fn needs_mana(amount: u32, colour: u8) -> String {
+    format!("needs {amount} {} {MANA}! a challenge makes more ✨", colour_name(colour))
+}
+
 /// A filled quad whose near edge `a`–`b` is `ca` and far edge `c`–`d` is `cd` (corners in order a, b, c, d).
 fn quad(a: Vec2, b: Vec2, c: Vec2, d: Vec2, ca: Color, cd: Color) {
     let v = |p: Vec2, col: Color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, col);
