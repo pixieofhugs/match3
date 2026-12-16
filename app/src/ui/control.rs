@@ -244,7 +244,7 @@ pub fn starshine_chip(jw: &Jewels, c: Vec2, m: f32, shown: u32, glow: f32, a: f3
     }
     crate::ui::frame::rrect_fill(r, r.h / 2.0, |_| fade(NIGHT_DISC, a));
     crate::ui::frame::outline(&crate::ui::frame::rrect_points(r, r.h / 2.0), 1.5 * m, fade(SILVER_PALE, a));
-    icon::shard(vec2(r.x + 24.0 * m, c.y), 13.0 * m, false, a);
+    icon::shard(vec2(r.x + 24.0 * m, c.y), 7.0 * m, false, a);
     text(Style::Body.px(18.0 * m).tint(fade(SILVER, a)), &shown.to_string(), vec2(r.x + 66.0 * m, c.y + 0.5 * m), 0.5);
 }
 

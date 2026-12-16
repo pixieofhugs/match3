@@ -112,7 +112,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - A win pays 1 seed plus mana. The mana colours are the gem colours you cleared most in that level: what you clear is what you build toward (see mana jobs).
   - Seeds are drawn from unlocked species, weighted toward ones missing from the herbarium.
 - **Seed rarity:** 4 tiers, **common · dewy · starlit · moonkissed** (placeholder names, kept separate from the praise ladder). Rarity belongs to the species.
-  - Rare seeds come from effort: labelled hard levels give better odds, the full-session bonus can roll a rarer seed, and Bumbleina's full-energy gift is always starlit or better.
+  - Rare seeds come from effort: labelled hard levels give better odds, the full-session bonus can roll a rarer seed, and Bumbleina's full-energy gift is a charm (#436), or a starlit-or-better seed before any charm unlocks.
   - A rare seed gets its own reveal (packet, glow, sound) before the bloom reveal.
   - Seed rarity and shimmer stack: a shimmering moonkissed is the jackpot. The herbarium tracks both.
   - A loss pays a little consolation mana.

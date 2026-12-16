@@ -16,7 +16,7 @@ use coven_meta::Save;
 use super::sweep::{self, Sweep};
 
 const VIOLET: usize = PURPLE as usize;
-/// The magic moment's clock: a crystal's moment starts `CHOOSE` seconds in (the bench is its only use); it ends at `MAGIC_END`.
+/// The magic moment's clock: a crystal's moment starts `CHOOSE` seconds in (the bench, or a melt into starshine); it ends at `MAGIC_END`.
 const CHOOSE: f32 = 1.3;
 const MAGIC_END: f32 = 4.0;
 /// The charm bench the magic moment pours into: its label and where it sits on the mock.
@@ -24,7 +24,7 @@ const USES: &str = "charm bench";
 const USE_AT: (f32, f32) = (278.0, 230.0);
 
 /// A melt into starshine in progress (#444): (when it began, starshine paid, balance before). It outlives the crystal's
-/// moment by `CHIP_HOLD` seconds, the time the chip stays up.
+/// moment until `CHIP_OUT`, the time the chip stays up.
 static MELT: Local<Option<(f64, u32, u32)>> = Local::new(None);
 /// The melt moment's clock (seconds in, counting `CHOOSE`): the forge rises, the pour starts at 60% of the crystal's
 /// moment, the last shard lands `LAND` later, and the chip leaves at `CHIP_OUT`.
@@ -171,7 +171,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, art: [&Plants; 3]) -> O
     let pick = moving.map_or(PICK.get(), |(_, i, ..)| i);
     // a first pick's recipe reveal (#866) waits for the moment, the sweep and the crops' landing, then holds the screen till a tap
     let revealing = super::recipe_reveal::showing() && moving.is_none() && !SWEEPING.get() && CROPS.with_borrow(Vec::is_empty);
-    let idle = moving.is_none() && !revealing;
+    let idle = moving.is_none() && !revealing && melt_t().is_none();
     let mut ev = None;
     let level = save.progress.level();
     if FRESH.take() {
@@ -452,8 +452,8 @@ fn melt(save: &mut Save, store: &Store, i: usize) {
 }
 
 /// The balance the chip shows `t` seconds into a melt: the old one until shards land, then a share of `paid` per shard.
-fn chip_count(t: f32, old: u32, paid: u32, flying: bool) -> u32 {
-    let landed = if flying { (0..SHARDS).filter(|&j| t >= POUR_AT + 0.12 * j as f32 + 0.8).count() as u32 } else { u32::from(t >= POUR_AT) * SHARDS as u32 };
+fn chip_count(t: f32, old: u32, paid: u32) -> u32 {
+    let landed = (0..SHARDS).filter(|&j| t >= POUR_AT + 0.12 * j as f32 + 0.8).count() as u32;
     old + paid * landed / SHARDS as u32
 }
 
@@ -779,12 +779,12 @@ fn melt_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, paid: u32, old: u32, now:
     let c = chip - vec2(0.0, if calm { 0.0 } else { (1.0 - ease((t - 1.3) / 0.4)) * 14.0 * m });
     let land_end = if calm { POUR_AT + 0.6 } else { LAND };
     let glow = (1.0 - ((t - land_end - 0.25) / 0.5).abs()).max(0.0);
-    let shown = if calm { old + (paid as f32 * ease((t - POUR_AT) / 0.6)) as u32 } else { chip_count(t, old, paid, true) };
+    let shown = if calm { old + (paid as f32 * ease((t - POUR_AT) / 0.6)) as u32 } else { chip_count(t, old, paid) };
     let shown = if t >= land_end { old + paid } else { shown };
     if a > 0.0 {
         control::starshine_chip(jw, c, m, shown, glow, a);
     }
-    if t > 4.1 && !calm {
+    if t > LAND && !calm {
         return; // the forge and shards are done; only the chip and its "+N" linger
     }
     let up = pop(t, 1.3, 0.4) * (1.0 - ease((t - 3.8) / 0.3));
@@ -809,7 +809,7 @@ fn melt_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, paid: u32, old: u32, now:
         for j in 0..4 {
             let dir = Vec2::from_angle(j as f32 * TAU / 4.0 + 0.7);
             let q = forge + dir * 34.0 * m * ease(pu) + vec2(0.0, 36.0 * m * pu * pu);
-            icon::shard(q, 8.0 * m, false, 1.0 - pu * pu);
+            icon::shard(q, 4.5 * m, false, 1.0 - pu * pu);
         }
     }
     if !calm {
@@ -826,7 +826,7 @@ fn melt_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, paid: u32, old: u32, now:
                     jw.glow(q, (5.0 - back as f32 * 0.9) * m, fade(SHARD_FACET, 0.5 / back as f32));
                 }
             }
-            icon::shard(at(u), 15.0 * m, false, 1.0);
+            icon::shard(at(u), 8.0 * m, false, 1.0);
         }
     }
     // "+N" in lamp gold rises beside the forge
@@ -846,10 +846,9 @@ mod tests {
     #[test]
     fn the_chip_counts_up_as_shards_land_and_settles_on_the_new_balance() {
         let _serial = crate::ui::local::serial();
-        let counts: Vec<u32> = (0..60).map(|i| chip_count(i as f32 * 0.1, 340, 30, true)).collect();
+        let counts: Vec<u32> = (0..60).map(|i| chip_count(i as f32 * 0.1, 340, 30)).collect();
         assert_eq!((counts[0], counts[59]), (340, 370));
         assert!(counts.windows(2).all(|w| w[0] <= w[1]) && counts.contains(&352), "it climbs shard by shard");
-        assert_eq!((chip_count(1.0, 340, 30, false), chip_count(3.0, 340, 30, false)), (340, 370), "reduced motion: just the count");
     }
 
     #[test]
