@@ -15,6 +15,11 @@ name = "receiver test"
 paths = ["tools/receiver/*"]
 run = "python3 tools/receiver/test_receiver.py"
 
+[[check]]
+name = "music loudness"
+paths = ["app/audio/music-*.ogg", "tools/music/check_loudness.py"]
+run = "python3 tools/music/check_loudness.py"
+
 [comments]
 skip = []
 
