@@ -5,7 +5,7 @@ use crate::garden::{Category, Garden, SKY};
 use serde::{Deserialize, Serialize};
 
 /// Sky mana a study costs to start, and the focus minutes a blueprint takes.
-pub const COST: u32 = 6;
+pub const COST: u32 = 5;
 pub const STUDY_MIN: u32 = 50;
 /// Tubes: one at first, the second at this player level.
 pub const TUBES: usize = 2;

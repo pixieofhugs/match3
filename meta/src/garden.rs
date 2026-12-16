@@ -240,18 +240,30 @@ impl Purse {
         self.whole[colour as usize % 6] += n;
     }
 
-    /// The purse a level of `cleared` gems all matched singly makes, plus `spare` finale sparks in its most-cleared colour (the sims).
+    /// `spare` finale sparks split by each colour's share of `cleared`, the rounding remainder to the most-cleared (as the old win pay did).
+    fn add_spare(&mut self, cleared: [u32; 6], spare: u32) {
+        let total: u32 = cleared.iter().sum();
+        let mut left = spare;
+        for (c, &k) in cleared.iter().enumerate() {
+            let n = if total > 0 { (spare as u64 * k as u64 / total as u64) as u32 } else { 0 };
+            self.add_mana(c as u8, n);
+            left -= n;
+        }
+        self.add_mana(most(cleared) as u8, left);
+    }
+
+    /// The purse a level of `cleared` gems all matched singly makes, plus `spare` finale sparks split by cleared share (the sims).
     pub fn from_level(cleared: [u32; 6], spare: u32) -> Self {
         let mut p = Self::default();
         cleared.iter().enumerate().for_each(|(c, &n)| p.add_gems(c as u8, n, 1));
-        p.add_mana(most(cleared) as u8, spare);
+        p.add_spare(cleared, spare);
         p
     }
 
-    /// The purse a level's mean win makes from `level_pay`: step-weighted gems per colour, plus `spare` sparks in the most-cleared colour.
+    /// The purse a level's mean win makes from `level_pay`: step-weighted gems per colour, plus `spare` sparks split by cleared share.
     pub fn from_pay(weighted: [f32; 6], cleared: [u32; 6], spare: u32) -> Self {
         let mut p = Self { gems: weighted, whole: [0; 6] };
-        p.add_mana(most(cleared) as u8, spare);
+        p.add_spare(cleared, spare);
         p
     }
 
@@ -397,13 +409,13 @@ mod tests {
                 old[c] += split[c] as f32;
             }
             old[top] += (pot - split.iter().sum::<u32>()) as f32;
-            new[top] += r.left as f32;
+            let p = Purse::from_pay(r.weighted, r.cleared, r.left).mana();
             for c in 0..6 {
-                new[c] += (r.weighted[c] / GEMS_PER_MANA as f32 + 1e-4) as u32 as f32; // per colour, rounded down
+                new[c] += p[c] as f32;
             }
         }
         let (old, new) = (old.map(|x| x / 60.0), new.map(|x| x / 60.0));
-        println!("mean win pay per colour, levels 1-60: old {old:.1?}, new {new:.1?}");
+        println!("mean win pay per colour, levels 1-60: old {old:.2?}, new {new:.2?}");
         let (old, new) = (old.iter().sum::<f32>(), new.iter().sum::<f32>());
         println!("mean win pay per level 1-60: old {old:.1}, new {new:.1}");
         assert!((new / old - 1.0).abs() < 0.10, "old {old}, new {new}");
