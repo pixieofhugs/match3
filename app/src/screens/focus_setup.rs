@@ -378,7 +378,7 @@ pub fn draw(kit: &Kit, pick: &mut FocusPick, save: &mut Save, at: u64, access: b
             let later = k.r(204.0, 420.0, 148.0, 50.0);
             Pill::secondary(later, "not now").paint();
             if allow {
-                save.bell_offer = Some(BellOffer::Waiting { minutes: pick.minutes, attune: pour.map(|g| g as u8) });
+                save.bell_offer = Some(BellOffer::Waiting { minutes: pick.minutes, attune: pour.map(|g| g as u8), day: coven_meta::bonus::day(at, super::focus_done::local_offset(at)) });
                 pick.bell = BellGate::System;
             } else if ui::control::tap(later, None).tapped {
                 return start_picked(pick, save, at, pour);
@@ -601,9 +601,18 @@ pub fn request_begin(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Optio
     start_picked(pick, save, at, pour)
 }
 
+/// A launch finding a `Waiting` offer from an earlier day drops it to `Finished`; true when `Waiting` is still today's.
+pub fn waiting_is_fresh(save: &mut Save, day: u64) -> bool {
+    match save.bell_offer {
+        Some(BellOffer::Waiting { day: d, .. }) if d < day => { save.bell_offer = Some(BellOffer::Finished); false }
+        Some(BellOffer::Waiting { .. }) => true,
+        _ => false,
+    }
+}
+
 /// Consume the persisted Begin only once, when Android returns to the foreground.
 fn finish_bell_return(pick: &mut FocusPick, save: &mut Save, at: u64) -> Option<Event> {
-    let Some(BellOffer::Waiting { minutes, attune }) = save.bell_offer else { return None };
+    let Some(BellOffer::Waiting { minutes, attune, .. }) = save.bell_offer else { return None };
     save.bell_offer = Some(BellOffer::Finished);
     pick.minutes = minutes;
     start_picked(pick, save, at, attune.map(usize::from))
@@ -657,10 +666,20 @@ mod tests {
     }
 
     #[test]
+    fn an_old_waiting_offer_is_dropped_not_started() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.bell_offer = Some(BellOffer::Waiting { minutes: 35, attune: None, day: 5 });
+        assert!(waiting_is_fresh(&mut save, 5));
+        assert!(!waiting_is_fresh(&mut save, 6));
+        assert_eq!(save.bell_offer, Some(BellOffer::Finished));
+    }
+
+    #[test]
     fn returning_from_android_starts_the_saved_begin_once() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
-        save.bell_offer = Some(BellOffer::Waiting { minutes: 35, attune: None });
+        save.bell_offer = Some(BellOffer::Waiting { minutes: 35, attune: None, day: 0 });
         let mut restored = Save::from_json(&save.to_json()).unwrap();
         let mut pick = FocusPick::from_save(&restored);
         assert_eq!(pick.bell, BellGate::System);

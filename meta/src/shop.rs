@@ -188,8 +188,8 @@ mod tests {
         let mut s = Save::new();
         let purse = crate::garden::Purse::default();
         let win = |s: &mut Save, roll: u64| s.level_won(0, &purse, roll, 0, false);
-        let miss = (0..100).find(|&r| !crate::garden::mix(r).is_multiple_of(32)).unwrap();
-        let hit = (0..1000).find(|&r| crate::garden::mix(r).is_multiple_of(32)).unwrap();
+        let miss = (0..100).find(|&r| !crate::drop_roll(r).is_multiple_of(32)).unwrap();
+        let hit = (0..1000).find(|&r| crate::drop_roll(r).is_multiple_of(32)).unwrap();
         win(&mut s, miss);
         assert!(s.records.found.is_empty());
         s.credit_starshine(RECORD_PRICE);
