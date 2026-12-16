@@ -208,6 +208,8 @@ struct Play {
     /// The finale's own copy of the board (#1138), Some once the finale has begun.
     fin: Option<Finale>,
     sparked: bool,
+    /// A tap fast-forwards the finale (#1454) instead of cutting it.
+    fast: bool,
     /// Swaps so far that made no goal progress (#883); `u8::MAX` once one did, so the practice nudge never fires.
     dry: u8,
     /// Seconds with no swap, tap or item in play, and the swap the idle hint pulses once that passes `hint_after`.
@@ -414,6 +416,7 @@ impl Play {
             finale: None,
             fin: None,
             sparked: false,
+            fast: false,
             dry: 0,
             idle: 0.0,
             hint: None,
@@ -919,6 +922,8 @@ const FIRE_EVERY: f32 = 0.22; // clearer to clearer: they overlap their own pops
 const FIRE_REST: f32 = 0.5; // the settled board, before the Win card
 const FINALE_WAVES: usize = 8; // waves the whole finale may play (every clearer still fires its own): over 20 seeds the worst finale then ends at 10.3 s
 const CONVERT_MOST: usize = 12;
+const FINALE_FAST: f32 = 4.0; // a tapped finale's least speed-up
+const FINALE_FAST_SECS: f32 = 0.5; // and the longest the rest of it may take
 const FINALE_MOST: f32 = 12.0; // 12 sparks, their fires and cascades at the normal pace (30 spares need 11.4 s)
 
 /// The finale's own copy of the won board (#1138): sparks turn its gems into clearers, which then go off on it.
@@ -1021,9 +1026,17 @@ impl Finale {
     }
 }
 
+/// How fast the finale plays: a tap runs it at 4x at least, and fast enough that even FINALE_MOST's worth ends in half a second.
+fn finale_speed(pl: &Play) -> f32 {
+    if !pl.fast || pl.sparked {
+        return 1.0;
+    }
+    ((FINALE_MOST - pl.finale.unwrap_or(0.0)).max(0.0) / FINALE_FAST_SECS).max(FINALE_FAST)
+}
+
 /// The spare sparks (#869, #1138): the level is won with moves left, so each move throws a spark from the moves orb at a
 /// plain gem of a copy of the board, which turns into a clearer. Then the clearers go off FIRE_EVERY apart, cascades and
-/// all, without waiting for the board to settle. A tap skips to the settled board; FINALE_MOST cuts to it.
+/// all, without waiting for the board to settle. A tap fast-forwards it (`finale_speed`); FINALE_MOST cuts to the settled board.
 /// The pay is already in the save; this only shows it. `orb` and `now` come from the caller, so a test can drive it.
 fn spare_sparks(pl: &mut Play, orb: Vec2, board: &Board, now: f32, dt: f32, tap: bool) {
     if !pl.game.won() || !pl.credited || pl.sparked {
@@ -1043,7 +1056,8 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, board: &Board, now: f32, dt: f32, tap:
     pl.finale = Some(t);
     let base = pouch_base(pl);
     let f = pl.fin.get_or_insert_with(|| Finale::new(&pl.game, pl.spare));
-    if tap || motion::reduced() || (t >= FINALE_MOST && !f.rested) {
+    pl.fast |= tap;
+    if motion::reduced() || (t >= FINALE_MOST && !f.rested) {
         f.finish(pl.spare);
         for (c, n) in std::mem::take(&mut f.remaining).into_iter().enumerate() {
             pl.purse.add_mana(c as u8, n);
@@ -1053,7 +1067,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, board: &Board, now: f32, dt: f32, tap:
         for mote in &mut pl.dust { mote.tally &= mote.goal.is_none_or(|g| g < base); }
         (pl.shown, pl.t, pl.game.moves_left) = (f.game.cells.clone(), 0.0, 0);
         pl.queue.clear();
-        if tap || motion::reduced() {
+        if motion::reduced() {
             pl.sparked = true;
             return;
         }
@@ -1135,12 +1149,13 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
         return;
     }
     let orb = Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud + vec2(SPELL.0, SPELL.1) * 540.0 / 390.0 * u;
-    spare_sparks(pl, orb, b, now, dt, is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get());
+    let fdt = dt * finale_speed(pl); // the finale and the cascades it queues; the rest of the screen keeps real time
+    spare_sparks(pl, orb, b, now, fdt, is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get());
     if let Some(phase) = pl.queue.front() {
         // impact: the moment a Pop's beams reach full length (`reach` in screens::board::draw)
         if let Phase::Pop(cleared, fired, ..) = phase {
             let hit = 0.4 * phase.secs();
-            if pl.t < hit && pl.t + dt >= hit {
+            if pl.t < hit && pl.t + fdt >= hit {
                 let blast = !fired.is_empty();
                 fire_names(fired).into_iter().for_each(sfx::play); // with the shake and buzz, not after the hit-stop
                 if blast {
@@ -1160,7 +1175,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
             screens::toast("reshuffle!", mid);
             sfx::play("reshuffle");
         }
-        pl.t += dt;
+        pl.t += fdt;
         if pl.t >= phase.secs() {
             pl.t = 0.0;
             match pl.queue.pop_front().unwrap() {
@@ -2528,6 +2543,19 @@ mod tests {
             pl.game.moves_left = 0;
             pl.dust = vec![mote(tally)];
             assert_eq!(end_due(&mut pl), due);
+        }
+    }
+
+    #[test]
+    fn a_tapped_finale_runs_fast_and_ends_inside_half_a_second() {
+        let _serial = crate::ui::local::serial();
+        let mut pl = Play::new(&crate::dev::level(1), 1, 1);
+        assert_eq!(finale_speed(&pl), 1.0);
+        pl.fast = true;
+        for t in [0.0, 3.0, 11.9, 20.0] {
+            pl.finale = Some(t);
+            let (speed, left) = (finale_speed(&pl), (FINALE_MOST - t).max(0.0));
+            assert!(speed >= FINALE_FAST && left / speed <= FINALE_FAST_SECS + 1e-4, "t={t} speed={speed}");
         }
     }
 
