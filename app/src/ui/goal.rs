@@ -54,7 +54,7 @@ pub(crate) fn goal_icon(jw: &Jewels, g: GoalIcon, c: Vec2, r: f32, now: f32, see
                 blockers::light_path(&[c - d, c + d], (r * 0.09).max(1.0), blockers::ICE, WHITE);
             }
         }
-        GoalIcon::Blocker("seeds") => jw.star_seed(c, h, blockers::SEED_SHOWN, now, seed),
+        GoalIcon::Blocker("seeds") => jw.star_seed(c, h, blockers::SEED_SHOWN, now, seed, 1.0),
         GoalIcon::Blocker("ribbons") => {
             jw.draw(5, c, r * 0.7, now, seed, Pose::default());
             jw.ribbon(c, h, now, seed);

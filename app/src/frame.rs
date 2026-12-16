@@ -390,16 +390,20 @@ pub struct Apply<'a> {
     pub music: &'a mut [Option<audio::Sound>; TRACKS.len()],
 }
 
-/// The `end` line's fields; `gave_up` is empty for a won or lost board, else ` gave_up=restart|home` (#1327).
+/// The `end` line's fields; `gave_up` is empty for a won or lost board, else ` gave_up=restart` (#1327).
 fn end_fields(pl: &Play, level: usize, gave_up: &str) -> String {
     let (won, left) = (pl.game.won(), pl.game.goal_left());
     format!("level={level} won={} moves_left={} par={} goals_left={left}{gave_up}", won as u8, if won { pl.spare } else { pl.game.moves_left }, coven_meta::par::par(level))
 }
 
-/// The `end` fields for a live board that Pause or BankEmpty is throwing away; None for a board not yet started or already ended.
-fn gave_up_fields(pl: &Play, level: usize, mode: Screen, to: Screen) -> Option<String> {
-    let live = matches!(mode, Screen::Pause | Screen::BankEmpty) && pl.start.is_none() && !pl.ended;
-    live.then(|| end_fields(pl, level, if to == Screen::LevelStart { " gave_up=restart" } else { " gave_up=home" }))
+/// Retires the old board and deals its replacement. A live board discarded by Pause → Restart logs one end.
+fn redeal(effect: Effect, from: Screen, pl: &mut Play, save: &mut coven_meta::Save, next: impl FnOnce(&coven_meta::Save) -> Play, log: impl FnOnce(&str, &str)) {
+    if effect == Effect::NewPlay && from == Screen::Pause && pl.start.is_none() && !pl.ended {
+        log("end", &end_fields(pl, pl.rec.level + 1, " gave_up=restart"));
+    }
+    return_charms(pl, &mut save.satchel, pl.game.won());
+    save.run = None;
+    *pl = next(save);
 }
 
 /// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
@@ -455,15 +459,9 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
                     audio::stop_sound(track(music, p).await);
                 }
             }
-            if let Some(f) = gave_up_fields(pl, idx + 1, mode, to) {
-                log::log("end", &f);
-            }
             seed = seed.wrapping_add(1);
-            let won = pl.game.won();
-            return_charms(pl, &mut save.satchel, won); // a restart is a give-up: the charms come back as on a loss (#530)
-            save.run = None;
+            redeal(e, mode, pl, save, |s| dealt(&levels[idx], idx + 1, seed, s), log::log);
             store.write(save);
-            *pl = dealt(&levels[idx], idx + 1, seed, save);
         }
         let named = |s: &Screen| matches!(s, Screen::Apps { .. } | Screen::FocusSetup); // the screens that show app names
         let is_apps = |s: &Screen| matches!(s, Screen::Apps { .. });
@@ -486,7 +484,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             // leaving Create drops an unsaved draft
             *me = save.bumbleina.clone().unwrap_or_default();
         }
-        if screen::gift_ends(mode, to, pl.touched) {
+        if screen::gift_ends(mode, to, pl.touched, from) {
             gift = false;
         }
         if mode == Screen::Play && to != mode {
@@ -716,16 +714,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_restart_logs_one_gave_up_end_and_a_fresh_board_logs_none() {
+    fn only_a_live_board_discarded_by_restart_logs_an_end() {
         let _serial = crate::ui::local::serial();
-        let mut pl = Play::new(&crate::dev::level(1), 1, 1);
-        assert_eq!(gave_up_fields(&pl, 1, Screen::Pause, Screen::LevelStart), None, "a board never started has nothing to give up");
-        pl.start = None;
-        let f = gave_up_fields(&pl, 1, Screen::Pause, Screen::LevelStart).unwrap();
-        assert!(f.starts_with("level=1 won=0 moves_left=") && f.ends_with(" gave_up=restart"), "{f}");
-        assert!(gave_up_fields(&pl, 1, Screen::Pause, Screen::Main).unwrap().ends_with(" gave_up=home"));
-        assert_eq!(gave_up_fields(&pl, 1, Screen::OutOfMoves, Screen::LevelStart), None, "a lost board already logged its end");
-        pl.ended = true;
-        assert_eq!(gave_up_fields(&pl, 1, Screen::Pause, Screen::LevelStart), None);
+        use {Event::*, Screen::*};
+        let level = crate::dev::level(1);
+        for (from, event, started, ended, logs_end) in [
+            (Pause, Restart, true, false, true), (Pause, Restart, false, false, false),
+            (Pause, Restart, true, true, false), (OutOfMoves, TryAgain, true, true, false),
+            (Pause, Back, true, false, false), (BankEmpty, Back, true, false, false),
+        ] {
+            let mut pl = crate::Play::new(&level, 1, 1);
+            if started { pl.start = None; }
+            pl.ended = ended;
+            let mut save = coven_meta::Save::new();
+            save.run = Some(pl.rec.clone());
+            let mut lines = Vec::new();
+            let (to, effects) = screen::route(from, event, false, false, false);
+            for e in effects {
+                redeal(e, from, &mut pl, &mut save, |_| crate::Play::new(&level, 1, 2),
+                    |name, fields| lines.push(format!("{name} {fields}")));
+            }
+            if logs_end {
+                assert_eq!(lines.len(), 1);
+                assert!(lines[0].starts_with("end level=1 won=0 moves_left=") && lines[0].ends_with(" gave_up=restart"), "{}", lines[0]);
+            } else {
+                assert!(lines.is_empty(), "{from:?} {event:?}: {lines:?}");
+            }
+            if event == Back {
+                assert_eq!((to, pl.rec.seed, save.run.is_some()), (Main, 1, true));
+            } else {
+                assert_eq!((to, pl.rec.seed, save.run.is_some()), (LevelStart, 2, false));
+            }
+        }
     }
 }

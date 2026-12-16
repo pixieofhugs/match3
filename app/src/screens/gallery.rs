@@ -38,7 +38,7 @@ pub(crate) fn fx(jw: &Jewels, u: f32) {
         match fx {
             Fx::Cloud { left } if before => jw.cloud(c, h, left + 1, t, seed),
             Fx::Frost { left } if before => jw.frost(c, h, left + 1, t, seed),
-            Fx::Seed { .. } if before => jw.star_seed(c, h * 0.9, 1.0, t, seed),
+            Fx::Seed { .. } if before => jw.star_seed(c, h * 0.9, 1.0, t, seed, 1.0),
             Fx::Ribbon if before => {
                 jw.draw(1, c, h * 0.68, t, seed, Pose::default());
                 jw.ribbon(c, h, t, seed);
@@ -108,7 +108,7 @@ pub(crate) fn draw(jw: &Jewels, u: f32) {
     }
     let c = vec2(col(3.0, 4.0, gap), y);
     tile(c, 1.0);
-    jw.star_seed(c, h * 0.9, blockers::SEED_SHOWN, t, 4);
+    jw.star_seed(c, h * 0.9, blockers::SEED_SHOWN, t, 4, 1.0);
     label(c, y + h + 22.0 * u, "star seed");
     y += cs + 50.0 * u;
     for k in 0..4 {

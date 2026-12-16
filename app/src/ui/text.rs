@@ -164,6 +164,12 @@ impl Style {
         };
         Spec { face, drop, col, size }
     }
+    /// This style's default pen at the given mock scale.
+    pub(crate) fn at_scale(self, m: f32) -> Pen {
+        let sp = self.spec();
+        let (face, size, lower) = rule(sp.face, sp.size * m, false, m);
+        Pen { face, size, col: sp.col, drop: sp.drop, drop_col: None, lower, hand: None }
+    }
     /// This style at `size` screen px.
     pub fn px(self, size: f32) -> Pen {
         Pen::from(self).px(size)
@@ -224,10 +230,7 @@ fn snap(steps: &[f32], s: f32, down: bool) -> f32 {
 
 impl From<Style> for Pen {
     fn from(s: Style) -> Pen {
-        let sp = s.spec();
-        let m = crate::Mock::new().m;
-        let (face, size, lower) = rule(sp.face, sp.size * m, false, m);
-        Pen { face, size, col: sp.col, drop: sp.drop, drop_col: None, lower, hand: None }
+        s.at_scale(crate::Mock::new().m)
     }
 }
 
@@ -274,7 +277,7 @@ impl Pen {
         self.fit_with(w, measure(self, s), crate::Mock::new().m)
     }
     /// `fit` with the width `measured` at `self.size` and the mock scale `m` given, so a test needs no window.
-    fn fit_with(self, w: f32, measured: f32, m: f32) -> Pen {
+    pub(crate) fn fit_with(self, w: f32, measured: f32, m: f32) -> Pen {
         let want = fit_want(self.size, w, measured);
         let stepped = self.sized_at(want, true, m);
         Pen { size: fit_size(want, stepped.size), ..stepped }
