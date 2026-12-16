@@ -425,11 +425,9 @@ mod tests {
     #[test]
     fn a_locked_outfit_routes_to_the_cart_only_while_it_is_open() {
         let _serial = crate::ui::local::serial();
-        let mut save = Save::default();
-        save.ladder = false;
-        assert_eq!(outfit_go(&save).map(|g| g.1), Some(Event::OpenMoth));
-        save.ladder = true;
-        assert!(outfit_go(&save).is_none());
+        let open = Save { ladder: false, ..Save::default() };
+        assert_eq!(outfit_go(&open).map(|g| g.1), Some(Event::OpenMoth));
+        assert!(outfit_go(&Save { ladder: true, ..Save::default() }).is_none());
         assert!(jars_line().contains("jars go on sale"));
     }
     use coven_meta::copy::Pronouns;
