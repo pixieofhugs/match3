@@ -465,6 +465,7 @@ mod tests {
 
     #[test]
     fn main_sky_spots_clear_everything_else_on_main() {
+        let _serial = crate::ui::local::serial();
         let spots: Vec<Rect> = MAIN_SPOTS.iter().map(|&(x, y, s)| Rect::new(x, y, s, s)).collect();
         let tap = |c: Vec2, r: f32| Rect::new(c.x - r, c.y - r, 2.0 * r, 2.0 * r); // a circle's box
         let mut taken = vec![
@@ -476,7 +477,7 @@ mod tests {
         ];
         taken.extend(MAIN_LOCKETS.iter().map(|a| tap(MAIN_PLAY + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT, 40.0)));
         taken.push(tap(MAIN_PLAY - vec2(0.0, MAIN_ORBIT), 30.0)); // the shop cart
-        let road = screens::road::road_at(|x, y| vec2(x, y));
+        let road = screens::road::road_at(vec2);
         // the cloud stepping-stones and the dotted trail between them, then the castle's tap circle
         taken.extend(road.windows(2).flat_map(|w| (0..4).map(move |i| tap(w[0].lerp(w[1], i as f32 / 4.0), 24.0))));
         taken.extend(main_screen::road_circles(&road, None, 1.0).into_iter().skip(10).map(|(c, r)| tap(c, r)));
