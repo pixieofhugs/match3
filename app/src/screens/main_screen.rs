@@ -36,7 +36,7 @@ fn dawn(played: u32) {
 /// unanswered question and `recall` brings back an old answer. A waiting `seal` opens from the Focus locket.
 /// `isle_ready` marks an awake destination with something ready. The next `step` gives its locket a lantern glow.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
     let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -143,7 +143,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     }
     let tapped_thought = screens::thoughts::draw(&k, note, face, &thoughts, now);
     if wish_tapped(tapped_thought, wish, line) {
-        let step = garden.wish_step(caves, save.want);
+        let step = save.crop_step();
         let (lines, go) = wish_card(save.want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
     }
@@ -211,11 +211,11 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let lantern = |c: Vec2| jw.glow(c, (62.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.55));
     if woken(Wake::Garden) || woken(Wake::House) {
         if step != Step::Play { lantern(isle); }
-        for w in [Wake::Garden, Wake::House, Wake::Caves] { glow(w, isle); }
+        for w in [Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe, Wake::Caves] { glow(w, isle); }
         if Locket::new(isle, lr, Gem::MINT).label("isle").draw(jw, &|c| icon::stars(icon::Stars::Map, c, m)).tapped {
             ev = Some(Event::OpenIsle);
         }
-        for w in [Wake::Garden, Wake::House, Wake::Caves] { point(w, isle); }
+        for w in [Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe, Wake::Caves] { point(w, isle); }
         if isle_ready && step == Step::Play {
             screens::notify_dot(jw, isle + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
         }
@@ -353,6 +353,19 @@ mod wish_card_tests {
         let step = g.wish_step(&Default::default(), want);
         assert_eq!(wish_card(want, step, &coven_meta::copy::Bumbleina::default()).1, Some(("plant it", Event::OpenPot)));
     }
+
+    #[test]
+    fn a_harvested_wish_cooks_until_the_table_wakes() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::fresh();
+        s.woke.push(Wake::Garden);
+        s.want = Some(Species::Corn);
+        s.garden.food = vec![Species::Corn];
+        let me = coven_meta::copy::Bumbleina::default();
+        assert_eq!(wish_card(s.want, s.crop_step(), &me).1, Some(("cook", Event::OpenKitchen)), "no tea table yet");
+        s.woke.push(Wake::Table);
+        assert_eq!(wish_card(s.want, s.crop_step(), &me).1, Some(("feed", Event::OpenFeed)));
+    }
 }
 
 #[cfg(test)]
@@ -381,6 +394,8 @@ mod tests {
         s.progress.xp = coven_meta::xp::xp_for(2);
         assert_eq!(her_tap(&s), Err("hehe, that tickles ✨"), "the House is still hidden");
         s.woke.push(Wake::House);
+        assert_eq!(her_tap(&s), Err("hehe, that tickles ✨"), "the wardrobe is the last room");
+        s.woke.push(Wake::Wardrobe);
         assert_eq!(her_tap(&s), Ok(Event::OpenWardrobe));
     }
 

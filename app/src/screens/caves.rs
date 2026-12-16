@@ -609,7 +609,7 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     stage::part(2, k.r(0.0, 580.0, 390.0, 111.0));
     ev = spore_tray(save, jw, &k, art, store, actions).or(ev);
     let pantry = k.p(350.0, 629.0);
-    if CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, save.garden.food.len(), None, m)) && actions {
+    if CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, coven_meta::wake::woken(save, coven_meta::wake::Wake::Table).then_some(save.garden.food.len()), None, m)) && actions {
         ev = Some(Event::OpenFeed);
     }
     stage::part(3, k.r(8.0, 699.0, 374.0, 123.0));
