@@ -165,10 +165,11 @@ fn level_indicator(jw: &Jewels, progress: &Progress, spell: Vec2, spell_radius: 
     }
     if title > 0.0 {
         let pop = (std::f32::consts::PI * title).sin();
+        let level = format!("level {}", progress.level());
         let size = (spell_radius * 0.40).min(35.0 * m);
+        let size = size * (0.8 * spell_radius / measure(Style::BigNumber.px(size), &level)).min(1.0); // the orb's inner width is about one radius (#1319)
         let pen = Style::BigNumber.px(size * (0.77 + 0.23 * motion::out(title) + 0.22 * pop))
             .tint(fade(CREAM, motion::out(title))).drop(ui::text::Drop::Mana(2.5));
-        let level = format!("level {}", progress.level());
         jw.glow(spell, r * 1.28, fade(NIGHT, 0.92 * title));
         text_mid(pen, &level, spell, 0.5);
     }
@@ -587,7 +588,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
             text(pen, &say, vec2(cx, y(353.0) + pen.size), 0.5); // one line: shrinks past the ladder (text_box would wrap) (#1176)
         }
     }
-    if !pinned && (b.roll.is_none() || land >= 1.0) {
+    if !waiting && (b.roll.is_none() || land >= 1.0) { // not over the seal's knot while it waits (#1319); `waiting` holds `pinned`
         level_indicator(jw, &save.progress, sc, SPELL.2 * m, m);
     }
     text_mid(Style::Label, &moon_line(&save.progress).1, k.p(195.0, 389.0), 0.5);
@@ -840,6 +841,9 @@ mod tests {
         }
         assert_eq!(said[0], format!("25 min focused · 3 wandered · +15 first ever · +5 first today · +12 cast · +2 {} each in 2 colours", coven_meta::garden::MANA));
         assert_eq!(said[1], "", "nothing happened: no line");
+        for t in &said[..2] {
+            assert!(!t.to_lowercase().contains("level"), "{t:?} names the player level in the where-it-came-from line");
+        }
         for t in &said {
             for no in ["xp", "bank", "focused today", "played today", "moon "] {
                 assert!(!t.to_lowercase().contains(no), "{t:?} says {no:?}");

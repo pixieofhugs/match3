@@ -69,6 +69,11 @@ const STARTERS: [(u32, &str, Glyph, u8, bool); 11] = [
     (13, "socialize", Glyph::Phone, 1, false),
 ];
 
+/// True while a starter still wears its own name: a renamed one is her own task now (#1315).
+pub fn is_starter_named(item: &Item) -> bool {
+    item.starter && STARTERS.iter().any(|s| s.0 == item.id && s.1 == item.name)
+}
+
 fn starter_item(i: usize) -> Item {
     let (id, name, glyph, gem, moving) = STARTERS[i];
     Item { id, name: name.into(), glyph, gem, moving, hidden: false, minutes: None, starter: true }

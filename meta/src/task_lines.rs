@@ -21,9 +21,14 @@ const PRESET: [(u32, Set); 11] = [
 ];
 const GENERIC: Set = ["i'm right here with you", "you did it, i'm proud of you", "how's your body? a little sip, a little stretch"];
 
-/// Her lines for this task: the starter's own, else the generic set.
+/// Her lines for this task: the starter's own while it keeps its name (a renamed one is her own task), else the generic set.
 fn set(item: &Item) -> &'static Set {
-    PRESET.iter().find(|p| p.0 == item.id && item.starter).map_or(&GENERIC, |p| &p.1)
+    PRESET.iter().find(|p| p.0 == item.id && crate::shelf::is_starter_named(item)).map_or(&GENERIC, |p| &p.1)
+}
+
+/// Every line she can say, for the tests that fit them to the cloud.
+pub fn all() -> impl Iterator<Item = &'static str> {
+    PRESET.iter().map(|p| &p.1).chain([&GENERIC]).flatten().copied()
 }
 
 /// The seconds each line stays up.
@@ -84,6 +89,7 @@ mod tests {
         assert!(shelf.rename(id, "SECRET2"));
         let renamed = shelf.items[0].clone();
         for it in [custom, renamed] {
+            assert_eq!(set(&it), &GENERIC, "a renamed starter is her own task, so generic lines");
             for t in [0, 5, 100, 750, 770, 1480] {
                 for start in [0, 60, 120] {
                     if let Some(l) = say(&it, start, 1500, t) {

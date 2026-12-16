@@ -206,11 +206,21 @@ fn pick_line(active_secs: u64, start: u64, spell: &str) -> (&str, Option<usize>)
     (CARE[id], Some(id))
 }
 
+/// `name` cut with a "..." until it measures within `w`, so a wide name never runs over the orb's rim.
+fn cut_to(name: &str, width: impl Fn(&str) -> f32, w: f32) -> String {
+    if width(name) <= w {
+        return name.to_string();
+    }
+    let chars: Vec<char> = name.chars().collect();
+    let cut = |n: usize| format!("{}...", chars[..n].iter().collect::<String>().trim_end());
+    (0..chars.len()).rev().map(cut).find(|c| width(c) <= w).unwrap_or_else(|| "...".into())
+}
+
 /// The session's task under the orb's minutes: its icon and name (cut short if she typed a long one).
 fn task_in_orb(t: &coven_meta::shelf::Item, c: Vec2, rad: f32) {
-    let name: String = if t.name.chars().count() > 10 { t.name.chars().take(9).chain(['…']).collect() } else { t.name.clone() };
     let pen = Style::Body.px(0.1 * rad).tint(WHITE).drop(Drop::Mana(1.5));
     let (ic, gap) = (0.13 * rad, 0.04 * rad);
+    let name = cut_to(&t.name, |s| measure(pen, s), 0.62 * rad - ic - gap);
     let w = ic + gap + measure(pen, &name);
     let y = c.y + 0.36 * rad;
     icon::body(t.glyph, &name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default(), vec2(c.x - w / 2.0 + ic / 2.0, y), ic, WHITE, true);
@@ -503,10 +513,21 @@ mod cloud_rows_tests {
         let _serial = crate::ui::local::serial();
         // shortcut: 8 px a char stands in for Speech at 15 px (real fonts need a GL context). Measured from the font files: the widest hand, Hi Melody, runs 6.9 px a char on average and 7.8 on its widest line; re-measure if a hand is swapped
         let width = |t: &str| t.chars().count() as f32 * 8.0;
-        for line in CARE.iter().map(|s| s.to_string()).chain(spell_lines()).chain(["resting a moment~".into()]).chain(coven_meta::shelf::Shelf::default().items.iter().flat_map(|i| (0..3).filter_map(move |k| coven_meta::task_lines::say(i, if k == 2 { 0 } else { 60 }, 1500, [0, 1499, 750][k]).map(String::from))))
+        for line in CARE.iter().map(|s| s.to_string()).chain(spell_lines()).chain(["resting a moment~".into()]).chain(coven_meta::task_lines::all().map(String::from))
         {
             let rows = crate::ui::text::wrap_by(&line, CLOUD_TEXT_W, &width);
             assert!(rows.len() <= CLOUD_ROWS, "{line:?} takes {} rows", rows.len());
+        }
+    }
+
+    #[test]
+    fn a_wide_task_name_is_cut_inside_the_orb() {
+        let _serial = crate::ui::local::serial();
+        let width = |t: &str| t.chars().count() as f32 * 7.0; // shortcut: flat advance stands in for the font (no window in tests)
+        assert_eq!(cut_to("walk", width, 60.0), "walk");
+        for name in ["WWWWWWWWWW", "Feed_the_dragons_now", "a b c d e f g h i j"] {
+            let cut = cut_to(name, width, 60.0);
+            assert!(width(&cut) <= 60.0 && cut.ends_with("..."), "{cut:?}");
         }
     }
 }
