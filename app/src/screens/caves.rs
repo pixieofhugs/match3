@@ -451,7 +451,7 @@ fn draw_nooks(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], moving: Opt
             if let Some(lv) = save.caves.sleeps_till(i, save.progress.level(), &save.satchel.unlocked) {
                 icon::draw(Icon::Moon(icon::Phase::CRESCENT), seat - vec2(0.0, 18.0 * m), 16.0 * m, LABEL);
                 let gate = if i < CRYSTAL_NOOKS { format!("Challenge {lv}") } else { format!("level {lv}") };
-                text(Style::Caption.px(11.0 * m).tint(LABEL), &gate, seat - vec2(0.0, 35.0 * m), 0.5);
+                text(Style::Caption.px(11.0 * m).tint(LABEL).fit(&gate, 67.0 * m), &gate, seat - vec2(0.0, 35.0 * m), 0.5);
                 dash_seat(seat, m, LABEL);
             }
             continue;
@@ -1125,7 +1125,9 @@ mod tests {
     fn sleeping_and_regrowing_nooks_explain_their_wait() {
         let _serial = crate::ui::local::serial();
         let mut s = Save::new();
-        assert!(nook_note(&s, 3).contains("more focus minutes"));
+        assert_eq!(nook_note(&s, 0), format!("napping till Challenge {} ✨", caves::charms_wake()));
+        let mushroom = nook_note(&s, CRYSTAL_NOOKS);
+        assert!(mushroom.contains(&format!("level {}", caves::mushrooms_wake())) && mushroom.contains("more focus minutes"));
         s.caves.nooks[3] = Nook { bud: Some(Bud::Plant(Species::Enoki)), grown: 5, regrowing: true, ..Default::default() };
         assert_eq!(nook_note(&s, 3), format!("{} focused min to grow again", caves::MUSHROOM_MIN - 5));
     }

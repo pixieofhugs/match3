@@ -201,10 +201,8 @@ mod tests {
             assert!((nearest - here).length() >= 12.0, "lit {lit}: the label runs under the wish-star");
             for i in 0..10 {
                 let mut isle = art(&at, i);
-                if lit <= 4 {
-                    // Allow both isles' drift (±1.5 x, ±2.5 y) plus the wish-star's 2.5 px bob.
-                    isle = Rect::new(isle.x - 3.0, isle.y - 7.5, isle.w + 6.0, isle.h + 15.0);
-                }
+                // Allow both isles' drift (±1.5 x, ±2.5 y) plus the wish-star's 2.5 px bob.
+                isle = Rect::new(isle.x - 3.0, isle.y - 7.5, isle.w + 6.0, isle.h + 15.0);
                 assert!(!isle.overlaps(&l), "lit {lit}: the label touches isle {i}");
                 assert!(!isle.overlaps(&tap), "lit {lit}: the orb's square touches isle {i}'s art");
             }

@@ -206,7 +206,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     // Play: the same locket, bigger, holding the spell as its Door (#600); a pink halo marks it the main way in
     let pr = 62.0 * m;
     jw.glow(pc, (150.0 + 12.0 * (now * 1.4).sin()) * m, GLOW_PINK.with_alpha(0.22));
-    if Locket::new(pc, pr, Gem::VIOLET).label(&format!("play · {level}")).draw(jw, &|c| {
+    if Locket::new(pc, pr, Gem::VIOLET).label(&format!("play · Challenge {level}")).draw(jw, &|c| {
         screens::spell(jw, c, pr / 1.08, 10, 0, screens::Spell::Door, now, m); // its outer ring on the locket's
     }).tapped {
         ev = Some(Event::OpenLevel);
