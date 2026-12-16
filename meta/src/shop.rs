@@ -1,7 +1,8 @@
 //! The moth tailor (#913, part of #445): a traveling cart on the Map that sells the outfits and records that already
 //! exist, for starshine (#444). Once open, his lanterns rotate every three nights, and every item comes back.
 //! What she buys is kept in `Shop`; a save from before the shop owns everything it already had.
-use crate::{copy::Pronouns, records, Save};
+use crate::barn::{Animal, Decor};
+use crate::{copy::Pronouns, garden::mix, records, Save};
 use serde::{Deserialize, Serialize};
 
 /// The outfits (the wardrobe's: star dress, overalls, prince coat) and the records he sells, in starshine.
@@ -14,6 +15,23 @@ pub const RECORDS: [usize; 14] = [10, 12, 13, 8, 5, 11, 3, 19, 14, 15, 6, 16, 17
 const OLD_CART: [usize; 6] = [12, 13, 19, 20, 8, 9];
 /// Lanterns on his cart at once.
 pub const LANTERNS: usize = 4;
+
+/// The charms room (#1382): three hooks a week, each a bundle of one satchel item, (count, price in starshine) per item.
+/// Placeholder prices: the comet and star charms are the mock's, the rest 3 for 60.
+pub const HOOKS: usize = 3;
+pub const BUNDLES: [(u32, u32); crate::satchel::ITEMS] = [(2, 40), (3, 60), (3, 60), (3, 60), (3, 50), (3, 60), (3, 60)];
+
+/// Which week (Monday to Sunday) holds this local day; day 0 was a Thursday.
+pub fn week_no(day: u64) -> u64 {
+    (day + 3) / 7
+}
+
+/// The satchel items on this week's hooks: up to three in a row of the unlocked ones, each week starting three along.
+/// Locked charms are never sold (#1131), so an early save gets fewer hooks, or none.
+pub fn week_stock(week: u64, unlocked: &[bool; crate::satchel::ITEMS]) -> Vec<usize> {
+    let open: Vec<usize> = (0..crate::satchel::ITEMS).filter(|&k| unlocked[k]).collect();
+    (0..HOOKS.min(open.len())).map(|i| open[(week as usize * HOOKS + i) % open.len()]).collect()
+}
 
 /// Which three-night stock rotation contains this local day.
 pub fn visit_no(day: u64) -> u64 {
@@ -56,18 +74,54 @@ pub struct Shop {
     pub starter_library: bool,
     pub outfits: Vec<u8>,
     pub records: Vec<usize>,
+    /// Wishes made since the last outfit or better: the well's hidden pity (#1381, #453).
+    #[serde(default)]
+    pub dry: u32,
+    /// The charms room: the week number and which hooks (bits) were bought in it. An older week's bits mean nothing.
+    #[serde(default)]
+    pub hooks: (u64, u8),
 }
 
 impl Shop {
     /// Nothing bought: left out of the file, so a save that never shopped keeps its old layout.
     pub fn is_empty(&self) -> bool {
-        !self.fresh && !self.bought()
+        !self.fresh && !self.bought() && self.hooks == (0, 0) && self.dry == 0
     }
 
     /// Has bought anything.
     pub fn bought(&self) -> bool {
         !self.outfits.is_empty() || !self.records.is_empty()
     }
+}
+
+/// The wishing well (#1381, part of #1256): what a wish can be, the odds shown before every wish (percent, summing to 100),
+/// its price, what a duplicate melts back into, and the pity (an outfit or better is certain after this many dry wishes).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tier {
+    Record,
+    Decor,
+    Outfit,
+    Rarest,
+}
+pub const ODDS: [(Tier, u32); 4] = [(Tier::Record, 70), (Tier::Decor, 22), (Tier::Outfit, 7), (Tier::Rarest, 1)];
+pub const WISH_PRICE: u32 = 100;
+pub const MELT: u32 = 50;
+pub const PITY: u32 = 20;
+
+/// The thing a wish holds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Prize {
+    Record(usize),
+    Decor(Animal, Decor),
+    Outfit(u8),
+}
+
+/// A wish's outcome: its tier, its prize, and whether she already had it (so it melted into `MELT` starshine).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Wished {
+    pub tier: Tier,
+    pub prize: Prize,
+    pub melted: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -130,6 +184,74 @@ impl Save {
         Ok(())
     }
 
+    /// A wish on the save's own RNG.
+    pub fn make_wish(&mut self) -> Result<Wished, Lack> {
+        let roll = self.rewards.next();
+        self.well_wish(roll)
+    }
+
+    /// One wish for `WISH_PRICE` starshine, drawn from `roll`. Cosmetics only: a prize she already owns melts back into
+    /// `MELT` starshine. The tier is `ODDS`, except that the `PITY`th wish since an outfit is an outfit or better.
+    /// Outfits and her rarest share the outfit catalogue until there is a rarer one to hold.
+    pub fn well_wish(&mut self, roll: u64) -> Result<Wished, Lack> {
+        self.pay(WISH_PRICE)?;
+        let (r, pick) = (mix(roll) % 100, mix(roll ^ 0x5749_5348) as usize);
+        let tier = if self.shop.dry + 1 >= PITY {
+            if r % 8 == 0 { Tier::Rarest } else { Tier::Outfit }
+        } else {
+            let mut left = r as u32;
+            ODDS.iter().find(|o| left < o.1 || { left -= o.1; false }).map_or(Tier::Record, |o| o.0)
+        };
+        // decor only for an animal living in the barn (#1131); with none, the wish pays a record
+        let living: Vec<Animal> = self.barn.living(self.progress.level()).collect();
+        let tier = if tier == Tier::Decor && living.is_empty() { Tier::Record } else { tier };
+        let prize = match tier {
+            Tier::Record => Prize::Record(RECORDS[pick % RECORDS.len()]),
+            Tier::Decor => Prize::Decor(living[pick / 4 % living.len()], Decor::ALL[pick % 4]),
+            Tier::Outfit | Tier::Rarest => Prize::Outfit((pick % OUTFITS) as u8),
+        };
+        let melted = match prize {
+            Prize::Record(t) => self.owns_record(t),
+            Prize::Decor(a, d) => self.barn.decor[a as usize][d as usize],
+            Prize::Outfit(i) => self.owns_outfit(i),
+        };
+        if melted {
+            self.credit_starshine(MELT);
+        } else {
+            match prize {
+                Prize::Record(t) => {
+                    self.shop.records.push(t);
+                    self.records.add(place_of(t), t);
+                }
+                Prize::Decor(a, d) => self.barn.decor[a as usize][d as usize] = true,
+                Prize::Outfit(i) => self.shop.outfits.push(i),
+            }
+        }
+        self.shop.dry = if matches!(tier, Tier::Outfit | Tier::Rarest) { 0 } else { self.shop.dry + 1 };
+        Ok(Wished { tier, prize, melted })
+    }
+
+    /// Whether hook `hook` of the week holding `day` is bought: it stays empty until Monday.
+    pub fn hook_bought(&self, day: u64, hook: usize) -> bool {
+        self.shop.hooks.0 == week_no(day) && self.shop.hooks.1 >> hook & 1 == 1
+    }
+
+    /// Buys hook `hook`'s bundle with starshine and adds its charms to the satchel; gives the item bought.
+    pub fn buy_hook(&mut self, day: u64, hook: usize) -> Result<usize, Lack> {
+        let Some(&item) = week_stock(week_no(day), &self.satchel.unlocked).get(hook) else {
+            return Err(Lack::NotSold);
+        };
+        if self.hook_bought(day, hook) {
+            return Err(Lack::Owned);
+        }
+        let (count, price) = BUNDLES[item];
+        self.pay(price)?;
+        let bits = if self.shop.hooks.0 == week_no(day) { self.shop.hooks.1 } else { 0 };
+        self.shop.hooks = (week_no(day), bits | 1 << hook);
+        self.satchel.uses[item] += count;
+        Ok(item)
+    }
+
     fn pay(&mut self, price: u32) -> Result<(), Lack> {
         let short = price.saturating_sub(self.starshine);
         if self.spend_starshine(price) { Ok(()) } else { Err(Lack::Short(short)) }
@@ -139,6 +261,58 @@ impl Save {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_well_odds_sum_to_a_hundred_and_the_tiers_follow_them() {
+        assert_eq!(ODDS.iter().map(|o| o.1).sum::<u32>(), 100);
+        let mut save = Save::new();
+        save.barn.stages[Animal::Bees as usize] = crate::barn::Stage::Home;
+        save.credit_starshine(WISH_PRICE * 1000);
+        let mut seen = [0u32; 4];
+        for roll in 0..1000 {
+            save.shop.dry = 0; // no pity, so the raw table shows
+            let t = save.well_wish(roll).unwrap().tier;
+            seen[ODDS.iter().position(|o| o.0 == t).unwrap()] += 1;
+        }
+        assert!(seen[0] > 600 && seen[0] < 800 && seen[1] > 150 && seen[1] < 300, "{seen:?}");
+    }
+
+    #[test]
+    fn decor_goes_only_to_living_animals_and_none_living_pays_a_record() {
+        let mut save = Save::new();
+        assert_eq!(save.barn.living(save.progress.level()).count(), 0, "a new save's barn is empty");
+        save.credit_starshine(WISH_PRICE * 400);
+        for roll in 0..200 {
+            assert!(!matches!(save.well_wish(roll).unwrap().prize, Prize::Decor(..)));
+        }
+        save.barn.stages[Animal::Bees as usize] = crate::barn::Stage::Home;
+        let won = (200..400).find_map(|roll| match save.well_wish(roll).unwrap() {
+            Wished { prize: Prize::Decor(a, d), melted: false, .. } => Some((a, d)),
+            _ => None,
+        });
+        let (a, d) = won.expect("some wish wins decor");
+        assert!(a == Animal::Bees && save.barn.decor[a as usize][d as usize]);
+    }
+
+    #[test]
+    fn a_wish_you_own_melts_back_and_a_short_wish_costs_nothing() {
+        let mut save = Save::new();
+        assert_eq!(save.well_wish(1), Err(Lack::Short(WISH_PRICE)));
+        save.credit_starshine(WISH_PRICE * 2);
+        let first = save.well_wish(7).unwrap();
+        let before = save.starshine;
+        let again = save.well_wish(7).unwrap();
+        assert_eq!((again.prize, again.melted, save.starshine), (first.prize, true, before - WISH_PRICE + MELT));
+    }
+
+    #[test]
+    fn the_twentieth_dry_wish_is_an_outfit_or_better() {
+        let mut save = Save::new();
+        save.credit_starshine(WISH_PRICE);
+        save.shop.dry = PITY - 1;
+        let w = save.well_wish(0).unwrap();
+        assert!(matches!(w.tier, Tier::Outfit | Tier::Rarest) && save.shop.dry == 0);
+    }
 
     #[test]
     fn the_cart_stays_open_and_stock_rotates_every_three_nights() {
@@ -267,5 +441,40 @@ mod tests {
         assert_eq!(s.buy_record(0), Err(Lack::NotSold), "only his records are sold");
         let old = Save { shop: Shop::default(), ..Save::new() };
         assert!(RECORDS.iter().all(|&t| old.owns_record(t)), "an old save already has them all");
+    }
+
+    #[test]
+    fn the_weeks_three_charms_are_stable_a_bought_hook_sleeps_till_monday_and_buying_fills_the_satchel() {
+        // days 4..=10 are the week of Monday 1970-01-05
+        assert_eq!([3, 4, 10, 11].map(week_no), [0, 1, 1, 2]);
+        let all = [true; crate::satchel::ITEMS];
+        assert_eq!(week_stock(week_no(4), &all), week_stock(week_no(10), &all));
+        assert_ne!(week_stock(1, &all), week_stock(2, &all));
+        assert!(week_stock(1, &all).iter().all(|&k| week_stock(1, &all).iter().filter(|&&j| j == k).count() == 1));
+        let mut s = Save::new();
+        s.satchel.unlocked = all;
+        assert_eq!(s.buy_hook(5, 0), Err(Lack::Short(BUNDLES[week_stock(1, &all)[0]].1)));
+        s.credit_starshine(500);
+        let item = week_stock(1, &all)[0];
+        assert_eq!(s.buy_hook(5, 0), Ok(item));
+        assert_eq!((s.starshine, s.satchel.uses[item]), (500 - BUNDLES[item].1, BUNDLES[item].0));
+        assert!(s.hook_bought(10, 0) && !s.hook_bought(10, 1));
+        assert_eq!(s.buy_hook(10, 0), Err(Lack::Owned));
+        assert!(!s.hook_bought(11, 0), "Monday refills it");
+        assert!(s.buy_hook(11, 0).is_ok());
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().shop.hooks, (2, 1));
+    }
+
+    #[test]
+    fn locked_charms_are_never_stocked_or_sold() {
+        let mut s = Save::new();
+        s.credit_starshine(500);
+        assert!(week_stock(1, &s.satchel.unlocked).is_empty(), "nothing unlocked, no stock");
+        assert_eq!(s.buy_hook(5, 0), Err(Lack::NotSold));
+        s.satchel.unlocked[4] = true;
+        assert_eq!(week_stock(1, &s.satchel.unlocked), [4], "one unlocked, one hook");
+        assert_eq!(s.buy_hook(5, 1), Err(Lack::NotSold), "no second hook to buy");
+        assert_eq!(s.buy_hook(5, 0), Ok(4));
+        assert_eq!(s.starshine, 500 - BUNDLES[4].1);
     }
 }
