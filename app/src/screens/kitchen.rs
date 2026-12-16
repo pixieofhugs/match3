@@ -1009,13 +1009,15 @@ pub(super) fn dish_mix(d: Dish, c: Vec2, w: f32, maxh: f32, a: f32, mix: Picks) 
     let w = w.min(maxh * t.width() / t.height());
     dish(d, c, w, a);
     let ins: Vec<Ingredient> = mix_of(mix);
-    // the sauteed mushrooms' pan is full to its rim: icons there would hide the mushrooms (#1292)
-    if !d.is_fallback() || d == Dish::MushroomSkewer {
+    // the mushrooms' pan and the soup's thin broth are full to the rim: icons there would hide the food (#1292)
+    if !d.is_fallback() || matches!(d, Dish::MushroomSkewer | Dish::VeggieSoup) {
         return;
     }
-    let (iw, y) = (w * 0.2, c.y - w * t.height() / t.width() * 0.47);
+    // the fruit cup keeps its icons small so the fruit shows (#1292); the concoction keeps its size
+    let (iw, gap) = if d == Dish::CozyMess { (0.2, 0.26) } else { (0.13, 0.17) };
+    let y = c.y - w * t.height() / t.width() * 0.47;
     for (n, &x) in ins.iter().enumerate() {
-        ingredient_icon(x, vec2(c.x + (n as f32 - (ins.len() as f32 - 1.0) / 2.0) * w * 0.26, y), iw);
+        ingredient_icon(x, vec2(c.x + (n as f32 - (ins.len() as f32 - 1.0) / 2.0) * w * gap, y), w * iw);
     }
 }
 

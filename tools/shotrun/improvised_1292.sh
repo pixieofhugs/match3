@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shoots the improvised dishes (#1292) in the Kitchen's dinner moment on the hidden special:shots workspace, silent:
-# fruit cup, veggie soup, sauteed mushrooms (and the concoction), each with its real ingredients at the rim.
+# fruit cup, veggie soup, sauteed mushrooms (and the concoction), the fruit cup and concoction with their real ingredients at the rim.
 # Usage: tools/shotrun/improvised_1292.sh [OUT_DIR]   (default design/shots/improvised-1292)
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
