@@ -97,7 +97,7 @@ pub(super) fn tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: R
             crate::log::log("barn_decor", &format!("animal={} decor={}", a.name(), d.name()));
         }
         Err(Lack::Short) => {
-            why_not(&format!("{} needs {DECOR_PRICE} {STARSHINE_NAME} \u{2728} {jars}", d.name()));
+            why_not(&format!("{} costs {DECOR_PRICE} \u{2728} {jars}", d.name()));
             swish::float_home(i, from);
         }
         Err(_) => swish::float_home(i, from),
