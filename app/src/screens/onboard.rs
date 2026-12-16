@@ -1,5 +1,5 @@
 //! First launch as a story (#603): a star falls from the Cloud Kingdom, you catch it, a starling hatches, you name them
-//! and say who they are, and their first spell (three held breaths) pays the starter gift. Then level 1 opens.
+//! and say who they are, and their first spell (three held breaths) pays the starter gift. The three-picture loop leads into Challenge 1.
 //! One beat per `Screen::Onboard`; routes live in screen.rs, the words in `coven_meta::copy::onboard`.
 use super::create::{type_in, typing, BLANK, TITLES, TYPING};
 use crate::ui::local::Local;
@@ -71,6 +71,49 @@ fn hint(k: &Mock, y: f32, s: &str) {
 fn says(k: &Mock, r: (f32, f32, f32, f32), lines: &[&str]) {
     let say = k.r(r.0, r.1, r.2, r.3);
     cloud(k, say, lines, say.y + 20.0 * k.m, her_face().unwrap_or(say.center()));
+}
+
+/// The three parts of a day, lit in turn. The pictures stay in place while the light travels.
+fn play_loop(k: &Mock, jw: &Jewels, bee: Art, age: f32) {
+    use coven_meta::body_charm::Glyph;
+    let m = k.m;
+    let calm = motion::reduced();
+    let center = k.p(195.0, 390.0);
+    let point = |turn: f32| center + Vec2::from_angle((turn - 0.25) * TAU) * (124.0 * m);
+    let nodes = [point(0.0), point(1.0 / 3.0), point(2.0 / 3.0)];
+    let active = ((age / 2.0) as usize).min(2);
+    ui::light::ring(center, 124.0 * m, 1.6 * m, fade(SILVER, 0.5));
+    // Keep the reading order visible even when the player turns motion off.
+    for turn in [1.0 / 6.0, 0.5, 5.0 / 6.0] {
+        let tip = point(turn);
+        let tangent = (tip - center).normalize().perp();
+        let tail = tip - tangent * 9.0 * m;
+        let wing = tangent.perp() * 4.0 * m;
+        ui::light::light(&[tail - wing, tip, tail + wing], 1.0, SILVER, 0.8, m);
+    }
+    if !calm {
+        let dot = point((age / 6.0).min(1.0));
+        jw.glow(dot, 12.0 * m, STAR_GOLD);
+    }
+    for (i, at) in nodes.iter().copied().enumerate() {
+        ui::light::dot(at, 52.0 * m, PLATE_DEEP);
+        let ring = if calm || i == active { STAR_GOLD } else { DIM_VIOLET };
+        ui::light::ring(at, 52.0 * m, 2.0 * m, ring);
+        let cap = say::LOOP[i];
+        text(Style::Label.px(14.0 * m).fit(cap, 155.0 * m).tint(SILVER), cap, at + vec2(0.0, 77.0 * m), 0.5);
+    }
+    // The blue piece and rose piece swap; the middle row becomes a match.
+    let swap = if calm { 1.0 } else { ui::light::ease((age - 0.25) / 0.65) };
+    for (i, gem) in [2, 0, 3, 0, 4, 0, 3, 1, 5].into_iter().enumerate() {
+        let dy = match i { 1 => swap, 4 => -swap, _ => 0.0 };
+        let p = nodes[0] + vec2((i % 3) as f32 - 1.0, (i / 3) as f32 - 1.0 + dy) * 23.0 * m;
+        jw.draw(gem, p, 9.5 * m, 0.0, i as u32, jewel::Pose { idle: false, ..Default::default() });
+    }
+    let fill = if calm { 1.0 } else { 0.18 + 0.82 * ui::light::ease((age - 2.0) / 1.8) };
+    mana_orb(nodes[1], 29.0 * m, fill, if calm { 0.0 } else { age }, 0.0, None, Some(Gem::SKY), m);
+    let at = nodes[2];
+    chibi::draw(bee, Act::BreakOver, Rect::new(at.x - 40.0 * m, at.y - 40.0 * m, 74.0 * m, 84.0 * m));
+    icon::body(Glyph::Stretch, "", at + vec2(30.0, -25.0) * m, 22.0 * m, LIGHT[Gem::SUN], true);
 }
 
 pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::store::Store, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
@@ -181,11 +224,18 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                 type_in(None);
             }
         }
+        Beat::Loop => {
+            play_loop(&k, jw, bee, age);
+            if control::anywhere() || age >= 6.0 {
+                ev = Some(Event::OpenLevel);
+            }
+        }
         Beat::Who => ev = who(&k, &mut st, me, save, store, jw, bee, now),
         Beat::Breathe | Beat::Cast => {
             let c = k.p(195.0, 470.0);
             let cast = beat == Beat::Cast;
-            if cast && save.starter_gift() {
+            if cast && (save.starter_gift() || !save.loop_pending) {
+                save.loop_pending = true;
                 store.write(save);
             }
             let held = !cast && st.breaths < 3 && sweep::finger_down() && control::press_origin().is_some_and(|p| p.distance(c) < 90.0 * m);
@@ -218,7 +268,7 @@ pub fn draw(beat: Beat, me: &mut Bumbleina, save: &mut Save, store: &crate::stor
                 }
                 text(Style::Body.px(16.0 * m).tint(WHITE), say::GO, k.p(195.0, 640.0), 0.5);
                 if control::tap(Rect::new(c.x - 130.0 * m, c.y - 130.0 * m, 260.0 * m, 260.0 * m), None).tapped {
-                    ev = Some(Event::OpenLevel);
+                    ev = Some(Event::Onward);
                 }
                 if age > 1.5 {
                     control::hand(c + vec2(40.0 * m, 44.0 * m), 34.0 * m); // 59 m from c: inside the 64 m glass

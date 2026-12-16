@@ -366,7 +366,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     let why = if go.is_some() { None } else if let Some(lv) = wake_level(name).filter(|lv| *lv > s.progress.level()) {
         Some((format!("wakes at level {lv}"), wake_why(lv, s.progress.xp, super::focus_setup::last_length(s))))
     } else {
-        let condition = match name { "caves" => "unlock a board charm", "table" => "harvest a plant", "garden" => "finish a focus", _ => "return to Main" };
+        let condition = match name { "caves" => "unlock a board charm", "table" => "harvest a plant", "garden" => "finish a focus", _ => "soon" };
         Some((condition.to_string(), condition.to_string()))
     };
     let line = match &why {
@@ -519,7 +519,7 @@ fn cottage(k: &Mock, t: f32, s: &coven_meta::Save) {
         window.extend([p(x + 46., bottom), p(x - 46., bottom)]);
         light(&window, u, SILVER, 0.53, k.m * 0.55);
     }
-    for (x0, x1, y, col) in [(246, 262, 790, GEMS[Gem::MINT]), (352, 384, 479, GEMS[Gem::SUN])] {
+    let fence = |x0: i32, x1: i32, y: i32, col| {
         for dy in [10., 18.] {
             path(&[(x0 as f32, y as f32 - dy), (x1 as f32, y as f32 - dy)], col, 0.55);
         }
@@ -527,7 +527,10 @@ fn cottage(k: &Mock, t: f32, s: &coven_meta::Save) {
             let (x, y) = (x as f32, y as f32);
             path(&[(x, y), (x, y - 22.), (x + 2., y - 25.), (x + 4., y - 22.), (x + 4., y)], col, 0.6);
         }
-    }
+    };
+    fence(246, 262, 790, GEMS[Gem::MINT]);
+    if !shown("barn", s) { return; }
+    fence(352, 384, 479, GEMS[Gem::SUN]);
     light(&arc(p(254., 471.), 11. * k.m, 9. * k.m, PI, TAU, 12), u, GEMS[Gem::SUN], 0.75, 0.7 * k.m);
     path(&[(247., 467.), (261., 467.)], GEMS[Gem::SUN], 0.55);
     path(&[(243., 471.), (265., 471.)], GEMS[Gem::SUN], 0.75);
@@ -645,7 +648,9 @@ mod tests {
         assert!(awake(MOTH, &s));
         assert!(!awake("table", &s));
         assert!(!awake("garden", &s));
-        s.woke.extend([Wake::Garden, Wake::House]);
+        s.woke.extend([Wake::Moon, Wake::Garden]);
+        assert_eq!(seen(&s), ["garden", MOTH], "the first reachable Isle");
+        s.woke.push(Wake::House);
         assert!(awake("table", &s) && awake("garden", &s));
         assert!(!awake("wardrobe", &s));
         assert_eq!(seen(&s), ["garden", MOTH, "table"], "no barn, caves, kitchen or the rooms upstairs");

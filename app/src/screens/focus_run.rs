@@ -231,14 +231,22 @@ fn clock_text(secs: u64) -> String {
     format!("{:02}:{:02}", secs / 60, secs % 60)
 }
 
+/// The timer sits below the orbit and above the vanity, clear of the Isle locket's padded hit area.
+fn main_timer(k: &Mock) -> (Rect, Rect) {
+    let play = main_screen::MAIN_PLAY;
+    let pill = k.r(play.x - 90.0, play.y + 125.0, 180.0, 32.0);
+    (pill, grow(pill, 8.0 * k.m))
+}
+
 /// Main while focusing: the Play compact rests, and a pill under it shows the timer and leads back to the circle.
 pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     let s = save.focus.as_ref().filter(|s| s.play_locked(now))?;
     let k = Mock::new();
     let m = k.m;
-    let c = k.p(206.0, 656.0);
-    draw_circle(c.x, c.y, 84.0 * m, HALO_DARK.with_alpha(0.55));
-    let pill = k.r(106.0, 718.0, 200.0, 30.0);
+    let play = main_screen::MAIN_PLAY;
+    let c = k.p(play.x, play.y);
+    draw_circle(c.x, c.y, 66.0 * m, HALO_DARK.with_alpha(0.55));
+    let (pill, hit) = main_timer(&k);
     sv(pill, 15.0 * m, m);
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(pill.x + 18.0 * m, pill.center().y), 12.0 * m, MOON_GLOW);
     let left = s.focus_secs.saturating_sub(s.active_secs(now));
@@ -246,10 +254,10 @@ pub fn on_main(save: &Save, now: u64) -> Option<Event> {
     let pen = Style::Label.px(13.0 * m);
     text(pen.tint(SILVER), &say, vec2(pill.x + 30.0 * m, pill.center().y + 4.5 * m), 0.0);
     icon::draw(Icon::Chevron, vec2(pill.x + 30.0 * m + measure(pen, &say) + 10.0 * m, pill.center().y), 12.0 * m, SILVER);
-    tapped(grow(pill, 8.0 * m)).then_some(Event::OpenFocus)
+    tapped(hit).then_some(Event::OpenFocus)
 }
 
-pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: bool, me: &coven_meta::copy::Bumbleina, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let Some(s) = save.focus.as_ref() else { return Some(Event::Back) };
     if s.phase(now) != Phase::Focusing {
         return Some(Event::EndEarly); // the focus ran out: on to the totals and the break
@@ -289,7 +297,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     }
 
     // Bumbleina reading her glowing spell book, and what she says in her cloud: a tapped body charm's line, or the spell's and care lines
-    chibi::draw(bee, chibi::Act::FocusRun, k.r(19.0, 470.0, 130.0, 130.0));
+    let figure = k.r(19.0, 470.0, 130.0, 130.0);
+    chibi::draw(bee, chibi::Act::FocusRun, figure);
+    super::poke::at_with(me, figure, &coven_meta::copy::FOCUS_POKES);
     let says = spell_lines();
     let spell = &says[((f * 5.0) as usize).min(4)];
     let (paused, cheer) = (s.is_paused(), super::body_charms::said());
@@ -319,7 +329,9 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, now: u64, bell_on: boo
     lines.truncate(CLOUD_ROWS); // the test keeps every line inside this
     let r = k.r(160.0, 478.0, 208.0, 70.0_f32.max(25.0 + 19.0 * lines.len() as f32));
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
-    cloud(&k, r, &words, r.y + 15.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)));
+    if !bubble_up() {
+        cloud(&k, r, &words, r.y + 15.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)));
+    }
 
     // her body charms on the garland (#301): a tap logs one and pays its +1; the one her care line asks for glows
     let off = super::focus_done::local_offset(now);
@@ -415,6 +427,25 @@ fn looking(front: bool, circle: bool, down: bool) -> bool {
 pub(super) fn back_out(x: f32) -> f32 {
     let x = x - 1.0;
     1.0 + 2.7 * x * x * x + 1.7 * x * x
+}
+
+#[cfg(test)]
+mod main_timer_tests {
+    use super::*;
+
+    #[test]
+    fn timer_target_clears_the_play_and_orbit_lockets() {
+        let _serial = crate::ui::local::serial();
+        let k = Mock { o: Vec2::ZERO, m: 1.0 };
+        let (pill, hit) = main_timer(&k);
+        assert!(hit.contains(pill.center()) && hit.h >= 48.0);
+        let play = main_screen::MAIN_PLAY;
+        assert!(hit.y > play.y + 62.0 + 10.0);
+        for a in main_screen::MAIN_LOCKETS {
+            let c = play + Vec2::from_angle(a.to_radians()) * main_screen::MAIN_ORBIT;
+            assert!(hit.y > c.y + 35.0 + 10.0, "timer overlaps the locket at {a}°");
+        }
+    }
 }
 
 #[cfg(test)]

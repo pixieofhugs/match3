@@ -102,6 +102,16 @@ pub struct Run {
     pub gift: bool,
 }
 
+/// The first bell permission offer may be repeated on a later bonus day; accepting either offer ends them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BellOffer {
+    First(u64),
+    /// The player tapped Allow. Keep her Begin intent if Android recreates the activity in Settings.
+    Waiting { minutes: u32, attune: Option<u8> },
+    Finished,
+}
+
 /// The one save file. `version` is first so it stays at the top of the JSON.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Save {
@@ -119,6 +129,9 @@ pub struct Save {
     /// The starter gift was paid. Files from before this field got it from the old `Save::new`, so a missing field reads as true.
     #[serde(default = "yes")]
     pub gifted: bool,
+    /// Between the first Cast and its illustrated introduction to the play loop. Old saves have finished it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub loop_pending: bool,
     /// Pots, seeds and mana (#9). Old files load with three empty pots.
     #[serde(default)]
     pub garden: garden::Garden,
@@ -220,6 +233,9 @@ pub struct Save {
     /// The bonus day her "how did play feel today?" check-in last showed (#906): once a day. Absent until the first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feel_day: Option<u64>,
+    /// Which bell prompt she has seen, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bell_offer: Option<BellOffer>,
     /// Wins since she last visited a place (#904): Win's big plate may lead to one after `next::WINS_BEFORE_PLACE`. Old files start at 0.
     #[serde(default)]
     pub wins_since_place: u32,
@@ -235,7 +251,7 @@ pub struct Save {
     /// Hidden pity for the lucky moments (#447). Old files start fresh.
     #[serde(default)]
     pub luck: luck::Luck,
-    /// Starshine (#444), the cosmetic currency melted from crystals: never negative, never expires. Old files start at 0.
+    /// Starshine (#444), the purchase-only shop currency: never negative, never expires. Old files start at 0.
     #[serde(default)]
     pub starshine: u32,
     /// What she has bought from the moth tailor (#913). Old files start with nothing bought.
@@ -279,7 +295,7 @@ impl Save {
         self.barn.hatching() && self.barn.hatch(self.rewards.next())
     }
 
-    /// Adds `n` starshine (saturating).
+    /// Credits a purchase of `n` starshine (saturating).
     pub fn credit_starshine(&mut self, n: u32) {
         self.starshine = self.starshine.saturating_add(n);
     }
@@ -289,7 +305,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, wins_since_place: 0, ladder: false, woke: vec![], moon_day: None, luck: Default::default(), starshine: 0, shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], moon_day: None, luck: Default::default(), starshine: 0, shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s.sync_shelf();
         s
@@ -656,6 +672,7 @@ mod tests {
         assert!(!old.facedown, "old saves load with face-down focus off");
         assert_eq!(old.bumbleina, None);
         assert!(old.gifted);
+        assert!(!old.loop_pending, "a returning player skips the first-run loop");
         assert!(!old.starter_gift());
         assert_eq!(old.bank.moves, 12);
         assert_eq!(old.garden, garden::Garden::default());

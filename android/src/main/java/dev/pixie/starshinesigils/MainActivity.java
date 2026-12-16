@@ -291,6 +291,9 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC); // volume buttons set game volume, not the ringer
 
+        if (savedInstanceState != null) {
+            bellStep = savedInstanceState.getInt("bellStep", BELL_IDLE);
+        }
         this.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         view = new QuadSurface(this);
@@ -361,7 +364,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt("bellStep", bellStep);
+    }
+
+    @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == EXACT_BELL_REQUEST && bellStep == EXACT_BELL_REQUEST) bellStep = BELL_IDLE;
         //% MAIN_ACTIVITY_ON_ACTIVITY_RESULT
     }
 
@@ -430,13 +441,6 @@ public class MainActivity extends Activity {
     // ours, not miniquad's: keep across a re-copy
     // which: 0 the focus's end, 1 the break's end (#106); each its own alarm
     public void scheduleBell(long atMillis, int which) {
-        // POST_NOTIFICATIONS is a runtime prompt on 13+: ask once, the first time a focus starts
-        SharedPreferences prefs = getPreferences(MODE_PRIVATE);
-        if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("askedNotify", false)
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            prefs.edit().putBoolean("askedNotify", true).apply();
-            runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1));
-        }
         BellReceiver.arm(this, atMillis, which);
     }
 
@@ -581,19 +585,63 @@ public class MainActivity extends Activity {
         }
     }
 
-    // true while the bell would ring inexactly and she has not been shown the grant page yet (#999)
-    public boolean exactAlarmAsk() {
-        return Build.VERSION.SDK_INT >= 31 && !getSystemService(android.app.AlarmManager.class).canScheduleExactAlarms()
-            && !getPreferences(MODE_PRIVATE).getBoolean("askedExact", false);
+    private static final int NOTIFY_BELL_REQUEST = 14170;
+    private static final int EXACT_BELL_REQUEST = 14171;
+    private static final int BELL_IDLE = 0;
+    private volatile int bellStep = BELL_IDLE;
+
+    private boolean needsNotificationGrant() {
+        return Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
     }
 
-    public void openExactAlarmSettings() {
-        getPreferences(MODE_PRIVATE).edit().putBoolean("askedExact", true).apply();
-        try {
-            startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
-        } catch (Exception e) {
-            Log.w("SAPP", "no exact alarm page", e);
+    private boolean needsExactGrant() {
+        return Build.VERSION.SDK_INT >= 31 && !getSystemService(android.app.AlarmManager.class).canScheduleExactAlarms();
+    }
+
+    public boolean bellPermissionsMissing() {
+        return needsNotificationGrant() || needsExactGrant();
+    }
+
+    // Called from the render thread. Mark pending before queueing UI work so the next frame must wait.
+    public void requestBellPermissions() {
+        if (bellStep != BELL_IDLE) return;
+        bellStep = NOTIFY_BELL_REQUEST;
+        runOnUiThread(() -> {
+            if (needsNotificationGrant()) {
+                try {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFY_BELL_REQUEST);
+                    return;
+                } catch (RuntimeException e) {
+                    Log.w("SAPP", "no notification permission dialog", e);
+                }
+            }
+            requestExactBellIfNeeded();
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == NOTIFY_BELL_REQUEST && bellStep == NOTIFY_BELL_REQUEST) requestExactBellIfNeeded();
+    }
+
+    private void requestExactBellIfNeeded() {
+        if (needsExactGrant()) {
+            try {
+                bellStep = EXACT_BELL_REQUEST;
+                startActivityForResult(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:" + getPackageName())), EXACT_BELL_REQUEST);
+                return;
+            } catch (RuntimeException e) {
+                Log.w("SAPP", "no exact alarm page", e);
+            }
         }
+        bellStep = BELL_IDLE;
+    }
+
+    public boolean bellPermissionsReturned() {
+        return bellStep == BELL_IDLE && resumed;
     }
 
     public void openNotificationSettings() {
