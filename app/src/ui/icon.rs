@@ -6,7 +6,7 @@ use crate::jewel::{draw_circle, draw_circle_lines, sparkle, Jewels, GEMS, LIGHT,
 use macroquad::prelude::*;
 use crate::stage::{draw_mesh, draw_line, draw_rectangle, draw_triangle};
 use crate::ui::text::{text, Drop, Style};
-use crate::ui::theme::{fade, mana_glass, mix, ART_OUTLINE, CREAM, CREAM_GLOW, CREAM_PALE, GLOW_LAVENDER, LAMP, NIGHT_DISC, SHARD_FACET, SHARD_RIM, SILVER};
+use crate::ui::theme::{fade, mana_glass, mix, MOONLIGHT, ART_OUTLINE, CREAM, CREAM_GLOW, CREAM_PALE, GLOW_LAVENDER, LAMP, NIGHT_DISC, SHARD_FACET, SHARD_RIM, SILVER};
 pub use coven_meta::body_charm::Glyph;
 use std::f32::consts::TAU;
 
@@ -259,7 +259,7 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
     jw.glow(c, r * 1.45 * k, col.with_alpha(0.7));
     let ring: Vec<Vec2> = pts.iter().map(|&p| at(p)).collect();
     let radius = r * k;
-    let moonward = vec2(-0.6, -0.8);
+    let moonward = MOONLIGHT;
     let table = |p: Vec2| c + (p - c) * 0.81 + moonward * (0.035 * radius);
     let face = |p: Vec2| {
         let pos = (p - c) / radius;

@@ -438,7 +438,7 @@ pub(crate) fn plate_label_span(r: Rect) -> (f32, f32) {
 /// A tinted glass face with reflected moonlight inside the silver rim.
 fn locket_glass(jw: &Jewels, c: Vec2, r: f32, tint: Color, body: f32) {
     draw_circle(c.x, c.y, r, mix(NIGHT_FACE, tint, body));
-    jw.glow(c + vec2(-0.23, -0.30) * r, 0.62 * r, fade(mix(tint, SILVER_PALE, 0.38), 0.72));
+    jw.glow(c + crate::ui::theme::MOONLIGHT * (0.38 * r), 0.62 * r, fade(mix(tint, SILVER_PALE, 0.38), 0.72));
 }
 
 /// What a charm's face shows. Add a kind here for a new charm; its gem tint and glyph live in `Charm::draw`.
