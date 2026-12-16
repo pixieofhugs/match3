@@ -11,8 +11,8 @@ use std::f32::consts::PI;
 /// A spot: the place's name, its drawing's centre in mock px, and the drawing's scale.
 pub type Spot = (&'static str, f32, f32, f32);
 const OUTDOORS: [Spot; 4] = [
-    ("garden", 318.0, 746.0, 1.1), ("barn", 304.0, 432.0, 1.0),
-    ("caves", 92.0, 250.0, 0.86), (MOTH, 84.0, 434.0, 0.85),
+    ("garden", 318.0, 742.0, 1.14), ("barn", 304.0, 432.0, 1.0),
+    ("caves", 92.0, 252.0, 0.92), (MOTH, 84.0, 434.0, 0.85),
 ];
 pub const MOTH: &str = "moth tailor";
 const ROOMS: [Spot; 5] = [
@@ -71,7 +71,7 @@ pub fn isle_ready(s: &coven_meta::Save) -> bool {
 
 fn wake_level(name: &str) -> Option<u32> {
     let place = match name {
-        "table" | "wardrobe" | "record player" | "research" => Place::Kitchen,
+        "wardrobe" | "record player" | "research" => Place::Kitchen,
         _ => Place::by_name(name)?,
     };
     level_of(Unlock::Place(place))
@@ -80,6 +80,7 @@ fn wake_level(name: &str) -> Option<u32> {
 pub(super) fn awake(name: &str, s: &coven_meta::Save) -> bool {
     match name {
         MOTH => true,
+        "wardrobe" | "record player" | "research" if !s.ladder => true,
         "table" => woken(s, Wake::House),
         "garden" => woken(s, Wake::Garden),
         "caves" => woken(s, Wake::Garden) && s.caves_awake(),
@@ -285,7 +286,7 @@ fn nook_fillable(s: &coven_meta::Save) -> bool {
     (0..coven_meta::caves::NOOKS).any(|i| s.caves.clone().plant(i, &mut s.garden.clone(), 0, s.progress.level(), &s.satchel.unlocked).is_some())
 }
 
-/// The Barn's lantern is dark and she has the sun to light it, so the Map lights the Barn like a ready one.
+/// The Barn's lantern is dark and she has the sun to light it, so the Isle lights the Barn like a ready one.
 fn lightable(name: &str, s: &coven_meta::Save) -> bool {
     name == "barn" && s.garden.mana[coven_meta::barn::SUN as usize] >= coven_meta::barn::LIGHT_COST && !dark_lanterns(s).is_empty()
 }
@@ -298,11 +299,11 @@ fn wake_why(lv: u32, xp: u32, focus_min: u32) -> String {
     }
 }
 
-/// One place: its drawing (drawn in by `u`), its glow, name and status; tapped, it opens. `wakes`: the level it
-/// sleeps until; a place that opens nothing sleeps as "soon".
+/// Draw and hit-test one named door, including its live collection or wake status.
 fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: &mut Option<Event>) {
     let k = Mock::new();
-    let (m, now, c) = (k.m, get_time() as f32, k.p(x, y));
+    let (m, c) = (k.m, k.p(x, y));
+    let now = if motion::reduced() { 0.0 } else { get_time() as f32 };
     let go = opens(name).filter(|_| awake(name, s));
     let col = if go.is_some() { colour(name) } else { SILVER };
     let lit = go.is_some() && (ready(name, s) || lightable(name, s));
@@ -316,7 +317,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     for (j, st) in strokes(name, c, sc * m).iter().enumerate() {
         let v = ((u - j as f32 * 0.05) / 0.7).clamp(0.0, 1.0);
         if go.is_some() {
-            light(st, ease(v), col, 1.0, m);
+            light(st, ease(v), col, 1.0, m * sc.min(0.78));
         } else {
             dotted(st, 5.0 * m, 1.1 * m, fade(SILVER, 0.5 * v));
         }
@@ -333,16 +334,16 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
         }
     }
     if lit {
-        jewel::sparkle(c + vec2(46.0, -44.0) * sc * m, 12.0 * m * u * (0.7 + 0.3 * (now * 2.6).sin()), 0.0, LAMP);
+        jewel::sparkle(c + vec2(37.0, -44.0) * sc * m, 7.0 * m * u * (0.7 + 0.3 * (now * 2.6).sin()), 0.0, LAMP);
     }
     let room = ROOMS.iter().any(|sp| sp.0 == name);
     let (tx, ty, width) = match name {
-        "research" => (190.0, y - 3.0, 74.0),
+        "research" => (178.0, y + 7.0, 66.0),
         "garden" => (x, 808.0, 138.0),
         "caves" => (x, 311.0, 150.0),
         "barn" => (x, 502.0, 150.0),
-        MOTH => (x, 487.0, 136.0),
-        _ => (x, y + 32.0, 100.0),
+        MOTH => (x, 490.0, 136.0),
+        _ => (x, y + 26.0, 86.0),
     };
     let a = ease((u - 0.4) / 0.6);
     let shown_name = match name { MOTH => "the moth tailor", "research" => "lab", "record player" => "records", "table" => "tea table", _ => name };
@@ -350,13 +351,13 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
         let p = k.p(tx, y);
         if line.is_empty() { return; }
         let pen = Style::Label.px(size * m).fit(line, width * m);
-        text(pen.drop(crate::ui::text::Drop::Mana(1.0)).tint(fade(col, a)), line, p, 0.5);
+        text(pen.drop(crate::ui::text::Drop::Mana(1.6)).drop_tint(NIGHT_FACE).tint(fade(col, a)), line, p, 0.5);
     };
-    label(ty, if room { 12.0 } else { 15.0 }, shown_name, CREAM);
+    label(ty, 13.0, shown_name, if name == MOTH { PINK_HI } else { SILVER });
     let why = if go.is_some() { None } else if let Some(lv) = wake_level(name).filter(|lv| *lv > s.progress.level()) {
         Some((format!("wakes at level {lv}"), wake_why(lv, s.progress.xp, super::focus_setup::last_length(s))))
     } else {
-        let condition = match name { "caves" => "find a charm", "table" => "harvest a plant", "garden" => "finish a focus", _ => "visit the isle again" };
+        let condition = match name { "caves" => "unlock a board charm", "table" => "harvest a plant", "garden" => "finish a focus", _ => "return to Main" };
         Some((condition.to_string(), condition.to_string()))
     };
     let line = match &why {
@@ -366,7 +367,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     };
     label(ty + if room { 12.0 } else { 15.0 }, if room { 10.0 } else { 13.0 }, &line, if lit { LAMP } else { LABEL });
     let hit = match name {
-        "research" => k.r(99.,550.,130.,56.),
+        "research" => k.r(99., 550., 120., 58.),
         _ if room => k.r(x-49.,y-28.,98.,77.),
         _ => k.r(x-57., y-50., 114., ty+18.-y+50.),
     };
@@ -378,55 +379,75 @@ fn castle(jw: &Jewels, k: &Mock, t: f32) {
     // the castle, far off, in faint light: three towers on a cloud
     let cs = |x: f32, y: f32| k.p(300.0 + x, 142.0 + y);
     let cu = ease((t - 1.2) / 0.8);
-    jw.glow(cs(0.0, 0.0), 60.0 * m, fade(MOON_PALE, 0.12 * cu));
+    jw.glow(cs(0.0, 0.0), 52.0 * m, fade(MOON_PALE, 0.08 * cu));
     let towers = [(-26.0, 14.0), (-26.0, -6.0), (-20.0, -16.0), (-14.0, -6.0), (-14.0, 0.0), (-6.0, 0.0), (-6.0, -14.0), (0.0, -28.0), (6.0, -14.0), (6.0, 0.0), (14.0, 0.0), (14.0, -6.0), (20.0, -16.0), (26.0, -6.0), (26.0, 14.0)];
-    light(&towers.map(|(x, y)| cs(x, y)), cu, PINK, 0.55, m);
+    draw_ellipse(cs(0., 28.).x, cs(0., 28.).y, 44. * m, 9. * m, 0., fade(SILVER, 0.08 * cu));
+    light(&towers.map(|(x, y)| cs(x, y * 0.72)), cu, PINK, 0.4, 0.65 * m);
     dotted(&arc(cs(0.0, 16.0), 38.0 * m, 9.0 * m, 0.0, PI, 14), 5.0 * m, 1.0 * m, fade(SILVER, 0.4 * cu));
     if control::tap(k.r(300.0 - 34.0, 142.0 - 34.0, 68.0, 60.0), None).tapped {
         popover(vec2(k.p(195.0, 0.0).x, k.p(0.0, 200.0).y), &main_screen::way_home_lines(), None);
     }
 }
 
-/// The shoulders of the hills descend into one another, farthest first.
-fn landscape(k: &Mock, t: f32) {
+/// A cubic segment in the homestead drawing, sampled in mock coordinates.
+fn cubic(a: Vec2, b: Vec2, c: Vec2, d: Vec2, u: f32) -> Vec2 {
+    let v = 1.0 - u;
+    a * v.powi(3) + b * (3.0 * v * v * u) + c * (3.0 * v * u * u) + d * u.powi(3)
+}
+
+/// Hills extend past the mock's sides on short, wide screens.
+fn landscape(jw: &Jewels, k: &Mock, t: f32) {
     let u = ease(t / 0.8);
-    let hill = |base: f32, amplitude: f32, phase: f32, col: Color| {
-        let at = |i: usize| {
-            let x = i as f32 * 13.0;
-            k.p(x, base + amplitude * (x / 390.0 * TAU + phase).sin())
+    let hill = |start: (f32, f32), segments: &[[(f32, f32); 3]], col: Color, rims: &[(f32, f32)]| {
+        let mut a = Vec2::from(start);
+        let mut prev = vec2(0., k.p(a.x, a.y).y);
+        let mut strip = |p: Vec2, rim: bool| {
+            let (l, r) = (vec2(prev.x, screen_height()), vec2(p.x, screen_height()));
+            draw_triangle(prev, p, l, fade(col, u));
+            draw_triangle(p, r, l, fade(col, u));
+            if rim { light::line(prev, p, k.m, fade(SILVER, 0.27 * u)); }
+            prev = p;
         };
-        for i in 0..30 {
-            let (a, b) = (at(i), at(i + 1));
-            let (l, r) = (vec2(a.x, screen_height()), vec2(b.x, screen_height()));
-            draw_triangle(a, b, l, fade(col, u));
-            draw_triangle(b, r, l, fade(col, u));
-            if (12..23).contains(&i) {
-                light::line(a, b, k.m, fade(SILVER, 0.23 * u));
+        strip(k.p(a.x, a.y), false);
+        for &[b, c, d] in segments {
+            let (b, c, d) = (Vec2::from(b), Vec2::from(c), Vec2::from(d));
+            for i in 1..=24 {
+                let p = cubic(a, b, c, d, i as f32 / 24.);
+                strip(k.p(p.x, p.y), rims.iter().any(|&(x0,x1)| (x0..x1).contains(&p.x)));
             }
+            a = d;
         }
+        strip(vec2(screen_width(), k.p(a.x, a.y).y), false);
     };
-    hill(289.0, 12.0, 2.8, fade(TWO_WAY_TROUGH, 0.55));
-    hill(483.0, 12.0, 1.9, fade(PLATE_GLOW, 0.6));
-    hill(789.0, 4.0, 2.0, fade(SOCKET, 0.7));
+    hill((0.,300.), &[[(60.,268.), (130.,262.), (190.,286.)], [(250.,308.), (320.,290.), (390.,276.)]],
+        fade(TWO_WAY_TROUGH, 0.55), &[(150.,320.)]);
+    hill((0.,500.), &[[(70.,470.), (150.,468.), (210.,486.)], [(260.,500.), (300.,458.), (390.,452.)]],
+        fade(PLATE_GLOW, 0.60), &[(0.,70.), (150.,236.)]);
+    hill((0.,784.), &[[(120.,770.), (260.,772.), (390.,782.)]], fade(SOCKET, 0.70), &[]);
     for (x, y) in [(220., 300.), (360., 286.), (30., 296.), (180., 484.), (240., 492.), (24., 790.), (280., 786.), (370., 784.)] {
         for dx in [-3., 0., 3.] {
-            light::line(k.p(x + dx, y), k.p(x + dx * 1.4, y - 4.0 + dx.abs() / 2.0), k.m, fade(GEMS[Gem::MINT], u * 0.5));
+            light::line(k.p(x + dx, y), k.p(x + dx * 1.4, y - 7.0 + dx.abs() / 2.), k.m, fade(GEMS[Gem::MINT], u * 0.6));
         }
     }
-    icon::draw(Icon::Moon(icon::Phase::CRESCENT), k.p(68., 135.), 27. * k.m, fade(MOON_PALE, u));
+    super::garden::garden_moon(jw, k.p(62., 135.), 1.3 * k.m);
+    for (x, y, r) in [(182., 98., 2.5), (202., 102., 2.0), (327., 130., 3.), (198., 150., 2.5), (353., 179., 3.5)] {
+        icon::draw(Icon::Sparkle, k.p(x, y), 2.0 * r * k.m, fade(SILVER, 0.65 * u));
+    }
 }
 
 /// Cubic segments of the star road in the approved homestead drawing.
-fn star_road(k: &Mock, t: f32) {
-    let mut a = vec2(240., 782.);
+fn star_road(jw: &Jewels, k: &Mock, t: f32) {
+    let mut a = vec2(240., 786.);
     let mut distance = 0.0;
     let mut n = 0;
     for [c1, c2, end] in [
-        [(262., 786.), (268., 790.), (286., 786.)],
-        [(383., 786.), (389., 640.), (348., 530.)],
-        [(346., 511.), (338., 485.), (280., 480.)],
+        [(256., 791.), (272., 792.), (290., 792.)],
+        [(369., 792.), (378., 782.), (378., 708.)],
+        [(378., 642.), (379., 570.), (376., 530.)],
+        [(371., 496.), (337., 480.), (280., 480.)],
         [(220., 470.), (160., 478.), (128., 472.)],
-        [(50., 472.), (22., 440.), (22., 390.)],
+        [(92., 475.), (60., 473.), (47., 469.)],
+        [(23., 462.), (22., 423.), (22., 390.)],
         [(22., 340.), (32., 306.), (50., 292.)],
         [(86., 282.), (122., 282.), (156., 286.)],
         [(230., 270.), (270., 220.), (296., 176.)],
@@ -435,13 +456,16 @@ fn star_road(k: &Mock, t: f32) {
         let mut last = a;
         for step in 1..=40 {
             let u = step as f32 / 40.;
-            let p = a.lerp(b, u).lerp(b.lerp(c, u), u).lerp(b.lerp(c, u).lerp(c.lerp(d, u), u), u);
+            let p = cubic(a, b, c, d, u);
             distance += p.distance(last);
             if distance >= 15.0 {
                 distance -= 15.0;
                 let show = ease((t - n as f32 * 0.012) / 0.3);
                 let r = if n & 1 == 0 { 4.2 } else { 2.8 };
-                jewel::sparkle_keep(k.p(p.x, p.y), r * k.m, 0.0, fade(LAMP, show * 0.86));
+                let at = k.p(p.x, p.y);
+                jw.glow(at, 2.5 * r * k.m, fade(LAMP, show * 0.38));
+                jewel::sparkle_keep(at, r * k.m, 0., fade(LAMP, show));
+                light::dot(at, r * 0.22 * k.m, fade(LAMP, show));
                 n += 1;
             }
             last = p;
@@ -459,7 +483,7 @@ fn cottage(k: &Mock, t: f32, s: &coven_meta::Save) {
     let room = k.r(16., 614., 220., 176.);
     draw_rectangle(room.x, room.y, room.w, room.h, fade(bg, u));
     draw_triangle(p(4., 614.), p(126., 510.), p(248., 614.), fade(bg, u));
-    path(&[(16., 790.), (16., 614.), (236., 614.), (236., 790.), (16., 790.)], PINK, 0.95);
+    path(&[(16., 790.), (16., 614.), (236., 614.), (236., 790.)], PINK, 0.95);
     path(&[(0., 610.), (4., 614.), (126., 510.), (248., 614.), (254., 609.)], PINK, 0.95);
     path(&[(16., 702.), (236., 702.)], SILVER, 0.5);
     path(&[(126., 614.), (126., 790.)], SILVER, 0.5);
@@ -478,7 +502,7 @@ fn cottage(k: &Mock, t: f32, s: &coven_meta::Save) {
         let mut window = vec![p(x - 46., bottom), p(x - 46., top)];
         window.extend(arc(p(x, top), 46. * k.m, 15. * k.m, PI, TAU, 18));
         window.extend([p(x + 46., bottom), p(x - 46., bottom)]);
-        light(&window, u, SILVER, 0.52, k.m);
+        light(&window, u, SILVER, 0.53, k.m * 0.55);
     }
     for (x0, x1, y, col) in [(246, 262, 790, GEMS[Gem::MINT]), (352, 384, 479, GEMS[Gem::SUN])] {
         for dy in [10., 18.] {
@@ -489,16 +513,16 @@ fn cottage(k: &Mock, t: f32, s: &coven_meta::Save) {
             path(&[(x, y), (x, y - 22.), (x + 2., y - 25.), (x + 4., y - 22.), (x + 4., y)], col, 0.6);
         }
     }
-    light(&arc(p(254., 473.), 11. * k.m, 9. * k.m, PI, TAU, 12), u, GEMS[Gem::SUN], 0.75, k.m);
-    path(&[(243., 473.), (265., 473.)], GEMS[Gem::SUN], 0.75);
+    light(&arc(p(254., 471.), 11. * k.m, 9. * k.m, PI, TAU, 12), u, GEMS[Gem::SUN], 0.75, k.m);
+    path(&[(243., 471.), (265., 471.)], GEMS[Gem::SUN], 0.75);
 }
 
 pub fn draw(s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let t = since_open();
     let mut ev = None;
-    landscape(&k, t);
-    star_road(&k, t);
+    landscape(jw, &k, t);
+    star_road(jw, &k, t);
     castle(jw, &k, t);
     cottage(&k, t, s);
     for (i, &spot) in OUTDOORS.iter().chain(&ROOMS).enumerate() {
@@ -582,11 +606,11 @@ mod tests {
             if let Unlock::Place(p) = u {
                 let name = p.name();
                 let on = |spots: &[Spot]| spots.iter().filter(|s| s.0 == name).count();
-                assert_eq!(on(&OUTDOORS) + on(&ROOMS), 1, "{name} must be a spot on exactly one of the Map and the House");
+                assert_eq!(on(&OUTDOORS) + on(&ROOMS), 1, "{name} must have exactly one door on the Isle");
                 assert!(opens(name).is_some(), "{name}'s spot opens nothing");
             }
         }
-        assert_eq!(opens("garden"), Some(Event::OpenGarden), "the garden is on the Map");
+        assert_eq!(opens("garden"), Some(Event::OpenGarden), "the garden is on the Isle");
         for (room, ev) in [("table", Event::OpenFeed), ("wardrobe", Event::OpenWardrobe), ("record player", Event::OpenRecords), ("research", Event::OpenResearch)] {
             assert!(ROOMS.iter().any(|s| s.0 == room), "the {room} is a room in the House");
             assert_eq!(opens(room), Some(ev), "the {room} is awake (#851, #852)");
@@ -596,6 +620,8 @@ mod tests {
     #[test]
     fn doors_show_the_existing_wake_conditions() {
         let _serial = crate::ui::local::serial();
+        let legacy = coven_meta::Save::new();
+        assert!(awake("wardrobe", &legacy) && awake("research", &legacy) && awake("record player", &legacy));
         let mut s = coven_meta::Save::fresh();
         assert!(awake(MOTH, &s));
         assert!(!awake("table", &s));

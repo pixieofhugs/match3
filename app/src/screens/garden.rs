@@ -740,7 +740,7 @@ struct View {
 }
 
 /// Only the lit crescent covers the sky, so the halo continues between its tips.
-fn garden_moon(jw: &Jewels, moon: Vec2, m: f32) {
+pub(super) fn garden_moon(jw: &Jewels, moon: Vec2, m: f32) {
     let radius = 15.0 * m;
     jw.glow(moon + vec2(-0.16, 0.12) * radius, 45.0 * m, fade(CREAM, 0.42));
     // Intersections of the moon and its offset circular cutout, in coordinates along the offset.
