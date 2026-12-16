@@ -359,16 +359,7 @@ impl<'a> Plate<'a> {
         if on < 1.0 {
             return if why.is_some() { tap(self.r, why) } else { Response::default() };
         }
-        // the popup's arrival ends with a soft white band sweeping across the plate (#358)
         let (m, rad) = (r.h / 52.0, r.h / 2.0);
-        let sh = stage::shine();
-        if sh > 0.0 && sh < 1.0 {
-            let (bw, x0) = (r.w * 0.3, r.x - r.w * 0.3 + (r.w * 1.3) * sh);
-            let (a, b) = (x0.max(r.x + rad * 0.6), (x0 + bw).min(r.right() - rad * 0.6));
-            if b > a {
-                draw_rectangle(a, r.y + 3.0 * m, b - a, r.h - 6.0 * m, WHITE.with_alpha(0.3 * (sh * std::f32::consts::PI).sin()));
-            }
-        }
         let u = (now / 3.2).fract();
         let a = (u * std::f32::consts::PI).sin();
         jewel::sparkle(vec2(r.x + r.w * (0.25 + 0.6 * u), r.y + r.h * 0.28), 7.0 * m * a, 0.0, WHITE.with_alpha(0.9 * a));
@@ -377,15 +368,51 @@ impl<'a> Plate<'a> {
     }
 }
 
+/// Moonlight catches the curved upper lip. The mana rune lights its own end of the glass.
+fn plate_glass(r: Rect, gem: usize, on: f32) {
+    const ROWS: u16 = 24;
+    let sweep = stage::shine();
+    let sweeping = on >= 1.0 && sweep > 0.0 && sweep < 1.0;
+    let cols: u16 = if sweeping { 25 } else { 9 };
+    let radius = r.h / 2.0;
+    let mut vertices = Vec::with_capacity(((ROWS + 1) * cols) as usize);
+    let mut indices = Vec::with_capacity((ROWS * (cols - 1) * 6) as usize);
+    for row in 0..=ROWS {
+        let angle = std::f32::consts::PI * row as f32 / ROWS as f32;
+        let depth = (1.0 - angle.cos()) * 0.5;
+        let inset = radius * (1.0 - angle.sin());
+        let lip = (1.0 - depth).powi(6);
+        for col in 0..cols {
+            let u = col as f32 / (cols - 1) as f32;
+            let x = r.x + inset + (r.w - 2.0 * inset) * u;
+            let y = r.y + r.h * depth;
+            let distance = vec2(x - (r.x + radius), y - r.center().y).length();
+            let pool = (1.0 - distance / (3.0 * radius)).clamp(0.0, 1.0);
+            let glass = mix(NIGHT_FACE, GEMS[gem], 0.035 + on * (0.08 + 0.36 * pool * pool));
+            let mut color = mix(glass, LIGHT[gem], lip * (0.06 + 0.32 * on) * (1.0 - 0.65 * u));
+            if sweeping {
+                // The arrival reflection travels under the lettering and fades out against the curved ends.
+                let centre = 1.4 * sweep - 0.2 + 0.08 * (0.5 - depth);
+                let edge = (1.0 - ((x - r.x) / r.w - centre).abs() / 0.16).clamp(0.0, 1.0);
+                color = mix(color, LIGHT[gem], 0.3 * edge * edge);
+            }
+            vertices.push(Vertex::new(x, y, 0.0, 0.0, 0.0, color));
+            if row < ROWS && col + 1 < cols {
+                let i = row * cols + col;
+                indices.extend([i, i + 1, i + cols, i + 1, i + cols + 1, i + cols]);
+            }
+        }
+    }
+    draw_mesh(&Mesh { vertices, indices, texture: None });
+}
+
 /// The plate's look at `on`, 0 (unavailable) to 1 (lit). Sizes go by its height, 52 being the mock's.
 fn plate(jw: &Jewels, r: Rect, label: &str, gem: usize, on: f32, now: f32) {
     let (m, rad) = (r.h / 52.0, r.h / 2.0);
     if on > 0.0 {
         jw.glow(r.center(), r.w * 0.55, fade(LIGHT[gem], on * (0.22 + 0.05 * (now * 2.0).sin())));
     }
-    let tint = mix(NIGHT_FACE, GEMS[gem], 0.08 + 0.27 * on);
-    rrect_fill(r, rad, |t| mix(tint, NIGHT_FACE, t));
-    rrect_fill(Rect::new(r.x + rad * 0.6, r.y + 3.0 * m, r.w - rad * 1.2, r.h * 0.3), r.h * 0.15, |_| fade(WHITE, 0.04 + 0.06 * on)); // glass shine
+    plate_glass(r, gem, on);
     let a = 0.3 + 0.7 * on;
     for (width, color) in [(11.0, fade(LIGHT[gem], 0.16 * a)), (4.0, fade(LIGHT[gem], 0.9 * a)), (1.0, fade(WHITE, 0.7 * a))] {
         super::frame::rrect_rim(r, rad, width * m, color);
@@ -405,6 +432,12 @@ fn plate(jw: &Jewels, r: Rect, label: &str, gem: usize, on: f32, now: f32) {
 pub(crate) fn plate_label_span(r: Rect) -> (f32, f32) {
     let (m, rad) = (r.h / 52.0, r.h / 2.0);
     (r.x + rad + 20.0 * m, r.right() - rad * 0.6)
+}
+
+/// A tinted glass face with reflected moonlight inside the silver rim.
+fn locket_glass(jw: &Jewels, c: Vec2, r: f32, tint: Color, body: f32) {
+    draw_circle(c.x, c.y, r, mix(NIGHT_FACE, tint, body));
+    jw.glow(c + vec2(-0.23, -0.30) * r, 0.62 * r, fade(mix(tint, SILVER_PALE, 0.38), 0.72));
 }
 
 /// What a charm's face shows. Add a kind here for a new charm; its gem tint and glyph live in `Charm::draw`.
@@ -488,8 +521,7 @@ impl<'a> Charm<'a> {
                 jw.glow(c, r * 1.6, fade(face, 0.35));
                 draw_circle(c.x, c.y, r + 4.5 * m, OUTLINE);
                 draw_circle(c.x, c.y, r + 2.5 * m, SILVER_PALE);
-                draw_circle(c.x, c.y, r, NIGHT_FACE);
-                draw_circle(c.x - 0.18 * r, c.y - 0.22 * r, r * 0.7, fade(mix(NIGHT_FACE, face, 0.35), 0.9));
+                locket_glass(jw, c, r, face, 0.06);
                 draw_circle_lines(c.x, c.y, r - 3.0 * m, 1.0 * m, fade(face, 0.6));
                 glyph(self.kind, c, face, m);
                 draw_arc(c.x, c.y, 32, r - 5.0 * m, 205.0, 2.5 * m, 50.0, fade(WHITE, 0.6)); // its shine
@@ -608,14 +640,13 @@ impl<'a> Locket<'a> {
         }
         draw_circle(c.x, c.y, r + 3.0 * m, OUTLINE);
         draw_circle(c.x, c.y, r + 1.5 * m, SILVER_PALE);
-        let (face, blob) = if bright { (0.42, 0.6) } else { (0.28, 0.45) };
-        draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, GEMS[gem], face));
-        draw_circle(c.x - 0.2 * r, c.y - 0.25 * r, r * 0.66, fade(mix(NIGHT_FACE, GEMS[gem], blob), 0.9));
-        draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT[gem], 0.6));
         if lit {
             // the light goes behind the art, so the art stays crisp
             draw_circle(c.x, c.y, r - 1.0 * m, mix(NIGHT_FACE, mix(GEMS[gem], CREAM_GLOW, 0.35), 0.62));
             jw.glow(c + vec2(0.0, r * 0.15), r * breathe, fade(mix(GEMS[gem], CREAM_GLOW, 0.7), 0.9));
+        } else {
+            locket_glass(jw, c, r - m, GEMS[gem], if bright { 0.38 } else { 0.20 });
+            draw_circle_lines(c.x, c.y, r - 5.0 * m, 0.9 * m, fade(LIGHT[gem], 0.6));
         }
         inside(c);
         if lit {

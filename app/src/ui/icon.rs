@@ -4,7 +4,7 @@
 //! board border's. A guard test (`app/tests/icons_only_in_kit.rs`) keeps hand-drawn shapes from growing elsewhere.
 use crate::jewel::{draw_circle, draw_circle_lines, sparkle, Jewels, GEMS, LIGHT, SHAPES};
 use macroquad::prelude::*;
-use crate::stage::{draw_ellipse, draw_line, draw_rectangle, draw_triangle};
+use crate::stage::{draw_mesh, draw_line, draw_rectangle, draw_triangle};
 use crate::ui::text::{text, Drop, Style};
 use crate::ui::theme::{fade, mix, ART_OUTLINE, CREAM, CREAM_GLOW, CREAM_PALE, GLOW_LAVENDER, LAMP, NIGHT_DISC, SHARD_FACET, SHARD_RIM, SILVER};
 pub use coven_meta::body_charm::Glyph;
@@ -239,6 +239,7 @@ fn glyph(i: Icon) -> (Vec<(Path, f32)>, Vec<Path>) {
 
 /// A sigil centred on `c`, `size` px across (the page's 60-unit box), its glyph in `tint`.
 fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
+    if size <= 0.0 { return; }
     let jw = Jewels::new();
     let k = size / 60.0;
     let at = |(x, y): (f32, f32)| c + vec2(x, y) * k;
@@ -254,21 +255,38 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
         }
     };
 
-    // the soft glow, then the body: a radial gradient from a light tint at the top-left out to the full colour
+    // A cut gem has a broad table for the glyph and a narrow bevel that catches the moon at the upper left.
     jw.glow(c, r * 1.45 * k, col.with_alpha(0.7));
-    let focal = (-0.2 * r, -0.3 * r);
-    let grad = |t: f32| {
-        if t < 0.45 { mix(light, col, t / 0.45) } else { mix(col, mix(col, ART_OUTLINE, 0.25), (t - 0.45) / 0.55) }
+    let ring: Vec<Vec2> = pts.iter().map(|&p| at(p)).collect();
+    let table = |p: Vec2| c + (p - c) * 0.78 - vec2(0.025, 0.04) * r * k;
+    let shade = mix(col, ART_OUTLINE, 0.52);
+    let face = |p: Vec2| {
+        let lightward = ((p - c) / (r * k)).dot(vec2(-0.6, -0.8));
+        mix(mix(col, ART_OUTLINE, 0.35), mix(col, light, 0.45), (0.48 + 0.48 * lightward).clamp(0.0, 1.0))
     };
-    const LAYERS: usize = 14;
-    for j in 0..LAYERS {
-        let s = 1.0 - j as f32 / LAYERS as f32;
-        let layer: Vec<Vec2> = pts.iter().map(|&(x, y)| at((focal.0 + (x - focal.0) * s, focal.1 + (y - focal.1) * s))).collect();
-        fan(&layer, at(focal), grad(s * 0.75));
+    let vertex = |p: Vec2, color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, color);
+    let mut vertices = Vec::with_capacity(5 * n + 1);
+    let mut indices = Vec::with_capacity(9 * n);
+    for i in 0..n {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        let (ia, ib) = (table(a), table(b));
+        let normal = ((a + b) * 0.5 - c).normalize_or_zero();
+        let lit = (0.5 + 0.5 * normal.dot(vec2(-0.6, -0.8))).powi(2);
+        let facet = mix(shade, light, lit * 0.9);
+        let j = vertices.len() as u16;
+        vertices.extend([vertex(a, facet), vertex(b, facet), vertex(ib, facet), vertex(ia, facet)]);
+        indices.extend([j, j + 1, j + 2, j, j + 2, j + 3]);
     }
+    let centre = vertices.len() as u16;
+    vertices.push(vertex(c, face(c)));
+    for (i, &p) in ring.iter().enumerate() {
+        let q = table(p);
+        vertices.push(vertex(q, face(q)));
+        indices.extend([centre, centre + 1 + i as u16, centre + 1 + ((i + 1) % n) as u16]);
+    }
+    draw_mesh(&Mesh { vertices, indices, texture: None });
 
     // the dark outline with a thin white rim inside it (round joins)
-    let ring: Vec<Vec2> = pts.iter().map(|&p| at(p)).collect();
     let stroke = |poly: &[Vec2], w: f32, colr: Color, closed: bool| {
         let segs = if closed { poly.len() } else { poly.len() - 1 };
         for i in 0..segs {
@@ -312,10 +330,6 @@ fn sigil(icon: Icon, c: Vec2, size: f32, tint: Color) {
             }
         }
     }
-    // the shine, top-left
-    let sh = Vec2::from_angle(-25f32.to_radians()).rotate(vec2(-6.0, -9.0));
-    let sp = at((sh.x, sh.y));
-    draw_ellipse(sp.x, sp.y, 6.0 * k, 3.0 * k, -25.0, WHITE.with_alpha(0.35));
 }
 
 /// The kit tick, written heel first at constant speed along its two strokes.
