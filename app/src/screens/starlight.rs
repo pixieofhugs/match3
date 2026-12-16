@@ -163,15 +163,15 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64) -> Option<Event> {
             PAYING.set(true);
         }
         let tag = k.r(296.0, 728.0, 66.0, 22.0);
-        rrect_tag(tag, m);
+        rrect_tag(tag, m, "pretend");
     }
     None
 }
 
-/// The "pretend" tag hanging off the plate.
-fn rrect_tag(r: Rect, m: f32) {
+/// A cream paper tag ("pretend" hanging off a plate, "just once" on a set).
+pub(super) fn rrect_tag(r: Rect, m: f32, word: &str) {
     crate::ui::frame::rrect_fill(r, 4.0 * m, |_| CREAM_PALE);
-    text_mid(Style::Handwriting.px(14.0 * m).tint(PLUM), "pretend", r.center(), 0.5);
+    text_mid(Style::Handwriting.px(14.0 * m).tint(PLUM), word, r.center(), 0.5);
 }
 
 /// The pretend checkout over the room (`draw` after the page): hold the plate, the gold thread is lit.

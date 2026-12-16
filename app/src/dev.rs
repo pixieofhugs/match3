@@ -58,7 +58,7 @@ knobs! {
     cleared = "SIGILS_CLEARED",
     /// `SIGILS_COLLECT=ms` holds the Barn's collect moment that many ms in.
     collect = "SIGILS_COLLECT",
-    /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars, `3` seeds the sky (Body done, People active), `4` the same with none active, `5` the same plus soft nights just ended (its completion on FocusDone's break), `6` Body and Mornings done, People active.
+    /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars, `3` seeds the sky (Body done, People active), `4` the same with none active, `5` the same plus soft nights just ended (its completion on FocusDone's break), `6` Body and Mornings done, People active, `7` a morning and a night charm on the garland (#1471).
     charms = "SIGILS_CHARMS",
     /// `SIGILS_MOOD=1` is the check-in on and unpicked (#1472), `2` with sad picked, `3` with tired; unset leaves it unasked.
     mood = "SIGILS_MOOD",
@@ -88,6 +88,8 @@ knobs! {
     task = "SIGILS_TASK",
     /// `SIGILS_FOCUS_MIN=14` starts the default session that many minutes ago.
     focus_min = "SIGILS_FOCUS_MIN",
+    /// `SIGILS_FOCUS_LEN=5` makes the `SIGILS_FOCUS_MIN` session that many minutes long (default 25).
+    focus_len = "SIGILS_FOCUS_LEN",
     /// `SIGILS_FOUND=1` gives the attuned session its find.
     found = "SIGILS_FOUND",
     /// `SIGILS_FRAMES=out.tsv` walks every screen through its real transitions, logs each frame to out, then quits (`tools/perf/guard.sh`).
@@ -244,7 +246,11 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
             let id = save.shelf.by_name(name).map(|i| i.id);
             (0..days).for_each(|k| save.shelf.record_session(id, min, d - k * 2 % 7));
         }
-        if n >= 3 {
+        if n == 7 {
+            // 7: a break list with a morning and a night charm (#1471); shoot with TZ set to pick the hour
+            use coven_meta::body_charm::{BodyCharm, Glyph, Part};
+            save.body_charms.garland = vec![BodyCharm::new("water", Glyph::Drop, 4), BodyCharm::new("after I wake: water", Glyph::Bottle, 4).at(Some(Part::Morning)), BodyCharm::new("before bed: phone down", Glyph::PhoneDown, 5).at(Some(Part::Night)), BodyCharm::new("stretch", Glyph::Stretch, 2)];
+        } else if n >= 3 {
             // the sky: Body done, People walked two stars (4: none active), the rest open (SIGILS_XP=300 for level 5)
             save.body_charms.garland.truncate(2); // room for a whole journey
             let js = &mut save.body_charms.journeys;
@@ -489,7 +495,7 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     }
     // desktop testing (with SIGILS_BANK): SIGILS_FOCUS_MIN=14 starts the default session 14 minutes ago, to shoot the circle part-lit (14.9 lights a star 6s in)
     if let Some(n) = dev().focus_min.clone().filter(|_| test_run).and_then(|n| n.parse::<f64>().ok()) {
-        save.focus = Some(coven_meta::focus::Session::start(now - (n * 60.0) as u64, coven_meta::focus::DEFAULT_PRESET));
+        save.focus = Some(coven_meta::focus::Session::start(now - (n * 60.0) as u64, coven_meta::focus::Preset { focus_min: num(&dev().focus_len).unwrap_or(25), break_min: 5 }));
     }
     if let (Some(name), Some(s)) = (dev().task.clone().filter(|_| test_run), save.focus.as_mut()) {
         if save.shelf.by_name(&name).is_none() {

@@ -493,7 +493,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
         log::log("wish_card", &format!("go={go}"));
     }
-    if is_key_pressed(KeyCode::Back) && !(mode == Screen::FocusSetup && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && screens::jars::back()) && !(mode == Screen::MothCart && screens::starlight::back()) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
+    if is_key_pressed(KeyCode::Back) && !(mode == Screen::FocusSetup && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && screens::jars::back()) && !(mode == Screen::MothCart && (screens::starlight::back() || screens::moth::back())) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
         evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
     }
     if let Some((to, effects)) = flow.step(mode, exit_dt(flow, get_frame_time()), evs, card, route) {
@@ -772,7 +772,7 @@ pub fn watch_face_down(w: Watch<'_>) -> bool {
         (clock.down, _) = (false, face_down.stop());
         *missed_logged = false;
     }
-    for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms().len()) {
+    for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms(clock.now, screens::focus_done::local_offset(clock.now)).len()) {
         log::log(ev, &fields);
     }
     on_break

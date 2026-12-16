@@ -12,13 +12,14 @@ use coven_meta::Save;
 use std::f32::consts::{PI, TAU};
 
 /// The outfits: name, and the art once hers. Her title's is hers; the moth tailor sells the other two (#913), and the rest are not sewn yet (#445).
-pub(super) const OUTFITS: [(&str, Option<Art>); 6] = [
+pub(super) const OUTFITS: [(&str, Option<Art>); 7] = [
     ("star dress", Some(Art::Girl)),
     ("overalls", Some(Art::Neutral)),
     ("prince coat", Some(Art::Boy)),
     ("moon gown", None),
     ("raincoat", None),
     ("crystal robe", None),
+    ("first light", Some(Art::Girl)), // the founder's set (#1379): the star dress's art until the art session paints it
 ];
 
 /// The name of the outfit `a` wears (the House's wardrobe line).
@@ -248,7 +249,8 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let px = |x: f32, y: f32| k.p(x, y);
-    let wear = Art::OUTFITS.iter().position(|&a| a == Art::worn(me)).unwrap_or(0);
+    let worn = Art::worn(me);
+    let wear = me.worn.map(usize::from).filter(|&w| Art::outfit(w) == Some(worn)).or_else(|| Art::OUTFITS.iter().position(|&a| a == worn)).unwrap_or(0);
     let (prev, changed) = CHANGE.get();
     let since = (get_time() - changed) as f32;
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
@@ -262,7 +264,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
         dotted(&arc(px(195.0 + dx, 506.0), rx * m, 8.0 * m, 0.0, PI, 12), 4.5 * m, 1.1 * m, fade(SILVER_PALE, 0.5));
     }
     let shown = if since < SWAP { prev } else { wear };
-    chibi::draw(Art::OUTFITS[shown], Act::Create, fig);
+    chibi::draw(Art::outfit(shown).unwrap_or_default(), Act::Create, fig);
     let theta = door_angle(since).to_radians();
     for (side, edge) in [(-1.0f32, L), (1.0, R)] {
         door(jw, &k, side, edge, theta, now);

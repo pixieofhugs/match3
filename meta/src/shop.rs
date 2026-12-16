@@ -13,6 +13,26 @@ pub const RECORD_PRICE: u32 = 60;
 pub const RECORDS: [usize; 14] = [10, 12, 13, 8, 5, 11, 3, 19, 14, 15, 6, 16, 17, 23];
 /// Records that cost starshine before the one-per-place starter library.
 const OLD_CART: [usize; 6] = [12, 13, 19, 20, 8, 9];
+/// The founder's outfit (#1379): sold nowhere but in its set, once. Art is the star dress's for now (placeholder, art session).
+pub const FIRST_LIGHT: u8 = 6;
+
+/// A set (#1379): an outfit, its record and a decor piece, sold together for pretend money. Each piece also sells alone
+/// (starshine), except the founder's outfit.
+pub struct Set {
+    pub name: &'static str,
+    pub outfit: u8,
+    pub records: &'static [usize],
+    pub decor: Decor,
+    /// The founder's set: a one-time exclusive outfit.
+    pub once: bool,
+}
+pub const SETS: [Set; 3] = [
+    Set { name: "first light", outfit: FIRST_LIGHT, records: &[10, 5, 8], // home, board, focus: one of each type (Molly, #1379)
+    decor: Decor::Lantern, once: true },
+    Set { name: "rainy day", outfit: 1, records: &[6], decor: Decor::Paint, once: false },
+    Set { name: "tea party", outfit: 2, records: &[14], decor: Decor::Bunting, once: false },
+];
+
 /// Lanterns on his cart at once.
 pub const LANTERNS: usize = 4;
 
@@ -80,12 +100,15 @@ pub struct Shop {
     /// The charms room: the week number and which hooks (bits) were bought in it. An older week's bits mean nothing.
     #[serde(default)]
     pub hooks: (u64, u8),
+    /// Sets bought (#1379), by `SETS` index: each only once.
+    #[serde(default)]
+    pub sets: Vec<u8>,
 }
 
 impl Shop {
     /// Nothing bought: left out of the file, so a save that never shopped keeps its old layout.
     pub fn is_empty(&self) -> bool {
-        !self.fresh && !self.bought() && self.hooks == (0, 0) && self.dry == 0
+        !self.fresh && !self.bought() && self.hooks == (0, 0) && self.dry == 0 && self.sets.is_empty()
     }
 
     /// Has bought anything.
@@ -136,7 +159,7 @@ pub enum Lack {
 impl Save {
     /// Hers to wear: her starter (kept at first meet) or bought; an old save owns all three.
     pub fn owns_outfit(&self, i: u8) -> bool {
-        !self.shop.fresh || self.shop.outfits.contains(&i)
+        (!self.shop.fresh && i != FIRST_LIGHT) || self.shop.outfits.contains(&i)
     }
 
     /// Hers to play: not one of his, or bought; an old save owns them all.
@@ -181,6 +204,25 @@ impl Save {
         self.pay(RECORD_PRICE)?;
         self.shop.records.push(track);
         self.records.add(place_of(track), track);
+        Ok(())
+    }
+
+    /// Grants set `i`'s three pieces (the caller took the pretend payment): the outfit, the record in its stack, and the
+    /// decor in every stall. A set is bought once.
+    pub fn buy_set(&mut self, i: usize) -> Result<(), Lack> {
+        let s = SETS.get(i).ok_or(Lack::NotSold)?;
+        if self.shop.sets.contains(&(i as u8)) {
+            return Err(Lack::Owned);
+        }
+        if !self.owns_outfit(s.outfit) {
+            self.shop.outfits.push(s.outfit);
+        }
+        for &r in s.records.iter().filter(|&&r| !self.owns_record(r)).collect::<Vec<_>>() {
+            self.shop.records.push(r);
+            self.records.add(place_of(r), r);
+        }
+        self.barn.decor.iter_mut().for_each(|d| d[s.decor as usize] = true);
+        self.shop.sets.push(i as u8);
         Ok(())
     }
 
@@ -423,6 +465,39 @@ mod tests {
         t.meet(crate::copy::Bumbleina { pronouns: Pronouns::he_him(), ..Default::default() });
         assert_eq!((t.owns_outfit(0), t.owns_outfit(2)), (true, false), "a new title keeps the starter, adds no coat");
         assert_eq!(t.bumbleina.as_ref().and_then(|b| b.worn), Some(0), "and she still wears it, not the coat");
+    }
+
+    #[test]
+    fn a_set_grants_all_three_once_and_the_founders_outfit_is_sold_nowhere_else() {
+        let mut s = Save::new();
+        s.credit_starshine(1000);
+        assert_eq!(s.buy_outfit(FIRST_LIGHT), Err(Lack::NotSold));
+        assert!(!Save { shop: Shop { fresh: false, ..Default::default() }, ..Save::new() }.owns_outfit(FIRST_LIGHT), "not even an old save");
+        for (i, set) in SETS.iter().enumerate() {
+            assert!(set.records.iter().all(|&r| !s.owns_record(r)));
+            assert_eq!(s.buy_set(i), Ok(()));
+            assert!(s.owns_outfit(set.outfit) && set.records.iter().all(|&r| s.owns_record(r)));
+            assert!(s.barn.decor.iter().all(|d| d[set.decor as usize]));
+            assert_eq!(s.buy_set(i), Err(Lack::Owned), "{} only once", set.name);
+        }
+        let mut places: Vec<_> = SETS[0].records.iter().map(|&r| place_of(r)).collect();
+        places.sort();
+        assert_eq!(places, [0, 1, 2], "the founder's set has a home, a board and a focus record");
+        assert_eq!(s.starshine, 1000, "a set costs no starshine");
+        assert_eq!(s.buy_set(SETS.len()), Err(Lack::NotSold));
+    }
+
+    #[test]
+    fn every_piece_but_the_founders_outfit_sells_alone() {
+        for set in SETS.iter().filter(|s| !s.once) {
+            let mut s = Save::new();
+            s.credit_starshine(OUTFIT_PRICE + RECORD_PRICE * 3);
+            assert!(s.buy_outfit(set.outfit).is_ok() && set.records.iter().all(|&r| s.buy_record(r).is_ok()));
+        }
+        for set in &SETS {
+            assert!(set.records.iter().all(|r| RECORDS.contains(r)));
+        }
+        assert!(SETS.iter().filter(|s| s.once).all(|s| s.outfit as usize >= OUTFITS));
     }
 
     #[test]

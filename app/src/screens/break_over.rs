@@ -103,7 +103,7 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bo
     let start = session.start;
     ANSWERS.with_borrow_mut(|a| if a.0 != start { *a = (start, vec![]) });
     let said: Vec<String> = ANSWERS.with_borrow(|a| a.1.clone());
-    let mut charms = save.session_charms();
+    let mut charms = save.session_charms(now, super::focus_done::local_offset(now));
     let suggested = charms.get(save.rewards.sessions as usize % charms.len().max(1)).map_or("water".into(), |c| c.name.clone());
     charms.push(body_charm::rest());
     chibi::draw(bee, chibi::Act::Reunion, k.r(3.0, 100.0, 230.0, 230.0));

@@ -362,14 +362,16 @@ impl Save {
     }
     /// The body charms this session's break list holds (#898): what FocusRun hangs, the break asks about and pays.
     /// A session saved before the list existed takes the last picks.
-    pub fn session_charms(&self) -> Vec<body_charm::BodyCharm> {
+    /// Ranked at `begin` and hidden for the hour `now` (+ `off`) falls in (#1471).
+    pub fn session_charms(&self, now: u64, off: i32) -> Vec<body_charm::BodyCharm> {
         let names = self.focus.as_ref().map_or(&[][..], |s| &s.charms[..]);
         let list = Some(self.body_charms.resolve(names)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.body_charms.picked());
-        let list = self.body_charms.glow_first(list); // the journey's glowing charms lead
-        match self.focus.as_ref().and_then(|s| s.mood) {
-            Some(face) => mood::lift(list, face), // #1472: this session only, nothing saved to the garland
+        // #1472: this session's mood lifts its charms to the front (fixed for the session, so taps don't move them)
+        let list = match self.focus.as_ref().and_then(|s| s.mood) {
+            Some(face) => mood::lift(list, face),
             None => list,
-        }
+        };
+        body_charm::open(list, now, off)
     }
     /// Puts every charm she has on the shelf (an old save's own, one just made).
     pub fn sync_shelf(&mut self) {
@@ -425,12 +427,13 @@ impl Save {
     pub fn begin(&mut self, now: u64, p: focus::Preset) -> Option<u32> {
         let paid = self.focus.as_mut().and_then(|s| self.rewards.reveal(s, &mut self.bank, &mut self.garden.mana));
         self.today.new_stretch();
+        self.body_charms.note_session();
         let mut s = focus::Session::start(now, p);
         s.rate = self.pay_rate;
         s.task = self.shelf.task;
         // the focus task is the session's own: it is hidden from its charm row (#1304)
         let task = self.shelf.task().map(|i| i.name.clone());
-        s.charms = self.body_charms.picked().into_iter().map(|c| c.name).filter(|n| task.as_ref() != Some(n)).collect();
+        s.charms = self.body_charms.rank(self.body_charms.picked(), now).into_iter().map(|c| c.name).filter(|n| task.as_ref() != Some(n)).collect();
         self.shelf.began(s.task, p.focus_min);
         s.deep = self.deep;
         s.mood = self.mood.take();
@@ -647,7 +650,7 @@ mod tests {
         s.begin(1_000_000, focus::DEFAULT_PRESET);
         assert_eq!(s.focus.as_ref().unwrap().charms, ["stretch", "laundry"]);
         // what the break asks about and pays is the session's list: tapping each one pays only those two colours
-        for c in s.session_charms() {
+        for c in s.session_charms(1_000_100, 0) {
             s.body_charms.log(&c, 1_000_100, 0, &mut s.garden.mana);
         }
         assert_eq!(s.garden.mana, [1, 0, 1, 0, 0, 0], "laundry rose, stretch sun; no water, breathe or walk");
@@ -713,7 +716,7 @@ mod tests {
         let mut s = Save::new();
         s.focus = Some(focus::Session::start(1_000_000, focus::DEFAULT_PRESET));
         assert!(s.focus.as_ref().unwrap().charms.is_empty());
-        assert_eq!(s.session_charms().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["water", "stretch", "breathe", "walk"]);
+        assert_eq!(s.session_charms(1_000_000, 0).iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["water", "stretch", "breathe", "walk"]);
     }
 
     #[test]

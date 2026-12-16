@@ -1,6 +1,6 @@
 //! The charms shelf (#1302): one shared list of items. Any item can be a body charm or the session's focus task, so
 //! charms and tasks are the same thing. Also the per-item history: every session and every ticked charm, forever.
-use crate::body_charm::{BodyCharm, BodyCharms, Glyph};
+use crate::body_charm::{BodyCharm, BodyCharms, Glyph, Part};
 use crate::bonus::day;
 use crate::garden;
 use serde::{Deserialize, Serialize};
@@ -26,12 +26,15 @@ pub struct Item {
     pub minutes: Option<u32>,
     /// A starter item can be renamed and hidden but never deleted.
     pub starter: bool,
+    /// Its charm's part of the day (#1471), kept while it is off the garland.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Part>,
 }
 
 impl Item {
     /// The body charm this item is when it hangs on the garland.
     pub fn charm(&self) -> BodyCharm {
-        BodyCharm::new(&self.name, self.glyph, self.gem)
+        BodyCharm::new(&self.name, self.glyph, self.gem).at(self.part)
     }
 }
 
@@ -77,7 +80,7 @@ pub fn is_starter_named(item: &Item) -> bool {
 
 fn starter_item(i: usize) -> Item {
     let (id, name, glyph, gem, moving) = STARTERS[i];
-    Item { id, name: name.into(), glyph, gem, moving, hidden: false, minutes: None, starter: true }
+    Item { id, name: name.into(), glyph, gem, moving, hidden: false, minutes: None, starter: true, part: None }
 }
 
 impl Default for Shelf {
@@ -150,7 +153,7 @@ impl Shelf {
         let ok = !name.is_empty() && self.by_name(name).is_none();
         if ok {
             let id = self.items.iter().map(|i| i.id).max().unwrap_or(0) + 1;
-            self.items.push(Item { id, name: name.into(), glyph, gem, moving, hidden, minutes: None, starter: false });
+            self.items.push(Item { id, name: name.into(), glyph, gem, moving, hidden, minutes: None, starter: false, part: None });
         }
         ok
     }
@@ -244,6 +247,9 @@ impl Shelf {
         let extra = b.journeys.learned.iter().chain(&pool).map(|c| (c, true));
         for (c, hidden) in b.garland.iter().map(|c| (c, false)).chain(extra) {
             self.put(&c.name, c.glyph, c.gem, false, hidden);
+            if let Some(i) = self.items.iter_mut().find(|i| i.name == c.name.trim()) {
+                i.part = i.part.or(c.part);
+            }
         }
         self.items.iter_mut().filter(|i| fresh.contains(&i.name)).for_each(|i| i.hidden = false);
     }

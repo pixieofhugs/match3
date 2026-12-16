@@ -420,7 +420,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     let s = save.focus.as_ref()?;
-    let n = (s.focus_secs / 60).max(1) as usize;
+    let n = s.stars();
     let (brk, left) = (s.break_secs, (s.focus_secs + s.break_secs).saturating_sub(s.active_secs(at)));
     let centre = k.p(195.0, 128.0);
     spell(jw, centre, 54.0 * m, n, n, Spell::Lit, t, m);
@@ -470,7 +470,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
         words = vec![l[0], l[1], "what sounds good?"];
     }
     cloud(&k, say, &words, say.y + 19.0 * m, her_face().unwrap_or(k.p(150.0, 300.0)));
-    let charms = save.session_charms();
+    let charms = save.session_charms(at, off);
     let suggest = save.rewards.sessions as usize % charms.len().max(1); // a new one each break
     let done = |i: usize| save.body_charms.count(&charms[i].name, at, off);
     let logged = (0..charms.len()).any(|i| done(i) > 0);
@@ -554,7 +554,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     text(Style::Body.px(17.0 * m).tint(SILVER), &bank.moves.to_string(), k.p(351.0, 51.0), 0.0);
 
     // the hero: the spell she just cast, its gathered magic waiting in the centre for the last cast (none after an early finish or a mostly-wandered session, #128)
-    let n = session.map_or(25, |s| (s.focus_secs / 60).max(1)) as usize;
+    let n = session.map_or(25, |s| s.stars());
     let (mins, wandered) = session.map_or((0, 0), |s| (s.paid_min, s.wandered_min));
     let pinned = dev().sealt.is_some();
     let waiting = (b.roll_due && b.roll.is_none()) || pinned; // the seal not cast yet: dim runes, an empty orb
@@ -562,7 +562,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     // a first-timer's uncast seal: after 1.5 s the guide hand taps it and it breathes in time (#902)
     let nudged = NUDGED.get().is_some_and(|t| now - t < 2.0);
     let beat = if nudged || waited(0, seal_due && waiting, now, 1.5) { (now * 2.5).sin().abs() } else { 0.0 };
-    spell(jw, sc, SPELL.2 * m * (1.0 + 0.06 * beat), n, (mins as usize).min(n), if waiting { Spell::Unlit(None) } else { Spell::Lit }, now, m);
+    spell(jw, sc, SPELL.2 * m * (1.0 + 0.06 * beat), n, (mins as usize * session.map_or(1, |s| coven_meta::focus::stars_per_min((s.focus_secs / 60) as usize))).min(n), if waiting { Spell::Unlit(None) } else { Spell::Lit }, now, m);
     let (mut land, mut landed_ago) = (1.0, None);
     if motion::arrival().0 < 0.05 {
         SKIPPED.set(false);
