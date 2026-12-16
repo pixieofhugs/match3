@@ -84,6 +84,8 @@ fn lantern(jw: &Jewels, c: Vec2, top: f32, on: bool, m: f32) {
     }
 }
 
+// Four sleeves fit across the cart with room for the rightmost disc to slide clear.
+const SLEEVE_SCALE: f32 = 1.0;
 const SLIDE_END: f32 = 0.28;
 const DROP_END: f32 = 0.86;
 
@@ -113,7 +115,7 @@ fn cart_player(jw: &Jewels, k: &Mock, preview: Option<(usize, f32, Rect)>, now: 
         if progress < 1.0 { jw.glow(pos, r * 1.6, fade(LAMP, 0.2)); }
         disc(jw, pos, r, track, spin, m);
         let (_, _, pic, gem) = record(track);
-        jacket(jw, cover, 1.3, 1.0, (pic, gem), true, m);
+        jacket(jw, cover, SLEEVE_SCALE, 1.0, (pic, gem), true, m);
         progress >= 1.0
     });
     light(&[vec2(r.right() - 12.0 * m, r.y + 8.0 * m), vec2(r.right() - 12.0 * m, r.center().y), c + vec2(dr * 0.9, -dr * 0.2)], 1.0, SILVER, 0.7, m);
@@ -150,9 +152,21 @@ fn reset(tab: usize) {
     TASTE.set(None);
 }
 
+/// At midnight on a stock change the preview, its purchase plate and any playing record leave together.
+fn rotate(day: u64) -> u64 {
+    let stock = shop::visit_no(day);
+    if ROTATION.replace(Some(stock)) != Some(stock) { reset(TAB.get()); }
+    stock
+}
+
 /// Centre the catalog when fewer than four items have finished art.
 fn lantern_x(index: usize, count: usize) -> f32 {
     195.0 + (index as f32 - (count - 1) as f32 * 0.5) * 90.0
+}
+
+/// Every lantern answers on its hanging item and price tag.
+fn pick_lantern(k: &Mock, x: f32) -> bool {
+    control::tap(k.r(x - 42.0, 214.0, 84.0, 148.0), None).tapped
 }
 
 /// The same four decorations as the barn tray; try each in a specific stall before buying it there.
@@ -174,7 +188,7 @@ fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64, jars: &str) {
         } else {
             group(k.p(x, 338.0), "", DECOR_PRICE, Style::Body.px(15.0 * m).tint(CREAM), 1.0);
         }
-        if control::tapped(k.r(x - 42.0, 214.0, 84.0, 136.0)) {
+        if pick_lantern(k, x) {
             TRY.set(Some(index));
         }
     }
@@ -230,10 +244,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
     let jars = format!("{STARSHINE_NAME} jars go on sale here soon");
     let balance = control::starshine_chip(jw, k.p(336.0, 45.0), m, save.starshine, 0.0, 1.0);
     control::tap(balance, Some(&jars));
-    let rotation = shop::visit_no(day);
-    if ROTATION.replace(Some(rotation)) != Some(rotation) {
-        reset(TAB.get());
-    }
+    let rotation = rotate(day);
     for (i, room) in CartRoom::ALL.into_iter().enumerate() {
         let gem = if ROOM.get() == room { Gem::ROSE } else { Gem::VIOLET };
         let at = k.p(69.0 + i as f32 * 84.0, 101.0);
@@ -287,9 +298,9 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
             jw.glow(c, 60.0 * m, fade(LAMP, if on { 0.3 } else { 0.08 }));
             let pocket = c - vec2(6.0 * m, 0.0);
             if let Some((_, since)) = taste.filter(|&(track, _)| track == it) {
-                preview = Some((it, (get_time() - since) as f32, sleeve_rect(pocket, 1.3, m)));
+                preview = Some((it, (get_time() - since) as f32, sleeve_rect(pocket, SLEEVE_SCALE, m)));
             } else {
-                sleeve(jw, pocket, 1.3, 1.0, it, on, m);
+                sleeve(jw, pocket, SLEEVE_SCALE, 1.0, it, on, m);
             }
         }
         if owns(it) {
@@ -301,7 +312,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
             let place = shop::place_of(it);
             text(Style::Caption.px(12.0 * m).tint([GEMS[Gem::AMBER], GEMS[Gem::VIOLET], GEMS[Gem::SKY]][place]), &format!("for {}", PLACES[place]), k.p(cx, 357.0), 0.5);
         }
-        if control::tap(k.r(cx - 42.0, 214.0, 84.0, 148.0), None).tapped {
+        if pick_lantern(&k, cx) {
             BOUGHT.set(None);
             if on {
                 TRY.set(None);
@@ -429,15 +440,31 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let platter = vec2(58.0, 595.0);
         for x in (0..4).map(|i| lantern_x(i, 4)) {
-            let cover = sleeve_rect(vec2(x - 6.0, 270.0), 1.3, 1.0);
+            let cover = sleeve_rect(vec2(x - 6.0, 270.0), SLEEVE_SCALE, 1.0);
             assert!(cover.contains(preview_pos(cover, platter, 0.0, false).0));
             let (free, progress) = preview_pos(cover, platter, SLIDE_END, false);
             assert!(free.x >= cover.right() + cover.h * 0.46 && free.y == cover.center().y && progress == 0.0);
+            assert!(free.x + cover.h * 0.46 <= 390.0, "the sliding disc stays on screen");
             let (dropping, progress) = preview_pos(cover, platter, 0.6, false);
             assert!(dropping.y > free.y && dropping.y < platter.y && (0.0..1.0).contains(&progress));
             assert_eq!(preview_pos(cover, platter, DROP_END, false), (platter, 1.0));
             assert_eq!(preview_pos(cover, platter, 0.0, true), (platter, 1.0));
         }
+    }
+
+    #[test]
+    fn changing_stock_clears_the_try_on_purchase_and_taste() {
+        let _serial = crate::ui::local::serial();
+        rotate(0);
+        reset(1);
+        let track = shop::record_stock(0)[0];
+        TRY.set(Some(track));
+        BOUGHT.set(Some((0.0, track)));
+        TASTE.set(Some((track, 0.0)));
+        rotate(2);
+        assert_eq!(TRY.get(), Some(track));
+        rotate(3);
+        assert_eq!((TAB.get(), TRY.get(), BOUGHT.get(), TASTE.get()), (1, None, None, None));
     }
 
     #[test]
