@@ -219,7 +219,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
         (Main | FocusDone | Onboard(Beat::Loop) | BreakOver | Home | KitchenPlace | CavesPlace, OpenLevel, _) => (LevelStart, vec![]),
         (Main | GardenPlace | BarnPlace | KitchenPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
-        (Main | FocusDone, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656)
+        (Main | FocusDone | BreakOver, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
         // the won board is done with, so planting moves on to the next level
         (Win, OpenPot, _) => (GardenPlace, vec![Effect::NewLevel]),
@@ -229,12 +229,12 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         // an empty bank: Win's main plate is the focus (#981)
         (Win, OpenFocus, _) => (FocusSetup, vec![Effect::NewLevel]),
         (OutOfMoves, OpenFocus, _) => (FocusSetup, vec![NewPlay]), // the stop nudge's focus plate
-        (Main | Isle | FocusDone | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]), // the kitchen table (#1303) is in the Isle
+        (Main | Isle | FocusDone | BreakOver | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]), // the kitchen table (#1303) is in the Isle
         (Main, OpenIsle, _) => (Isle, vec![]),
         (Isle | Feed | KitchenPlace, OpenGarden, _) => (GardenPlace, vec![]),
-        (Main | FocusDone | Isle | Journal | Research, OpenBarn, _) => (BarnPlace, vec![]),
-        (Main | FocusDone | Isle | Journal, OpenCaves, _) => (CavesPlace, vec![]),
-        (Main | FocusDone | Isle | Journal | BarnPlace, OpenKitchen, _) => (KitchenPlace, vec![]),
+        (Main | FocusDone | BreakOver | Isle | Journal | Research, OpenBarn, _) => (BarnPlace, vec![]),
+        (Main | FocusDone | BreakOver | Isle | Journal, OpenCaves, _) => (CavesPlace, vec![]),
+        (Main | FocusDone | BreakOver | Isle | Journal | BarnPlace, OpenKitchen, _) => (KitchenPlace, vec![]),
         (Main | Isle, OpenWardrobe, _) => (Wardrobe, vec![]),
         (Main | Isle | Wardrobe, OpenMoth, _) => (MothCart, vec![]),
         (Isle, OpenRecords, _) => (Records, vec![]),
@@ -242,7 +242,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main, OpenCharms, _) => (Charms, vec![]),
-        (Main | FocusDone, OpenPotBloom(_), _) => (GardenPlace, vec![]),
+        (Main | FocusDone | BreakOver, OpenPotBloom(_), _) => (GardenPlace, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
         (Settings | FocusSetup, OpenBodyCharms, _) => (BodyCharms, vec![]),

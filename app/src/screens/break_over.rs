@@ -160,6 +160,20 @@ pub fn due(save: &Save, now: u64) -> Option<Screen> {
     (!save.roll_due() && save.focus.as_ref().is_some_and(|s| s.break_over(now))).then_some(Screen::BreakOver)
 }
 
+/// The big plate follows `next_step` like Focus Done's (#1447): its label and event, gem and her cloud's two lines.
+fn big(step: coven_meta::next::Step) -> (&'static str, Event, usize, [&'static str; 2]) {
+    use coven_meta::next::Step::*;
+    let (label, ev) = house_map::step_plate(step);
+    match step {
+        Play => (label, ev, Gem::ROSE, ["break's done!", "play time ✨"]),
+        Kitchen => (label, ev, Gem::AMBER, ["break's done!", "dinner's waiting ✨"]),
+        Harvest(_) => (label, ev, Gem::MINT, ["break's done!", "a bloom is ready ✨"]),
+        Plant => (label, ev, Gem::MINT, ["break's done!", "seeds to plant ✨"]),
+        Feed => (label, ev, Gem::ROSE, ["break's done!", "i'm hungry ✨"]),
+        Barn | Caves => (label, ev, Gem::MINT, ["break's done!", "something's waiting ✨"]),
+    }
+}
+
 pub fn draw(kit: &Kit, save: &mut Save, now: u64, gift: &mut bool) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     if save.focus.as_ref().is_some_and(|s| !s.welcomed) {
@@ -173,26 +187,30 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, gift: &mut bool) -> Option<Eve
     // she waves you back in the middle, her cloud floating above her
     chibi::draw(bee, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
     let say = k.r(100.0, 19.0, 190.0, 84.0);
-    cloud(&k, say, &["break's done!", "play time ✨"], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)));
+    let step = save.next_step();
+    let (label, go, gem, lines) = big(step);
+    cloud(&k, say, &lines, say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)));
 
     // a fresh spell, unlit, a soft sparkle breathing in its orb
     let c = k.p(195.0, 500.0);
     spell(jw, c, 76.0 * m, 10, 0, Spell::Unlit(None), t, m);
     jewel::sparkle(c, 16.0 * m * (0.8 + 0.2 * (t * 2.0).sin()), 0.0, fade(WHITE, 0.8));
 
-    let play = Plate::new(k.r(36.0, 614.0, 318.0, 62.0), "play", Gem::ROSE).draw(jw);
+    let plate = k.r(36.0, 614.0, 318.0, 62.0);
+    // the plate takes a little slop above, where three taps landed and missed (#1447)
+    let play = Plate::new(plate, label, gem).slop(8.0 * m).draw(jw).tapped;
     // "focus again" is a locket
     let lc = k.p(195.0, 734.0);
     locket(jw, lc, 27.0 * m, m, 1.0, Some(LIGHT[0]), true);
     icon::draw(Icon::Focus, lc, 46.0 * m, WHITE);
     text(Style::Label.px(13.0 * m).tint(SILVER), "focus again", vec2(lc.x, lc.y + 46.0 * m), 0.5);
     let again = tapped(Rect::new(lc.x - 50.0 * m, lc.y - 30.0 * m, 100.0 * m, 82.0 * m));
-    if play.tapped || again {
+    if play || again {
         // ends the finished session for good, so the break bell and this card stay quiet
         if let Some(s) = save.focus.as_mut() {
             s.stop(now);
         }
-        return Some(if play.tapped { Event::OpenLevel } else { Event::OpenFocus });
+        return Some(if play { go } else { Event::OpenFocus });
     }
     None
 }
@@ -277,5 +295,21 @@ mod tests {
         save.focus.as_mut().unwrap().stop(1000 + 120); // what both choices do
         assert_eq!(due(&save, 1000 + 120), None);
         assert_eq!(due(&save, 1000 + 3000), None, "not due after her levels either");
+    }
+
+    #[test]
+    fn the_big_plate_follows_the_next_step() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        assert_eq!((big(save.next_step()).0, big(save.next_step()).1), ("play", Event::OpenLevel));
+        assert_eq!(crate::screen::next(Screen::BreakOver, big(save.next_step()).1, false).0, Screen::LevelStart);
+        save.progress.reached = 200;
+        save.garden.pots = vec![Some(coven_meta::garden::Bud::Plant(coven_meta::garden::Species::Daisy))];
+        save.garden.blooms.push(coven_meta::bloom::Bloom { pot: 0, shimmer: false, new: false, seen: false });
+        let step = save.next_step();
+        assert!(matches!(step, coven_meta::next::Step::Harvest(_)), "{step:?}");
+        let (label, ev, ..) = big(step);
+        assert_eq!(label, "harvest");
+        assert_eq!(crate::screen::next(Screen::BreakOver, ev, false).0, Screen::GardenPlace);
     }
 }
