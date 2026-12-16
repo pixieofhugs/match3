@@ -71,6 +71,8 @@ const WARD_Y: f32 = 577.0;
 /// Bumbleina at the top left, and the cloud to her right (x, y, w, h). The charm garland (#898) hangs under the ward.
 pub const BEE: [f32; 4] = [-4.0, 63.0, 134.0, 165.0];
 const CLOUD: [f32; 4] = [142.0, 112.0, 238.0, 46.0];
+/// The cloud's (y, h) when it holds two lines: it ends above the spell pill at y 176.
+const CLOUD_TWO: [f32; 2] = [108.0, 64.0];
 /// The usage-access card (x, y, w, h); its whole face opens settings.
 const CARD: [f32; 4] = [16.0, 690.0, 358.0, 72.0]; // clears the garland's labels (#1178)
 /// The seal link's baseline, in the card's slot when the card is gone.
@@ -145,6 +147,8 @@ fn ward_reveal(t: f32, reduced: bool) -> f32 {
 
 /// What each colour leans a session toward (#440), in her words, by `GEM_NAMES` order.
 const LEAN: [&str; 6] = ["a special gift", "a perfect dish", "golden eggs", "a shimmer bloom", "a bright idea", "a shimmer crystal"];
+/// The same finds as plurals, for the runes' second line: "twice the perfect dishes".
+const LEANS: [&str; 6] = ["special gifts", "perfect dishes", "golden eggs", "shimmer blooms", "bright ideas", "shimmer crystals"];
 
 /// The colour poured, if the mana for it is still there.
 fn attuned(save: &Save) -> Option<usize> {
@@ -486,7 +490,6 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     let mut ev = (header(jw, &k, "focus", true, None) && go).then_some(Event::Back);
     // Bumbleina hovering at the top, her cloud under her
     chibi::draw(bee, chibi::Act::FocusSetup, k.r(BEE[0], BEE[1], BEE[2], BEE[3]));
-    let cloud_r = k.r(CLOUD[0], CLOUD[1], CLOUD[2], CLOUD[3]);
     let pour = attuned(save);
     let lean = pour.map(|g| format!("let's focus for {}!", LEAN[g]));
     let lines: Vec<&str> = match &rune_line {
@@ -494,6 +497,8 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
         Some(l) if pour.is_none() => l.iter().map(String::as_str).collect(),
         _ => vec![lean.as_deref().unwrap_or(if save.deep { "only the good stuff, okay?" } else { "let's focus together!" })],
     };
+    let (cy, ch) = if lines.len() > 1 { (CLOUD_TWO[0], CLOUD_TWO[1]) } else { (CLOUD[1], CLOUD[3]) }; // two lines grow the cloud
+    let cloud_r = k.r(CLOUD[0], cy, CLOUD[2], ch);
     super::cloud(&k, cloud_r, &lines, cloud_r.y + 12.0 * m, super::her_face().unwrap_or(k.p(60.0, 130.0)));
 
     // the spell to come, unlit: a full turn is an hour, one waiting star a minute clockwise from the top
@@ -614,7 +619,11 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
 /// Her one line the first time the picker shows: what pouring the colour of her first lucky moment makes likelier.
 fn runes_line(save: &Save) -> Option<[String; 2]> {
     let g = save.luck.first_lucky(!save.garden.shimmers.is_empty())? as usize;
-    (save.ladder && woken(save, Wake::Runes) && coven_meta::tutorial::due(save, "wake:runes")).then(|| [format!("a focus poured with {}", coven_meta::garden::name(g as u8)), format!("makes {} twice as likely \u{2728}", LEAN[g])])
+    (save.ladder && woken(save, Wake::Runes) && coven_meta::tutorial::due(save, "wake:runes")).then(|| rune_words(g))
+}
+
+fn rune_words(g: usize) -> [String; 2] {
+    [format!("a focus poured with {}", coven_meta::garden::name(g as u8)), format!("twice the {} \u{2728}", LEANS[g])]
 }
 
 /// The six runes as the picker (#449): unattuned ones breathe a faint ring, the poured one glows and the empty glass
@@ -844,7 +853,12 @@ mod tests {
         assert!(!woken(&save, Wake::Runes), "due is not woken: the ladder still hides the runes");
         save.woke.push(Wake::Runes);
         let line = runes_line(&save).unwrap().join(" ");
-        assert!(line.contains(coven_meta::garden::name(1)) && line.contains(LEAN[1]));
+        assert!(line.contains(coven_meta::garden::name(1)) && line.contains(LEANS[1]));
+        // shortcut: 7 px a char stands in for Speech at 14 px (fonts need a GL context; the widest hand averages 6.4); re-measure if a hand is swapped
+        for w in (0..6).flat_map(rune_words) {
+            assert!(w.chars().count() as f32 * 7.0 <= CLOUD[2] * 0.85, "{w:?} overflows the cloud");
+        }
+        const { assert!(CLOUD_TWO[0] + CLOUD_TWO[1] < 176.0, "the two-line cloud clears the spell pill") };
         coven_meta::tutorial::seen(&mut save, "wake:runes");
         assert!(runes_line(&save).is_none(), "said once");
     }
