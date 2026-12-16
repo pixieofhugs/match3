@@ -124,9 +124,9 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 me.fill(lines.recall(today)).replace("{answer}", &short)
             });
             let ask = save.can_answer(today) && save.journal_declined != Some(today);
-            let ev = screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
+            let ev = screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref());
             screens::reunion::bunny(save.reunion.mess);
-            evs.extend(screens::focus_run::on_main(save, clock.now).or(ev));
+            evs.extend(ev);
         }
         Screen::Settings => {
             let (on, mut teach, mut calm, mut facedown) = ((if save.deep { &save.allow } else { &save.apps }).iter().filter(|a| a.on).count(), save.tutorial, save.calm, save.facedown);
@@ -380,6 +380,11 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
     }
     if save.sounds != switches {
         store.write(save);
+    }
+    evs.extend(screens::focus_run::pill(save, mode, clock.now));
+    if screens::focus_run::first_wander(save, clock.now) {
+        store.write(save);
+        screens::tell(screens::focus_run::WANDER_LINE, crate::ui::voice::her_face().unwrap_or(Mock::new().p(195.0, 300.0)));
     }
     stage::end(jw, flow.going.is_some());
     stage::layer(shown.alpha); // end reset it; the bubble fades with the popup it sits over

@@ -232,30 +232,67 @@ fn clock_text(secs: u64) -> String {
     format!("{:02}:{:02}", secs / 60, secs % 60)
 }
 
-/// The timer sits below the orbit and above the vanity, clear of the Isle locket's padded hit area.
-fn main_timer(k: &Mock) -> (Rect, Rect) {
-    let play = main_screen::MAIN_PLAY;
-    let pill = k.r(play.x - 90.0, play.y + 125.0, 180.0, 32.0);
-    (pill, grow(pill, 8.0 * k.m))
+/// What a running spell shows off the circle (#1459, #1477): Main's resting Play and every other screen's pill read it.
+pub struct Status {
+    pub say: String,
+    /// The minutes are not growing: she is off the circle with the phone face up (or paused), so the moon dims.
+    pub waiting: bool,
+    pub n: usize,
+    pub lit: usize,
 }
 
-/// Main while focusing: the Play compact rests, and a pill under it shows the timer and leads back to the circle.
-pub fn on_main(save: &Save, now: u64) -> Option<Event> {
+/// `None` unless a spell is running (play locked).
+pub fn status(save: &Save, now: u64) -> Option<Status> {
     let s = save.focus.as_ref().filter(|s| s.play_locked(now))?;
+    let n = (s.focus_secs / 60).max(1) as usize;
+    let (say, waiting) = if s.is_paused() {
+        ("focus paused · back".to_string(), true)
+    } else if s.away_since.is_some() {
+        ("focus waiting · back".to_string(), true)
+    } else {
+        (format!("focusing · {}", clock_text(s.focus_secs.saturating_sub(s.active_secs(now)))), false)
+    };
+    Some(Status { say, waiting, n, lit: (s.earned_min(now) as usize).min(n) })
+}
+
+/// The status line centred on `at`: a moon (dim while waiting), the words, a chevron. Returns its tap box.
+pub fn status_line(st: &Status, at: Vec2, px: f32, m: f32) -> Rect {
+    let pen = Style::Label.px(px);
+    let (ic, gap) = (px * 0.95, 6.0 * m);
+    let w = ic + gap + measure(pen, &st.say) + gap + ic;
+    let x = at.x - w / 2.0;
+    let (moon, ink) = if st.waiting { (MOON_GLOW.with_alpha(0.35), SILVER.with_alpha(0.7)) } else { (MOON_GLOW, SILVER) };
+    icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(x + ic / 2.0, at.y), ic, moon);
+    text(pen.tint(ink), &st.say, vec2(x + ic + gap, at.y + 4.5 * m), 0.0);
+    icon::draw(Icon::Chevron, vec2(x + w - ic / 2.0, at.y), ic, ink);
+    grow(Rect::new(x, at.y - 16.0 * m, w, 32.0 * m), 8.0 * m)
+}
+
+/// Every screen but Main and the focus pages: while a spell runs, a pill at the top says what it is doing, and a tap goes back to it.
+pub fn pill(save: &Save, mode: Screen, now: u64) -> Option<Event> {
+    if matches!(mode, Screen::Main | Screen::FocusRun | Screen::FocusDone | Screen::FocusSetup | Screen::BreakOver | Screen::Play | Screen::Pause | Screen::LevelStart | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty | Screen::Gallery | Screen::Edit | Screen::Stats { .. } | Screen::SaveUnreadable) {
+        return None;
+    }
+    let st = status(save, now)?;
     let k = Mock::new();
-    let m = k.m;
-    let play = main_screen::MAIN_PLAY;
-    let c = k.p(play.x, play.y);
-    draw_circle(c.x, c.y, 66.0 * m, HALO_DARK.with_alpha(0.55));
-    let (pill, hit) = main_timer(&k);
-    sv(pill, 15.0 * m, m);
-    icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(pill.x + 18.0 * m, pill.center().y), 12.0 * m, MOON_GLOW);
-    let left = s.focus_secs.saturating_sub(s.active_secs(now));
-    let say = if s.is_paused() { "focus paused · back".to_string() } else { format!("focusing · {}", clock_text(left)) };
-    let pen = Style::Label.px(13.0 * m);
-    text(pen.tint(SILVER), &say, vec2(pill.x + 30.0 * m, pill.center().y + 4.5 * m), 0.0);
-    icon::draw(Icon::Chevron, vec2(pill.x + 30.0 * m + measure(pen, &say) + 10.0 * m, pill.center().y), 12.0 * m, SILVER);
-    tapped(hit).then_some(Event::OpenFocus)
+    let r = k.r(100.0, 10.0, 190.0, 30.0);
+    sv(r, 15.0 * k.m, k.m);
+    ui::control::tap(status_line(&st, r.center(), 13.0 * k.m, k.m), None).tapped.then_some(Event::ResumeFocus)
+}
+
+/// First wander ever (#1477): after this many seconds away she says, once, how the spell grows.
+pub const WANDER_SECS: u64 = 20;
+const WANDER_ID: &str = "focus:wander";
+pub const WANDER_LINE: &str = "the spell only grows while you're with it (or the phone's face-down) ✨";
+
+/// True the first time she has been away `WANDER_SECS`; marks it told, so never again.
+pub fn first_wander(save: &mut Save, now: u64) -> bool {
+    let away = save.focus.as_ref().and_then(|s| s.away_since).is_some_and(|a| now.saturating_sub(a) >= WANDER_SECS);
+    let told = save.hints.iter().any(|h| h == WANDER_ID);
+    if away && !told {
+        coven_meta::tutorial::seen(save, WANDER_ID);
+    }
+    away && !told
 }
 
 pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta::copy::Bumbleina) -> Option<Event> {
@@ -376,7 +413,10 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
         ev = Some(Event::EndEarly);
     }
     if s.wandered_min > 0 {
-        text(Style::Label.px(13.0 * m).tint(LABEL), &wandered(s.wandered_min), vec2(k.p(195.0, 0.0).x, k.p(0.0, 826.0).y), 0.5);
+        // inside the mock, above the pause and end-early lockets, in the pill's moon-dim look
+        let at = k.p(195.0, 711.0);
+        icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(at.x - 70.0 * m, at.y), 12.0 * m, MOON_GLOW.with_alpha(0.35));
+        text(Style::Label.px(13.0 * m).tint(SILVER.with_alpha(0.7)), &wandered(s.wandered_min), vec2(at.x - 56.0 * m, at.y + 4.5 * m), 0.0);
     }
     if !bell_on && Link::new("bell is off · turn on", k.p(195.0, 842.0), 13.0 * m, 0.5).draw().tapped {
 
@@ -433,21 +473,32 @@ pub(super) fn back_out(x: f32) -> f32 {
 }
 
 #[cfg(test)]
-mod main_timer_tests {
+mod status_tests {
     use super::*;
 
+    fn run(away: bool) -> Save {
+        let mut save = Save::fresh();
+        let mut s = Session::start(1_000_000, coven_meta::focus::DEFAULT_PRESET);
+        s.away_since = away.then_some(1_000_100);
+        save.focus = Some(s);
+        save
+    }
+
     #[test]
-    fn timer_target_clears_the_play_and_orbit_lockets() {
+    fn the_pill_says_focusing_with_the_phone_down_and_waiting_once_she_wanders() {
         let _serial = crate::ui::local::serial();
-        let k = Mock { o: Vec2::ZERO, m: 1.0 };
-        let (pill, hit) = main_timer(&k);
-        assert!(hit.contains(pill.center()) && hit.h >= 48.0);
-        let play = main_screen::MAIN_PLAY;
-        assert!(hit.y > play.y + 62.0 + 10.0);
-        for a in main_screen::MAIN_LOCKETS {
-            let c = play + Vec2::from_angle(a.to_radians()) * main_screen::MAIN_ORBIT;
-            assert!(hit.y > c.y + 35.0 + 10.0, "timer overlaps the locket at {a}°");
-        }
+        let (a, b) = (status(&run(false), 1_000_120).unwrap(), status(&run(true), 1_000_120).unwrap());
+        assert!(a.say.starts_with("focusing · ") && !a.waiting);
+        assert_eq!((b.say.as_str(), b.waiting), ("focus waiting · back", true));
+    }
+
+    #[test]
+    fn the_first_wander_line_fires_once_after_twenty_seconds() {
+        let _serial = crate::ui::local::serial();
+        let mut save = run(true);
+        assert!(!first_wander(&mut save, 1_000_110), "not yet");
+        assert!(first_wander(&mut save, 1_000_125));
+        assert!(!first_wander(&mut save, 1_000_200), "never again");
     }
 }
 
