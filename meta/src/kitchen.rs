@@ -199,7 +199,7 @@ impl Dish {
             StarlightPie => ("starlight pie", &[Plant(Glowcap), Plant(Blueberry), EGG], Sparkly),
             FruitCup => ("fruit cup", &[], Sweet),
             VeggieSoup => ("veggie soup", &[], Cozy),
-            MushroomSkewer => ("mushroom skewer", &[], Hearty),
+            MushroomSkewer => ("sautéed mushrooms", &[], Hearty),
             CozyMess => ("a confounding concoction", &[], Cozy),
         }
     }
@@ -525,6 +525,14 @@ mod tests {
         let fb = [Dish::FruitCup, Dish::VeggieSoup, Dish::MushroomSkewer, Dish::CozyMess];
         assert!(fb.iter().all(|d| d.is_fallback() && d.ingredients().is_empty() && !Dish::NAMED.contains(d)));
         assert!(Dish::NAMED.iter().all(|d| !d.is_fallback()));
+    }
+
+    #[test]
+    fn an_old_save_with_a_mushroom_skewer_loads_as_sauteed_mushrooms() {
+        let old: Burner = serde_json::from_str(r#"{"dish":"mushroom_skewer","done_min":2}"#).unwrap();
+        assert_eq!(old.dish, Some(Dish::MushroomSkewer));
+        assert_eq!(Dish::MushroomSkewer.name(), "sautéed mushrooms");
+        assert!(serde_json::to_string(&Dish::MushroomSkewer).unwrap().contains("mushroom_skewer"));
     }
 
     #[test]

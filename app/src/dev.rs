@@ -108,7 +108,7 @@ knobs! {
     kinds = "SIGILS_KINDS",
     /// `SIGILS_KITCHEN=n` stocks the pantry, sets two burners and credits n focus minutes.
     kitchen = "SIGILS_KITCHEN",
-    /// `SIGILS_KMIX=milk,pumpkin,corn` (with `SIGILS_KITCHEN`) makes burner 1 a confounding concoction of those.
+    /// `SIGILS_KMIX=milk,pumpkin,corn` (with `SIGILS_KITCHEN`) makes burner 1 the fallback dish of those (a confounding concoction unless most are fruit, veggies or mushrooms).
     kmix = "SIGILS_KMIX",
     /// `SIGILS_KMOMENT=ms` holds the Kitchen's dinner (or cooking) moment that many ms in.
     kmoment = "SIGILS_KMOMENT",
