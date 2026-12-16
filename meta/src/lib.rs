@@ -337,7 +337,9 @@ impl Save {
         let fresh = std::mem::take(&mut self.body_charms.fresh);
         self.shelf.absorb(&self.body_charms, &fresh);
         let b = &self.body_charms;
-        let owned = self.shelf.shown().map(|i| i.charm()).filter(|c| b.garland.iter().chain(&b.journeys.learned).all(|g| g.name != c.name)).collect();
+        // before Charms wakes, her items stay off the break list (#1131's one new thing); an old save counts as woken
+        let on = wake::woken(self, wake::Wake::Charms);
+        let owned = self.shelf.shown().map(|i| i.charm()).filter(|c| on && b.garland.iter().chain(&b.journeys.learned).all(|g| g.name != c.name)).collect();
         self.body_charms.owned = owned; // a learned habit stays off the break list
     }
     /// Renames shelf item `id`, and the charm it is on the garland, the break list and today's taps, so the next tap

@@ -17,6 +17,10 @@ const FALL: f32 = 0.22;
 const COLS: usize = 5; // five across keeps a full shelf (CAP 16) to four rows, under the dial
 const TILE_R: f32 = 29.0;
 const ROW: f32 = 98.0;
+/// The tile pitch in mock px: a tile's hit box and label are never wider, so neighbours never overlap.
+const PITCH: f32 = 374.0 / COLS as f32;
+/// The most grid rows the panel shows; more scroll, a row at a time ("more"), so it never climbs over Bumbleina.
+const ROWS: usize = 4;
 const HEAD: f32 = 78.0;
 const FOOT: f32 = 78.0;
 /// The ghost hand's whole show, in seconds, and the step ids that mark it and the captions seen.
@@ -51,9 +55,13 @@ struct Sheet {
     tut: Option<f32>,
     captions: bool,
     dirty: bool,
+    /// The first grid row showing, when the shelf is taller than `ROWS`.
+    scroll: usize,
+    /// Hidden items that were on the break list this open: their tiles stay until it closes, so a mis-tap can be undone.
+    kept: Vec<u32>,
 }
 
-static SHEET: Local<Sheet> = Local::new(Sheet { at: None, shut: None, edit: false, card: None, shake: None, sparks: Vec::new(), tut: None, captions: false, dirty: false });
+static SHEET: Local<Sheet> = Local::new(Sheet { at: None, shut: None, edit: false, card: None, shake: None, sparks: Vec::new(), tut: None, captions: false, dirty: false, scroll: 0, kept: vec![] });
 
 /// Whether the sheet is up (FocusSetup answers nothing under it).
 pub fn is_open() -> bool {
@@ -67,6 +75,7 @@ pub fn take_dirty() -> bool {
 
 /// Raises the sheet. The first time, the ghost hand shows both gestures; the captions stay on for the first three opens.
 pub fn open(save: &mut Save) {
+    control::swallow_press();
     save.sync_shelf();
     let opens = OPENS.iter().filter(|o| save.hints.iter().any(|h| h == *o)).count();
     if let Some(o) = OPENS.get(opens) {
@@ -74,7 +83,27 @@ pub fn open(save: &mut Save) {
     }
     let now = get_time() as f32;
     let show = tutorial::due(save, TUT) && ["tidy", "stretch"].iter().all(|n| save.shelf.by_name(n).is_some_and(|i| !i.hidden));
-    SHEET.set(Sheet { at: Some(now), shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: show.then_some(now + RISE + 0.3), captions: opens < OPENS.len(), dirty: false });
+    SHEET.set(Sheet { at: Some(now), shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: show.then_some(now + RISE + 0.3), captions: opens < OPENS.len(), dirty: false, scroll: 0, kept: vec![] });
+}
+
+/// Android's back: the edit card first, then the sheet. False when the sheet isn't up, so back goes on to the screen.
+pub fn back(save: &mut Save) -> bool {
+    if !is_open() {
+        return false;
+    }
+    if SHEET.with_borrow(|s| s.card.is_some()) {
+        SHEET.with_borrow_mut(|s| s.card = None);
+        stop_typing();
+    } else {
+        close(save);
+    }
+    true
+}
+
+/// Puts the sheet away at once: FocusSetup was left (a face-down Begin) with it up.
+pub fn reset() {
+    SHEET.with_borrow_mut(|s| (s.at, s.shut, s.card) = (None, None, None));
+    stop_typing();
 }
 
 fn close(save: &mut Save) {
@@ -86,19 +115,22 @@ fn close(save: &mut Save) {
     stop_typing();
 }
 
+/// Whether the Android keyboard is up (kept on every platform, so tests can see it).
+static KEYBOARD: Local<bool> = Local::new(false);
+
 fn type_name(on: bool) {
+    KEYBOARD.set(on);
     SHEET.with_borrow_mut(|s| s.card.iter_mut().for_each(|c| c.typing = on));
     #[cfg(target_os = "android")]
     macroquad::miniquad::window::show_keyboard(on);
 }
 
+/// Hides the keyboard. Every exit clears the card first, so this can't ask the card whether it was typing.
 fn stop_typing() {
-    if SHEET.with_borrow(|s| s.card.as_ref().is_some_and(|c| c.typing)) {
-        type_name(false);
-    }
+    type_name(false);
 }
 
-/// One tile: just focus, an item (shown, or hidden and shown dim while editing), or the "add" slot.
+/// One tile: just focus, an item (`true`: hidden, drawn dim, while editing or while it is still on the break list), or the "add" slot.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Tile {
     Plain,
@@ -106,14 +138,14 @@ enum Tile {
     Add,
 }
 
-fn tiles(save: &Save, edit: bool) -> Vec<Tile> {
+fn tiles(save: &Save, edit: bool, kept: &[u32]) -> Vec<Tile> {
     let mut v = vec![Tile::Plain];
     // a learned charm is a habit now, off the break list: only editing shows it
     let learned = |n: &str| save.body_charms.journeys.learned.iter().any(|c| c.name == n);
     v.extend(save.shelf.shown().filter(|i| edit || !learned(&i.name)).map(|i| Tile::Item(i.id, false)));
     // a hidden item still on the break list keeps its tile, or nothing could take it off
     let picked: Vec<String> = save.body_charms.picked().into_iter().map(|c| c.name).collect();
-    v.extend(save.shelf.items.iter().filter(|i| i.hidden && (edit || picked.contains(&i.name))).map(|i| Tile::Item(i.id, edit)));
+    v.extend(save.shelf.items.iter().filter(|i| i.hidden && (edit || picked.contains(&i.name) || kept.contains(&i.id))).map(|i| Tile::Item(i.id, true)));
     if save.shelf.shown().count() < CAP {
         v.push(Tile::Add);
     }
@@ -122,13 +154,23 @@ fn tiles(save: &Save, edit: bool) -> Vec<Tile> {
 
 /// The sheet's height in mock px for `n` tiles.
 fn height(n: usize) -> f32 {
-    HEAD + n.div_ceil(COLS) as f32 * ROW + FOOT
+    HEAD + n.div_ceil(COLS).min(ROWS) as f32 * ROW + FOOT
 }
 
-/// Tile `i`'s centre in mock px, for a sheet of `n` tiles.
-fn centre(i: usize, n: usize) -> Vec2 {
+/// How far the grid can scroll, in rows, for `n` tiles.
+fn max_scroll(n: usize) -> usize {
+    n.div_ceil(COLS).saturating_sub(ROWS)
+}
+
+/// Whether tile `i` is in the rows showing from row `scroll`.
+fn showing(i: usize, scroll: usize) -> bool {
+    (scroll..scroll + ROWS).contains(&(i / COLS))
+}
+
+/// Tile `i`'s centre in mock px, for a sheet of `n` tiles scrolled to row `scroll`.
+fn centre(i: usize, n: usize, scroll: usize) -> Vec2 {
     let top = 844.0 - height(n);
-    vec2(8.0 + 374.0 * ((i % COLS) as f32 + 0.5) / COLS as f32, top + HEAD + (i / COLS) as f32 * ROW + TILE_R)
+    vec2(8.0 + 374.0 * ((i % COLS) as f32 + 0.5) / COLS as f32, top + HEAD + (i / COLS) as f32 * ROW - scroll as f32 * ROW + TILE_R)
 }
 
 /// The arc of a ring from the top, `frac` of the way round clockwise.
@@ -157,9 +199,10 @@ fn tile(jw: &Jewels, c: Vec2, m: f32, now: f32, l: &Look) {
         jw.glow(c, r * 1.9, fade(STAR_GOLD, 0.25 + 0.2 * l.fill + 0.05 * (now * 3.0).sin()));
     }
     screens::locket(jw, c, r, m, a, glow, false);
-    if let Some(g) = l.glyph {
-        let col = if l.focus { STAR_GOLD } else { fade(SILVER, 0.95 * a) };
-        icon::body(g, &l.name.chars().take(1).collect::<String>(), c, r * 1.15, col, l.focus || l.charm);
+    let col = if l.focus { STAR_GOLD } else { fade(SILVER, 0.95 * a) };
+    match l.glyph {
+        Some(g) => icon::body(g, &l.name.chars().take(1).collect::<String>(), c, r * 1.15, col, l.focus || l.charm),
+        None => icon::draw(Icon::Focus, c, r * 1.1, col), // "just focus"
     }
     if l.focus {
         outline(&circle_pts(c, r + 4.0 * m, 56), 2.6 * m, STAR_GOLD);
@@ -169,16 +212,14 @@ fn tile(jw: &Jewels, c: Vec2, m: f32, now: f32, l: &Look) {
     }
     if l.charm {
         let b = c + vec2(r * 0.72, -r * 0.72);
-        draw_circle(b.x, b.y, 9.5 * m, STAR_BLUE);
-        draw_circle_lines(b.x, b.y, 9.5 * m, 1.5 * m, WHITE);
-        icon::draw(Icon::Tick, b, 12.0 * m, OUTLINE);
+        icon::badge(b, 9.5 * m, STAR_BLUE, (WHITE, 1.5 * m), |b| icon::draw(Icon::Tick, b, 12.0 * m, OUTLINE));
     }
     let base = c + vec2(0.0, r + 17.0 * m);
     let pen = Style::Label.px(12.5 * m).tint(fade(SILVER, a));
-    text(pen.fit(l.name, 84.0 * m), l.name, base, 0.5);
+    text(pen.fit(l.name, PITCH * 0.94 * m), l.name, base, 0.5);
     let sub = if l.focus && l.glyph.is_some() { Some(("our focus", STAR_GOLD)) } else { l.caption.map(|c| (c, LABEL)) };
     if let Some((s, col)) = sub {
-        text(Style::Small.px(10.0 * m).tint(col).fit(s, 88.0 * m), s, base + vec2(0.0, 13.0 * m), 0.5);
+        text(Style::Small.px(10.0 * m).tint(col).fit(s, PITCH * 0.97 * m), s, base + vec2(0.0, 13.0 * m), 0.5);
     }
 }
 
@@ -210,10 +251,19 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
         None => ((now - at) / RISE).clamp(0.0, 1.0),
     };
     if shut.is_some() && u <= 0.0 {
-        return SHEET.set(Sheet { at: None, shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: None, captions: false, dirty: SHEET.with_borrow(|s| s.dirty) });
+        return SHEET.set(Sheet { at: None, shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: None, captions: false, dirty: SHEET.with_borrow(|s| s.dirty), scroll: 0, kept: vec![] });
     }
     let e = motion::out(u);
-    let all = tiles(save, edit);
+    let picked_hidden: Vec<u32> = tiles(save, false, &[]).into_iter().filter_map(|t| if let Tile::Item(id, true) = t { Some(id) } else { None }).collect();
+    SHEET.with_borrow_mut(|s| {
+        for id in picked_hidden {
+            if !s.kept.contains(&id) {
+                s.kept.push(id);
+            }
+        }
+    });
+    let all = tiles(save, edit, &SHEET.with_borrow(|s| s.kept.clone()));
+    let scroll = SHEET.with_borrow_mut(|s| { s.scroll = s.scroll.min(max_scroll(all.len())); s.scroll });
     let h = height(all.len());
     let slide = (1.0 - e) * (h + 24.0) * m;
     let panel = k.r(8.0, 844.0 - h, 374.0, h + 40.0);
@@ -237,6 +287,7 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
     }
     let skip = (tut.is_some() || waiting) && now - at > 0.05 && control::any_tap(); // not the press that opened it
     if skip {
+        control::swallow_press();
         SHEET.with_borrow_mut(|s| s.tut = None);
         tutorial::seen(save, TUT);
         SHEET.with_borrow_mut(|s| s.dirty = true);
@@ -250,7 +301,10 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
     let once = !picks.iter().any(|p| p == "stretch");
     let mut act: Option<(usize, HoldTap)> = None;
     for (i, t) in all.iter().enumerate() {
-        let base = centre(i, all.len());
+        if !showing(i, scroll) {
+            continue;
+        }
+        let base = centre(i, all.len(), scroll);
         let mut c = k.p(base.x, base.y) + vec2(0.0, slide);
         if edit && !matches!(t, Tile::Plain | Tile::Add) {
             c += vec2((now * 14.0 + i as f32 * 1.7).sin() * 1.7 * m, (now * 11.0 + i as f32).cos() * 1.0 * m);
@@ -260,7 +314,7 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
                 c.x += (now * 70.0).sin() * 5.0 * m * (1.0 - (now - t0) / 0.5);
             }
         }
-        let hit = Rect::new(c.x - 46.0 * m, c.y - 36.0 * m, 92.0 * m, 96.0 * m);
+        let hit = Rect::new(c.x - PITCH / 2.0 * m, c.y - 36.0 * m, PITCH * m, 96.0 * m);
         let res = if live { control::hold_or_tap(hit) } else { HoldTap::default() };
         // what the ghost hand is doing on this tile, if anything
         let ghost = |name: &str| matches!(t, Tile::Item(id, _) if save.shelf.item(*id).is_some_and(|i| i.name == name));
@@ -271,16 +325,19 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
                 (name, glyph) = ("just focus", None);
                 focus = task.is_none() && !edit && tut.is_none_or(|gt| gt < 1.6);
             }
-            Tile::Item(id, _) => {
+            Tile::Item(id, hid) => {
+                if *hid && !edit {
+                    (fill, caption) = (0.0, Some("hidden")); // it can't be the focus: no ring, only the tick to undo
+                }
                 let it = save.shelf.item(*id);
                 name = it.map_or("", |i| i.name.as_str());
                 glyph = it.map(|i| i.glyph);
                 focus = task == Some(*id);
-                charm = picks.iter().any(|p| p == name);
+                charm = !focus && picks.iter().any(|p| p == name); // the focus is no charm in the break row (#1356)
             }
             Tile::Add => (name, glyph) = ("add", None),
         }
-        if captions || tut.is_some() {
+        if (captions || tut.is_some()) && task.is_none() && !edit { // a made task or the edit card has outgrown the hints
             if name == "tidy" {
                 caption = Some(FOCUS_CAP);
             } else if name == "stretch" {
@@ -308,9 +365,7 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
             tile(jw, c, m, now, &Look { glyph, name, focus, charm, dim, fill, caption: caption.filter(|_| !focus) });
             if edit && matches!(t, Tile::Item(..)) {
                 let b = c + vec2(-TILE_R * 0.72, -TILE_R * 0.72) * m;
-                draw_circle(b.x, b.y, 9.0 * m, PILL_DARK);
-                draw_circle_lines(b.x, b.y, 9.0 * m, 1.3 * m, LAMP);
-                icon::body(Glyph::Pencil, "", b, 12.0 * m, LAMP, false);
+                icon::badge(b, 9.0 * m, PILL_DARK, (LAMP, 1.3 * m), |b| icon::body(Glyph::Pencil, "", b, 12.0 * m, LAMP, false));
             }
         }
         if res.held || res.tapped {
@@ -320,7 +375,7 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
 
     // the ghost hand: holds tidy, lifts, taps stretch
     if let Some(gt) = tut {
-        let spot = |n: &str| all.iter().position(|t| matches!(t, Tile::Item(id, _) if save.shelf.item(*id).is_some_and(|i| i.name == n))).map(|i| { let b = centre(i, all.len()); k.p(b.x, b.y) + vec2(0.0, slide) });
+        let spot = |n: &str| all.iter().position(|t| matches!(t, Tile::Item(id, _) if save.shelf.item(*id).is_some_and(|i| i.name == n))).filter(|&i| showing(i, scroll)).map(|i| { let b = centre(i, all.len(), scroll); k.p(b.x, b.y) + vec2(0.0, slide) });
         if let (Some(tidy), Some(water)) = (spot("tidy"), spot("stretch")) {
             let away = vec2(56.0, 70.0) * m;
             let tip = if gt < 0.7 {
@@ -348,8 +403,17 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
     } else if !live {
         pencil.draw(jw, &|c| icon::body(Glyph::Pencil, "", c, 22.0 * m, WHITE, edit));
     }
+    // taller than the panel: "more" brings up the next row, and at the end goes back to the top
+    if live && max_scroll(all.len()) > 0 {
+        let more = k.r(16.0, 844.0 - h + 20.0, 74.0, 30.0);
+        Pill::secondary(more, if scroll >= max_scroll(all.len()) { "top" } else { "more" }).scale(0.8).paint();
+        if control::tap(more, None).tapped {
+            SHEET.with_borrow_mut(|s| s.scroll = if scroll >= max_scroll(all.len()) { 0 } else { scroll + 1 });
+        }
+    }
     if let Some((i, res)) = act {
-        press(jw, save, pick, all[i], k.p(centre(i, all.len()).x, centre(i, all.len()).y), res, edit);
+        let b = centre(i, all.len(), scroll);
+        press(jw, save, pick, all[i], k.p(b.x, b.y), res, edit);
     }
 
     SHEET.with_borrow_mut(|s| burst(&mut s.sparks, m, now));
@@ -357,7 +421,7 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
     // done: the plate that closes it
     let done = Plate::new(k.r(95.0, 844.0 - 62.0, 200.0, 50.0), "done", Gem::LOCKED).draw(jw);
     let done = done.tapped && live;
-    if shut.is_none() && (done || (live && (control::scrim(Rect::new(0.0, 0.0, w, panel.y)) || control::pulled_down(panel, 60.0)))) {
+    if shut.is_none() && (done || (live && (outside_tap(&k, 844.0 - h, false, Rect::default()) || control::pulled_down(panel, 60.0)))) {
         close(save);
     }
     if SHEET.with_borrow(|s| s.card.is_some()) {
@@ -382,13 +446,15 @@ fn press(_jw: &Jewels, save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, 
         Tile::Item(id, _) if edit && res.tapped => open_card(Some(id), save),
         Tile::Item(id, _) if res.held && !edit => {
             if save.shelf.set_task(Some(id)) {
+                let name = save.shelf.item(id).map(|i| i.name.clone()).unwrap_or_default();
+                save.body_charms.make_task(&name); // the task is no charm in the break row (#1356)
                 pick.glide = save.shelf.minutes(id).filter(|&n| n != pick.minutes);
                 SHEET.with_borrow_mut(|s| s.sparks.push((c, now)));
                 crate::platform::buzz(save.sounds[2], crate::platform::Buzz::LongPress);
                 dirty = true;
             }
         }
-        Tile::Item(id, _) if res.tapped && !edit => {
+        Tile::Item(id, _) if res.tapped && !edit && save.shelf.task != Some(id) => {
             let name = save.shelf.item(id).map(|i| i.name.clone()).unwrap_or_default();
             let on = save.body_charms.picked().iter().any(|p| p.name == name);
             if on {
@@ -469,7 +535,7 @@ fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
             screens::locket(jw, c, 21.0 * m, m, 1.0, on.then_some(LIGHT[gem]), false);
             icon::body(body_charm::ALL[i], "", c, 26.0 * m, if on { STAR_GOLD } else { SILVER }, on);
         }
-    });
+    }, body_charm::ALL.iter().position(|g| *g == d.glyph).unwrap_or(0)); // opens on the page holding the current pick
     if let Some((i, _, _)) = used {
         d.glyph = body_charm::ALL[i];
     }
@@ -505,7 +571,7 @@ fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
         }
     }
     let keep = Plate::new(k.r(36.0, 606.0, 318.0, 50.0), "keep it", Gem::LOCKED).draw(jw);
-    let outside = control::scrim(Rect::new(0.0, 0.0, w, r.y));
+    let outside = outside_tap(k, 150.0, false, Rect::default());
     if keep.tapped {
         let name = d.name.trim().to_string();
         let ok = match d.id {
@@ -536,34 +602,40 @@ mod tests {
     #[test]
     fn the_sheet_fits_a_full_shelf_under_the_dial() {
         let _serial = crate::ui::local::serial();
-        let n = CAP + 2; // a full shelf, just focus, and (never both at the cap) add
-        assert!(844.0 - height(n) > 260.0, "four rows leave Bumbleina showing");
-        for i in 0..n {
-            let c = centre(i, n);
-            assert!(c.x > 8.0 + TILE_R && c.x < 382.0 - TILE_R);
-            assert!(c.y + TILE_R + 30.0 < 844.0 - FOOT + 12.0, "tile {i}'s label clears the done plate");
+        // a full shelf, just focus and every hidden pick: more than four rows, which scroll
+        for n in [CAP + 2, CAP + 1 + PICKS, CAP + 1 + PICKS + 10] {
+            assert!(844.0 - height(n) > 260.0, "{n} tiles: four rows at most leave Bumbleina showing");
+            for scroll in 0..=max_scroll(n) {
+                for i in (0..n).filter(|&i| showing(i, scroll)) {
+                    let c = centre(i, n, scroll);
+                    assert!(c.x > 8.0 + TILE_R && c.x < 382.0 - TILE_R);
+                    assert!(c.y - TILE_R > 844.0 - height(n) + HEAD - 1.0, "tile {i} is under the heading");
+                    assert!(c.y + TILE_R + 30.0 < 844.0 - FOOT + 12.0, "tile {i}'s label clears the done plate");
+                }
+            }
         }
+        assert_eq!(max_scroll(CAP + 1 + PICKS), 1);
     }
 
     #[test]
     fn tiles_are_just_focus_the_shown_items_and_add_until_the_shelf_is_full() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
-        let t = tiles(&save, false);
+        let t = tiles(&save, false, &[]);
         let shown = save.shelf.shown().count();
         assert_eq!((t.len(), t[0], *t.last().unwrap()), (shown + 2, Tile::Plain, Tile::Add));
         let id = save.shelf.by_name("work").unwrap().id;
         save.shelf.set_hidden(id, true);
-        assert_eq!(tiles(&save, false).len(), shown + 1);
+        assert_eq!(tiles(&save, false, &[]).len(), shown + 1);
         let hidden = save.shelf.items.iter().filter(|i| i.hidden).count();
-        assert_eq!(tiles(&save, true).len(), shown + 1 + hidden, "editing shows the hidden ones too");
+        assert_eq!(tiles(&save, true, &[]).len(), shown + 1 + hidden, "editing shows the hidden ones too");
         for n in 0.. {
             if save.shelf.shown().count() == CAP {
                 break;
             }
             assert!(save.shelf.add(&format!("new {n}"), Glyph::Star, 0, false));
         }
-        assert!(!tiles(&save, false).contains(&Tile::Add), "a full shelf: no add");
+        assert!(!tiles(&save, false, &[]).contains(&Tile::Add), "a full shelf: no add");
     }
 
     #[test]
@@ -575,10 +647,27 @@ mod tests {
         let id = save.shelf.by_name(&name).unwrap().id;
         save.shelf.set_hidden(id, false);
         save.shelf.set_hidden(id, true);
-        assert!(tiles(&save, false).contains(&Tile::Item(id, false)), "{name} is picked, so it can still be un-ticked");
+        assert!(tiles(&save, false, &[]).contains(&Tile::Item(id, true)), "{name} is picked, so it can still be un-ticked");
         let other = save.shelf.by_name("read").unwrap().id;
         save.shelf.set_hidden(other, true);
-        assert!(!tiles(&save, false).iter().any(|t| matches!(t, Tile::Item(i, _) if *i == other)), "an unpicked hidden one stays off");
+        assert!(!tiles(&save, false, &[]).iter().any(|t| matches!(t, Tile::Item(i, _) if *i == other)), "an unpicked hidden one stays off");
+        assert!(tiles(&save, false, &[other]).iter().any(|t| matches!(t, Tile::Item(i, _) if *i == other)), "unless it was picked a moment ago");
+    }
+
+    #[test]
+    fn every_way_out_of_the_edit_card_drops_the_keyboard() {
+        let _serial = crate::ui::local::serial();
+        std::env::set_var("SIGILS_STEP", "0.016"); // a fixed clock, so no GL context is needed
+        let mut save = Save::new();
+        open_card(None, &save);
+        type_name(true);
+        assert!(KEYBOARD.get() && SHEET.with_borrow(|s| s.card.as_ref().is_some_and(|c| c.typing)));
+        SHEET.with_borrow_mut(|s| s.card = None); // what hide, delete, keep and the dim outside all do first
+        stop_typing();
+        assert!(!KEYBOARD.get());
+        type_name(true);
+        close(&mut save);
+        assert!(!KEYBOARD.get(), "and so does closing the sheet");
     }
 
     #[test]
@@ -591,8 +680,8 @@ mod tests {
         save.sync_shelf();
         let name = "water";
         let id = save.shelf.by_name(name).filter(|i| !i.hidden).unwrap().id;
-        assert!(!tiles(&save, false).contains(&Tile::Item(id, false)), "{name} is a habit: no tile outside edit");
-        assert!(tiles(&save, true).contains(&Tile::Item(id, false)), "editing still shows it");
+        assert!(!tiles(&save, false, &[]).contains(&Tile::Item(id, false)), "{name} is a habit: no tile outside edit");
+        assert!(tiles(&save, true, &[]).contains(&Tile::Item(id, false)), "editing still shows it");
         while save.body_charms.picked().len() > 1 {
             let n = save.body_charms.picked()[0].name.clone();
             save.body_charms.drop_pick(&n);

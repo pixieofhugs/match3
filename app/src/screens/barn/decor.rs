@@ -86,7 +86,7 @@ pub(super) fn tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: R
                 text(Style::Caption.px(13.0 * m).tint(if afford { CREAM } else { LABEL }), &DECOR_PRICE.to_string(), c + vec2(4.0 * m, 53.0 * m), 0.5);
             }
         }
-    });
+    }, 0);
     let Some((i, from, _)) = used else { return };
     let d = Decor::ALL[i];
     match Barn::buy_decor(save, a, d) {

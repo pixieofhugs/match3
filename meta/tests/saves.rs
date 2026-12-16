@@ -198,7 +198,9 @@ fn no_practice_nudged_era_save_has_had_no_nudges() {
 fn no_body_charms_era_save_starts_with_the_four_defaults() {
     let s = load("v1_no_body_charms");
     assert_eq!(s.bank.moves, 77);
-    assert_eq!(s.body_charms.garland, coven_meta::body_charm::defaults(), "from before #301: water, stretch, breathe, walk");
+    let mut b = s.body_charms.clone();
+    b.owned.clear(); // the shelf's items, filled on load
+    assert_eq!(b, Default::default(), "from before #301: the four defaults and nothing else");
     let names: Vec<_> = load("v1_current").body_charms.garland.into_iter().map(|c| c.name).collect();
     assert_eq!(names, ["water", "take my meds"], "her own garland is kept");
 }
@@ -363,6 +365,9 @@ fn a_1309_save_with_water_on_the_garland_keeps_it_shown_and_every_tick() {
         r#"{ "name": "water", "glyph": "Drop", "gem": 4 }, "#,
         r#"{ "name": "water", "glyph": "Drop", "gem": 4 }, { "name": "stretch", "glyph": "Stretch", "gem": 2 }, "#,
     );
+    // the shelf's task sits on kitchen's id (13) and the running focus's on Dance's (11): both ids move, and both must follow
+    let json = json.replace(r#""task": 5,"#, r#""task": 13,"#).replace(r#""focus": { "start""#, r#""focus": { "task": 11, "start""#);
+    let json = json.replace(r#""name": "kitchen", "glyph": "Kettle", "gem": 1, "moving": false, "hidden": true"#, r#""name": "kitchen", "glyph": "Kettle", "gem": 1, "moving": false, "hidden": false"#);
     let json = json.replace(r#"{ "item": 1, "min": 1, "day": 20600 }]"#, r#"{ "item": 1, "min": 1, "day": 20600 }, { "item": 11, "min": 1, "day": 20600 }, { "item": 3, "min": 1, "day": 20600 }, { "item": 2, "min": 1, "day": 20600 }]"#);
     let mut s = Save::from_json(&json).unwrap();
     assert_eq!(s.body_charms.garland.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["water", "stretch", "Dance"]);
@@ -374,7 +379,10 @@ fn a_1309_save_with_water_on_the_garland_keeps_it_shown_and_every_tick() {
     assert!(had.iter().all(|n| sh.by_name(n).is_some()), "nothing she had is lost");
     let ticks: Vec<Option<&str>> = sh.history.iter().map(|e| e.item.map(|id| sh.item(id).unwrap().name.as_str())).collect();
     assert_eq!(ticks, [Some("tidy"), None, Some("water"), Some("Dance"), Some("breathe"), Some("stretch")], "every tick still names its item");
-    assert_eq!(sh.shown().count(), 12);
+    assert_eq!(sh.shown().count(), 13, "twelve and the kitchen the task sits on");
+    assert_eq!(sh.task().map(|i| i.name.as_str()), Some("kitchen"), "the shelf's task follows its item's move");
+    let run = s.focus.as_ref().unwrap().task.and_then(|t| sh.item(t)).map(|i| i.name.as_str());
+    assert_eq!(run, Some("Dance"), "so does the running session's");
     assert!(s.shelf.add("plants", coven_meta::body_charm::Glyph::Sprout, 3, false), "room to add");
 }
 

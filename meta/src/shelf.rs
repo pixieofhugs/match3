@@ -112,6 +112,10 @@ impl Shelf {
             }
             self.items.push(new);
         }
+        // `hidden` above skips set_hidden's rule: a task that is now hidden is no task
+        if self.task.and_then(|t| self.item(t)).is_some_and(|i| i.hidden) {
+            self.task = None;
+        }
         moved
     }
 
@@ -320,6 +324,33 @@ mod tests {
         s.absorb(&b, &[]);
         assert_eq!(s.items.len(), 19, "no repeats: 11 starters, water, breathe, dishes, tea, 4 break-list extras");
         assert!(s.by_name("tea").unwrap().hidden && !s.by_name("dishes").unwrap().hidden);
+    }
+
+    #[test]
+    fn making_a_pick_the_task_frees_its_slot_and_keeps_one_charm() {
+        let mut s = crate::Save::new();
+        let names = |s: &crate::Save| s.body_charms.picked().into_iter().map(|c| c.name).collect::<Vec<_>>();
+        assert_eq!(names(&s).len(), 4);
+        s.body_charms.make_task("walk");
+        assert_eq!(names(&s).len(), 3);
+        assert!(s.body_charms.add_pick("say hi"), "the task no longer counts against the four");
+        for n in names(&s).into_iter().skip(1) {
+            s.body_charms.drop_pick(&n);
+        }
+        let only = names(&s)[0].clone();
+        s.body_charms.make_task(&only);
+        assert!(names(&s).len() == 1 && names(&s)[0] != only, "the only pick makes room for another");
+    }
+
+    #[test]
+    fn a_task_the_migration_hides_is_cleared() {
+        let mut s = Shelf::default();
+        let breathe = s.by_name("stretch").unwrap().id;
+        s.items.iter_mut().find(|i| i.id == breathe).unwrap().id = 3;
+        s.items.iter_mut().find(|i| i.id == 3).unwrap().name = "breathe".into();
+        s.task = Some(3);
+        s.migrate(&[]);
+        assert!(s.item(3).unwrap().hidden && s.task.is_none());
     }
 
     #[test]

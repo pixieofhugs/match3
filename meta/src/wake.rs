@@ -88,6 +88,9 @@ pub fn take(save: &mut Save, moment: Moment, day: u64) -> Option<Wake> {
     if w == Wake::Moon {
         save.moon_day = Some(day);
     }
+    if w == Wake::Charms {
+        save.sync_shelf(); // her items join the break list now
+    }
     Some(w)
 }
 
@@ -186,6 +189,18 @@ mod tests {
         assert_eq!(take(&mut s, Moment::FocusDone, 5), None, "Charms waits for Main");
         assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Charms));
         assert_eq!(Wake::Charms.line(), Some(copy::wake::CHARMS));
+    }
+
+    #[test]
+    fn her_items_join_the_break_list_only_once_charms_wakes() {
+        let mut s = Save::fresh();
+        s.sync_shelf();
+        assert!(s.body_charms.owned.is_empty(), "the ladder's early saves keep the old tray");
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::Ward];
+        s.rewards.sessions = 3;
+        assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Charms));
+        assert!(!s.body_charms.owned.is_empty());
+        assert!(!Save::new().body_charms.owned.is_empty(), "an old save counts as woken");
     }
 
     #[test]

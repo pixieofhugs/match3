@@ -349,6 +349,17 @@ impl BodyCharms {
         ok
     }
 
+    /// `name` became the focus task, which is no charm in the break row: off the list, and if it was the only pick another
+    /// charm takes its place, so a session keeps one.
+    pub fn make_task(&mut self, name: &str) {
+        if self.picked().len() == 1 && self.picked()[0].name == name {
+            if let Some(c) = self.tray().into_iter().find(|c| c.name != name) {
+                self.add_pick(&c.name);
+            }
+        }
+        self.drop_pick(name);
+    }
+
     /// Takes `name` off the break list; the last one stays, so a session always has a list.
     pub fn drop_pick(&mut self, name: &str) -> bool {
         let now: Vec<String> = self.picked().into_iter().map(|c| c.name).collect();
