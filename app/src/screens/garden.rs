@@ -333,10 +333,11 @@ const ROW_LIFT: f32 = 70.0;
 /// A plot's tap and sweep box around its foot, in mock px: the plant standing on it.
 const PLOT: [f32; 4] = [-40.0, -110.0, 80.0, 124.0];
 
-/// The soil's ellipse for `rows` rows round a front row at `foot`, as (middle, half-width, half-height): what the hero draws.
+/// The soil's ellipse for `rows` rows round a front row at `foot`, dark lip and all, as (middle, half-width, half-height):
+/// the hero's SOIL_DEEP, inside the grass and below the fence (#1367).
 fn soil(foot: Vec2, rows: usize, m: f32) -> (Vec2, f32, f32) {
     let back = ROW_LIFT * m * (rows - 1) as f32;
-    (foot - vec2(0.0, back / 2.0), 118.0 * m, 13.0 * m + back * 0.75)
+    (foot - vec2(0.0, back / 2.0), 114.0 * m, 17.0 * m + back / 2.0)
 }
 
 /// A plot's soil mound (`soil_mound`) is `MOUND` mock px from its middle to its side at full size.
@@ -845,9 +846,9 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, art: [&Plants; 3
     draw_ellipse(bed.x, bed.y + 9.0 * m, 136.0 * m, 30.0 * m + ry, 0.0, OUTLINE);
     draw_ellipse(bed.x, bed.y + 8.0 * m, 134.0 * m, 28.0 * m + ry, 0.0, GRASS_DEEP);
     draw_ellipse(bed.x, bed.y + 3.0 * m, 132.0 * m, 25.0 * m + ry, 0.0, GRASS);
-    draw_ellipse(bed.x, bed.y, 114.0 * m, 17.0 * m + ry, 0.0, SOIL_DEEP);
     let (_, hw, hh) = soil(foot, rows, m);
-    draw_ellipse(bed.x, bed.y - 2.0 * m, hw, hh, 0.0, SOIL);
+    draw_ellipse(bed.x, bed.y, hw, hh, 0.0, SOIL_DEEP);
+    draw_ellipse(bed.x, bed.y - 2.0 * m, 108.0 * m, 13.0 * m + ry, 0.0, SOIL);
     for i in 0..16 {
         let ang = i as f32 / 16.0 * TAU;
         let p = bed + vec2(ang.cos() * 124.0, 4.0 + ang.sin() * 22.0 + ry / m * ang.sin().max(0.0)) * m;
@@ -1653,6 +1654,8 @@ mod tests {
             let mids: Vec<f32> = mids.iter().map(|r| r.1 / r.2 as f32).collect();
             assert!((mids.iter().sum::<f32>() / mids.len() as f32 - 200.0).abs() < 0.01, "{n}: {mids:?}");
         }
+        let four = bed_plots(4, vec2(200.0, 400.0), 1.0);
+        assert_eq!(four.iter().map(|s| s.0.x).collect::<Vec<_>>(), [140.0, 220.0, 180.0, 260.0]);
     }
 
     #[test]
@@ -1736,7 +1739,8 @@ mod tests {
     #[test]
     fn every_plot_owns_its_pot_and_plant_in_every_bed() {
         let _serial = crate::ui::local::serial();
-        for n in 1..=7 {
+        // a third row (7+) no longer fits the drawn soil without crowding; no level unlocks it
+        for n in 1..=coven_meta::xp::pots(u32::MAX).max(6) {
             let spots = bed_plots(n, vec2(200.0, 400.0), 1.0);
             for (i, &(c, sc)) in spots.iter().enumerate() {
                 // a back plant stands over the head of a front one it overlaps (#1275)
