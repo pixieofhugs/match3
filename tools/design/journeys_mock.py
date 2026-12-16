@@ -31,7 +31,7 @@ DEFS = f"""<defs><style>{font_face(TITLE, "MysteryQuest-Regular.ttf")}{font_face
 <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120d33"/><stop offset=".55" stop-color="#2a1c63"/><stop offset="1" stop-color="#1d1548"/></linearGradient>
 <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a4596"/><stop offset="1" stop-color="#2f2268"/></linearGradient>
 <linearGradient id="goldplate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a5a3a"/><stop offset="1" stop-color="#3b2a4a"/></linearGradient>
-<linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#f3e4c4"/></linearGradient>
+<linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9d0f2"/><stop offset="1" stop-color="#b3a6dc"/></linearGradient>
 <radialGradient id="halo"><stop offset="0" stop-color="{GOLD}" stop-opacity=".55"/><stop offset="1" stop-color="{GOLD}" stop-opacity="0"/></radialGradient>
 <radialGradient id="rosehalo"><stop offset="0" stop-color="{ROSE}" stop-opacity=".5"/><stop offset="1" stop-color="{ROSE}" stop-opacity="0"/></radialGradient>
 <radialGradient id="mana"><stop offset="0" stop-color="#8f7ae0" stop-opacity=".45"/><stop offset="1" stop-color="#8f7ae0" stop-opacity="0"/></radialGradient>
@@ -107,11 +107,18 @@ def _heart(u):
 
 
 def _crescent(u):
-    if u < .62:  # the outer edge, tip to tip round the left
-        a = math.radians(-62 - u / .62 * 236)
-        return .5 + .5 * math.cos(a), .5 - .5 * math.sin(a)
-    a = math.radians(122 + (u - .62) / .38 * 116)  # the inner edge back up
-    return .74 + .38 * math.cos(a) * .9, .5 - .43 * math.sin(a)
+    """a true crescent: the outer circle's left edge, then the bite (a second circle) back up"""
+    d, r2 = .22, .42  # the bite's centre offset and radius; the outer circle is r .5 at (.5, .5)
+    ix = (d * d + .25 - r2 * r2) / (2 * d)
+    a1, a2 = math.atan2(math.sqrt(.25 - ix * ix), ix), math.atan2(math.sqrt(.25 - ix * ix), ix - d)
+    if u < .6:
+        a = a1 + u / .6 * (2 * math.pi - 2 * a1)
+        x, y = .5 * math.cos(a), .5 * math.sin(a)
+    else:
+        a = (2 * math.pi - a2) - (u - .6) / .4 * (2 * math.pi - 2 * a2)
+        x, y = d + r2 * math.cos(a), r2 * math.sin(a)
+    c, sn = math.cos(-.35), math.sin(-.35)  # tipped a little, like a resting moon
+    return .5 + x * c - y * sn, .5 - (x * sn + y * c)
 
 
 def _sunrise(u):
@@ -121,11 +128,33 @@ def _sunrise(u):
     return 1 - (u - .7) / .3, .78  # the horizon home
 
 
+def _spline(P, closed=True):
+    """Catmull-Rom through the hand-placed points: the figure stays soft, never a polygon"""
+    n = len(P)
+    def f(u):
+        m = n if closed else n - 1
+        x = u * m
+        i = min(int(x), m - 1)
+        tt = x - i
+        g = lambda k: P[k % n] if closed else P[max(0, min(n - 1, k))]
+        p0, p1, p2, p3 = g(i - 1), g(i), g(i + 1), g(i + 2)
+        return tuple(.5 * (2 * b + (-a + c) * tt + (2 * a - 5 * b + 4 * c - d) * tt * tt + (-a + 3 * b - 3 * c + d) * tt ** 3)
+                     for a, b, c, d in zip(p0, p1, p2, p3))
+    return f
+
+
+# a sneaker from the side: heel, sole, toe, laces, ankle
+_shoe = _spline([(.1, .1), (.3, .12), (.4, .36), (.6, .5), (.86, .58), (.99, .7), (.96, .85), (.55, .88), (.12, .88), (.04, .78), (.05, .42)])
+# a teacup: rim, bowl, foot, and the handle's loop on the right
+_cup = _spline([(.02, .3), (.06, .55), (.18, .78), (.38, .88), (.58, .78), (.7, .55), (.74, .3), (.38, .27)])
+
 SHAPES = {  # name, curve, closed, step u's (in walking order, rising), small stars between each pair
     "body": ("listen to your body", _drop, True, (0, .22, .5, .66, .84), 2),
     "people": ("stay close", _heart, True, (0, .2, .5, .7, .86), 2),
-    "night": ("soft nights", _crescent, True, (0, .14, .31, .48, .62), 1),
+    "night": ("soft nights", _crescent, True, (.02, .16, .3, .44, .58), 1, 5),
     "morning": ("gentle mornings", _sunrise, False, (0, .17, .35, .53, .7), 1),
+    "move": ("move a little", _shoe, True, (0, .22, .42, .6, .8), 1),
+    "rest": ("rest &amp; reset", _cup, True, (0, .2, .38, .56, .74), 1),
 }
 STEP_NAMES = {
     "body": ("vow", "setting-up spell", "water", "eat something", "stretch"),
@@ -136,7 +165,8 @@ STEP_NAMES = {
 
 def constellation(key, x, y, w, h, lit=0, mode="active", r=5, labels=False, lw=1.2):
     """mode: done (all gold), active (lit steps gold, next twinkles), open (faint, waiting to be picked)"""
-    name, f, closed, steps, fill = SHAPES[key]
+    name, f, closed, steps, fill = SHAPES[key][:5]
+    close_fill = SHAPES[key][5] if len(SHAPES[key]) > 5 else fill
     at = lambda u: (x + f(u)[0] * w, y + f(u)[1] * h)
     # the faint drawing behind the stars, like an old star atlas
     curve = [at(i / 120) for i in range(121 if not closed else 120)]
@@ -148,12 +178,28 @@ def constellation(key, x, y, w, h, lit=0, mode="active", r=5, labels=False, lw=1
         for k in range(5):
             a = math.pi * (.15 + k * .175)
             s += f'<line x1="{x+w*(.5+.48*math.cos(a)):.1f}" y1="{y+h*(.78-.66*math.sin(a)):.1f}" x2="{x+w*(.5+.6*math.cos(a)):.1f}" y2="{y+h*(.78-.82*math.sin(a)):.1f}" stroke="{GOLD}" stroke-opacity="{ghost:.2f}" stroke-width="1.2" stroke-linecap="round"/>'
+    if key == "rest":
+        for k in range(3):
+            sx = x + w * (.24 + k * .17)
+            s += f'<path d="M{sx:.1f},{y+h*.24:.1f} q{-w*.06:.1f},{-h*.1:.1f} 0,{-h*.18:.1f} q{w*.06:.1f},{-h*.08:.1f} 0,{-h*.16:.1f}" stroke="{GOLD}" stroke-opacity="{ghost:.2f}" stroke-width="1.2" fill="none" stroke-linecap="round"/>'
+        s += f'<ellipse cx="{x+w*.83:.1f}" cy="{y+h*.5:.1f}" rx="{w*.11:.1f}" ry="{h*.15:.1f}" fill="none" stroke="{GOLD}" stroke-opacity="{ghost*1.6:.2f}" stroke-width="2.2"/>'
+        s += f'<circle cx="{x+w*.93:.1f}" cy="{y+h*.48:.1f}" r="1.6" fill="#fff" opacity=".8"/>'
+        s += f'<path d="M{x+w*.02:.1f},{y+h*.95:.1f} Q{x+w*.42:.1f},{y+h*1.04:.1f} {x+w*.84:.1f},{y+h*.95:.1f}" stroke="{GOLD}" stroke-opacity="{ghost:.2f}" stroke-width="1.2" fill="none"/>'
+    if key == "move":
+        for k in range(3):
+            lx, ly = x + w * (.42 + k * .13), y + h * (.4 + k * .065)
+            s += f'<line x1="{lx-w*.04:.1f}" y1="{ly-h*.07:.1f}" x2="{lx+w*.04:.1f}" y2="{ly+h*.03:.1f}" stroke="{GOLD}" stroke-opacity="{ghost*1.4:.2f}" stroke-width="1.2" stroke-linecap="round"/>'
+        s += f'<line x1="{x+w*.06:.1f}" y1="{y+h*.76:.1f}" x2="{x+w*.97:.1f}" y2="{y+h*.76:.1f}" stroke="{GOLD}" stroke-opacity="{ghost*1.2:.2f}" stroke-width="1"/>'
+        for k in range(3):
+            ly = y + h * (.5 + k * .12)
+            s += f'<line x1="{x-w*(.22-k*.04):.1f}" y1="{ly:.1f}" x2="{x-w*.02:.1f}" y2="{ly:.1f}" stroke="{GOLD}" stroke-opacity="{ghost:.2f}" stroke-width="1.2" stroke-linecap="round"/>'
     # every star in walking order; a line lights once the step it leads to is walked
     ends = list(steps) + ([1.0] if closed else [steps[-1] + (1 - steps[-1]) * .999])
     pts = []
     for k, (u1, u2) in enumerate(zip(ends, ends[1:])):
         pts.append((u1, "step", k) if k < len(steps) else None)
-        pts += [(u1 + (u2 - u1) * (j + 1) / (fill + 1), "fill", None) for j in range(fill)]
+        nf = close_fill if k == len(steps) - 1 and closed else fill
+        pts += [(u1 + (u2 - u1) * (j + 1) / (nf + 1), "fill", None) for j in range(nf)]
     pts = [p for p in pts if p]
     if not closed:
         pts.append((1.0, "fill", None))
@@ -234,9 +280,9 @@ def c_vow(fill=.62):
     s += constellation("night", 135, 96, 120, 170, 0, "active", r=4.5, lw=1)
     vow, done = "i'll let the day end", 13  # letters written so far
     # her paper: the vow in ink, the nib sparkling where the ink is up to
-    s += f'<g transform="rotate(-2 195 360)"><rect x="46" y="300" width="298" height="120" rx="10" fill="url(#paper)"/>'
-    s += f'<path d="M46,330 h298 M46,360 h298 M46,390 h298" stroke="#c7d4ee" stroke-width=".8"/>'
-    s += t(195, 345, "tonight and after,", 18, HAND, "#9a86b6")
+    s += f'<g transform="rotate(-2 195 360)"><rect x="46" y="300" width="298" height="120" rx="10" fill="#c9b8ff" opacity=".35" filter="url(#soft)"/><rect x="46" y="300" width="298" height="120" rx="10" fill="url(#paper)" opacity=".93"/>'
+    s += f'<path d="M46,330 h298 M46,360 h298 M46,390 h298" stroke="#8f80c4" stroke-opacity=".45" stroke-width=".8"/>'
+    s += t(195, 345, "tonight and after,", 18, HAND, "#6a5a9a")
     s += t(68, 382, vow[:done], 30, HAND, INK, "start") + t(68, 382, vow, 30, HAND, INK, "start", 'opacity=".1"')
     s += sparkle(248, 362, 9, 1, GOLD) + sparkle(258, 352, 4) + "</g>"
     # the hold star: a gold ring fills round it; the closer to full, the brighter
@@ -269,14 +315,14 @@ def d_spell():
         s += sparkle(x, y, 6, 1, GOLD) if i < 3 else f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2" fill="#fff" opacity=".45"/>'
     s += t(cx, cy + 10, "7:12", 34, TITLE, "#fbf3ff") + t(cx, cy + 32, "10 min", 12, BODY, SILVER_LO)
     # the little jobs, on a slip of paper pinned with a star
-    s += f'<g transform="rotate(1.5 195 470)"><rect x="40" y="370" width="310" height="196" rx="8" fill="url(#paper)"/>'
-    s += sparkle(195, 372, 10, 1, GOLD) + t(195, 404, "little jobs, just once", 19, HAND, "#8a6aa8")
+    s += f'<g transform="rotate(1.5 195 470)"><rect x="40" y="370" width="310" height="196" rx="8" fill="#c9b8ff" opacity=".35" filter="url(#soft)"/><rect x="40" y="370" width="310" height="196" rx="8" fill="url(#paper)" opacity=".93"/>'
+    s += sparkle(195, 372, 10, 1, GOLD) + t(195, 404, "little jobs, just once", 19, HAND, "#5a4a8a")
     jobs = (("💧", "fill a water bottle, keep it near", True), ("🍎", "a snack where you can see it", True), ("📱", "turn me face-down", False))
     for i, (e, n, done) in enumerate(jobs):
         y = 438 + i * 42
         moon = (f'<circle cx="70" cy="{y}" r="11" fill="url(#moon)"/>' + sparkle(70, y, 5, 1, "#fff")) if done else \
-               f'<circle cx="70" cy="{y}" r="11" fill="none" stroke="#9a86b6" stroke-width="1.6"/><path d="M66,{y-10} a11,11 0 0 0 0,20 a8,9 0 0 1 0,-20" fill="#d9cdea"/>'
-        s += moon + emoji(98, y, e, 16) + t(116, y + 6, n, 16, HAND, INK if not done else "#9a86b6", "start",
+               f'<circle cx="70" cy="{y}" r="11" fill="none" stroke="#6a5a9a" stroke-width="1.6"/><path d="M66,{y-10} a11,11 0 0 0 0,20 a8,9 0 0 1 0,-20" fill="#d9cdea"/>'
+        s += moon + emoji(98, y, e, 16) + t(116, y + 6, n, 16, HAND, INK if not done else "#6a5a9a", "start",
                                              'text-decoration="line-through"' if done else "")
     s += f'<path d="M320,522 q8,-8 0,-16 m0,16 q-8,8 0,16" stroke="{ROSE}" stroke-width="2" fill="none"/>'  # a little flip arrow
     s += "</g>"
@@ -345,6 +391,16 @@ def f_mood():
     return s
 
 
+def g_all():
+    """All six figures side by side, every star lit, to judge the shapes."""
+    s = sky(19) + t(195, 56, "all six paths", 30, TITLE, "#f4f0ff")
+    for i, key in enumerate(("body", "people", "night", "morning", "move", "rest")):
+        cx, cy = 100 + (i % 2) * 190, 110 + (i // 2) * 240
+        s += constellation(key, cx - 60, cy + 10, 120, 140 if key not in ("morning", "move") else 110, 5, "done", r=5)
+        s += t(cx, cy + 190, SHAPES[key][0], 19, HAND, GOLD)
+    return s
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     FC = os.path.join(OUT, "fonts.conf")
@@ -352,7 +408,7 @@ if __name__ == "__main__":
         f.write(f'<?xml version="1.0"?><fontconfig><dir>{ROOT}/app/fonts</dir><include ignore_missing="yes">/etc/fonts/fonts.conf</include></fontconfig>')
     env = dict(os.environ, FONTCONFIG_FILE=FC)
     for fn, name in ((a_sky, "1-night-sky"), (b_card, "2-journey-card"), (c_vow, "3-vow-hold"),
-                     (d_spell, "4-setting-up-spell"), (e_end, "5-the-ending"), (f_mood, "6-mood-moons")):
+                     (d_spell, "4-setting-up-spell"), (e_end, "5-the-ending"), (f_mood, "6-mood-moons"), (g_all, "7-all-six")):
         p = os.path.join(OUT, name)
         with open(p + ".svg", "w") as f:
             f.write(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">{DEFS}{fn()}</svg>')
