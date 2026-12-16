@@ -1,0 +1,17 @@
+# Big button audit (#1276)
+
+The biggest button goes where you need to go next. Focus is the target only when focus is really next.
+
+| Screen | State | Big button → target | Changed? |
+|---|---|---|---|
+| Kitchen (burners) | empty burner, pantry bare | "to the garden" → Garden | yes (was "set a pot") |
+| Kitchen (set a pot) | pantry bare | "to the garden" → Garden; the "pantry's empty" text is gone | yes (no plate; text only) |
+| Kitchen | pantry stocked | set a pot / collect dinner / cook again / cook | no |
+| Feed | pantry bare | "grow some" → Garden | no (already right, #969) |
+| Garden | an empty plot or a keep tray | seed tray (the garden is the place) | no |
+| Garden | every plot growing | "focus" → FocusSetup | no (focus is next) |
+| BankEmpty / Win bank 0 | bank empty | "focus together" → FocusSetup | no (focus is next) |
+| Win / FocusDone | step known | next step: play, harvest, plant, feed, collect | no (`step_plate`) |
+| Caves | nook empty / grown | grow, use its magic; growing has no plate | no (blocked cost says why) |
+| Moth cart | short of starshine | disabled with why | no |
+| Barn | all | after #1275 | not edited |

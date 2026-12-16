@@ -230,7 +230,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | FocusDone | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]),
         (Main, OpenHouse, _) => (House, vec![]),
         (Main, OpenMap, _) => (Map, vec![]),
-        (Map | Feed, OpenGarden, _) => (GardenPlace, vec![]),
+        (Map | Feed | KitchenPlace, OpenGarden, _) => (GardenPlace, vec![]),
         (Main | FocusDone | Map | Journal | Research, OpenBarn, _) => (BarnPlace, vec![]),
         (Main | FocusDone | Map | Journal, OpenCaves, _) => (CavesPlace, vec![]),
         (Main | FocusDone | House | Journal | BarnPlace, OpenKitchen, _) => (KitchenPlace, vec![]),
@@ -660,6 +660,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         assert_eq!(next(Feed, OpenGarden, false), (GardenPlace, vec![]), "an empty pantry's grow-some plate (#969)");
         assert_eq!(next(BarnPlace, OpenKitchen, false), (KitchenPlace, vec![]), "the Barn's pantry cooks (#977)");
+        assert_eq!(next(KitchenPlace, OpenGarden, false), (GardenPlace, vec![]), "a bare pantry's to-the-garden plate (#1276)");
     }
 
     #[test]
