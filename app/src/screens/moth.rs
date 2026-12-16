@@ -96,7 +96,8 @@ fn preview_pos(cover: Rect, platter: Vec2, age: f32, calm: bool) -> (Vec2, f32) 
     let free = vec2(cover.right() + cover.h * 0.46, start.y);
     if age < SLIDE_END { return (start.lerp(free, ease(age / SLIDE_END)), 0.0); }
     let t = ease((age - SLIDE_END) / (DROP_END - SLIDE_END));
-    (vec2(free.x + (platter.x - free.x) * t, free.y + (platter.y - free.y) * t * t), t)
+    // Drift over to the player before descending past the moth’s speech cloud.
+    (vec2(platter.x + (free.x - platter.x) * (1.0 - t).powi(4), free.y + (platter.y - free.y) * t * t), t)
 }
 
 /// The cart's own little record player, beside her: its platter, and the tasted record spinning on it.
