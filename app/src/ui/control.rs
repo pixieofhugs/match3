@@ -117,6 +117,8 @@ struct Track {
 #[derive(Clone, Copy)]
 struct Verdict {
     from: Vec2,
+    scale: f32,
+    fill: f32,
     phase: Phase,
     ate: bool,
 }
@@ -154,7 +156,8 @@ pub fn hold_frame(at: Vec2, pressed: bool, down: bool, now: f64, m: f32) {
     if p != Phase::Card {
         CARD_UP.set(false);
     }
-    VERDICT.set(Some(Verdict { from: t.from, phase: p, ate: !down && t.shown }));
+    let fill = ((now - t.t0) / HOLD_S).clamp(0.0, 1.0) as f32;
+    VERDICT.set(Some(Verdict { from: t.from, scale: m, fill, phase: p, ate: !down && t.shown }));
     TRACK.set(down.then_some(t));
 }
 
@@ -214,12 +217,12 @@ pub fn hold_or_tap(r: Rect) -> HoldTap {
     if SWALLOW.get() {
         return HoldTap::default();
     }
-    let on = |v: &Verdict| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * Mock::new().m).contains(v.from);
+    let on = |v: &Verdict| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * v.scale).contains(v.from);
     let Some(v) = VERDICT.get().filter(on) else { return HoldTap::default() };
     let mut out = HoldTap::default();
     match v.phase {
         Phase::Pending | Phase::Card => {
-            out.fill = TRACK.get().map_or(1.0, |t| ((get_time() - t.t0) / HOLD_S).clamp(0.0, 1.0) as f32);
+            out.fill = v.fill;
             out.held = v.phase == Phase::Card && !FIRED.replace(true);
         }
         Phase::Tap => {
@@ -241,7 +244,7 @@ pub fn pulled_down(r: Rect, dist: f32) -> bool {
 
 /// The shared hold detector: shows `card` while the press that began on `r` rests; gives that press's phase.
 fn held(r: Rect, card: &str) -> Option<Phase> {
-    let v = VERDICT.get().filter(|v| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * Mock::new().m).contains(v.from))?;
+    let v = VERDICT.get().filter(|v| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * v.scale).contains(v.from))?;
     if v.phase == Phase::Card {
         crate::screens::card(card, vec2(r.center().x, r.y));
         if !CARD_UP.replace(true) {
@@ -1351,18 +1354,35 @@ mod tests {
     fn the_press_that_opened_a_sheet_is_no_hold_and_no_tap() {
         let _serial = crate::ui::local::serial();
         std::env::set_var("SIGILS_STEP", "0.016"); // a fixed clock, so no GL context is needed
-        let (r, at, t) = (Rect::new(0.0, 0.0, 100.0, 100.0), vec2(50.0, 50.0), get_time());
-        FIRED.set(false);
-        hold_frame(at, true, true, t, 1.0);
-        swallow_press(); // the sheet opened on it
-        hold_frame(at, false, true, t + HOLD_S + 0.5, 1.0);
-        assert_eq!(hold_or_tap(r), HoldTap::default(), "held past HOLD_S: no task");
-        hold_frame(at, false, false, t + HOLD_S + 0.6, 1.0);
-        assert_eq!(hold_or_tap(r), HoldTap::default(), "and its lift is no tap");
-        assert_eq!(hold_or_tap(r), HoldTap::default(), "nor on the next tile asked that frame");
-        assert!(SWALLOW.get(), "still swallowed after the lift frame's tiles");
-        hold_frame(at, true, true, t + HOLD_S + 1.0, 1.0);
-        assert!(!SWALLOW.get(), "the next press is its own");
+        let r = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let at = r.center();
+        for duration in [HOLD_S / 2.0, HOLD_S + 0.5] {
+            hold_frame(at, true, true, 0.0, 1.0);
+            swallow_press();
+            hold_frame(at, false, true, duration, 1.0);
+            assert_eq!(hold_or_tap(r), HoldTap::default());
+            hold_frame(at, false, false, duration + 0.01, 1.0);
+            assert_eq!(hold_or_tap(r), HoldTap::default(), "the lift is swallowed too");
+            assert_eq!(hold_or_tap(r), HoldTap::default(), "even for the next tile asked");
+        }
+        hold_frame(at, true, true, 1.0, 1.0);
+        hold_frame(at, false, false, 1.1, 1.0);
+        assert!(hold_or_tap(r).tapped, "the next quick press is its own");
+    }
+
+    #[test]
+    fn the_tile_fills_then_fires_once_while_held_and_ignores_the_lift() {
+        let _serial = crate::ui::local::serial();
+        let tile = Rect::new(0.0, 0.0, 44.0, 44.0);
+        let frame = |pressed, down, now| {
+            hold_frame(tile.center(), pressed, down, now, 1.0);
+            hold_or_tap(tile)
+        };
+        assert_eq!(frame(true, true, 0.0), HoldTap::default());
+        assert_eq!(frame(false, true, HOLD_S / 2.0), HoldTap { fill: 0.5, ..Default::default() });
+        assert_eq!(frame(false, true, HOLD_S), HoldTap { fill: 1.0, held: true, tapped: false });
+        assert_eq!(frame(false, true, HOLD_S + 0.1), HoldTap { fill: 1.0, ..Default::default() });
+        assert_eq!(frame(false, false, HOLD_S + 0.2), HoldTap::default());
     }
 
     #[test]

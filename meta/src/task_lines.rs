@@ -95,7 +95,7 @@ mod tests {
         let renamed = shelf.items[0].clone();
         for it in [custom, renamed] {
             assert_eq!(set(&it), &GENERIC, "a renamed starter is her own task, so generic lines");
-            assert!(!end(&it).contains("SECRET"));
+            assert_eq!(end(&it), GENERIC[1]);
             for t in [0, 5, 100, 750, 770, 1480] {
                 for start in [0, 60, 120] {
                     if let Some(l) = say(&it, start, 1500, t) {

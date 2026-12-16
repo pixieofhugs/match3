@@ -107,6 +107,12 @@ pub fn moon_line(p: &Progress) -> (f32, String) {
     (p.xp.saturating_sub(from) as f32 / (to - from).max(1) as f32, format!("full in {min} focused min"))
 }
 
+/// The line under the moon: at rest it names her level too, since no title lands in the spell (#1336).
+fn moon_label(p: &Progress, leveled: bool) -> String {
+    let line = moon_line(p).1;
+    if leveled { line } else { format!("level {} · {line}", p.level()) }
+}
+
 /// Leave a beat of stillness at full moon before the shell bursts and the level shows through.
 fn level_reveal(since: f32) -> (f32, f32, f32) {
     let grow = motion::in_out(motion::win(since, 0.16, 0.50));
@@ -430,12 +436,6 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
 /// The break begins (#301), once the cast has landed: the spell small with its moves, Bumbleina sending her off the
 /// phone, her body charms (one suggested, a new one each break), "lay me face-down" and the break's moons. No Play,
 /// Garden or Focus again here: the break is off the phone.
-/// The line under the moon: at rest it names her level too, since no title lands in the spell (#1336).
-fn moon_label(p: &Progress, leveled: bool) -> String {
-    let line = moon_line(p).1;
-    if leveled { line } else { format!("level {} · {line}", p.level()) }
-}
-
 fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &Jewels, bee: crate::chibi::Art, wake_now: bool) {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
@@ -873,11 +873,14 @@ mod tests {
         assert_eq!(cloud_says(&[], true, 1, true, None), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
         assert_eq!(cloud_says(&[], true, 0, true, None), (lines("that's okay!", "stretch with me?"), None), "then an early end (#980)");
         assert_eq!(cloud_says(&[], true, 0, false, None), (lines("break time!", "back to your body?"), None));
-        let shelf = coven_meta::shelf::Shelf::default();
+        let mut shelf = coven_meta::shelf::Shelf::default();
         let laundry = shelf.items.iter().find(|i| i.starter && i.id == 6).unwrap();
         let end = Some(coven_meta::task_lines::end(laundry));
         assert_eq!(cloud_says(&[], true, 0, false, end), (lines("everything smells like clouds now", "back to your body?"), None), "the task's end line leads (#1324)");
         assert_eq!(cloud_says(&[], true, 0, true, end).0, lines("that's okay!", "stretch with me?"), "an early end outranks it");
+        assert!(shelf.add("my own task", coven_meta::body_charm::Glyph::Initial, 0, false));
+        let custom_end = Some(coven_meta::task_lines::end(shelf.items.last().unwrap()));
+        assert_eq!(cloud_says(&[], true, 0, false, custom_end), (lines("you did it, i'm proud of you", "back to your body?"), None));
         assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::GardenPlace);
         assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
     }

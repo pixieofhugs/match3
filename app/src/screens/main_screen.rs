@@ -8,11 +8,12 @@ pub(crate) fn way_home_lines() -> [String; 2] {
     ["the way home".to_string(), "each level you win is a step closer".to_string()]
 }
 
-/// "Main" from the UI spec: the hub and start screen (#398). Real state: the player level, the move bank, kingdom
-/// progress (`kingdom` is levels won and levels there are) and the level to play. A tap on her opens the wardrobe
-/// once it wakes. Her wish and journal sit beside her. Focus, Isle and Charms orbit Play.
-/// `wake`: the wake (#1132) just introduced; its line replaces her thoughts and a glow and the guide hand mark its locket. `save`: only what has woken is drawn (#1133), each locket in its fixed place. `ask` is today's question still waiting; `recall` is an old answer brought back up. `seal`: a finished session's seal is
-/// unbroken, so a gem on the Focus locket opens it (#259). `isle_ready`: something waits at an awake destination (#592). `step`: the locket of the place next_step leads to breathes a lantern glow (#904).
+/// Main shows the player's level, move bank, kingdom progress (wins and total levels) and the level to play.
+/// Tapping Bumbleina opens the wardrobe once it wakes on the Isle. Until then it makes her giggle.
+/// Her wish and journal sit beside her. Focus, Isle and Charms orbit Play as they wake.
+/// A new `wake` replaces her thoughts and marks its locket with a glow and guide hand. `ask` marks today's
+/// unanswered question and `recall` brings back an old answer. A waiting `seal` opens from the Focus locket.
+/// `isle_ready` marks an awake destination with something ready. The next `step` gives its locket a lantern glow.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, art: [&crate::plants::Plants; 3], wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, jw: &Jewels, bee: crate::chibi::Art, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
     let k = Mock::new();
@@ -75,7 +76,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
         _ => {}
     }
 
-    // Bumbleina waves hello where the way home arcs over her, on a soft moonlit glow, no ground; the wardrobe opens from her once it is sewn
+    // Bumbleina waves hello under the way home, in a soft moonlit glow.
     jw.glow(k.p(180.0, 312.0), 150.0 * m * (0.95 + 0.05 * (now * 1.2).sin()), fade(GLOW_PINK, 0.16));
     let her = k.r(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3);
     let glass = match doing { // what is running, in her place's pose (#579)
@@ -87,10 +88,10 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
             chibi::draw(bee, chibi::Act::Kitchen, her)
         }
     };
-    // the journal has its own place beside her; a tap on it opens the journal, not the wardrobe line
+    // The journal beside her takes its own taps.
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
-    // her thoughts' note overlaps her wide sprite; a tap there opens the wish, not the wardrobe line
+    // Her wish note overlaps her sprite and takes its own taps.
     let next = screens::thoughts::next_hint(save, player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
     let wish = if woken(Wake::Garden) { wish } else { "" }; // her wish waits for the garden
     let (journal_up, ask) = (woken(Wake::Journal), ask && woken(Wake::Journal));
@@ -105,10 +106,9 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     };
     let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) && !card.is_some_and(|c| c.contains(pointer())) {
-        // her clothes are in the House's wardrobe once it is there; before that she only giggles, no mention of one (#1347)
-        let wardrobe = wardrobe_open(save);
-        if ui::control::tap(glass, (!wardrobe).then_some("hehe, that tickles ✨")).tapped {
-            ev = Some(Event::OpenWardrobe);
+        let answer = her_tap(save);
+        if ui::control::tap(glass, answer.err()).tapped {
+            ev = answer.ok();
         }
     }
 
@@ -220,8 +220,12 @@ fn dish_card(save: &coven_meta::Save, line: Option<&str>) -> Option<coven_meta::
 }
 
 /// A tap on her opens the wardrobe: only once the House has woken and its wardrobe is there (#1347).
-fn wardrobe_open(save: &coven_meta::Save) -> bool {
-    screens::house_map::awake("wardrobe", save)
+fn her_tap(save: &coven_meta::Save) -> Result<Event, &'static str> {
+    if screens::house_map::awake("wardrobe", save) {
+        Ok(Event::OpenWardrobe)
+    } else {
+        Err("hehe, that tickles ✨")
+    }
 }
 
 /// Her wish line was tapped (not while a wake line stands in for her thoughts).
@@ -347,12 +351,12 @@ mod tests {
     #[test]
     fn her_tap_opens_the_wardrobe_only_once_the_house_wakes() {
         let _serial = crate::ui::local::serial();
-        let mut s = coven_meta::Save::new();
-        s.ladder = true;
+        let mut s = coven_meta::Save::fresh();
+        assert_eq!(her_tap(&s), Err("hehe, that tickles ✨"));
         s.progress.xp = coven_meta::xp::xp_for(2);
-        assert!(!wardrobe_open(&s), "the House is still hidden: she giggles");
+        assert_eq!(her_tap(&s), Err("hehe, that tickles ✨"), "the House is still hidden");
         s.woke.push(Wake::House);
-        assert!(wardrobe_open(&s));
+        assert_eq!(her_tap(&s), Ok(Event::OpenWardrobe));
     }
 
     #[test]
@@ -361,13 +365,13 @@ mod tests {
         use super::{ROAD_TAP_AT, ROAD_TAP_R};
         use macroquad::prelude::{vec2, Rect};
         let at = super::screens::road::road_at(vec2);
-        // each isle as drawn: (44 − 1.4i) px wide, 139/160 as tall at most, from c − (w/2, 0.62h); it must sit inside its circle
-        for (i, &c) in at.iter().enumerate().take(10) {
-            let (w, h) = (44.0 - 1.4 * i as f32, (44.0 - 1.4 * i as f32) * 139.0 / 160.0);
+        // The four isle textures repeat along the road; check each one's own height.
+        for i in 0..10 {
+            let w = 44.0 - 1.4 * i as f32;
+            let h = w * [139.0, 120.0, 136.0, 145.0][i % 4] / 160.0;
             for corner in [vec2(0.0, 0.0), vec2(w, 0.0), vec2(0.0, h), vec2(w, h)] {
                 assert!((corner - vec2(w / 2.0, 0.62 * h)).length() <= ROAD_TAP_R[0], "isle {i} pokes out of its tap circle");
             }
-            let _ = c;
         }
         // she (her box on Main, mock px) answers the poke line, so no road circle may reach into her: her head (the
         // box's middle 70%) and, from a quarter down, her wings and body (the whole width); the top corners are empty
