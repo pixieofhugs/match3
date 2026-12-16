@@ -8,16 +8,16 @@ out=$(realpath -m "${1:-$root/design/shots/1304}"); mkdir -p "$out"
 cargo build -q --release --manifest-path "$root/Cargo.toml" -p starshinesigils
 bin=$root/target/release/starshinesigils
 # SIGILS_BANK must be a number (a path falls back to the real save); bank runs make no sound.
-# Mock px: the chip (195, 509); the sheet's tiles (12 of them, 3 rows): stretch (242, 501), tidy (148, 599), the pencil (350, 428).
+# Mock px: the chip (195, 509); the sheet's tiles (15 with water and breathe picked but hidden, 5 across, 3 rows): stretch (120, 501), tidy (270, 501), the pencil (350, 428).
 # A tap at the sheet's handle (195, 404) skips the first-open tutorial; DRAG holds a finger down ("x,y>x,y@from,to").
 open="195,509@3"; skip="195,404@4.2"
 base="SIGILS_BANK=50 SIGILS_SCREEN=focussetup"
 for s in "chip:6:" \
          "sheet:6:SIGILS_TAPS='$open;$skip'" \
-         "focus:6.2:SIGILS_TAPS='$open;$skip' SIGILS_DRAG='148,599>148,599@5,9'" \
-         "shake:5.15:SIGILS_TAPS='$open;$skip;148,599@5'" \
+         "focus:6.2:SIGILS_TAPS='$open;$skip' SIGILS_DRAG='270,501>270,501@5,9'" \
+         "shake:5.15:SIGILS_TAPS='$open;$skip;270,501@5'" \
          "edit:6:SIGILS_TAPS='$open;$skip;350,428@5'" \
-         "card:7.2:SIGILS_TAPS='$open;$skip;350,428@5;148,599@5.8'" \
+         "card:7.2:SIGILS_TAPS='$open;$skip;350,428@5;270,501@5.8'" \
          "tutorial1:5.0:SIGILS_TAPS='$open'" \
          "tutorial2:6.8:SIGILS_TAPS='$open'"; do
   n=${s%%:*}; r=${s#*:}; at=${r%%:*}; e=${r#*:}; home=$(mktemp -d); rm -f "$out/$n.png"

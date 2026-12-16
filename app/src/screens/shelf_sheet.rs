@@ -14,13 +14,13 @@ use ui::control::{self, HoldTap, Locket, Pill, Plate};
 
 const RISE: f32 = 0.35;
 const FALL: f32 = 0.22;
-const COLS: usize = 4;
+const COLS: usize = 5; // five across keeps a full shelf (CAP 16) to four rows, under the dial
 const TILE_R: f32 = 29.0;
 const ROW: f32 = 98.0;
 const HEAD: f32 = 78.0;
 const FOOT: f32 = 78.0;
 /// The ghost hand's whole show, in seconds, and the step ids that mark it and the captions seen.
-const SHOW: f32 = 4.6;
+const SHOW: f32 = 5.0;
 const TUT: &str = "shelf:tut";
 const OPENS: [&str; 3] = ["shelf:open1", "shelf:open2", "shelf:open3"];
 const FOCUS_CAP: &str = "hold: our focus";
@@ -109,9 +109,9 @@ enum Tile {
 fn tiles(save: &Save, edit: bool) -> Vec<Tile> {
     let mut v = vec![Tile::Plain];
     v.extend(save.shelf.shown().map(|i| Tile::Item(i.id, false)));
-    if edit {
-        v.extend(save.shelf.items.iter().filter(|i| i.hidden).map(|i| Tile::Item(i.id, true)));
-    }
+    // a hidden item still on the break list keeps its tile, or nothing could take it off
+    let picked: Vec<String> = save.body_charms.picked().into_iter().map(|c| c.name).collect();
+    v.extend(save.shelf.items.iter().filter(|i| i.hidden && (edit || picked.contains(&i.name))).map(|i| Tile::Item(i.id, edit)));
     if save.shelf.shown().count() < CAP {
         v.push(Tile::Add);
     }
@@ -244,6 +244,8 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
     let (shake, captions) = SHEET.with_borrow(|s| (s.shake, s.captions));
     let task = save.shelf.task;
     let picks: Vec<String> = save.body_charms.picked().into_iter().map(|c| c.name).collect();
+    // the ghost's tap always ends on a tick: one tap hangs stretch on, or (already on) off at 2.9 s and on again at 3.4 s
+    let once = !picks.iter().any(|p| p == "stretch");
     let mut act: Option<(usize, HoldTap)> = None;
     for (i, t) in all.iter().enumerate() {
         let base = centre(i, all.len());
@@ -292,7 +294,7 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
                 }
             }
             if ghost("stretch") {
-                charm ^= gt > 3.0; // the tap toggles it, whichever way it stands
+                charm = if once { gt > 3.0 } else { !(2.9..3.4).contains(&gt) };
             }
         }
         if matches!(t, Tile::Add) {
@@ -328,7 +330,8 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
             } else {
                 water
             };
-            let press = if (2.6..3.1).contains(&gt) { 1.0 - (gt - 2.6).min(0.12) / 0.12 * 0.1 } else { 1.0 };
+            let down = if once { 2.85 } else if gt < 3.15 { 2.75 } else { 3.25 };
+            let press = if (down..down + 0.25).contains(&gt) { 1.0 - (gt - down).min(0.12) / 0.12 * 0.1 } else { 1.0 };
             let fade_out = ((SHOW - gt) / 0.5).clamp(0.0, 1.0);
             crate::stage::layer(fade_out);
             control::hand(tip, 40.0 * m * press);
@@ -527,7 +530,7 @@ mod tests {
     #[test]
     fn the_sheet_fits_a_full_shelf_under_the_dial() {
         let _serial = crate::ui::local::serial();
-        let n = CAP + 2; // twelve items, just focus, and (never both at the cap) add
+        let n = CAP + 2; // a full shelf, just focus, and (never both at the cap) add
         assert!(844.0 - height(n) > 260.0, "four rows leave Bumbleina showing");
         for i in 0..n {
             let c = centre(i, n);
@@ -541,14 +544,35 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         let t = tiles(&save, false);
-        assert_eq!((t.len(), t[0], *t.last().unwrap()), (12, Tile::Plain, Tile::Add));
+        let shown = save.shelf.shown().count();
+        assert_eq!((t.len(), t[0], *t.last().unwrap()), (shown + 2, Tile::Plain, Tile::Add));
         let id = save.shelf.by_name("work").unwrap().id;
         save.shelf.set_hidden(id, true);
-        assert_eq!(tiles(&save, false).len(), 11);
+        assert_eq!(tiles(&save, false).len(), shown + 1);
         let hidden = save.shelf.items.iter().filter(|i| i.hidden).count();
-        assert_eq!(tiles(&save, true).len(), 11 + hidden, "editing shows the hidden ones too");
-        assert!(save.shelf.add("a", Glyph::Star, 0, false) && save.shelf.add("b", Glyph::Star, 0, false) && save.shelf.add("c", Glyph::Star, 0, false));
-        assert!(!tiles(&save, false).contains(&Tile::Add), "twelve shown: no add");
+        assert_eq!(tiles(&save, true).len(), shown + 1 + hidden, "editing shows the hidden ones too");
+        for n in 0.. {
+            if save.shelf.shown().count() == CAP {
+                break;
+            }
+            assert!(save.shelf.add(&format!("new {n}"), Glyph::Star, 0, false));
+        }
+        assert!(!tiles(&save, false).contains(&Tile::Add), "a full shelf: no add");
+    }
+
+    #[test]
+    fn a_hidden_item_on_the_break_list_keeps_its_tile() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.sync_shelf();
+        let name = save.body_charms.picked()[0].name.clone();
+        let id = save.shelf.by_name(&name).unwrap().id;
+        save.shelf.set_hidden(id, false);
+        save.shelf.set_hidden(id, true);
+        assert!(tiles(&save, false).contains(&Tile::Item(id, false)), "{name} is picked, so it can still be un-ticked");
+        let other = save.shelf.by_name("read").unwrap().id;
+        save.shelf.set_hidden(other, true);
+        assert!(!tiles(&save, false).iter().any(|t| matches!(t, Tile::Item(i, _) if *i == other)), "an unpicked hidden one stays off");
     }
 
     #[test]
