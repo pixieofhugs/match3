@@ -437,7 +437,7 @@ fn chip(k: &Mock, save: &Save, cy: f32) -> bool {
 const SPELL_MINS: u32 = 10;
 
 /// "your setting-up spell": a pill by Bumbleina, gold-lined and glowing once picked. True on a tap.
-fn spell_pill(k: &Mock, jw: &Jewels, on: bool, t: f32) -> bool {
+fn spell_pill(k: &Mock, jw: &Jewels, on: bool, t: f32, label: &str) -> bool {
     let (m, r) = (k.m, k.r(150.0, 176.0, 226.0, 38.0));
     if on {
         jw.glow(r.center(), 120.0 * m, fade(LAMP, 0.18 + 0.06 * (t * 2.0).sin()));
@@ -445,7 +445,7 @@ fn spell_pill(k: &Mock, jw: &Jewels, on: bool, t: f32) -> bool {
     sv(r, r.h / 2.0, m);
     outline(&rrect_points(r, r.h / 2.0), 1.8 * m, if on { STAR_GOLD } else { fade(SILVER, 0.5) });
     let pen = Style::Body.px(14.0 * m).tint(if on { STAR_GOLD } else { SILVER });
-    text(pen, "your setting-up spell", vec2(r.center().x + 8.0 * m, r.center().y + 5.0 * m), 0.5);
+    text(pen, label, vec2(r.center().x + 8.0 * m, r.center().y + 5.0 * m), 0.5);
     for (j, dx) in [(0.0, 16.0), (1.7, 211.0)] {
         jewel::sparkle(vec2(r.x + dx * m, r.center().y + if j > 1.0 { -9.0 } else { 0.0 } * m), (5.0 + 1.5 * (t * 2.6 + j).sin()) * m, t * 25.0, if on { STAR_GOLD } else { fade(SILVER, 0.6) });
     }
@@ -513,8 +513,14 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
         shelf_sheet::open(save);
     }
     // the journey's setting-up spell (#1468), offered until it's done: it winds the dial to 10 and tells Begin
-    if save.spell_offered() {
-        if spell_pill(&k, jw, pick.spell, now) && go {
+    if save.vow_asked() {
+        // #1469: the first focus asks Body's vow; it arms that focus as the setting-up spell. shortcut: a tap until #1467's hold
+        if spell_pill(&k, jw, false, now, "I'll notice my body") && go {
+            save.vow_body();
+            (pick.spell, pick.minutes, pick.glide) = (true, SPELL_MINS, None);
+        }
+    } else if save.spell_offered() {
+        if spell_pill(&k, jw, pick.spell, now, "your setting-up spell") && go {
             pick.spell = !pick.spell;
             if pick.spell {
                 (pick.minutes, pick.glide) = (SPELL_MINS, None);
@@ -522,6 +528,11 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
         }
     } else {
         pick.spell = false;
+    }
+    if pick.spell {
+        // her one ask for the flip, and nothing after it: the flip is the start (#1469)
+        let r = k.r(150.0, 218.0, 226.0, 20.0);
+        text(Style::Handwriting.px(14.0 * m).tint(STAR_GOLD), "turn me over, i'll keep time \u{2728}", r.center(), 0.5);
     }
     crate::stage::layer(reveal);
     let live = go && reveal >= 1.0; // no taps while the Ward's parts are still fading in
@@ -624,6 +635,11 @@ pub fn request_begin(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Optio
     if pick.bell != BellGate::Idle || save.focus.as_ref().is_some_and(|s| s.play_locked(at)) {
         return None;
     }
+    // #1469: the first focus is Body's setting-up spell however she begins it, pill or not
+    if save.vow_asked() {
+        save.vow_body();
+        pick.spell = true;
+    }
     let day = coven_meta::bonus::day(at, super::focus_done::local_offset(at));
     if let Some(offer) = next_offer(save.bell_offer, day).filter(|_| ask && crate::platform::bell_permissions_missing()) {
         save.bell_offer = Some(offer);
@@ -697,6 +713,18 @@ mod tests {
         request_begin(&mut pick, &mut save, 1_000_000, None, false);
         assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
         assert!(!pick.spell, "Begin uses the pick up");
+    }
+
+    #[test]
+    fn a_fresh_save_that_taps_plain_begin_still_gets_bodys_setting_up_spell() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        assert!(save.vow_asked());
+        let mut pick = FocusPick { minutes: SPELL_MINS, ..Default::default() };
+        request_begin(&mut pick, &mut save, 1_000_000, None, false);
+        assert!(save.body_charms.journeys.active.is_some_and(|a| a.vowed));
+        assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
+        assert!(!save.vow_asked());
     }
 
     #[test]

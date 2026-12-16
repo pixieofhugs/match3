@@ -135,6 +135,8 @@ pub enum Event {
     OpenApps,
     /// Main's Focus locket, BankEmpty's focus plates, the stop nudge's focus plate, FocusDone's "Focus again".
     OpenFocus,
+    /// The running spell's pill on any other screen (#1477): back to the circle.
+    ResumeFocus,
     /// Win's "Plant your seed".
     OpenPot,
     OpenFeed,
@@ -295,6 +297,7 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, res
         (_, Event::OpenLevel, true) => (screen, vec![]),
         (_, Event::OpenLevel, _) if resting && shuts_on_break(screen) => (screen, vec![]),
         (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![Effect::NewPlay]), // leaving the desktop editor mustn't open Play (#70); NewPlay loads the edited level
+        (_, Event::ResumeFocus, true) => (Screen::FocusRun, vec![]),
         (Screen::Main | Screen::GardenPlace | Screen::BarnPlace | Screen::KitchenPlace, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         _ => next(screen, event, desktop),
     }
