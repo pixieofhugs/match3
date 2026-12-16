@@ -72,6 +72,13 @@ fn current_save_loads_and_round_trips() {
 }
 
 #[test]
+fn bowl25_era_save_loads_and_round_trips() {
+    let s = load("v1_bowl25");
+    assert_eq!(s.kitchen.dishes.len(), 46);
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s);
+}
+
+#[test]
 fn a_save_from_before_journeys_has_body_started_and_no_days() {
     let s = load("v1_current");
     assert_eq!(s.body_charms.journeys, Default::default(), "from before #1085: Body started, nothing learned");

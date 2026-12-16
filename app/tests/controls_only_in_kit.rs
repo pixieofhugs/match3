@@ -60,5 +60,5 @@ fn controls_stay_in_the_kit() {
 
 #[test]
 fn raw_taps_skip_methods_and_longer_names() {
-    assert_eq!(raw_taps("tapped(r) || shelf.tapped(r) || x.blocked(w) || blocked(r, w) || round_hit(c, r) || is_tapped(r) || hotspot(r)"), 4);
+    assert_eq!(raw_taps("tapped(r) || shelf.tapped(r) || x.blocked(w) || blocked(r, w) || round_hit(c, r) || is_tapped(r) || hotspot(r) || wander::blocked(l, g, 0, 1) || control::tapped(r)"), 5);
 }
