@@ -358,7 +358,7 @@ mod tests {
         let mut s = crate::Save::new();
         assert!(s.shelf.by_name("text a friend").unwrap().hidden);
         s.body_charms.pause();
-        s.take_journey(crate::body_charm::Journey::People, 1, None);
+        s.take_journey(crate::body_charm::Journey::People, 1, Some("walk")); // four charms + three to come: one graduates
         let back = crate::Save::from_json(&s.to_json()).unwrap(); // the app closes before any other sync
         assert!(!back.shelf.by_name("text a friend").unwrap().hidden, "shown after a reload");
         assert!(!s.shelf.by_name("text a friend").unwrap().hidden);
