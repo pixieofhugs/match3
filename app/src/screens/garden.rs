@@ -574,6 +574,9 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
         }
     }
 
+    if idle && !f.active && intro_shows(save) {
+        intro(kit, &k, save, &spots, e);
+    }
     if !save.swiped && idle && !f.active {
         let ripe: Vec<Vec2> = (0..n).filter(|&i| sweepable(&save.garden, i) || needs_look(&save.garden, i)).map(body).collect();
         place::ghost(jw, &ripe, e, m, now); // teaches the sweep, the only way to harvest by finger (#768)
@@ -603,7 +606,7 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
         }
         place::caption(hc, 21.0 * m, "herbarium", true, 1.0, m);
         let pinned = CLOCK.with_borrow(|c| c.pinned);
-        if CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, save.garden.food.len(), pinned, m)) {
+        if CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, coven_meta::wake::woken(save, coven_meta::wake::Wake::Table).then_some(save.garden.food.len()), pinned, m)) {
             ev = Some(Event::OpenFeed);
         }
     }
@@ -686,8 +689,8 @@ fn pantry_arrivals(crops: &[PickedCrop], since_landing: impl Fn(&PickedCrop) -> 
     (pending, receipt)
 }
 
-/// The pantry locket with the crops flying into it: arrivals share one "+n" tally, and each enters the count on its own landing.
-pub(super) fn draw_harvests(crops: &mut Vec<PickedCrop>, jw: &Jewels, art: [&Plants; 3], pantry: Vec2, food: usize, pinned: Option<f32>, m: f32) -> bool {
+/// The pantry locket (none while `food` is None) with the crops flying into it: arrivals share one "+n" tally, and each enters the count on its own landing.
+pub(super) fn draw_harvests(crops: &mut Vec<PickedCrop>, jw: &Jewels, art: [&Plants; 3], pantry: Vec2, food: Option<usize>, pinned: Option<f32>, m: f32) -> bool {
     let time = get_time();
     let age = |c: &PickedCrop| pinned.unwrap_or((time - c.time) as f32);
     let calm = motion::reduced();
@@ -710,13 +713,14 @@ pub(super) fn draw_harvests(crops: &mut Vec<PickedCrop>, jw: &Jewels, art: [&Pla
     }
     let (pending, receipt) = pantry_arrivals(crops, |c| age(c) - duration);
     let pulse = receipt.filter(|_| !calm).map(|(since, _)| (since, false));
-    let tapped = place::pantry_locket(jw, pantry, food.saturating_sub(pending) as u32, pulse.as_slice(), m, time as f32, &|c, w| {
+    // the pantry opens the tea table, so it stays hidden until the table wakes (#1441)
+    let tapped = food.is_some_and(|food| place::pantry_locket(jw, pantry, food.saturating_sub(pending) as u32, pulse.as_slice(), m, time as f32, &|c, w| {
         if let Some((_, crop)) = receipt {
             crop.picture(art, c, w * 1.85);
         } else {
             produce(c, w * 1.1, 1.0, 0.0, GEMS[1]);
         }
-    });
+    }));
     for crop in crops.iter() {
         let t = age(crop);
         if t < 0.0 {
@@ -1009,6 +1013,8 @@ fn plant_in(save: &mut Save, pot: usize, seed: Species) -> bool {
         return false;
     }
     LEAD.set(None);
+    // a plant ends the intro even when it leaves no seed or plot for `intro()` to run and mark it (the caller writes the save)
+    coven_meta::tutorial::seen(save, INTRO);
     true
 }
 
@@ -1117,6 +1123,34 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
             super::swish::float_home(i, from);
         }
         Toss::Plant(_) => super::swish::float_home(i, from), // plant_in said why not
+    }
+}
+
+/// The step id for the first-visit intro (#1431), kept in `Save::hints` so it shows once.
+const INTRO: &str = "garden:intro";
+
+/// Whether the first-visit intro is on: not yet seen, a seed in the tray and an empty plot to put it in.
+fn intro_shows(save: &Save) -> bool {
+    coven_meta::tutorial::due(save, INTRO) && !tray_seeds(save).is_empty() && save.garden.pots.iter().any(Option::is_none)
+}
+
+/// The first-visit intro (#1431): a ghost hand swishes the first seed up from the tray into the first empty plot, under one
+/// caption. It is done for good once she plants anything, or after it has played a few times.
+fn intro(kit: &Kit, k: &Mock, save: &mut Save, spots: &[(Vec2, f32)], e: f32) {
+    let m = k.m;
+    if e > 14.0 || PLANTED.with_borrow(|p| !p.is_empty()) {
+        coven_meta::tutorial::seen(save, INTRO);
+        kit.store.write(save);
+        return;
+    }
+    let s = coven_meta::copy::wake::GARDEN_INTRO;
+    text(Style::Label.px(14.0 * m).fit(s, 350.0 * m).tint(LABEL), s, k.p(195.0, 692.0), 0.5);
+    let Some(pot) = save.garden.pots.iter().position(Option::is_none) else { return };
+    let (n, pitch) = (tray_seeds(save).len() as f32, 78.0 * m);
+    let from = k.p(9.0, 752.0) + vec2(((232.0 * m - n * pitch) / 2.0).max(0.0) + pitch / 2.0, 0.0);
+    let to = spots[pot].0 - vec2(0.0, 40.0 * spots[pot].1 * m);
+    if let Some(u) = place::ghost_at(e).filter(|_| !motion::reduced()) {
+        place::ghost_between(kit.jw, from, to, u, m, get_time() as f32);
     }
 }
 
@@ -1229,6 +1263,35 @@ fn planted_puffs(jw: &Jewels, art: [&Plants; 3], spots: &[(Vec2, f32)], m: f32) 
 mod tests {
     use super::*;
     use coven_meta::garden::Species;
+
+    #[test]
+    fn the_first_visit_intro_shows_once_and_only_with_a_seed_and_an_empty_plot() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::fresh();
+        save.garden.pots = vec![None, None];
+        assert!(!intro_shows(&save), "no seed in the tray, nothing to swish");
+        save.garden.seeds.push(Species::Kale);
+        assert!(intro_shows(&save));
+        coven_meta::tutorial::seen(&mut save, INTRO);
+        assert!(!intro_shows(&save), "seen once, never again");
+        let mut save = Save::from_json(&save.to_json()).unwrap();
+        assert!(!intro_shows(&save), "it survives the save");
+        coven_meta::tutorial::set(&mut save, false);
+        coven_meta::tutorial::set(&mut save, true);
+        assert!(intro_shows(&save), "the tutorial switch brings it back");
+    }
+
+    #[test]
+    fn planting_the_last_seed_before_the_intro_times_out_marks_it_seen() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::fresh();
+        save.garden.pots = vec![None];
+        save.garden.seeds = vec![Species::Kale];
+        save.garden.mana[GREEN as usize] = 10;
+        assert!(intro_shows(&save));
+        assert!(plant_in(&mut save, 0, Species::Kale));
+        assert!(!coven_meta::tutorial::due(&save, INTRO), "no seed or plot left, but the intro is still done");
+    }
 
     #[test]
     fn a_plot_shows_its_growth_and_names_what_is_left() {

@@ -124,7 +124,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 me.fill(lines.recall(today)).replace("{answer}", &short)
             });
             let ask = save.can_answer(today) && save.journal_declined != Some(today);
-            let ev = screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, &save.caves, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
+            let ev = screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0));
             screens::reunion::bunny(save.reunion.mess);
             evs.extend(screens::focus_run::on_main(save, clock.now).or(ev));
         }
@@ -470,7 +470,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
     }
     // the wish card's button: its Plant opens the tray with the wished seed first (#694, #656)
     if screens::marked_go() {
-        let step = save.garden.wish_step(&save.caves, save.want);
+        let step = save.crop_step();
         let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
         log::log("wish_card", &format!("go={go}"));
     }
@@ -581,8 +581,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             }
         }
         if to == Screen::LevelStart && mode != Screen::LevelStart {
-            if mode == Screen::Onboard(screen::Beat::Loop) && save.loop_pending {
-                save.loop_pending = false;
+            if finish_loop(save, mode) {
                 store.write(save);
             }
             pl.arrived = get_time() as f32; // whatever closed onto it, a quick second tap must not Cast
@@ -631,6 +630,32 @@ fn garden_arrival(save: &mut coven_meta::Save, from: Screen, to: Screen, now: u6
     })
 }
 
+/// Leaving the first-run loop page for the board spends its one-time flag; true when it did.
+fn finish_loop(save: &mut coven_meta::Save, from: Screen) -> bool {
+    let done = from == Screen::Onboard(screen::Beat::Loop) && save.loop_pending;
+    if done {
+        save.loop_pending = false;
+    }
+    done
+}
+
+#[cfg(test)]
+mod loop_tests {
+    use super::*;
+
+    #[test]
+    fn leaving_the_loop_page_clears_loop_pending_once() {
+        let _serial = crate::ui::local::serial();
+        let mut save = coven_meta::Save::fresh();
+        save.loop_pending = true;
+        assert!(!finish_loop(&mut save, Screen::Main));
+        assert!(save.loop_pending);
+        assert!(finish_loop(&mut save, Screen::Onboard(screen::Beat::Loop)));
+        assert!(!save.loop_pending);
+        assert!(!finish_loop(&mut save, Screen::Onboard(screen::Beat::Loop)));
+    }
+}
+
 #[cfg(test)]
 mod garden_entry_tests {
     use super::*;
@@ -650,6 +675,7 @@ mod garden_entry_tests {
         assert!(garden_arrival(&mut save, Screen::FocusSetup, to, now).unwrap().is_empty());
         assert!(garden_arrival(&mut save, to, Screen::Main, now).is_none());
         save.garden.hay = 1;
+        save.progress.wins = wake::WINS_PER_WAKE; // the House waits for 3 wins or a spell after the Garden (#1441)
         assert_eq!(wake::take(&mut save, Moment::Main, day), Some(Wake::House));
     }
 }

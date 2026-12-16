@@ -455,7 +455,8 @@ fn nook_input(save: &mut Save, store: &Store, k: &Mock, press: bool) -> Option<E
             LIFTED.set(Some(i));
         } else {
             let has_seed = i < CRYSTAL_NOOKS || save.garden.seeds.iter().any(|s| s.grows_in_caves());
-            if has_seed && save.garden.mana[VIOLET] < POUR && open_nook(save, i >= CRYSTAL_NOOKS, Some(i)) == Some(i) {
+            if short_on_pour(has_seed, save.garden.mana[VIOLET]) && open_nook(save, i >= CRYSTAL_NOOKS, Some(i)) == Some(i) {
+                crate::log::log("plate_refused", "reason=short_on_pour");
                 return Some(Event::OpenLevel);
             }
             if i >= CRYSTAL_NOOKS
@@ -469,6 +470,11 @@ fn nook_input(save: &mut Save, store: &Store, k: &Mock, press: bool) -> Option<E
         }
     }
     None
+}
+
+/// A nook tap with something to plant but too little violet sends her to a board to earn it.
+fn short_on_pour(has_seed: bool, violet: u32) -> bool {
+    has_seed && violet < POUR
 }
 
 fn draw_nooks(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], moving: Option<(f32, usize, Crystal, usize)>) {
@@ -609,7 +615,7 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     stage::part(2, k.r(0.0, 580.0, 390.0, 111.0));
     ev = spore_tray(save, jw, &k, art, store, actions).or(ev);
     let pantry = k.p(350.0, 629.0);
-    if CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, save.garden.food.len(), None, m)) && actions {
+    if CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, coven_meta::wake::woken(save, coven_meta::wake::Wake::Table).then_some(save.garden.food.len()), None, m)) && actions {
         ev = Some(Event::OpenFeed);
     }
     stage::part(3, k.r(8.0, 699.0, 374.0, 123.0));
@@ -1022,6 +1028,14 @@ fn melt_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, melt: Melt, now: f32) {
 mod tests {
     use super::*;
     use coven_meta::caves::Nook;
+
+    #[test]
+    fn a_seeded_nook_tap_short_of_violet_opens_a_board() {
+        let _serial = crate::ui::local::serial();
+        assert!(short_on_pour(true, POUR - 1));
+        assert!(!short_on_pour(true, POUR));
+        assert!(!short_on_pour(false, 0));
+    }
 
     #[test]
     fn a_full_satchel_with_no_charm_for_the_crystal_says_no_charm() {

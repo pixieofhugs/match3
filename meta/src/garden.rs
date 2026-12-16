@@ -407,6 +407,7 @@ mod tests {
     fn first_garden_visit_survives_reload_and_recognises_older_planted_beds() {
         let mut g = Garden::default();
         assert!(!g.has_visited());
+        assert!(!serde_json::to_string(&g).unwrap().contains("visited"), "a fresh garden writes no visited flag");
         g.visited = true;
         let saved = serde_json::to_string(&g).unwrap();
         assert!(serde_json::from_str::<Garden>(&saved).unwrap().has_visited());

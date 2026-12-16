@@ -6,7 +6,7 @@ use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::motion;
-use coven_meta::body_charm::{BodyCharms, Journey, JOURNEYS};
+use coven_meta::body_charm::{BodyCharms, Journey};
 use coven_meta::shelf::Item;
 use coven_meta::Save;
 use ui::control::{self, Plate};
@@ -115,10 +115,9 @@ fn orb_word(f: f32) -> &'static str {
     }
 }
 
-/// The journey the sky shows: of those open at `level` with a star still to walk, the one walked furthest; else Body, all lit.
-fn journey(b: &BodyCharms, level: u32) -> Journey {
-    let open = JOURNEYS.into_iter().filter(|j| j.moon() <= level && b.charm_for(*j).is_some());
-    open.max_by_key(|j| j.charms().iter().filter(|c| b.taken(c)).count()).unwrap_or(Journey::Body) // a tie goes to the later one
+/// The journey the sky shows: the active one, else Body.
+fn journey(b: &BodyCharms) -> Journey {
+    b.journeys.active.map_or(Journey::Body, |a| a.journey)
 }
 
 /// The shown shelf items split into the quick charms (on the garland, at most 6) and the rest.
@@ -146,7 +145,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64) -> Option<Event> {
 
     // the journey: a constellation across the top sky, walked stars lit, the next one twinkling with its step
     stage::part(1, k.r(0.0, 70.0, 390.0, 150.0));
-    let j = journey(&save.body_charms, save.progress.level());
+    let j = journey(&save.body_charms);
     let stars = j.charms();
     text(Style::Label.px(15.0 * m).tint(STAR_GOLD), &format!("the {} journey", j.name()), k.p(195.0, 92.0), 0.5);
     // its steps are the big stars on an arc across the sky; two small path stars link each step to the next
@@ -156,7 +155,8 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64) -> Option<Event> {
         k.p(36.0 + 318.0 * u, 206.0 - 86.0 * (u * std::f32::consts::PI).sin())
     };
     let next = save.body_charms.charm_for(j).map(|c| c.name);
-    let walk: Vec<bool> = stars.iter().map(|c| save.body_charms.taken(c)).collect();
+    let joined = save.body_charms.journeys.active.map_or(stars.len(), |a| a.charms_joined as usize);
+    let walk: Vec<bool> = (0..stars.len()).map(|i| i < joined).collect();
     let is_next = |i: usize| stars.get(i).is_some_and(|c| next.as_deref() == Some(c.name.as_str()));
     for i in 0..stars.len().saturating_sub(1) {
         let path: Vec<Vec2> = (3 * i..=3 * i + 3).map(at).collect();
@@ -412,11 +412,12 @@ mod tests {
     }
 
     #[test]
-    fn the_sky_shows_the_journey_walked_furthest_with_a_star_left() {
+    fn the_sky_shows_the_active_journey() {
         let _serial = crate::ui::local::serial();
         let mut b = BodyCharms::default();
-        assert_eq!(journey(&b, 1), Journey::Body);
+        assert_eq!(journey(&b), Journey::Body);
+        b.pause();
         b.take(Journey::Move, 5, None);
-        assert_eq!(journey(&b, 9), Journey::Move, "walk and go outside are walked");
+        assert_eq!(journey(&b), Journey::Move);
     }
 }
