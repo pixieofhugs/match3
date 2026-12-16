@@ -360,7 +360,8 @@ impl Save {
     /// A session saved before the list existed takes the last picks.
     pub fn session_charms(&self) -> Vec<body_charm::BodyCharm> {
         let names = self.focus.as_ref().map_or(&[][..], |s| &s.charms[..]);
-        Some(self.body_charms.resolve(names)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.body_charms.picked())
+        let list = Some(self.body_charms.resolve(names)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.body_charms.picked());
+        self.body_charms.glow_first(list) // the journey's glowing charms lead
     }
     /// Puts every charm she has on the shelf (an old save's own, one just made).
     pub fn sync_shelf(&mut self) {
