@@ -99,7 +99,7 @@ pantry. Today most of our crops open exactly one.
    Crudités is the model): "roasted kale", "corn on the cob". Any harvest is then a dish, and the Kitchen is never
    dead at level 2.
 2. **Category slots for the generic recipes.** Add "any fruit + any fruit = fruit salad", "any veg + any veg =
-   veggie soup", "any mushroom = mushroom skewer". Keep the named exact recipes as the rarer, prettier finds. With 3
+   veggie soup", "any mushroom = sautéed mushrooms". Keep the named exact recipes as the rarer, prettier finds. With 3
    pots, most of what she holds then cooks into something.
 3. **Unmatched mixes still make a dish.** Copy Spiritfarer's Questionable Meal or BotW's Dubious Food: a cute
    "mystery stew" that counts as a snack and maybe hints at the nearest real recipe ("needs something sweet...").

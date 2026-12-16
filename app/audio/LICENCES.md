@@ -1,12 +1,13 @@
 # Audio licences
 
-All clips were generated on the desktop ComfyUI (`tools/music/`) and picked by Molly.
+Molly selected the clips. Most were generated on the desktop with ComfyUI (`tools/music/`).
 
 | Files | Model | Licence |
 |---|---|---|
 | `music-*.ogg` | ACE-Step 1.5 XL (sft) | MIT |
 | `pour-mana.ogg` | Stable Audio Open 1.0 | Stability AI Community License: free under $1M/yr revenue |
 | `win-stinger.ogg`, `level-start.ogg`, `focus-start.ogg`, `plant-not-ready.ogg` | MuseScore General soundfont, rendered by `tools/music/stinger_render.py`, `levelstart.py`, `focusstart.py`, `notready.py` | MIT (notice below) |
+| `pet-*.ogg` | Locally synthesized animal calls and plant chime | Original synthesis, no third-party samples |
 | every other `.ogg` | Stable Audio 3 small SFX | Stability AI Community License: free under $1M/yr revenue |
 
 The seven music loops use restored masters of the original lossless picks. The boss loop (`music-hard.ogg`) also includes five locally synthesized answers to its lead melody.
