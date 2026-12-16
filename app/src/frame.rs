@@ -341,7 +341,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 },
                 Screen::Pause => screens::pause::draw(&mut save.sounds, gift && gift_restarts > 0, jw),
                 Screen::Win => screens::win::draw(pl, u, (save, levels.len()), paid, [plants, mushrooms, crystals], jw, bee),
-                Screen::OutOfMoves => screens::lose::draw(pl, paid.1, jw, bee),
+                Screen::OutOfMoves => screens::lose::draw(pl, paid.1, save.garden.has_visited(), jw, bee),
                 Screen::BankEmpty => screens::bank_empty::draw(jw, bee, save),
                 _ => None,
             });
