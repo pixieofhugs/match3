@@ -334,9 +334,14 @@ fn rim(k: &Mock, i: usize) -> Vec2 {
     k.p(102.0 + POT_PITCH * i as f32, 395.0)
 }
 
-/// The ready pot under a collecting finger, centred on its body below the rim.
+/// Centre of the body below the pot rim, where a collecting finger lands.
+fn pot_centre(k: &Mock, i: usize) -> Vec2 {
+    rim(k, i) + vec2(0.0, 10.0 * k.m)
+}
+
+/// The ready pot under a collecting finger.
 fn ready_pot(k: &Mock, ready: &[bool], pos: Vec2) -> Option<usize> {
-    over_locket(ready, pos, |i| rim(k, i) + vec2(0.0, 10.0 * k.m), 40.0 * k.m)
+    over_locket(ready, pos, |i| pot_centre(k, i), 40.0 * k.m)
 }
 
 fn open_pot(save: &Save, level: u32, pots: &[Picks; MAX_BURNERS]) -> Option<usize> {
@@ -606,7 +611,7 @@ fn burner_gestures(
     }
     SWEEP.set(sweep);
     if !save.swiped && !f.active && ready.iter().filter(|&&r| r).count() >= 2 {
-        let spots: Vec<_> = (0..lit).filter(|&i| ready[i]).map(centre).collect();
+        let spots: Vec<_> = (0..lit).filter(|&i| ready[i]).map(|i| pot_centre(k, i)).collect();
         place::ghost(jw, &spots, e, m, get_time() as f32);
     }
     if let Some(i) = (lit..MAX_BURNERS).find(|&i| press && round_hit(rim(k, i), 32.0 * m).contains(pos)) {
