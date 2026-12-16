@@ -97,6 +97,19 @@ pub fn finger_down() -> bool {
     crate::drag_held() || is_mouse_button_down(MouseButton::Left) && (cfg!(not(target_os = "android")) || !touches().is_empty())
 }
 
+/// Seconds a held breath takes to fill: onboarding's spell and a journey's vow.
+pub const HOLD_SECS: f32 = 4.0;
+
+/// Whether a finger that went down within `r` of `c` is still down.
+pub fn held_on(c: Vec2, r: f32) -> bool {
+    finger_down() && control::press_origin().is_some_and(|p| p.distance(c) < r)
+}
+
+/// A held breath's fill after `dt` more seconds; letting go early keeps what it had.
+pub fn fill_step(fill: f32, held: bool, dt: f32) -> f32 {
+    if held { (fill + dt / HOLD_SECS).min(1.0) } else { fill }
+}
+
 /// What one frame of `drive` did.
 pub struct Frame {
     /// A press just started a sweep.

@@ -269,10 +269,15 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
             reset(0);
         }
     }
+    if ROOM.get() == CartRoom::Well {
+        super::well::draw(kit, &k, save);
+        return back.then_some(Event::Back);
+    }
     let waiting = match ROOM.get() {
-        CartRoom::DressUp => None,
-        CartRoom::Charms => Some("charm hooks are coming"),
-        CartRoom::Well => Some("the wishing well is coming"),
+        CartRoom::DressUp | CartRoom::Well => None,
+        // no charm is shown before it unlocks (#1131): one quiet line till the first one wakes
+        CartRoom::Charms if !save.satchel.unlocked.contains(&true) => Some("charms are coming"),
+        CartRoom::Charms => return super::charms_room::draw(kit, &k, save, day, back),
         CartRoom::Starlight => Some("a constellation is coming"),
     };
     if let Some(line) = waiting {

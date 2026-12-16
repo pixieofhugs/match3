@@ -748,7 +748,12 @@ impl<'a> Locket<'a> {
         if dim {
             draw_circle(c.x, c.y, r + 3.0 * m, fade(NIGHT_FACE, 0.65));
         }
-        tap_or_hold(round_hit(c, hit + 10.0 * m), state.why(), card)
+        // a labelled locket's glow, ring and label are tappable (#1455); unlabelled ones sit tight in pickers, so keep 10
+        let mut zone = round_hit(c, hit + (if label.is_empty() { 10.0 } else { 14.0 }) * m);
+        if !label.is_empty() {
+            zone.h = c.y + hit + 32.0 * m - zone.y;
+        }
+        tap_or_hold(zone, state.why(), card)
     }
 }
 
