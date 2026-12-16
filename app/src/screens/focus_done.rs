@@ -408,7 +408,7 @@ fn journey_offer(save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &
         store.write(save);
     } else if let Some(j) = chose.filter(|_| grad.is_some() || save.body_charms.garland.len() < MAX) {
         let full = save.body_charms.garland.len() >= MAX;
-        if let Some(c) = save.body_charms.take(j, day, grad.as_deref()) {
+        if let Some(c) = save.take_journey(j, day, grad.as_deref()) {
             log_offer(&c.name, 1, if full && grad.is_some() { "graduate" } else if matches!(offer, Offer::Open(_)) { "open" } else { "walk" });
             if let Some(g) = grad.as_ref().filter(|_| full) {
                 crate::log::log("charm_graduate", &format!("name={}", g.replace(' ', "_")));

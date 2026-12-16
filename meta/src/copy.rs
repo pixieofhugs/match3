@@ -239,6 +239,7 @@ pub mod wake {
 /// The shelf sheet's lines (#1304).
 pub mod shelf {
     pub const PLENTY: &str = "4 is plenty! ✨";
+    pub const HABIT: &str = "that one's a habit now~";
 }
 
 /// First launch's story (#603), beat by beat. Draft: Molly's copy pass changes it here.

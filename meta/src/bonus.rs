@@ -74,6 +74,13 @@ fn scale(n: u32, focus_min: u64) -> u32 {
     (n as f64 * (focus_min.min(60) as f64 / 25.0).powf(1.5)).round().max(1.0) as u32
 }
 
+/// When the session's focus finished (or it was stopped), not when settle noticed.
+pub fn finished(s: &Session, now: u64) -> u64 {
+    let full = s.active_secs(now) >= s.focus_secs;
+    let at = s.wall(s.focus_secs.saturating_sub(1)) + 1;
+    if full { at.min(now) } else { s.ended.unwrap_or(now) }
+}
+
 impl Rewards {
     /// Call once per launch: seeds the RNG, and flags the return bonus after 3+ days away. True when this launch is such a return.
     pub fn touch(&mut self, now: u64) -> bool {
@@ -121,8 +128,7 @@ impl Rewards {
         let mut b = Bonus::default();
         // when the focus finished, not when we noticed (a session can settle hours later, at launch)
         // the finish is the end of the last active second, so a pause starting right at it falls after (`wall` takes `a <= t`)
-        let at = s.wall(s.focus_secs.saturating_sub(1)) + 1;
-        let at = if full { at.min(now) } else { s.ended.unwrap_or(now) };
+        let at = finished(s, now);
         self.last_open = Some(self.last_open.unwrap_or(0).max(at)); // a session counts as being here
         if full && s.paid_min > 0 {
             if self.sessions == 0 {
