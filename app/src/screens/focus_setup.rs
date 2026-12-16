@@ -5,6 +5,7 @@ use coven_meta::focus::{Preset, DEFAULT_PRESET};
 use coven_meta::wake::{woken, Wake};
 use coven_meta::Save;
 use ui::control::{BodyLocket, Lit};
+use super::shelf_sheet;
 use std::collections::HashMap;
 
 /// Whether usage access (or, on FocusRun, the bell) is allowed, re-asked of the phone at most once a second
@@ -79,6 +80,34 @@ const SIMPLE_LIST_Y: f32 = 552.0;
 const SIMPLE_LINK_Y: f32 = 664.0;
 const SIMPLE_BEGIN: [f32; 4] = [36.0, 704.0, 318.0, 62.0];
 
+/// With the "we're doing" chip (#1304) the column under the dial makes room for it: each row moves down and the usage
+/// card and Begin tighten (Begin still ends at 838).
+const CHIP_LAY: Lay = Lay { moons: 479.0, chip: 509.0, mode: 554.0, ward: 603.0, list: 631.0, card: [16.0, 714.0, 358.0, 65.0], begin: [36.0, 783.0, 318.0, 55.0], link: 746.0 };
+const CHIP_H: f32 = 38.0;
+const CHIP_W: f32 = 190.0;
+
+/// Where the rows under the dial sit (mock px): the moons, the chip (when it has woken), the mode pill, the ward row's
+/// centre, the break list's string, the usage card and Begin (x, y, w, h), and the seal link's baseline.
+#[derive(Clone, Copy)]
+struct Lay {
+    moons: f32,
+    chip: f32,
+    mode: f32,
+    ward: f32,
+    list: f32,
+    card: [f32; 4],
+    begin: [f32; 4],
+    link: f32,
+}
+
+fn lay(simple: bool, chip: bool) -> Lay {
+    match (simple, chip) {
+        (true, _) => Lay { moons: MOONS_Y, chip: 0.0, mode: MODE_Y, ward: WARD_Y, list: SIMPLE_LIST_Y, card: CARD, begin: SIMPLE_BEGIN, link: SIMPLE_LINK_Y },
+        (false, true) => CHIP_LAY,
+        (false, false) => Lay { moons: MOONS_Y, chip: 0.0, mode: MODE_Y, ward: WARD_Y, list: LIST_Y, card: CARD, begin: BEGIN, link: SEAL_LINK_Y },
+    }
+}
+
 // This session's break list (#898): a short garland under the ward, up to `PICKS` charms and an "add" slot, in mock px.
 const LIST_Y: f32 = 606.0;
 const LIST_SAG: f32 = 13.0;
@@ -137,11 +166,13 @@ fn slot_hit(c: Vec2, m: f32) -> Rect {
 /// above the garland dims under it. A tap on a hung charm takes it down, into the tray; "add" raises the tray; a tray
 /// charm swished up onto the add slot (or tapped) hangs; "new" (always first) opens the charm maker. While the tray
 /// is up it only picks, and `draw` ignores every tap underneath. Returns the maker's event.
-fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32) -> Option<Event> {
+fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via_sheet: bool) -> Option<Event> {
     let (m, open) = (k.m, TRAY.get());
-    let picks = save.body_charms.picked();
+    // the focus task is the session's own: it is no charm in this row (#1304)
+    let task = save.shelf.task().map(|i| i.name.clone());
+    let picks: Vec<_> = save.body_charms.picked().into_iter().filter(|c| Some(&c.name) != task.as_ref()).collect();
     let avail = save.body_charms.tray();
-    let can_add = picks.len() < coven_meta::body_charm::PICKS && !avail.is_empty();
+    let can_add = picks.len() < coven_meta::body_charm::PICKS && (!avail.is_empty() || via_sheet);
     let slots = picks.len() + usize::from(can_add);
     if open {
         draw_rectangle(0.0, 0.0, screen_width(), k.p(0.0, list_y - 12.0).y, fade(BLACK, 0.55));
@@ -153,7 +184,11 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32) -> 
         let (hook, at) = slot_at(j, slots, list_y);
         let at = k.p(at.x, at.y) + vec2((now * 1.1 + j as f32).sin() * 1.2 * m, 0.0);
         if BodyLocket::new(at, LIST_R * m, c).hook(k.p(hook.x, hook.y)).lit(Lit::Suggested).draw(jw).tapped && !open {
-            gone = Some((c.name.clone(), at));
+            if via_sheet {
+                shelf_sheet::open(save); // the garland and the chip both open the shelf (#1304)
+            } else {
+                gone = Some((c.name.clone(), at));
+            }
         }
     }
     if let Some((n, at)) = gone {
@@ -175,7 +210,11 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32) -> 
         }
         add = Some(slot_hit(c, m));
         if control::add_slot(c, LIST_R * m, hook, open).tapped {
-            TRAY.set(!open);
+            if via_sheet {
+                shelf_sheet::open(save);
+            } else {
+                TRAY.set(!open);
+            }
         }
     }
     if !open {
@@ -299,15 +338,66 @@ pub struct FocusPick {
     pub turning: bool,
     /// The stop held past the top.
     pub held: Option<u32>,
+    /// A task's remembered length the dial is winding to (#1304); a turn of the dial drops it.
+    pub glide: Option<u32>,
 }
 
-/// `access`: usage access is granted.
-pub fn draw(pick: &mut FocusPick, save: &mut Save, at: u64, (access, ask_exact): (bool, bool), labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+/// `access`: usage access is granted. The shelf sheet (#1304) rides over the screen: while it is up nothing under it answers.
+pub fn draw(pick: &mut FocusPick, save: &mut Save, at: u64, access: (bool, bool), labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+    let ev = ui::control::asleep(shelf_sheet::is_open(), || screen(pick, save, at, access, labels, jw, bee));
+    shelf_sheet::draw(jw, save, pick);
+    ev
+}
+
+/// The winding dial: a task's remembered length is wound to a minute at a time (#1304).
+fn glide(pick: &mut FocusPick, dt: f32, reduced: bool) {
+    static ACC: Local<f32> = Local::new(0.0);
+    let Some(to) = pick.glide else { return };
+    if pick.turning || reduced {
+        (pick.glide, pick.minutes) = (None, if pick.turning { pick.minutes } else { to });
+        return;
+    }
+    let acc = ACC.get() + dt;
+    let steps = (acc / 0.012) as u32;
+    ACC.set(acc - steps as f32 * 0.012);
+    pick.minutes = if to > pick.minutes { (pick.minutes + steps).min(to) } else { pick.minutes.saturating_sub(steps).max(to) };
+    if pick.minutes == to {
+        pick.glide = None;
+    }
+}
+
+/// The "we're doing" chip (#1304) at mock y `cy`: a small label over the task's name, its icon at the left, gold-lined
+/// once a task is picked. A tap opens the shelf sheet.
+fn chip(k: &Mock, save: &Save, cy: f32) -> bool {
+    let m = k.m;
+    let (r, task) = (k.r(195.0 - CHIP_W / 2.0, cy - CHIP_H / 2.0, CHIP_W, CHIP_H), save.shelf.task());
+    sv(r, r.h / 2.0, m);
+    if task.is_some() {
+        outline(&rrect_points(r, r.h / 2.0), 1.8 * m, STAR_GOLD);
+    }
+    let ic = vec2(r.x + 25.0 * m, r.center().y);
+    match task {
+        Some(i) => icon::body(i.glyph, &i.name.chars().take(1).collect::<String>(), ic, 24.0 * m, STAR_GOLD, true),
+        None => icon::draw(Icon::Focus, ic, 24.0 * m, WHITE),
+    }
+    let mid = r.center().x + 6.0 * m;
+    text(Style::Small.px(10.0 * m).tint(LABEL), "we're doing", vec2(mid, r.y + 14.0 * m), 0.5);
+    let name = task.map_or("just focus", |i| i.name.as_str());
+    let pen = Style::Body.px(15.0 * m).tint(SILVER);
+    text(pen.fit(name, 110.0 * m), name, vec2(mid, r.y + 30.0 * m), 0.5);
+    icon::draw(Icon::Chevron, vec2(r.right() - 20.0 * m, r.center().y), 14.0 * m, fade(SILVER, 0.8));
+    ui::control::tap(r, None).tapped
+}
+
+fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, (access, ask_exact): (bool, bool), labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     take_want(pick);
-    let go = !TRAY.get(); // the tray covers Begin and the card: nothing under it answers
+    glide(pick, get_frame_time(), crate::ui::motion::reduced());
+    let go = !TRAY.get() && !shelf_sheet::is_open(); // the tray and the sheet cover Begin and the card: nothing under them answers
     let simple = !woken(save, Wake::Ward); // #1134: no gentle/deep, ward or usage card until the Ward wakes
+    let chip_on = !simple && woken(save, Wake::Charms); // #1304: the task chip comes with the Charms locket
+    let lay = lay(simple, chip_on);
     let says_ward = save.ladder && !simple && coven_meta::tutorial::due(save, "wake:ward"); // her one line, once
     let t0 = says_ward.then(|| WARD_IN.get().unwrap_or(now));
     WARD_IN.set(t0);
@@ -351,33 +441,38 @@ pub fn draw(pick: &mut FocusPick, save: &mut Save, at: u64, (access, ask_exact):
         runes(jw, save, sc, rad, go, now, m); // the attune picker waits for the Ward too (#1134)
     }
     // the break: one moon a minute, no words
-    waning_moons(k.p(195.0, MOONS_Y), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
+    waning_moons(k.p(195.0, lay.moons), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
+    if chip_on && chip(&k, save, lay.chip) && go {
+        shelf_sheet::open(save);
+    }
     crate::stage::layer(reveal);
     let live = go && reveal >= 1.0; // no taps while the Ward's parts are still fading in
     if !simple {
-        let picked = control::two_way(&k, 195.0, MODE_Y, ["gentle", "deep"], save.deep).filter(|_| live);
+        let picked = control::two_way(&k, 195.0, lay.mode, ["gentle", "deep"], save.deep).filter(|_| live);
         // the ward: gentle keeps the listed apps out (silver lockets, dotted ring); deep lets only the listed in (gold, closed)
         let listed = if save.deep { &save.allow } else { &save.apps };
-        let ward_hit = ward(jw, &k, listed, save.deep, labels, k.p(0.0, WARD_Y).y, now);
+        let ward_hit = ward(jw, &k, listed, save.deep, labels, k.p(0.0, lay.ward).y, now);
         if let Some(d) = picked {
             set_deep(save, d);
         } else if tapped(ward_hit) && live {
             ev = Some(Event::OpenApps);
         }
     }
-    let (link_y, begin) = if simple { (SIMPLE_LINK_Y, SIMPLE_BEGIN) } else { (SEAL_LINK_Y, BEGIN) };
+    let (link_y, begin, card_at) = (lay.link, lay.begin, lay.card);
     // between the ward and Begin: usage access, asked once, here, until it's granted; no popups and no reminders
     let card_up = !simple && show_card(access);
     if card_up {
-        let card = k.r(CARD[0], CARD[1], CARD[2], CARD[3]);
+        let card = k.r(card_at[0], card_at[1], card_at[2], card_at[3]);
         sv(card, 16.0 * m, m);
         let x = card.x + 18.0 * m;
+        let tight = card_at[3] < 70.0; // under the task chip the card is 7 shorter
+        let up = if tight { 6.0 } else { 0.0 };
         for (i, l) in ["to notice minutes in distraction apps,", "Android needs to give me usage access."].into_iter().enumerate() {
-            text(Style::Label.px(13.0 * m).tint(SILVER), l, vec2(x, card.y + (22.0 + 17.0 * i as f32) * m), 0.0);
+            text(Style::Label.px(13.0 * m).tint(SILVER), l, vec2(x, card.y + (22.0 - up + 17.0 * i as f32) * m), 0.0);
         }
-        text(Style::Caption.px(12.0 * m).tint(LABEL), "until then, every minute pays", vec2(x, card.y + 63.0 * m), 0.0);
-        Pill::secondary(k.r(240.0, CARD[1] + 44.0, 116.0, 24.0), "open settings").scale(0.8).paint(); // the whole card is the tap
+        text(Style::Caption.px(12.0 * m).tint(LABEL), "until then, every minute pays", vec2(x, card.y + (63.0 - up - if tight { 3.0 } else { 0.0 }) * m), 0.0);
+        Pill::secondary(k.r(240.0, card_at[1] + 44.0 - if tight { 8.0 } else { 0.0 }, 116.0, 24.0), "open settings").scale(0.8).paint(); // the whole card is the tap
         if tapped(card) && live {
             crate::platform::open_usage_settings();
         }
@@ -411,7 +506,7 @@ pub fn draw(pick: &mut FocusPick, save: &mut Save, at: u64, (access, ask_exact):
         ATTUNE.set(None);
         ev = Some(Event::Begin);
     }
-    ev = break_list(jw, &k, save, now, if simple { SIMPLE_LIST_Y } else { LIST_Y }).or(ev);
+    ev = break_list(jw, &k, save, now, lay.list, chip_on).or(ev);
     if ev.is_some() {
         TRAY.set(false);
         if says_ward {
@@ -603,6 +698,45 @@ mod tests {
         assert!(ward_hit(195.0, WARD_Y, 0, 1.0).y > MOONS_Y + 7.0, "the ward sits under the moons");
         const { assert!(MOONS_Y - 7.0 > DIAL_Y + 104.0 + 11.0, "the moons sit under the dial's handle") };
         assert!(begin.bottom() <= 844.0);
+    }
+
+    #[test]
+    fn under_the_chip_every_row_and_tap_still_clears_its_neighbour() {
+        let _serial = crate::ui::local::serial();
+        let l = lay(false, true);
+        let r = |a: [f32; 4]| Rect::new(a[0], a[1], a[2], a[3]);
+        let (card, begin) = (r(l.card), r(l.begin));
+        let chip = control::min_hit(Rect::new(195.0 - CHIP_W / 2.0, l.chip - CHIP_H / 2.0, CHIP_W, CHIP_H), control::MIN_HIT);
+        let pill = control::min_hit(Rect::new(195.0 - 72.5, l.mode - 10.5, 145.0, 21.0), control::MIN_HIT);
+        let seal = control::link_hit(16.0, l.link, 13.0, 358.0, 1.0);
+        assert!(l.moons - 7.0 > DIAL_Y + 104.0 + 11.0 - 1.0 && chip.y > l.moons + 7.0, "the moons sit between the dial and the chip");
+        assert!(pill.y >= DIAL_Y + 104.0 * 1.45);
+        for n in 0..=6 {
+            let ward = ward_hit(195.0, l.ward, n, 1.0);
+            for (a, b) in [(chip, pill), (pill, ward), (ward, card), (ward, begin), (card, begin), (chip, ward), (seal, begin)] {
+                assert!(!a.overlaps(&b), "{a:?} overlaps {b:?} with {n} lockets");
+            }
+        }
+        for slots in 1..=4 {
+            for j in 0..slots {
+                let h = slot_hit(slot_at(j, slots, l.list).1, 1.0);
+                assert!(h.y > ward_hit(195.0, l.ward, 6, 1.0).bottom() && h.bottom() < l.card[1] && !h.overlaps(&begin) && !h.overlaps(&seal), "slot {j} of {slots}: {h:?}");
+            }
+        }
+        assert!(begin.bottom() <= 844.0 && card.bottom() < begin.y);
+    }
+
+    #[test]
+    fn a_task_winds_the_dial_and_a_turn_of_it_lets_go() {
+        let _serial = crate::ui::local::serial();
+        let mut p = FocusPick { minutes: 10, glide: Some(40), turning: true, ..Default::default() };
+        glide(&mut p, 0.016, false);
+        assert_eq!((p.minutes, p.glide), (10, None), "her finger wins");
+        p.glide = Some(40);
+        p.turning = false;
+        p.minutes = 40;
+        glide(&mut p, 0.016, false);
+        assert_eq!(p.glide, None, "arrived");
     }
 
     #[test]

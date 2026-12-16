@@ -233,6 +233,12 @@ pub mod wake {
     pub const HOUSE: &str = "come eat with me! ✨";
     pub const CAVES: &str = "the caves are glowing!";
     pub const WARD: &str = "want me to guard you from other apps?";
+    pub const CHARMS: &str = "your charms live here now ✨";
+}
+
+/// The shelf sheet's lines (#1304).
+pub mod shelf {
+    pub const PLENTY: &str = "4 is plenty! ✨";
 }
 
 /// First launch's story (#603), beat by beat. Draft: Molly's copy pass changes it here.
