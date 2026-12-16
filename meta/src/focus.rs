@@ -101,6 +101,9 @@ pub struct Session {
     /// This session's break list (#898), by body charm name, at most 4; empty on a save from before it (the last picks then).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub charms: Vec<String>,
+    /// The shelf item this session is for (#1302); None is "just focus".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<u32>,
     /// Deep mode (an allow-list) when it began, so flipping the pill mid-session never changes the rule (#1068); gentle by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deep: bool,
@@ -141,6 +144,7 @@ impl Session {
             awake_since: None,
             welcomed: false,
             charms: vec![],
+            task: None,
             deep: false,
             attune: None,
             found: None,
