@@ -170,7 +170,7 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
     let pc = k.p(MAIN_PLAY.x, MAIN_PLAY.y);
     let orbit: Vec<Vec2> = (0..120).map(|i| pc + Vec2::from_angle(i as f32 * TAU / 120.0 + now * 0.02) * MAIN_ORBIT * m).collect();
     dotted_ring(&orbit, 5.0 * m, 0.8 * m, fade(SILVER, 0.28));
-    let [fc, house, map] = MAIN_LOCKETS.map(|a| pc + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT * m);
+    let [fc, house, map, charms] = MAIN_LOCKETS.map(|a| pc + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT * m);
     let lr = 35.0 * m;
     if Locket::new(fc, lr, Gem::SKY).label("focus").draw(jw, &|c| icon::stars(icon::Stars::Focus, c, m)).tapped {
         ev = Some(Event::OpenFocus);
@@ -207,6 +207,14 @@ pub(crate) fn draw(level: usize, progress: coven_meta::xp::Progress, kingdom: (u
         }
         point(Wake::Garden, map);
         point(Wake::Caves, map);
+    }
+    if woken(Wake::Charms) {
+        // her magic (#1306): a little orb of this week's light, where Feed's locket was
+        glow(Wake::Charms, charms);
+        if Locket::new(charms, lr, Gem::ROSE).label("charms").draw(jw, &|c| screens::mana_orb(c, 15.0 * m, 0.55, now, 0.0, Some(0.3), Some(Gem::VIOLET), m)).tapped {
+            ev = Some(Event::OpenCharms);
+        }
+        point(Wake::Charms, charms);
     }
     if woken(Wake::Garden) && map_ready && matches!(step, Step::Play | Step::Feed | Step::Kitchen) {
         screens::notify_dot(jw, map + vec2(26.0, -26.0) * m, 9.0 * m, "", now); // the places outside have something ready (#592)
@@ -251,8 +259,8 @@ pub(crate) const MAIN_JOURNAL: (f32, f32) = (332.0, 448.0);
 /// Play's centre on Main, mock px, and the orbit round it that the four small lockets sit on.
 pub(crate) const MAIN_PLAY: Vec2 = vec2(195.0, 646.0);
 pub(crate) const MAIN_ORBIT: f32 = 136.0;
-/// Focus, the House and the Map on the orbit, degrees (y down): 30° above and below level. The upper right is left free for the Charms locket (#1300).
-pub(crate) const MAIN_LOCKETS: [f32; 3] = [210.0, 150.0, 30.0];
+/// Focus, the House, the Map and Charms (#1306) on the orbit, degrees (y down): 30° above and below level.
+pub(crate) const MAIN_LOCKETS: [f32; 4] = [210.0, 150.0, 30.0, 330.0];
 
 /// Her ask while the wish's seed waits on mana; the colour and resource words come in from the name table (#383).
 pub(crate) fn plant_line(colour: &str, mana: &str) -> String {
@@ -379,7 +387,7 @@ mod tests {
                 assert!((nearest - o).length() >= super::screens::road::ORB_R, "the orb at lit {lit} overlaps her");
             }
             let head = Rect::new(x + 0.15 * w, y, 0.7 * w, h); // not her wing box: at lits 2-4 the label must pass under her wing's empty corner
-            assert!(!head.overlaps(&super::screens::road::orb_label(o, 1.0)), "the orb's label at lit {lit} runs under her head");
+            assert!(!head.overlaps(&super::screens::road::orb_label(o, 1.0, lit)), "the orb's label at lit {lit} runs under her head");
         }
         // her girl art is ~200 wide, so her tap rect reaches into the note's left edge; draw skips her line there
         let note = Rect::new(super::MAIN_NOTE.0, super::MAIN_NOTE.1, super::MAIN_NOTE.2, super::MAIN_NOTE.3);

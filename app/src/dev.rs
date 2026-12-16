@@ -58,6 +58,8 @@ knobs! {
     cleared = "SIGILS_CLEARED",
     /// `SIGILS_COLLECT=ms` holds the Barn's collect moment that many ms in.
     collect = "SIGILS_COLLECT",
+    /// `SIGILS_CHARMS=1` fills the shelf's last 7 days (#1306); `2` also walks the move journey two stars.
+    charms = "SIGILS_CHARMS",
     /// `SIGILS_NOSPARK=1` (design prototype) hides loose sparkles; stars that mean something stay lit.
     nospark = "SIGILS_NOSPARK",
     /// `SIGILS_DAY=n` moves today n days on, to reach a recall day.
@@ -216,6 +218,19 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     }
     if let Some(v) = dev().woke.clone().filter(|_| test_run) {
         save.woke = coven_meta::wake::ORDER.into_iter().filter(|w| v.split(',').any(|n| format!("{w:?}").eq_ignore_ascii_case(n.trim()))).collect(); // desktop testing: SIGILS_WOKE=moon,garden with SIGILS_LADDER=1
+    }
+    if let Some(n) = num(&dev().charms) {
+        // desktop testing: a busy week on the Charms page (#1306): sessions on some tasks, ticks on some charms
+        let d = coven_meta::bonus::day(now, crate::screens::focus_done::local_offset(now));
+        save.sync_shelf();
+        for (name, min, days) in [("tidy", 25, 3), ("cook", 40, 2), ("read", 15, 4), ("laundry", 20, 1), ("stretch", 1, 5), ("walk", 1, 3), ("water", 1, 6)] {
+            let id = save.shelf.by_name(name).map(|i| i.id);
+            (0..days).for_each(|k| save.shelf.record_session(id, min, d - k * 2 % 7));
+        }
+        if n >= 2 {
+            save.body_charms.take(coven_meta::body_charm::Journey::Move, d, None);
+            save.sync_shelf();
+        }
     }
     if num(&dev().ward).is_some() {
         save.woke.push(coven_meta::wake::Wake::Ward); // desktop testing: the Ward wake has come out (#1134)
@@ -502,6 +517,7 @@ pub fn pick_mode(test_run: bool, first: Screen) -> Screen {
         Some("map") => Screen::Map,
         Some("moth") => Screen::MothCart, // SIGILS_MOTH=n gives n starshine
         Some("journal") => Screen::Journal,
+        Some("charms") => Screen::Charms, // SIGILS_CHARMS=1 a busy week, 2 also a journey walked (with SIGILS_XP)
         // these open bare; SIGILS_AWAY=1 shows a real return's Reunion
         Some("reunion") => Screen::Reunion,
         Some("create") if test_run => Screen::Create, // these write the save: only on a test bank

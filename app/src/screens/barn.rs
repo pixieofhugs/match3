@@ -192,7 +192,7 @@ fn lantern_at(spots: &[(Vec2, f32)], i: usize, m: f32) -> Vec2 {
 }
 
 /// The stall a tap at `p` acts on: a lantern's glass and cap (16 mock px, not the focus ring) win over the stall
-/// boxes, front-most first, since a front lantern hangs above `place::spot_at`'s cut for the back row (#1275).
+/// boxes, front-most first (a lantern's glass wins over a neighbour's stall box).
 fn tapped_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
     (0..spots.len()).rev().find(|&i| lantern_at(spots, i, m).distance(p) <= 16.0 * spots[i].1 * m).or_else(|| place::spot_at(spots, p, m, STALL))
 }
@@ -401,7 +401,7 @@ pub fn draw(save: &mut Save, store: &Store, jw: &Jewels, home: &mut homecoming::
     if let Some(i) = tapped_at(&spots, crate::ui::control::press_origin().unwrap_or_else(pointer), m) {
         let (a, s) = (awake[i], save.barn.stall(awake[i]));
         let mut hold = card(&save.barn, a, s, sun);
-        if place::loved(s.loved_day) {
+        if a == Animal::Hen && place::loved(s.loved_day) { // only the hen rolls golden (`find_golden`), so only her love boosts anything (#1332)
             hold += " \u{b7} loved today \u{2661}";
         }
         if crate::ui::control::tap_or_hold(place::spot_box(spots[i], m, STALL), None, Some(&hold)).tapped && !swept && !place::petted() {
@@ -1012,7 +1012,7 @@ mod tests {
             assert_eq!(tapped_at(&spots, flank, 1.0), Some(i), "a tap on back stall {i}'s flank");
         }
         for i in 0..2 {
-            for dx in [-19.0, 19.0] {
+            for dx in [-23.0, 23.0] {
                 let rim = basket_at(spots[i], 1.0) + vec2(dx * spots[i].1, 0.0);
                 assert_eq!(tapped_at(&spots, rim, 1.0), Some(i), "a tap on back stall {i}'s basket rim at {dx}");
             }

@@ -18,6 +18,8 @@ pub enum Screen {
     Settings,
     /// "your charms" (#301): the body charm garland's editor, from Settings.
     BodyCharms,
+    /// "her magic" (#1306): her week of charms and tasks, from Main's Charms locket.
+    Charms,
     Edit,
     /// Play-log numbers for tuning (S key, three-finger tap, or Settings). Back returns to where it opened.
     Stats { from_settings: bool },
@@ -128,6 +130,8 @@ pub enum Event {
     OpenStats,
     /// Settings' "your charms" row (#301).
     OpenBodyCharms,
+    /// Main's Charms locket (#1306).
+    OpenCharms,
     /// FocusSetup's ward, or the Settings "Distraction apps" row.
     OpenApps,
     /// Main's Focus locket, BankEmpty's focus plates, the stop nudge's focus plate, FocusDone's "Focus again".
@@ -215,8 +219,8 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, BankRanOut, _) => (BankEmpty, vec![]),
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
         (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
-        (Main | FocusDone | Onboard(Beat::Cast) | BreakOver | Home, OpenLevel, _) => (LevelStart, vec![]),
-        (Main | GardenPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
+        (Main | FocusDone | Onboard(Beat::Cast) | BreakOver | Home | KitchenPlace | CavesPlace, OpenLevel, _) => (LevelStart, vec![]),
+        (Main | GardenPlace | BarnPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
         (Main | FocusDone, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
         // the won board is done with, so planting moves on to the next level
@@ -237,9 +241,10 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | House, OpenWardrobe, _) => (Wardrobe, vec![]),
         (Map, OpenMoth, _) => (MothCart, vec![]),
         (House, OpenRecords, _) => (Records, vec![]),
-        (House, OpenResearch, _) => (Research, vec![]),
+        (House | FocusDone, OpenResearch, _) => (Research, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
+        (Main, OpenCharms, _) => (Charms, vec![]),
         (Main | FocusDone, OpenPotBloom(_), _) => (GardenPlace, vec![]),
         (FocusSetup, OpenApps, _) => (Apps { from_settings: false }, vec![]),
         (Settings, OpenApps, _) => (Apps { from_settings: true }, vec![]),
@@ -247,7 +252,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BodyCharms, Back, _) => (Settings, vec![]),
         (Apps { from_settings }, Back, _) => (if from_settings { Settings } else { FocusSetup }, vec![]),
         (FocusSetup, Begin, _) => (FocusRun, vec![]),
-        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | Research | MothCart | Feed | Herbarium | Journal, EndEarly, _) => (FocusDone, vec![]),
+        (Main | Settings | BodyCharms | Apps { .. } | FocusRun | House | Map | GardenPlace | BarnPlace | CavesPlace | KitchenPlace | Wardrobe | Records | Research | MothCart | Feed | Herbarium | Journal | Charms, EndEarly, _) => (FocusDone, vec![]),
         (FocusDone, OpenBloom, _) => (GardenPlace, vec![]),
         (Settings, OpenCreate, _) => (Create, vec![]),
         (Create, Meet | Back, _) => (Settings, vec![]),
@@ -258,7 +263,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (GardenPlace | BarnPlace | CavesPlace | MothCart, Back, _) => (Map, vec![]),
         (KitchenPlace | Wardrobe | Records | Research, Back, _) => (House, vec![]),
         (Feed, Back, _) => (House, vec![]), // an opener (Main, a place) takes it back through `garden::back_to`
-        (FocusSetup | FocusRun | FocusDone | House | Map | Herbarium | Journal | Reunion | Home, Back, _) => (Main, vec![]),
+        (FocusSetup | FocusRun | FocusDone | House | Map | Herbarium | Journal | Charms | Reunion | Home, Back, _) => (Main, vec![]),
         (Main, OpenSettings, _) => (Settings, vec![]),
         (Settings | LevelStart | BreakOver, Back, _) => (Main, vec![]),
         (LevelStart, StartLevel, _) => (Play, vec![]),
@@ -272,8 +277,9 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Win, Back, _) => (Main, vec![Effect::NewLevel]), // the castle locket goes home (#955)
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (GardenPlace, vec![NewPlay]),
-        // every screen but Main has a way home (#1031); the board is given up as Restart does
-        (Pause | OutOfMoves | BankEmpty, Back, _) => (Main, vec![NewPlay]),
+        // every screen but Main has a way home (#1031); going home never throws a live board away (#1326): only Restart gives one up
+        (Pause | BankEmpty, Back, _) => (Main, vec![]),
+        (OutOfMoves, Back, _) => (Main, vec![NewPlay]), // its board is already lost
         _ => (screen, vec![]),
     }
 }
@@ -281,13 +287,18 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
 /// `next` while a focus session may be running: during focus the match-3 is locked, so Play
 /// (Main's Play locket, FocusDone, first launch's Cast) stays put and the Focus locket goes back to the running session.
 /// The locket always opens FocusSetup; an unbroken seal is reached by its own dot (`OpenSeal`, #259).
+/// The screens whose Play plate the break after the cast keeps shut (#1360: the Caves' purple plate too).
+pub fn shuts_on_break(screen: Screen) -> bool {
+    matches!(screen, Screen::Main | Screen::FocusDone | Screen::KitchenPlace | Screen::CavesPlace)
+}
+
 /// `resting` is the break after the cast (#301): the board stays shut until the welcome-back spell, never a Play tap.
 pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, resting: bool) -> (Screen, Vec<Effect>) {
     match (screen, event, play_locked) {
         (_, Event::OpenLevel, true) => (screen, vec![]),
-        (Screen::Main | Screen::FocusDone, Event::OpenLevel, _) if resting => (screen, vec![]),
+        (_, Event::OpenLevel, _) if resting && shuts_on_break(screen) => (screen, vec![]),
         (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![Effect::NewPlay]), // leaving the desktop editor mustn't open Play (#70); NewPlay loads the edited level
-        (Screen::Main | Screen::GardenPlace, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
+        (Screen::Main | Screen::GardenPlace | Screen::BarnPlace, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         _ => next(screen, event, desktop),
     }
 }
@@ -421,12 +432,28 @@ mod tests {
         let all = [
             LevelStart, Pause, Win, OutOfMoves, Settings, BodyCharms, Stats { from_settings: false }, Stats { from_settings: true },
             BankEmpty, FocusSetup, Apps { from_settings: false }, Apps { from_settings: true }, FocusRun, FocusDone,
-            Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, House, Wardrobe, Records, Research, MothCart, Map, Journal,
+            Feed, Herbarium, GardenPlace, BarnPlace, CavesPlace, KitchenPlace, House, Wardrobe, Records, Research, MothCart, Map, Journal, Charms,
             Reunion, Create, BreakOver, Home,
         ];
         for s in all {
             assert_ne!(route(s, Event::Back, false, false, false).0, s, "{s:?} traps her");
         }
+    }
+
+    #[test]
+    fn going_home_keeps_the_board_but_a_lost_one() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(next(Pause, Back, false), (Main, vec![]), "#1326");
+        assert_eq!(next(BankEmpty, Back, false), (Main, vec![]), "the board waits right here");
+        assert_eq!(next(OutOfMoves, Back, false), (Main, vec![NewPlay]), "its board is already lost");
+    }
+
+    #[test]
+    fn the_barn_homecoming_plate_and_the_find_charm_lead_somewhere() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(next(BarnPlace, OpenFocus, false), (FocusSetup, vec![]), "#1346");
+        assert_eq!(route(BarnPlace, OpenFocus, false, true, false), (FocusRun, vec![]), "a running session");
+        assert_eq!(next(FocusDone, OpenResearch, false), (Research, vec![]), "#1331");
     }
 
     #[test]
@@ -475,6 +502,10 @@ mod tests {
     fn play_loop_main_level_start_board_and_back() {
         let _serial = crate::ui::local::serial();
         assert_eq!(next(Main, OpenLevel, false), (LevelStart, vec![]));
+        assert_eq!(next(CavesPlace, OpenLevel, false), (LevelStart, vec![]), "the purple plate (#1360)");
+        assert_eq!(route(CavesPlace, OpenLevel, false, false, true), (CavesPlace, vec![]), "shut while resting");
+        assert_eq!(next(KitchenPlace, OpenLevel, false), (LevelStart, vec![]), "the amber plate (#1345)");
+        assert_eq!(route(KitchenPlace, OpenLevel, false, false, true), (KitchenPlace, vec![]), "shut while resting");
         assert_eq!(next(LevelStart, Back, false), (Main, vec![]));
         // the board on hand is played (kept from a pause or bank-empty visit to the garden)
         assert_eq!(next(LevelStart, StartLevel, false), (Play, vec![]));
@@ -532,7 +563,7 @@ mod tests {
     fn main_opens_every_home_and_care_screen_and_each_goes_back() {
         let _serial = crate::ui::local::serial();
         assert_eq!(next(Main, OpenPot, false), (GardenPlace, vec![]), "planting opens the Garden's seed tray (#656)");
-        for (ev, to) in [(OpenFocus, FocusSetup), (OpenHouse, House), (OpenMap, Map), (OpenJournal, Journal)] {
+        for (ev, to) in [(OpenFocus, FocusSetup), (OpenHouse, House), (OpenMap, Map), (OpenJournal, Journal), (OpenCharms, Charms)] {
             assert_eq!(next(Main, ev, false), (to, vec![]));
             assert_eq!(next(to, Back, false), (Main, vec![]));
         }

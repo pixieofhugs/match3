@@ -43,7 +43,7 @@ impl Wake {
             Wake::House => Some(copy::wake::HOUSE),
             Wake::Caves => Some(copy::wake::CAVES),
             Wake::Ward => Some(copy::wake::WARD),
-            // silent until the locket (#1306) lands; that issue adds the line with its glow and point
+            Wake::Charms => Some(copy::wake::CHARMS),
             _ => None,
         }
     }
@@ -65,11 +65,12 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
         Wake::Feed => false,
         Wake::Journal => save.moon_day.is_some_and(|d| day > d),
         // The first harvest, even if it was all fed or given away since: every plant harvest leaves hay, which only the Barn
-        // spends, and the Barn opens a level later. An old ladder save that already woke Feed woke it at its first harvest.
+        // spends, and the Barn opens a level after the kitchen. The kitchen's level is the backstop so its level-up card never
+        // lands on a House with no locket. An old ladder save that already woke Feed woke it at its first harvest.
         Wake::House => {
-            let barn = crate::xp::level_of(crate::xp::Unlock::Place(crate::xp::Place::Barn)).expect("the barn has an unlock row");
+            let kitchen = crate::xp::level_of(crate::xp::Unlock::Place(crate::xp::Place::Kitchen)).expect("the kitchen has an unlock row");
             let g = &save.garden;
-            woken(save, Wake::Feed) || g.hay > 0 || !g.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0) || save.progress.level() >= barn
+            woken(save, Wake::Feed) || g.hay > 0 || !g.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0) || save.progress.level() >= kitchen
         }
         Wake::Caves => save.caves_awake(),
         Wake::Ward => save.rewards.sessions >= 3,
@@ -153,6 +154,14 @@ mod tests {
     }
 
     #[test]
+    fn the_house_is_due_at_the_kitchens_level_with_no_harvest() {
+        let mut s = after_one_session();
+        s.progress.xp = crate::xp::xp_for(2);
+        assert!(s.garden.food.is_empty() && s.garden.hay == 0 && s.progress.level() == 2);
+        assert!(due(&s, Wake::House, 5));
+    }
+
+    #[test]
     fn a_save_that_never_harvested_has_no_house_due() {
         let s = after_one_session();
         assert!(!due(&s, Wake::House, 5));
@@ -176,7 +185,7 @@ mod tests {
         assert_eq!(take(&mut s, Moment::FocusDone, 5), Some(Wake::Ward));
         assert_eq!(take(&mut s, Moment::FocusDone, 5), None, "Charms waits for Main");
         assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Charms));
-        assert_eq!(Wake::Charms.line(), None, "silent until the locket (#1306)");
+        assert_eq!(Wake::Charms.line(), Some(copy::wake::CHARMS));
     }
 
     #[test]

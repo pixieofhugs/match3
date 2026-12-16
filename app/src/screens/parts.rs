@@ -260,7 +260,7 @@ pub fn notify_dot(jw: &Jewels, c: Vec2, r: f32, mark: &str, now: f32) {
     let v = |i: usize, rr: f32| bob + Vec2::from_angle((rot + 45.0 * i as f32).to_radians()) * rr;
     for i in 0..8 {
         // each crown facet: lit from the top left, darker round the bottom right
-        let lit = (Vec2::from_angle((rot + 45.0 * i as f32 + 22.5).to_radians()).dot(vec2(-0.6, -0.8)) + 1.0) / 2.0;
+        let lit = (Vec2::from_angle((rot + 45.0 * i as f32 + 22.5).to_radians()).dot(crate::ui::theme::MOONLIGHT) + 1.0) / 2.0;
         draw_triangle(v(i, r), v(i + 1, r), v(i, r * 0.56), mix(PENDANT_FACET_DARK, HEART_PINK, lit));
         draw_triangle(v(i + 1, r), v(i + 1, r * 0.56), v(i, r * 0.56), mix(PENDANT_FACET, PENDANT_FACET_LIT, lit));
     }

@@ -93,7 +93,9 @@ pub fn back_to(from: &[Screen], mode: Screen, to: Screen) -> Screen {
     match (mode, to, from.last().copied()) {
         (Herbarium | FocusSetup, Main, Some(p)) | (Feed | Wardrobe, House, Some(p)) => p,
         (GardenPlace, Map, Some(p @ (Pause | BankEmpty | Feed | KitchenPlace))) => p,
+        (LevelStart, Main, Some(KitchenPlace)) => KitchenPlace,
         (KitchenPlace, House, Some(BarnPlace)) => BarnPlace,
+        (Research, House, Some(FocusDone)) => FocusDone, // the "bright idea!" charm (#1331)
         (BarnPlace, Map, Some(Research)) => Research, // a home opened from a finished blueprint
         (BodyCharms, Settings, Some(FocusSetup)) => FocusSetup, // the break list's "new" (#1097)
         _ => to,
@@ -110,9 +112,10 @@ pub fn opened_from(from: &[Screen], mode: Screen, to: Screen) -> Vec<Screen> {
         (_, Herbarium) => place,
         (Main, Wardrobe) => true, // her tap on Main (#1347): Back returns there, not to the House
         (_, Feed) => place || matches!(mode, Main | House), // Back from Feed goes to the House unless Main or a place opened it (#1303)
-        (GardenPlace | BankEmpty, FocusSetup) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
+        (GardenPlace | BarnPlace | BankEmpty, FocusSetup) | (FocusDone, Research) | (Pause | BankEmpty, GardenPlace) | (BarnPlace, KitchenPlace) | (Research, BarnPlace) | (FocusSetup, BodyCharms) => true,
         (Feed, GardenPlace) => !s.contains(&Feed), // Garden opened from Feed backs to it, but never loops
         (KitchenPlace, GardenPlace) => !s.contains(&KitchenPlace), // the bare pantry's "to the garden" (#1276), same rule
+        (KitchenPlace, LevelStart) => true,
         _ => false,
     };
     if keep {
@@ -332,9 +335,36 @@ const ROW_LIFT: f32 = 70.0;
 /// A plot's tap and sweep box around its foot, in mock px: the plant standing on it.
 const PLOT: [f32; 4] = [-40.0, -110.0, 80.0, 124.0];
 
-/// The bed's plots (`place::rows`: plots 80 mock px apart, rows `ROW_LIFT` apart).
+/// The soil's ellipse for `rows` rows round a front row at `foot`, dark lip and all, as (middle, half-width, half-height):
+/// the hero's SOIL_DEEP, inside the grass and below the fence (#1367).
+fn soil(foot: Vec2, rows: usize, m: f32) -> (Vec2, f32, f32) {
+    let back = ROW_LIFT * m * (rows - 1) as f32;
+    (foot - vec2(0.0, back / 2.0), 114.0 * m, 17.0 * m + back / 2.0)
+}
+
+/// A plot's soil mound (`soil_mound`) is `MOUND` mock px from its middle to its side at full size.
+const MOUND: f32 = 24.0;
+
+/// The bed's plots (`place::rows`: plots up to 80 mock px apart, rows `ROW_LIFT` apart). A row narrows round the bed's
+/// middle until its end plots stand on the soil at their row's depth: the back rows are shallower in perspective (#1342).
 fn bed_plots(n: usize, bed: Vec2, m: f32) -> Vec<(Vec2, f32)> {
-    place::rows(n, bed, m, 80.0, ROW_LIFT)
+    let mut spots = place::rows(n, bed, m, 80.0, ROW_LIFT);
+    let (mid, hw, hh) = soil(bed, n.div_ceil(3).clamp(1, 3), m);
+    let room = |(c, sc): (Vec2, f32)| {
+        let dy = ((c.y - mid.y) / hh).abs().min(1.0);
+        hw * (1.0 - dy * dy).sqrt() - MOUND * sc * m
+    };
+    let mut ys: Vec<f32> = spots.iter().map(|s| s.0.y).collect();
+    ys.dedup();
+    for y in ys {
+        let row: Vec<usize> = (0..spots.len()).filter(|&i| spots[i].0.y == y).collect();
+        let mid = row.iter().map(|&i| spots[i].0.x).sum::<f32>() / row.len() as f32; // narrowing about it keeps the rows' middles where they were
+        let fit = row.iter().map(|&i| ((room(spots[i]) - (mid - bed.x).abs()) / (spots[i].0.x - mid).abs().max(0.01)).clamp(0.0, 1.0)).fold(1.0, f32::min);
+        for i in row {
+            spots[i].0.x = mid + (spots[i].0.x - mid) * fit;
+        }
+    }
+    spots
 }
 
 fn plot_box(spot: (Vec2, f32), m: f32) -> Rect {
@@ -818,7 +848,8 @@ fn hero(jw: &Jewels, k: &Mock, r: Rect, bee: crate::chibi::Art, art: [&Plants; 3
     draw_ellipse(bed.x, bed.y + 9.0 * m, 136.0 * m, 30.0 * m + ry, 0.0, OUTLINE);
     draw_ellipse(bed.x, bed.y + 8.0 * m, 134.0 * m, 28.0 * m + ry, 0.0, GRASS_DEEP);
     draw_ellipse(bed.x, bed.y + 3.0 * m, 132.0 * m, 25.0 * m + ry, 0.0, GRASS);
-    draw_ellipse(bed.x, bed.y, 114.0 * m, 17.0 * m + ry, 0.0, SOIL_DEEP);
+    let (_, hw, hh) = soil(foot, rows, m);
+    draw_ellipse(bed.x, bed.y, hw, hh, 0.0, SOIL_DEEP);
     draw_ellipse(bed.x, bed.y - 2.0 * m, 108.0 * m, 13.0 * m + ry, 0.0, SOIL);
     for i in 0..16 {
         let ang = i as f32 / 16.0 * TAU;
@@ -1239,6 +1270,19 @@ mod tests {
     }
 
     #[test]
+    fn barn_focus_and_the_find_charm_back_to_their_openers() {
+        let _serial = crate::ui::local::serial();
+        use Screen::*;
+        let mut st = vec![];
+        go(&mut st, BarnPlace, FocusSetup);
+        assert_eq!(go(&mut st, FocusSetup, Main), BarnPlace, "#1346");
+        let mut st = vec![];
+        go(&mut st, FocusDone, Research);
+        assert_eq!(go(&mut st, Research, House), FocusDone, "#1331");
+        assert_eq!(go(&mut st, Research, House), House, "opened from the House, it backs to the House");
+    }
+
+    #[test]
     fn your_charms_backs_to_the_focus_setup_that_opened_it() {
         let _serial = crate::ui::local::serial();
         use Screen::*;
@@ -1306,6 +1350,26 @@ mod tests {
         go(&mut st, Feed, GardenPlace);
         go(&mut st, GardenPlace, Feed);
         assert_eq!(go(&mut st, Feed, Main), Main);
+    }
+
+    #[test]
+    fn level_start_backs_to_the_kitchen_only_when_it_opened_there() {
+        let _serial = crate::ui::local::serial();
+        use crate::screen::{next, Event};
+        use Screen::*;
+        let mut from = Vec::new();
+        let mut step = |mode, event| go(&mut from, mode, next(mode, event, false).0);
+        assert_eq!(step(BarnPlace, Event::OpenKitchen), KitchenPlace);
+        assert_eq!(step(KitchenPlace, Event::OpenLevel), LevelStart);
+        assert_eq!(step(LevelStart, Event::Back), KitchenPlace);
+        assert_eq!(step(KitchenPlace, Event::Back), BarnPlace);
+        assert_eq!(step(KitchenPlace, Event::OpenLevel), LevelStart);
+        assert_eq!(step(LevelStart, Event::StartLevel), Play);
+        assert!(from.is_empty());
+        for opener in [Main, Home, FocusDone, BreakOver] {
+            assert_eq!(go(&mut from, opener, next(opener, Event::OpenLevel, false).0), LevelStart);
+            assert_eq!(go(&mut from, LevelStart, next(LevelStart, Event::Back, false).0), Main);
+        }
     }
 
     #[test]
@@ -1621,6 +1685,27 @@ mod tests {
     }
 
     #[test]
+    fn every_plot_of_every_bed_stands_on_the_soil() {
+        let _serial = crate::ui::local::serial();
+        for n in 1..=coven_meta::xp::pots(u32::MAX).max(6) {
+            let bed = vec2(200.0, 400.0);
+            let (mid, hw, hh) = soil(bed, n.div_ceil(3).clamp(1, 3), 1.0);
+            let spots = bed_plots(n, bed, 1.0);
+            for (i, &(c, sc)) in spots.iter().enumerate() {
+                let r = MOUND * sc;
+                let on = |p: Vec2| ((p.x - mid.x) / hw).powi(2) + ((p.y - mid.y) / hh).powi(2) <= 1.0 + 1e-4;
+                for p in [c + vec2(-r, 0.0), c + vec2(r, 0.0)] {
+                    assert!(on(p), "{n} plots: plot {i}'s mound reaches {p} off the soil");
+                }
+            }
+            // a row keeps its order and its plots clear of each other's middles
+            for w in spots.windows(2).filter(|w| w[0].0.y == w[1].0.y) {
+                assert!(w[0].0.x + 20.0 < w[1].0.x, "{n} plots: a row's plots crowd");
+            }
+        }
+    }
+
+    #[test]
     fn one_sweep_across_the_bed_harvests_every_ripe_plot_it_crosses() {
         let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
@@ -1680,10 +1765,13 @@ mod tests {
     #[test]
     fn every_plot_owns_its_pot_and_plant_in_every_bed() {
         let _serial = crate::ui::local::serial();
-        for n in 1..=7 {
+        // a third row (7+) no longer fits the drawn soil without crowding; no level unlocks it
+        for n in 1..=coven_meta::xp::pots(u32::MAX).max(6) {
             let spots = bed_plots(n, vec2(200.0, 400.0), 1.0);
             for (i, &(c, sc)) in spots.iter().enumerate() {
-                for up in [8.0, 50.0, 100.0] {
+                // a back plant stands over the head of a front one it overlaps (#1275)
+                let covered = spots.iter().any(|b| b.0.y < c.y && (b.0.x - c.x).abs() < 40.0 * b.1);
+                for up in [8.0, 50.0, 100.0].into_iter().filter(|&u| u < 100.0 || !covered) {
                     assert_eq!(plot_at(&spots, c - vec2(0.0, up * sc), 1.0), Some(i), "{n} plots: plot {i}, {up} up");
                 }
             }
