@@ -289,12 +289,13 @@ mod loot_tests {
         let pen = Style::Label.at_scale(1.0);
         let widths = std::cell::RefCell::new(std::collections::HashMap::new());
         let width = |s: &str| *widths.borrow_mut().entry(s.to_owned()).or_insert_with(|| crate::ui::text::measure_offscreen(Style::Label, 13.0, s));
-        let longest = coven_meta::garden::Species::ALL.iter().map(|s| format!("{} seed", s.name())).max_by(|a, b| width(a).total_cmp(&width(b))).unwrap();
-        for seed in [false, true] {
+        let seeds = coven_meta::garden::Species::ALL.iter().map(|s| Some(format!("{} seed", s.name())));
+        for packet in std::iter::once(None).chain(seeds) {
+            let seed = packet.is_some();
             for spare in [false, true] {
                 for mana in 0..=6 {
                     let mut labels = Vec::new();
-                    if seed { labels.push(longest.as_str()); }
+                    labels.extend(packet.as_deref());
                     labels.extend(["×120", "×99", "×85", "×51", "×23", "×19"].into_iter().take(mana));
                     if spare { labels.push("+99 spare sparks"); }
                     let mut previous = 14.0 + 12.0; // the frame's inset

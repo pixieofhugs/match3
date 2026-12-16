@@ -212,7 +212,7 @@ pub struct Garden {
     pub watered: Vec<bool>,
     /// Hay, one bundle per plant harvested: the cow's stall is built from it (#448). A hay plant of its own comes with its art.
     pub hay: u32,
-    /// The bonus day each pot was last petted (#1250); a missing entry or 0 is never. A loved pot rolls its shimmer at `ATTUNE_BOOST` that day.
+    /// The bonus day each pot's current plant was last petted (#1250); a missing entry or 0 is never.
     pub loved_day: Vec<u64>,
     /// The bonus day each pot's loved boost was spent on a shimmer roll: one boost a day.
     pub boosted_day: Vec<u64>,
@@ -382,6 +382,9 @@ impl Garden {
         };
         self.mana[colour as usize] -= POUR;
         self.pots[pot] = Some(bud);
+        if let Some(day) = self.loved_day.get_mut(pot) {
+            *day = 0; // a new plant can be loved, even when this pot's daily boost was already spent
+        }
         self.grown.get_mut(pot).into_iter().for_each(|g| *g = 0);
         self.watered.get_mut(pot).into_iter().for_each(|w| *w = false);
         Some(bud)
