@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: shoot.sh [prefix] on a desktop display, or xvfb-run -a ./shoot.sh.
+# Usage: shoot.sh [prefix]. Games open on the hidden Hyprland special:shots workspace, never on the current display.
 # Both sessions run with a memory-only bank. An optional BIN points at a build of this revision.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -7,14 +7,17 @@ out=$PWD/design/shots/845
 prefix=${1:-after}
 if [[ -z ${BIN:-} ]]; then
     cargo build -q --release -p starshinesigils
-    BIN=${CARGO_TARGET_DIR:-target}/release/starshinesigils
+    BIN=$(realpath "${CARGO_TARGET_DIR:-target}/release/starshinesigils")
 fi
 
 capture() {
-    local name=$1
+    local name=$1 png
     shift
-    env SIGILS_BANK=50 SIGILS_XP=60 SIGILS_NOMUSIC=1 SIGILS_STEP=0.033333 \
-        SIGILS_SHOT="$out/${prefix}_$name.png" "$@" "$BIN"
+    png=$out/${prefix}_$name.png
+    rm -f "$png"
+    hyprctl dispatch "hl.dsp.exec_cmd(\"env SIGILS_BANK=50 SIGILS_XP=60 SIGILS_NOMUSIC=1 SIGILS_STEP=0.033333 SIGILS_SHOT=$png $* $BIN\", {workspace=\"special:shots silent\", float=true, size=\"405 720\"})" >/dev/null
+    for _ in $(seq 60); do [ -s "$png" ] && break; sleep 1; done
+    [ -s "$png" ] || echo "$name timed out" >&2
 }
 
 # A full 25-minute session before the seal opens, with first-session and daily bonuses.

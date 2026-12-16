@@ -36,7 +36,7 @@ fn dawn(played: u32) {
 /// unanswered question and `recall` brings back an old answer. A waiting `seal` opens from the Focus locket.
 /// `isle_ready` marks an awake destination with something ready. The next `step` gives its locket a lantern glow.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, caves: &coven_meta::caves::Caves, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>) -> Option<Event> {
     let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -105,12 +105,14 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let glass = match doing { // what is running, in her place's pose (#579)
         coven_meta::next::Activity::Idle => chibi::reaction::draw(bee, chibi::reaction::Reaction::Hello, her),
         coven_meta::next::Activity::Garden => chibi::draw(bee, chibi::Act::Garden, her),
-        coven_meta::next::Activity::Kitchen => {
-            // her pose is cut at the waist, to sink into the Kitchen's pot, its rim on her crop line
-            super::kitchen::pot_body(vec2(her.center().x, her.bottom()), her.w * 0.7, her.h * 0.2, m);
-            chibi::draw(bee, chibi::Act::Kitchen, her)
-        }
+        // whole beside her: the waist-cut Kitchen pose only fits inside the Kitchen (#1458)
+        coven_meta::next::Activity::Kitchen => chibi::reaction::draw(bee, chibi::reaction::Reaction::Hello, her),
     };
+    if doing == coven_meta::next::Activity::Kitchen {
+        let (s, now) = (her.w * 0.28 / 63.0, get_time() as f32);
+        let pc = vec2(her.x + her.w * 0.9, her.bottom() - 36.0 * s);
+        super::kitchen::cooking_pot(jw, pc, s, now);
+    }
     // The journal beside her takes its own taps.
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
@@ -143,7 +145,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     }
     let tapped_thought = screens::thoughts::draw(&k, note, face, &thoughts, now);
     if wish_tapped(tapped_thought, wish, line) {
-        let step = garden.wish_step(caves, save.want);
+        let step = save.crop_step();
         let (lines, go) = wish_card(save.want, step, me);
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
     }
@@ -211,19 +213,20 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let lantern = |c: Vec2| jw.glow(c, (62.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.55));
     if woken(Wake::Garden) || woken(Wake::House) {
         if step != Step::Play { lantern(isle); }
-        for w in [Wake::Garden, Wake::House, Wake::Caves] { glow(w, isle); }
+        for w in [Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe, Wake::Caves] { glow(w, isle); }
         if Locket::new(isle, lr, Gem::MINT).label("isle").draw(jw, &|c| icon::stars(icon::Stars::Map, c, m)).tapped {
             ev = Some(Event::OpenIsle);
         }
-        for w in [Wake::Garden, Wake::House, Wake::Caves] { point(w, isle); }
+        for w in [Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe, Wake::Caves] { point(w, isle); }
         if isle_ready && step == Step::Play {
             screens::notify_dot(jw, isle + vec2(26.0, -26.0) * m, 9.0 * m, "", now);
         }
     }
     if woken(Wake::Charms) {
-        // her magic (#1306): a little orb of this week's light, where Feed's locket was
+        // the journey (#1466): the active journey's picture, where her magic's orb was
+        let journey = save.body_charms.journeys.active.or(save.body_charms.journeys.paused.first().copied()).map_or(coven_meta::body_charm::Journey::Body, |a| a.journey);
         glow(Wake::Charms, charms);
-        if Locket::new(charms, lr, Gem::ROSE).label("charms").draw(jw, &|c| screens::mana_orb(c, 15.0 * m, 0.55, now, 0.0, Some(0.3), Some(Gem::VIOLET), m)).tapped {
+        if Locket::new(charms, lr, Gem::ROSE).label("journey").draw(jw, &|c| screens::journeys::icon(jw, &save.body_charms, journey, c, 34.0 * m, now)).tapped {
             ev = Some(Event::OpenCharms);
         }
         point(Wake::Charms, charms);
@@ -280,9 +283,9 @@ pub(crate) const MAIN_ORBIT: f32 = 136.0;
 /// Focus, Isle and Charms orbit Play, in degrees clockwise from the right.
 pub(crate) const MAIN_LOCKETS: [f32; 3] = [210.0, 30.0, 330.0];
 
-/// Her ask while the wish's seed waits on mana; the colour and resource words come in from the name table (#383).
-pub(crate) fn plant_line(colour: &str, mana: &str) -> String {
-    format!("we need {} {colour} {mana} to plant it! a challenge makes more ✨", coven_meta::garden::POUR)
+/// Her ask while the wish's seed waits on mana, in the shared "needs N colour mana" wording (#383, #1479).
+pub(crate) fn plant_line(colour: u8) -> String {
+    format!("the seed {}", screens::needs_mana(coven_meta::garden::POUR, colour))
 }
 
 /// The wish card (#236, #694): the wish, one line in her voice for the step you're on, and that step's button.
@@ -290,10 +293,10 @@ pub(crate) fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_m
     use coven_meta::want::WishStep::*;
     let Some(w) = want.filter(|_| step != NoWish) else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
     let (n, cave) = (w.name(), w.grows_in_caves());
-    let colour = screens::colour_name(if cave { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN });
+    let colour = if cave { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN };
     let (line, go) = match step {
         NoWish | Seed => (format!("can we win a challenge? i'd love a {n} seed ✨"), ("play", Event::OpenLevel)),
-        Plant { mana: false } => (plant_line(colour, screens::MANA), ("play", Event::OpenLevel)),
+        Plant { mana: false } => (plant_line(colour), ("play", Event::OpenLevel)),
         Plant { mana: true } => (format!("can we plant the {n} seed? ✨"), ("plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
         Focus => ("it needs one more focus to bloom!".into(), ("start a focus", Event::OpenFocus)),
         Harvest(_) if cave => (format!("the {n} bloomed! can we pick it?"), ("harvest", Event::OpenCaves)),
@@ -313,8 +316,7 @@ mod wish_card_tests {
     #[test]
     fn the_plant_line_follows_the_name_table() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(plant_line("moss", "energy"), "we need 3 moss energy to plant it! a challenge makes more ✨");
-        assert!(plant_line(screens::colour_name(coven_meta::garden::GREEN), screens::MANA).contains(&format!("3 {} {}", coven_meta::garden::GEM_NAMES[3], screens::MANA)));
+        assert!(plant_line(coven_meta::garden::GREEN).contains(&format!("3 {} {}", coven_meta::garden::GEM_NAMES[3], screens::MANA)));
     }
 
     #[test]
@@ -324,7 +326,7 @@ mod wish_card_tests {
         let me = coven_meta::copy::Bumbleina::default();
         let cases = [
             (Seed, ("play", Event::OpenLevel), "corn seed"),
-            (Plant { mana: false }, ("play", Event::OpenLevel), "we need 3"),
+            (Plant { mana: false }, ("play", Event::OpenLevel), "needs 3"),
             (Plant { mana: true }, ("plant it", Event::OpenPot), "can we plant the corn seed?"),
             (Focus, ("start a focus", Event::OpenFocus), "one more focus to bloom"),
             (Harvest(2), ("harvest", Event::OpenPotBloom(2)), "the corn bloomed"),
@@ -352,6 +354,19 @@ mod wish_card_tests {
         let want = Some(Species::BokChoy);
         let step = g.wish_step(&Default::default(), want);
         assert_eq!(wish_card(want, step, &coven_meta::copy::Bumbleina::default()).1, Some(("plant it", Event::OpenPot)));
+    }
+
+    #[test]
+    fn a_harvested_wish_cooks_until_the_table_wakes() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::fresh();
+        s.woke.push(Wake::Garden);
+        s.want = Some(Species::Corn);
+        s.garden.food = vec![Species::Corn];
+        let me = coven_meta::copy::Bumbleina::default();
+        assert_eq!(wish_card(s.want, s.crop_step(), &me).1, Some(("cook", Event::OpenKitchen)), "no tea table yet");
+        s.woke.push(Wake::Table);
+        assert_eq!(wish_card(s.want, s.crop_step(), &me).1, Some(("feed", Event::OpenFeed)));
     }
 }
 
@@ -381,6 +396,8 @@ mod tests {
         s.progress.xp = coven_meta::xp::xp_for(2);
         assert_eq!(her_tap(&s), Err("hehe, that tickles ✨"), "the House is still hidden");
         s.woke.push(Wake::House);
+        assert_eq!(her_tap(&s), Err("hehe, that tickles ✨"), "the wardrobe is the last room");
+        s.woke.push(Wake::Wardrobe);
         assert_eq!(her_tap(&s), Ok(Event::OpenWardrobe));
     }
 

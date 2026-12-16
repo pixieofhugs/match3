@@ -29,7 +29,9 @@ pub mod herbarium;
 pub mod hud;
 pub mod house_map;
 pub mod intro;
+pub mod jars;
 pub mod journal;
+pub mod journeys;
 pub mod kitchen;
 pub mod level_start;
 pub mod lose;
@@ -60,7 +62,7 @@ pub use coven_meta::garden::{name as colour_name, MANA, STARSHINE_NAME};
 pub use crate::ui::voice::*;
 
 /// A short mana balance, including where the player can earn the colour.
-fn needs_mana(amount: u32, colour: u8) -> String {
+pub(crate) fn needs_mana(amount: u32, colour: u8) -> String {
     format!("needs {amount} {} {MANA}! a challenge makes more ✨", colour_name(colour))
 }
 

@@ -20,6 +20,16 @@ pub enum Wake {
     House,
     /// The Caves, when the moon and the board have both reached them (`Save::caves_awake`).
     Caves,
+    /// The moth cart (#1441): right after the kitchen, but only once starshine can be bought.
+    Cart,
+    /// The feed table, at the first dish.
+    Table,
+    /// The study (research), at level 3.
+    Study,
+    /// The record player, at the first record dropped.
+    Records,
+    /// The wardrobe, last of the House's rooms.
+    Wardrobe,
     /// Gentle/deep and the ward row, after 3 full sessions.
     Ward,
     /// The "we're doing" task chip on FocusSetup and the Charms locket on Main (#1304, #1306), at the next Main visit after the Ward.
@@ -33,7 +43,14 @@ pub enum Moment {
     FocusDone,
 }
 
-pub const ORDER: [Wake; 7] = [Wake::Moon, Wake::Garden, Wake::House, Wake::Journal, Wake::Caves, Wake::Ward, Wake::Charms];
+pub const ORDER: [Wake; 12] = [
+    Wake::Moon, Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe, Wake::Journal, Wake::Caves, Wake::Ward, Wake::Charms,
+];
+
+/// The player level the study wakes at.
+pub const STUDY_LEVEL: u32 = 3;
+/// Won levels that free the next place wake when no focus spell has.
+pub const WINS_PER_WAKE: u32 = 3;
 
 impl Wake {
     /// Her one line, or None for a silent wake. Show it with a glow and the guide hand on the new thing.
@@ -46,6 +63,10 @@ impl Wake {
             Wake::Charms => Some(copy::wake::CHARMS),
             _ => None,
         }
+    }
+    /// A place wake: it waits for the spacing since the last one (#1441).
+    fn spaced(self) -> bool {
+        matches!(self, Wake::House | Wake::Cart | Wake::Table | Wake::Study | Wake::Records | Wake::Wardrobe | Wake::Caves)
     }
     fn moment(self) -> Moment {
         if self == Wake::Ward { Moment::FocusDone } else { Moment::Main }
@@ -72,6 +93,12 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
             woken(save, Wake::Feed) || g.hay > 0 || !g.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0) || save.progress.level() >= crate::kitchen::wakes()
         }
         Wake::Caves => save.caves_awake(),
+        Wake::Cart => woken(save, Wake::House),
+        // the book remembers the first dish even if it was fed before a spaced Main visit; a fallback dish never enters it
+        Wake::Table => woken(save, Wake::House) && (!save.kitchen.book.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0)),
+        Wake::Study => woken(save, Wake::Table) && save.progress.level() >= STUDY_LEVEL,
+        Wake::Records => woken(save, Wake::Study) && !save.records.found.is_empty(),
+        Wake::Wardrobe => woken(save, Wake::Records),
         Wake::Ward => save.rewards.sessions >= 3,
         // after the 3rd full session, once the Ward has come out: the next Main visit
         Wake::Charms => save.rewards.sessions >= 3 && woken(save, Wake::Ward),
@@ -82,7 +109,7 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
 /// a visit meets one new thing. `day` is `bonus::day(now, offset)`. The caller writes the save. A wake not allowed at this
 /// moment waits for its own screen. On FocusDone, call it only while `save.news()` is empty (the level-up card goes first).
 pub fn take(save: &mut Save, moment: Moment, day: u64) -> Option<Wake> {
-    let w = ORDER.into_iter().find(|&w| w.moment() == moment && !woken(save, w) && due(save, w, day))?;
+    let w = ORDER.into_iter().find(|&w| w.moment() == moment && !woken(save, w) && due(save, w, day) && (!w.spaced() || spaced(save)))?;
     mark(save, w, day);
     Some(w)
 }
@@ -98,8 +125,21 @@ pub fn enter_garden(save: &mut Save, day: u64) -> &[Wake] {
     &save.woke[before..]
 }
 
+pub(crate) fn is_origin(p: &(u32, u32)) -> bool {
+    *p == (0, 0)
+}
+
+/// A focus spell, or 3 won levels, have passed since the last place wake. A return to Main alone never counts.
+fn spaced(save: &Save) -> bool {
+    let (sessions, wins) = save.wake_at;
+    save.rewards.sessions > sessions || save.progress.wins >= wins + WINS_PER_WAKE
+}
+
 fn mark(save: &mut Save, w: Wake, day: u64) {
     save.woke.push(w);
+    if w == Wake::Garden || w.spaced() {
+        save.wake_at = (save.rewards.sessions, save.progress.wins);
+    }
     if w == Wake::Moon {
         save.moon_day = Some(day);
     }
@@ -156,7 +196,9 @@ mod tests {
         s.progress.xp = crate::xp::xp_for(2);
         s.garden.food.push(crate::garden::Species::Kale);
         let got: Vec<_> = (0..5).map(|_| take(&mut s, Moment::Main, 5)).collect();
-        assert_eq!(got, [Some(Wake::Moon), Some(Wake::Garden), Some(Wake::House), None, None]);
+        assert_eq!(got, [Some(Wake::Moon), Some(Wake::Garden), None, None, None], "the House waits for a spell or 3 wins");
+        s.progress.wins = WINS_PER_WAKE;
+        assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::House));
     }
 
     #[test]
@@ -241,10 +283,71 @@ mod tests {
         assert!(!s.caves_awake() && !s.caves_ready());
         assert!((0..9).all(|_| take(&mut s, Moment::Main, 5) != Some(Wake::Caves)));
         s.satchel.unlocked[0] = true;
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House, Wake::Cart];
+        s.rewards.sessions = 1;
         assert!(s.caves_awake());
         assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Caves));
         let mut old = Save::new();
         old.progress.xp = crate::xp::xp_for(crate::caves::wakes());
         assert!(old.caves_awake(), "an old save needs no satchel item");
+    }
+
+    /// Everything but the spacing is due from the start, so only the spacing can hold a wake back.
+    fn eager() -> Save {
+        let mut s = Save::fresh();
+        s.garden.hay = 1;
+        s.kitchen.dishes[0] = 1;
+        s.progress.xp = crate::xp::xp_for(STUDY_LEVEL);
+        s.records.found.push(10);
+        s
+    }
+
+    #[test]
+    fn a_fresh_save_day_wakes_the_house_in_order_one_gap_apart() {
+        // W = a won level, S = a 15-minute spell, M = back on Main (asked twice, as a double visit would)
+        let day = "WWWSMWWWMWWWMMSMWWWMWWWWMWWWM";
+        assert_eq!((day.matches('W').count(), day.matches('S').count()), (19, 2));
+        let mut s = eager();
+        let mut got = vec![];
+        for c in day.chars() {
+            match c {
+                'W' => s.progress.wins += 1,
+                'S' => s.rewards.sessions += 1,
+                _ => {
+                    let first = take(&mut s, Moment::Main, 5);
+                    let again = take(&mut s, Moment::Main, 5);
+                    assert!(again.is_none() || first == Some(Wake::Moon), "{again:?} right after {first:?}");
+                    got.extend(first.map(|w| (w, s.wake_at)).into_iter().chain(again.map(|w| (w, s.wake_at))));
+                }
+            }
+        }
+        let names: Vec<_> = got.iter().map(|g| g.0).collect();
+        assert_eq!(names, [Wake::Moon, Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe]);
+        for pair in got.windows(2).skip(1) {
+            let ((_, (s0, w0)), (_, (s1, w1))) = (pair[0], pair[1]);
+            assert!(s1 > s0 || w1 >= w0 + WINS_PER_WAKE, "{:?} came with no spell or 3 wins since {:?}", pair[1].0, pair[0].0);
+        }
+        assert!(woken(&s, Wake::Cart) && crate::shop::cart_open(&s));
+    }
+
+    #[test]
+    fn the_rooms_wake_in_ladder_order() {
+        let mut s = eager();
+        s.woke = vec![Wake::Moon, Wake::Garden];
+        let mut order = vec![];
+        for _ in 0..9 {
+            s.rewards.sessions += 1;
+            order.extend(take(&mut s, Moment::Main, 5));
+        }
+        assert_eq!(order, [Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe]);
+    }
+
+    #[test]
+    fn a_dish_fed_before_the_next_visit_still_wakes_the_table() {
+        let mut s = Save::fresh();
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
+        assert!(!due(&s, Wake::Table, 5));
+        s.kitchen.book.push(crate::kitchen::Dish::NoodleBowl); // cooked, collected and fed: no dish left in the pantry
+        assert!(due(&s, Wake::Table, 5));
     }
 }

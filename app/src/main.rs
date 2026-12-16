@@ -1640,7 +1640,7 @@ async fn main() {
     let mut bell = screens::focus_setup::Access::new();
     // SIGILS_SCREEN opens on a screen (dev.rs); a real launch opens where she left off
     let first = match screen::first(store.unreadable, save.bumbleina.is_some(), save.gifted, save.loop_pending, save.focus.as_ref().map(|s| s.phase(clock.now)), save.roll_due()) {
-        _ if !store.unreadable && matches!(save.bell_offer, Some(coven_meta::BellOffer::Waiting { .. })) => Screen::FocusSetup,
+        _ if !store.unreadable && screens::focus_setup::waiting_is_fresh(&mut save, coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now))) => Screen::FocusSetup,
         Screen::Main if resumed => Screen::Pause, // a moment over the board before it plays on
         first => first,
     };

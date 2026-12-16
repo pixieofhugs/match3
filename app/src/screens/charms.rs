@@ -1,20 +1,28 @@
-//! "her magic" (#1306): the Charms page, from Main's Charms locket. Her magic orb in the middle, filled with this week's
+//! The journey screen (#1466), from Main's journey locket, with two tabs: journeys (the night sky, see `journeys`) and
+//! charms, "her magic" (#1306). Her magic orb in the middle, filled with this week's
 //! light, and Bumbleina floating on it; the quick charms (the garland's) on an inner ring and the other shelf items on an
-//! outer ellipse. Each item with minutes in the last 7 days pours a stream of its colour into the orb. Her journey
-//! (#1085) is a constellation across the top. A tap opens that item's week; "i did it" there logs it but pays no mana.
+//! outer ellipse. Each item with minutes in the last 7 days pours a stream of its colour into the orb. A tap opens that
+//! item's week; "i did it" there logs it but pays no mana.
 use crate::frame::Kit;
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::motion;
-use coven_meta::body_charm::{BodyCharms, Journey};
 use coven_meta::shelf::Item;
 use coven_meta::Save;
-use ui::control::{self, Plate};
+use super::journeys;
+use ui::control::{self, Plate, Segmented};
 
 /// The item whose week card is open.
 static OPEN: Local<Option<u32>> = Local::new(None);
 /// The item just ticked here, and when: its stream runs bright for a moment.
 static TICKED: Local<Option<(u32, f64)>> = Local::new(None);
+/// The tab showing: 0 journeys, 1 charms.
+static TAB: Local<usize> = Local::new(0);
+
+/// Settings' "your charms" opens the page on its charms tab.
+pub fn show_charms_tab() {
+    TAB.set(1);
+}
 
 const ORB: (f32, f32, f32) = (195.0, 486.0, 54.0);
 /// The character frame, relative to the orb centre, including both wings.
@@ -91,8 +99,12 @@ fn locket_target(p: Vec2, r: f32, m: f32) -> Rect {
 }
 
 /// Clears the open card on the way out.
-pub fn leave() {
+pub fn leave(to: Screen) {
     OPEN.set(None);
+    journeys::leave();
+    if to != Screen::BodyCharms {
+        TAB.set(0); // "add a charm" comes back to the tab it left
+    }
 }
 
 /// How full a locket is for `min` minutes this week: a first minute shows, and it eases toward full.
@@ -115,11 +127,6 @@ fn orb_word(f: f32) -> &'static str {
     }
 }
 
-/// The journey the sky shows: the active one, else Body.
-fn journey(b: &BodyCharms) -> Journey {
-    b.journeys.active.map_or(Journey::Body, |a| a.journey)
-}
-
 /// The shown shelf items split into the quick charms (on the garland, at most 6) and the rest.
 fn rings(save: &Save) -> (Vec<&Item>, Vec<&Item>) {
     let (mut inner, outer): (Vec<&Item>, Vec<&Item>) = save.shelf.shown().partition(|i| save.body_charms.garland.iter().any(|g| g.name == i.name));
@@ -128,7 +135,7 @@ fn rings(save: &Save) -> (Vec<&Item>, Vec<&Item>) {
 }
 
 pub fn draw(kit: &Kit, save: &mut Save, now: u64) -> Option<Event> {
-    let Kit { store, jw, bee, .. } = *kit;
+    let Kit { jw, bee, .. } = *kit;
     let k = Mock::new();
     let m = k.m;
     let calm = motion::reduced();
@@ -141,55 +148,29 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64) -> Option<Event> {
 
     stage::part(0, k.r(0.0, 0.0, 390.0, 80.0));
     // the design's "her magic": the pronoun guard (#348) keeps she/her out of strings, and it is the player's week
-    let mut ev = header(jw, &k, "your magic", true, None).then_some(Event::Back);
+    let tab = TAB.get();
+    let mut ev = header(jw, &k, if tab == 0 { "your journeys" } else { "your magic" }, true, None).then_some(Event::Back);
 
-    // the journey: a constellation across the top sky, walked stars lit, the next one twinkling with its step
-    stage::part(1, k.r(0.0, 70.0, 390.0, 150.0));
-    let j = journey(&save.body_charms);
-    let stars = j.charms();
-    text(Style::Label.px(15.0 * m).tint(STAR_GOLD), &format!("the {} journey", j.name()), k.p(195.0, 92.0), 0.5);
-    // its steps are the big stars on an arc across the sky; two small path stars link each step to the next
-    let links = 3 * (stars.len().max(2) - 1);
-    let at = |q: usize| {
-        let u = q as f32 / links as f32;
-        k.p(36.0 + 318.0 * u, 206.0 - 86.0 * (u * std::f32::consts::PI).sin())
-    };
-    let next = save.body_charms.charm_for(j).map(|c| c.name);
-    let joined = save.body_charms.journeys.active.map_or(stars.len(), |a| a.charms_joined as usize);
-    let walk: Vec<bool> = (0..stars.len()).map(|i| i < joined).collect();
-    let is_next = |i: usize| stars.get(i).is_some_and(|c| next.as_deref() == Some(c.name.as_str()));
-    for i in 0..stars.len().saturating_sub(1) {
-        let path: Vec<Vec2> = (3 * i..=3 * i + 3).map(at).collect();
-        if walk[i] && walk[i + 1] {
-            ui::light::light(&path, 1.0, STAR_GOLD, 1.0, m); // walked: a solid gold thread
-        } else if walk[i] && is_next(i + 1) {
-            dotted(&path, 7.0 * m, 1.4 * m, fade(STAR_GOLD, 0.85)); // on the way to the next step
-        } else {
-            dotted(&path, 9.0 * m, 0.9 * m, fade(SILVER, 0.35));
-        }
-        for q in 3 * i + 1..3 * i + 3 {
-            let p = at(q);
-            if walk[i] && walk[i + 1] {
-                jw.glow(p, 16.0 * m, fade(GLOW_GOLD, 0.5));
-                ui::light::dot(p, 2.6 * m, mix(STAR_GOLD, WHITE, 0.4));
-            } else {
-                ui::light::dot(p, 1.8 * m, fade(SILVER, 0.55));
-            }
-        }
+    // the tabs: the night sky of journeys, or her magic orb
+    let open_card = journeys::card();
+    if let Some(i) = Segmented::new(k.r(90.0, 76.0, 210.0, 46.0), &["journeys", "charms"], tab).draw().filter(|_| open_card.is_none() && card.is_none()) {
+        TAB.set(i);
     }
-    for (i, c) in stars.iter().enumerate() {
-        let p = at(3 * i);
-        if walk[i] {
-            jw.glow(p, 42.0 * m, fade(GLOW_GOLD, 0.55));
-            twinkle(jw, p, 30.0 * m, t, i as f32 * 0.4);
-        } else if is_next(i) {
-            ui::light::ring(p, (11.0 + 2.0 * (t * 2.0).sin()) * m, 1.2 * m, fade(STAR_GOLD, 0.8));
-            twinkle(jw, p, 22.0 * m, t, 1.3);
-            let x = p.x.clamp(k.p(70.0, 0.0).x, k.p(320.0, 0.0).x); // an end star's step stays on the screen
-            text(Style::Small.px(12.5 * m).tint(CREAM), &c.name, vec2(x, p.y + 28.0 * m), 0.5);
-        } else {
-            ui::light::dot(p, 3.0 * m, fade(SILVER, 0.6));
+    if tab == 0 {
+        stage::part(1, k.r(0.0, 70.0, 390.0, 770.0));
+        journeys::sky(jw, &k, save, t, calm, open_card.is_none());
+        if let Some(j) = open_card {
+            stage::part(3, k.r(0.0, 0.0, 390.0, 844.0));
+            if journeys::card_view(kit, &k, save, j, now, t) {
+                journeys::leave();
+            }
+            return None;
         }
+        return ev;
+    }
+    stage::part(1, k.r(0.0, 70.0, 390.0, 150.0));
+    if Plate::new(k.r(95.0, 144.0, 200.0, 48.0), "add a charm", 0).draw(jw).tapped && card.is_none() {
+        ev = Some(Event::OpenBodyCharms);
     }
 
     // where everything sits
@@ -258,8 +239,8 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64) -> Option<Event> {
     // the card: that item's last 7 days, and "i did it", which logs it for today and walks journeys but pays nothing
     if let Some(id) = card {
         stage::part(3, k.r(0.0, 0.0, 390.0, 844.0));
-        if week_card(jw, &k, save, store, id, now, today, t) {
-            leave();
+        if week_card(kit, &k, save, id, now, today, t) {
+            OPEN.set(None);
         }
         ev = None;
     }
@@ -302,8 +283,8 @@ fn charm_locket(jw: &Jewels, it: &Item, p: Vec2, r: f32, min: u32, t: f32, i: us
 }
 
 /// Item `id`'s week: its minutes in the last 7 days and a star per day, and "i did it". True to close it.
-#[allow(clippy::too_many_arguments)]
-fn week_card(jw: &Jewels, k: &Mock, save: &mut Save, store: &crate::store::Store, id: u32, now: u64, today: u64, t: f32) -> bool {
+fn week_card(kit: &Kit, k: &Mock, save: &mut Save, id: u32, now: u64, today: u64, t: f32) -> bool {
+    let Kit { store, jw, .. } = *kit;
     let m = k.m;
     let Some(it) = save.shelf.item(id).cloned() else { return true };
     scrim(jw, k);
@@ -409,15 +390,5 @@ mod tests {
         let names = |v: &[&Item]| v.iter().map(|i| i.name.clone()).collect::<Vec<_>>();
         assert!(inner.iter().all(|i| s.body_charms.garland.iter().any(|g| g.name == i.name)) && names(&inner).contains(&"stretch".to_string()));
         assert!(names(&outer).contains(&"tidy".to_string()) && !names(&outer).contains(&"stretch".to_string()));
-    }
-
-    #[test]
-    fn the_sky_shows_the_active_journey() {
-        let _serial = crate::ui::local::serial();
-        let mut b = BodyCharms::default();
-        assert_eq!(journey(&b), Journey::Body);
-        b.pause();
-        b.take(Journey::Move, 5, None);
-        assert_eq!(journey(&b), Journey::Move);
     }
 }
