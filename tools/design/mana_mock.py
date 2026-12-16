@@ -12,7 +12,7 @@ GEMS = ["#ff6f91", "#ff8a3d", "#ffe85c", "#6fdc8c", "#6cb8ff", "#b98cff"]   # je
 RUNES = ["rose", "amber", "sun", "green", "sky", "purple"]
 OLD = (195.0, 180.0)
 LIFT = 40.0
-C, R, RY, SR = (195.0, 180.0 - LIFT), 112.0, 88.0, 15.0   # an oval: wide enough to clear side goals, short enough to clear the board
+C, R, RY, SR = (195.0, 180.0 - LIFT), 96.0, 96.0, 15.0   # a true circle: clears the side goals and the board rail
 ANG = [-60 + 60 * i for i in range(6)]         # a full ring in Main's Play-locket order: rose top right, then clockwise
 
 
