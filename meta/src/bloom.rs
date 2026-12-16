@@ -278,9 +278,12 @@ mod tests {
         assert!(g.pet(0, 7) && !g.pet(0, 7), "the second pet the same day is not a new love");
         let blooms = g.bloom_with(BLOOM_MIN, 1, 7, || 1);
         assert!(blooms[0].shimmer && !blooms[1].shimmer, "1 hits at the loved plot's doubled odds, and misses at the plain one");
-        g.harvest(0);
-        g.pots[0] = Some(Bud::Plant(Species::Kale));
-        g.pet(0, 7);
+        assert_eq!(g.harvest(0), Some(Bud::Plant(Species::Kale)));
+        g.mana[crate::garden::GREEN as usize] = crate::garden::POUR;
+        g.seeds.push(Species::Corn);
+        assert_eq!(g.pour_at(0, Some(Species::Corn), crate::garden::GREEN, 0, 1), Some(Bud::Plant(Species::Corn)));
+        assert_eq!(g.loved_day[0], 0, "the new seed's card starts unloved");
+        assert!(g.pet(0, 7) && !g.pet(0, 7), "the new plant can be loved today");
         assert!(!g.bloom_with(BLOOM_MIN, 1, 7, || 1)[0].shimmer, "the second roll that day is not boosted, petted again or not");
         let mut g = kale();
         g.pet(0, 7);
