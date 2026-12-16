@@ -257,11 +257,15 @@ pub struct BodyCharms {
     /// Skipped while untouched, so a save that never met a journey keeps its old layout.
     #[serde(default, skip_serializing_if = "Journeys::is_default")]
     pub journeys: Journeys,
+    /// The shelf's shown items that aren't on the garland (#1304), so any of them can be on the break list. Rebuilt
+    /// from the shelf by `Save::sync_shelf`, never saved.
+    #[serde(skip)]
+    pub owned: Vec<BodyCharm>,
 }
 
 impl Default for BodyCharms {
     fn default() -> BodyCharms {
-        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], journeys: Journeys::default() }
+        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], journeys: Journeys::default(), owned: vec![] }
     }
 }
 
@@ -292,7 +296,13 @@ impl BodyCharms {
     /// Every charm a break list can take: the garland, then the shelf's.
     pub fn pool(&self) -> Vec<BodyCharm> {
         let more = shelf(&self.garland).into_iter().filter(|c| self.journeys.learned.iter().all(|g| g.name != c.name));
-        self.garland.iter().cloned().chain(more).collect()
+        let mut all: Vec<BodyCharm> = self.garland.iter().cloned().chain(more).collect();
+        for c in &self.owned {
+            if all.iter().all(|a| a.name != c.name) {
+                all.push(c.clone());
+            }
+        }
+        all
     }
 
     /// The charms `names` stand for, at most `PICKS`; a name no longer in the pool is dropped.

@@ -174,6 +174,51 @@ pub fn hold(r: Rect, card: &str) -> Response {
     Response::default()
 }
 
+/// What a press on a tile that makes something of a long hold is doing (#1304): `fill` is how far its ring has come (0 to
+/// 1, while the finger rests on it), `held` is true the one frame the hold completes, `tapped` the frame a quick press lifts.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct HoldTap {
+    pub fill: f32,
+    pub held: bool,
+    pub tapped: bool,
+}
+
+/// Whether this press's hold has already fired, so it fires once and its lift is no tap.
+static FIRED: Local<bool> = Local::new(false);
+
+/// A tile with two answers: a quick tap, or a hold of `HOLD_S` that fires while the finger is still down. A press that
+/// moves past `HOLD_MOVE` is neither (a swipe). It ticks on the tap only; the caller buzzes and sparkles the hold.
+pub fn hold_or_tap(r: Rect) -> HoldTap {
+    let on = |v: &Verdict| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * Mock::new().m).contains(v.from);
+    let Some(v) = VERDICT.get().filter(on) else { return HoldTap::default() };
+    let mut out = HoldTap::default();
+    match v.phase {
+        Phase::Pending | Phase::Card => {
+            out.fill = TRACK.get().map_or(1.0, |t| ((get_time() - t.t0) / HOLD_S).clamp(0.0, 1.0) as f32);
+            out.held = v.phase == Phase::Card && !FIRED.replace(true);
+        }
+        Phase::Tap => {
+            FIRED.set(false);
+            out.tapped = land(r, None).tapped;
+        }
+        Phase::Closed | Phase::Drag => FIRED.set(false),
+    }
+    out
+}
+
+static PULLED: Local<bool> = Local::new(false);
+
+/// A press that began in `r` and has been pulled down `dist` mock px: a swipe down to close a sheet. True once per press.
+pub fn pulled_down(r: Rect, dist: f32) -> bool {
+    let Some(t) = TRACK.get().filter(|_| !ASLEEP.get()) else { PULLED.set(false); return false };
+    r.contains(t.from) && pointer().y - t.from.y > dist * Mock::new().m && !PULLED.replace(true)
+}
+
+/// A tap on the dim behind a sheet (`r`, the part of the screen the sheet doesn't cover): closes it.
+pub fn scrim(r: Rect) -> bool {
+    tap(r, None).tapped
+}
+
 /// The shared hold detector: shows `card` while the press that began on `r` rests; gives that press's phase.
 fn held(r: Rect, card: &str) -> Option<Phase> {
     let v = VERDICT.get().filter(|v| !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * Mock::new().m).contains(v.from))?;
@@ -438,7 +483,7 @@ pub(crate) fn plate_label_span(r: Rect) -> (f32, f32) {
 /// A tinted glass face with reflected moonlight inside the silver rim.
 fn locket_glass(jw: &Jewels, c: Vec2, r: f32, tint: Color, body: f32) {
     draw_circle(c.x, c.y, r, mix(NIGHT_FACE, tint, body));
-    jw.glow(c + vec2(-0.23, -0.30) * r, 0.62 * r, fade(mix(tint, SILVER_PALE, 0.38), 0.72));
+    jw.glow(c + crate::ui::theme::MOONLIGHT * (0.38 * r), 0.62 * r, fade(mix(tint, SILVER_PALE, 0.38), 0.72));
 }
 
 /// What a charm's face shows. Add a kind here for a new charm; its gem tint and glyph live in `Charm::draw`.

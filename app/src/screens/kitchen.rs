@@ -530,7 +530,7 @@ fn burners(save: &mut Save, store: &Store, jw: &Jewels, bee: crate::chibi::Art, 
     SWEEP.set(sweep);
     if let (Some(true), Some((first, d, mix))) = (f.lifted, GOT.with_borrow(|g| g.first().copied())) {
         PICK.set(first);
-        AGAIN.set(Some((first, d)));
+        AGAIN.set((!d.is_fallback()).then_some((first, d)));
         DINNER.set(Some((get_time(), first, d, mix)));
     }
     let pick = PICK.get();

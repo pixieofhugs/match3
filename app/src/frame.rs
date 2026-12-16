@@ -130,7 +130,12 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 store.write(save); // the mode and its first allow-list survive a kill before Begin
             }
             // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
-            if face_down.poll(save.facedown, ev.is_some() || drifted, get_time()) {
+            if screens::shelf_sheet::take_dirty() {
+                store.write(save); // the shelf's task, charms and edits survive a kill before Begin (#1304)
+            }
+            // a moving task (tidy, laundry, cook, or any marked moving) can't be face-down
+            let moving = save.shelf.task.is_some_and(|t| save.shelf.moving(t));
+            if face_down.poll(save.facedown && !moving, ev.is_some() || drifted, get_time()) {
                 face_down.stop();
                 let n = focus_pick.minutes;
                 screens::focus_setup::begin(save, n, clock.now);

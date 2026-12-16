@@ -7,7 +7,7 @@
 //! pink is the action. Violet is locked or soon. Gold is EARNED: moves gained, gifts, lit stars, the reward stamps on
 //! Win, Reunion's "+20 MOVES" (`SUN_GOLD`, `STAR_GOLD`, `GLOW_GOLD`, `TOKEN_GOLD`, `COIN_GOLD`, `LAMP`). A new use of gold must be a reward;
 //! anything else picks silver, rose or violet. The sun gem keeps its own colour. Warm whites (`CREAM`, `CREAM_PALE`, `CREAM_GLOW`) are not gold: free for numbers and paper.
-use macroquad::prelude::Color;
+use macroquad::prelude::{Color, Vec2};
 
 pub const fn hex(h: u32) -> Color {
     Color::new(((h >> 16) & 255) as f32 / 255.0, ((h >> 8) & 255) as f32 / 255.0, (h & 255) as f32 / 255.0, 1.0)
@@ -20,6 +20,9 @@ pub fn fade(c: Color, a: f32) -> Color {
 pub fn mix(a: Color, b: Color, t: f32) -> Color {
     Color::new(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1.0)
 }
+
+/// The one light direction (unit, upper left): sigil, locket and glass reflections all lean this way.
+pub const MOONLIGHT: Vec2 = Vec2::new(-0.6, -0.8);
 
 /// Night glass lit by its mana colour, with a pale reflection from the upper left.
 pub fn mana_glass(gem: usize, tint: f32, reflection: f32) -> Color {

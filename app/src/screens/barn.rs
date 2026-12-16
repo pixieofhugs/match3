@@ -184,10 +184,10 @@ fn basket_at((foot, sc): (Vec2, f32), m: f32) -> Vec2 {
     foot + vec2(28.0, -12.0) * sc * m
 }
 
-/// Where stall `i`'s lantern hangs: lower on a front row, so it reads as that row's and not the back row's (#1275).
+/// Where stall `i`'s lantern hangs: a front row's glass sits between the back baskets' feet and the front heads, so it reads as the front row's (#1275, #1311).
 fn lantern_at(spots: &[(Vec2, f32)], i: usize, m: f32) -> Vec2 {
     let (foot, sc) = spots[i];
-    let drop = if spots.iter().any(|s| s.0.y < foot.y) { 110.0 } else { 150.0 };
+    let drop = if spots.iter().any(|s| s.0.y < foot.y) { 80.0 } else { 150.0 };
     foot + vec2(0.0, -drop) * sc * m
 }
 
@@ -1011,7 +1011,14 @@ mod tests {
             let flank = spots[i].0 - vec2(30.0 * spots[i].1, 40.0 * spots[i].1);
             assert_eq!(tapped_at(&spots, flank, 1.0), Some(i), "a tap on back stall {i}'s flank");
         }
-        assert!(lantern_at(&spots, 2, 1.0).y > spots[2].0.y - 150.0, "a front lantern hangs lower");
+        for i in 0..2 {
+            for dx in [-19.0, 19.0] {
+                let rim = basket_at(spots[i], 1.0) + vec2(dx * spots[i].1, 0.0);
+                assert_eq!(tapped_at(&spots, rim, 1.0), Some(i), "a tap on back stall {i}'s basket rim at {dx}");
+            }
+        }
+        let (back, front) = (spots[0].0.y, lantern_at(&spots, 2, 1.0).y);
+        assert!(front > back && front < spots[2].0.y - 70.0, "a front lantern hangs between the back feet and the front heads");
     }
 
     #[test]
