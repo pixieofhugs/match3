@@ -140,9 +140,14 @@ fn reveal(leveled: bool, since: f32) -> Option<(f32, f32, f32)> {
     leveled.then(|| level_reveal(since))
 }
 
-fn level_indicator(jw: &Jewels, progress: &Progress, leveled: bool, spell: Vec2, spell_radius: f32, m: f32) {
+/// The reveal's clock: from the cast's landing when a seal was cast (#1374), else from the page opening.
+fn reveal_clock(arrived: f32, landed_ago: Option<f32>) -> f32 {
+    landed_ago.unwrap_or(arrived)
+}
+
+fn level_indicator(jw: &Jewels, progress: &Progress, leveled: bool, landed_ago: Option<f32>, spell: Vec2, spell_radius: f32, m: f32) {
     let (since, leaving) = motion::arrival();
-    let since = if leaving || motion::reduced() { f32::INFINITY } else { since };
+    let since = if leaving || motion::reduced() { f32::INFINITY } else { reveal_clock(since, landed_ago) };
     let Some((grow, burst, title)) = reveal(leveled, since) else {
         ui::moon::draw(spell, 0.47 * spell_radius, moon_line(progress).0);
         return;
@@ -173,10 +178,11 @@ fn level_indicator(jw: &Jewels, progress: &Progress, leveled: bool, spell: Vec2,
     }
     if title > 0.0 {
         let pop = (std::f32::consts::PI * title).sin();
+        let level = format!("level {}", progress.level());
         let size = (spell_radius * 0.40).min(35.0 * m);
+        let size = size * (0.8 * spell_radius / measure(Style::BigNumber.px(size), &level)).min(1.0); // the orb's inner width is about one radius (#1319)
         let pen = Style::BigNumber.px(size * (0.77 + 0.23 * motion::out(title) + 0.22 * pop))
             .tint(fade(CREAM, motion::out(title))).drop(ui::text::Drop::Mana(2.5));
-        let level = format!("level {}", progress.level());
         jw.glow(spell, r * 1.28, fade(NIGHT, 0.92 * title));
         text_mid(pen, &level, spell, 0.5);
     }
@@ -440,7 +446,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     spell(jw, centre, 54.0 * m, n, n, Spell::Lit, t, m);
     text(Style::BigNumber.px(26.0 * m).tint(STAR_GOLD), &format!("+{total} moves"), k.p(195.0, 222.0), 0.5);
     let leveled = !save.news().is_empty();
-    level_indicator(jw, &save.progress, leveled, centre, 54.0 * m, m);
+    level_indicator(jw, &save.progress, leveled, None, centre, 54.0 * m, m);
     text_mid(Style::Label, &moon_label(&save.progress, leveled), k.p(195.0, 242.0), 0.5);
     chibi::draw(bee, chibi::Act::FocusDone, k.r(7.0, 260.0, 210.0, 210.0));
     let say = k.r(186.0, 256.0, 188.0, 108.0);
@@ -563,7 +569,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
     let nudged = NUDGED.get().is_some_and(|t| now - t < 2.0);
     let beat = if nudged || waited(0, seal_due && waiting, now, 1.5) { (now * 2.5).sin().abs() } else { 0.0 };
     spell(jw, sc, SPELL.2 * m * (1.0 + 0.06 * beat), n, (mins as usize).min(n), if waiting { Spell::Unlit(None) } else { Spell::Lit }, now, m);
-    let mut land = 1.0;
+    let (mut land, mut landed_ago) = (1.0, None);
     if b.roll_due || b.roll.is_some() || pinned {
         let tap = super::last_cast::hero(jw, sc, SPELL.2 * m, k.p(195.0, 330.0), b.roll, now, m);
         if beat > 0.0 {
@@ -578,6 +584,7 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
             }
         }
         land = super::last_cast::landed(now);
+        landed_ago = Some(super::last_cast::since_landed(now));
     }
 
     // one number, then one quiet line that says where it came from; the roll joins them as the cast lands
@@ -604,8 +611,8 @@ pub fn draw(save: &mut Save, store: &crate::store::Store, at: u64, me: &coven_me
             text(pen, &say, vec2(cx, y(353.0) + pen.size), 0.5); // one line: shrinks past the ladder (text_box would wrap) (#1176)
         }
     }
-    if !pinned && (b.roll.is_none() || land >= 1.0) {
-        level_indicator(jw, &save.progress, !leveled.is_empty(), sc, SPELL.2 * m, m);
+    if !waiting && (b.roll.is_none() || land >= 1.0) { // not over the seal's knot while it waits (#1319); `waiting` holds `pinned`
+        level_indicator(jw, &save.progress, !leveled.is_empty(), landed_ago, sc, SPELL.2 * m, m);
     }
     text_mid(Style::Label, &moon_label(&save.progress, !leveled.is_empty()), k.p(195.0, 389.0), 0.5);
 
@@ -798,6 +805,16 @@ mod tests {
     }
 
     #[test]
+    fn a_seal_sessions_reveal_starts_when_the_cast_lands() {
+        let _serial = crate::ui::local::serial();
+        // page open 5 s, cast landed just now: the moon has not grown yet
+        assert_eq!(reveal(true, reveal_clock(5.0, Some(0.0))), Some((0.0, 0.0, 0.0)));
+        assert_eq!(reveal_clock(5.0, Some(-0.4)), -0.4, "still landing");
+        assert_eq!(reveal_clock(5.0, Some(0.75)), 0.75);
+        assert_eq!(reveal_clock(0.75, None), 0.75, "no seal: from the page opening");
+    }
+
+    #[test]
     fn only_a_level_up_plays_the_reveal() {
         let _serial = crate::ui::local::serial();
         for since in [1.0, 2.0, 3.5] {
@@ -876,6 +893,9 @@ mod tests {
         }
         assert_eq!(said[0], format!("25 min focused · 3 wandered · +15 first ever · +5 first today · +12 cast · +2 {} each in 2 colours", coven_meta::garden::MANA));
         assert_eq!(said[1], "", "nothing happened: no line");
+        for t in &said[..2] {
+            assert!(!t.to_lowercase().contains("level"), "{t:?} names the player level in the where-it-came-from line");
+        }
         for t in &said {
             for no in ["xp", "bank", "focused today", "played today", "moon "] {
                 assert!(!t.to_lowercase().contains(no), "{t:?} says {no:?}");
