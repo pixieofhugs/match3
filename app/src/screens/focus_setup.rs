@@ -534,7 +534,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
 
     let (label, gem) = pour.map_or(("begin".to_string(), Gem::SKY), |g| (format!("begin \u{b7} {}", coven_meta::garden::POUR), g));
     if Plate::new(k.r(begin[0], begin[1], begin[2], begin[3]), &label, gem).draw(jw).tapped && go {
-        ev = request_begin(pick, save, at, pour);
+        ev = request_begin(pick, save, at, pour, true);
     }
     ev = break_list(jw, &k, save, now, lay.list, chip_on).or(ev);
     if ev.is_some() {
@@ -585,12 +585,13 @@ fn next_offer(previous: Option<BellOffer>, day: u64) -> Option<BellOffer> {
     }
 }
 
-pub fn request_begin(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>) -> Option<Event> {
+/// `ask`: a missing bell permission may open the Allow / Not now sheet first. Face-down passes false: she has already walked away.
+pub fn request_begin(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>, ask: bool) -> Option<Event> {
     if pick.bell != BellGate::Idle || save.focus.as_ref().is_some_and(|s| s.play_locked(at)) {
         return None;
     }
     let day = coven_meta::bonus::day(at, super::focus_done::local_offset(at));
-    if let Some(offer) = next_offer(save.bell_offer, day).filter(|_| crate::platform::bell_permissions_missing()) {
+    if let Some(offer) = next_offer(save.bell_offer, day).filter(|_| ask && crate::platform::bell_permissions_missing()) {
         save.bell_offer = Some(offer);
         pick.bell = BellGate::Offer(pour);
         return None;

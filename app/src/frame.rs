@@ -135,7 +135,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             let moving = save.shelf.task.is_some_and(|t| save.shelf.moving(t));
             if face_down.poll(save.facedown && !moving && focus_pick.bell == screens::focus_setup::BellGate::Idle, ev.is_some() || drifted, get_time()) {
                 face_down.stop();
-                let begin = screens::focus_setup::request_begin(focus_pick, save, clock.now, None);
+                let begin = screens::focus_setup::request_begin(focus_pick, save, clock.now, None, false);
                 screens::shelf_sheet::reset(); // a static: it must not be open on the next visit
                 platform::buzz(save.sounds[2], platform::Buzz::Fire);
                 evs.extend(begin);
