@@ -284,6 +284,11 @@ impl Purse {
         p
     }
 
+    /// How full this colour is on its way to the next whole mana. Finale sparks pay whole units.
+    pub fn fraction(&self, colour: usize) -> f32 {
+        (self.gems[colour] % GEMS_PER_MANA as f32) / GEMS_PER_MANA as f32
+    }
+
     /// Whole mana per colour, the fractions rounded down.
     pub fn mana(&self) -> [u32; 6] {
         std::array::from_fn(|c| self.whole[c] + (self.gems[c] / GEMS_PER_MANA as f32 + 1e-4) as u32)

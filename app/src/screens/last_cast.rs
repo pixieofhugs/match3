@@ -148,3 +148,8 @@ pub fn hero(jw: &Jewels, c: Vec2, rad: f32, to: Vec2, roll: Option<u32>, now: f3
 pub fn landed(now: f32) -> f32 {
     ((elapsed(now) - 1.2) / 0.3).clamp(0.0, 1.0)
 }
+
+/// Seconds since the "+N" finished landing (`landed` reached 1).
+pub fn since_landed(now: f32) -> f32 {
+    elapsed(now) - 1.5
+}
