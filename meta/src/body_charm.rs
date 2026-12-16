@@ -258,6 +258,9 @@ pub struct BodyCharms {
     /// Skipped while untouched, so a save that never met a journey keeps its old layout.
     #[serde(default, skip_serializing_if = "Journeys::is_default")]
     pub journeys: Journeys,
+    /// Shelf extras she deleted or renamed away, so `pool` stops offering them (and absorb stops re-adding them).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    dropped: Vec<String>,
     /// The shelf's shown items that aren't on the garland (#1304), so any of them can be on the break list. Rebuilt
     /// from the shelf by `Save::sync_shelf`, never saved.
     #[serde(skip)]
@@ -269,7 +272,7 @@ pub struct BodyCharms {
 
 impl Default for BodyCharms {
     fn default() -> BodyCharms {
-        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], journeys: Journeys::default(), owned: vec![], fresh: vec![] }
+        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], journeys: Journeys::default(), dropped: vec![], owned: vec![], fresh: vec![] }
     }
 }
 
@@ -299,7 +302,7 @@ impl BodyCharms {
 
     /// Every charm a break list can take: the garland, then the shelf's.
     pub fn pool(&self) -> Vec<BodyCharm> {
-        let more = shelf(&self.garland).into_iter().filter(|c| self.journeys.learned.iter().all(|g| g.name != c.name));
+        let more = shelf(&self.garland).into_iter().filter(|c| self.journeys.learned.iter().all(|g| g.name != c.name) && !self.dropped.contains(&c.name));
         let mut all: Vec<BodyCharm> = self.garland.iter().cloned().chain(more).collect();
         for c in &self.owned {
             if all.iter().all(|a| a.name != c.name) {
@@ -427,6 +430,7 @@ impl BodyCharms {
     pub fn hang(&mut self, c: BodyCharm) -> bool {
         let ok = self.garland.len() < MAX && !c.name.trim().is_empty() && self.garland.iter().all(|g| g.name != c.name);
         if ok {
+            self.dropped.retain(|n| *n != c.name);
             self.fresh.push(c.name.clone());
             self.garland.push(c);
         }
@@ -439,6 +443,7 @@ impl BodyCharms {
         self.garland.iter_mut().chain(&mut self.journeys.learned).for_each(|c| swap(&mut c.name));
         self.picks.iter_mut().chain(&mut self.recent).for_each(swap);
         self.today.iter_mut().for_each(|(n, _)| swap(n));
+        self.drop_name(old);
     }
     /// Follows a shelf delete: off the garland, the learned list and the break list.
     pub fn forget(&mut self, name: &str) {
@@ -446,6 +451,12 @@ impl BodyCharms {
         self.journeys.learned.retain(|c| c.name != name);
         self.picks.retain(|n| n != name);
         self.recent.retain(|n| n != name);
+        self.drop_name(name);
+    }
+    fn drop_name(&mut self, name: &str) {
+        if !self.dropped.iter().any(|n| n == name) {
+            self.dropped.push(name.into());
+        }
     }
     /// The day `today` counts and its taps by name, for migrating them into the shelf's history.
     pub fn taps(&self) -> Option<(u64, &[(String, u32)])> {

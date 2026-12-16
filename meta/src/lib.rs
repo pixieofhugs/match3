@@ -350,6 +350,18 @@ impl Save {
         }
         ok
     }
+    /// Takes journey `j`'s next charm (`BodyCharms::take`) and shows it on the shelf now, since the unhide isn't saved.
+    pub fn take_journey(&mut self, j: body_charm::Journey, day: u64, graduate: Option<&str>) -> Option<body_charm::BodyCharm> {
+        let c = self.body_charms.take(j, day, graduate);
+        self.sync_shelf();
+        c
+    }
+    /// Brings a learned charm back (`BodyCharms::relearn`) and shows it on the shelf now.
+    pub fn relearn(&mut self, name: &str) -> bool {
+        let ok = self.body_charms.relearn(name);
+        self.sync_shelf();
+        ok
+    }
     /// Deletes her own shelf item `id`, and its charm everywhere, so a reload doesn't bring it back.
     pub fn remove_item(&mut self, id: u32) -> bool {
         let old = self.shelf.item(id).map(|i| i.name.clone());

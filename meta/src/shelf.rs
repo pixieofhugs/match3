@@ -321,13 +321,19 @@ mod tests {
     fn a_journey_charm_that_was_a_hidden_extra_shows_when_it_lands_on_the_garland() {
         let mut s = crate::Save::new();
         assert!(s.shelf.by_name("text a friend").unwrap().hidden);
-        s.body_charms.take(crate::body_charm::Journey::People, 1, None);
-        s.sync_shelf();
+        s.take_journey(crate::body_charm::Journey::People, 1, None);
+        let back = crate::Save::from_json(&s.to_json()).unwrap(); // the app closes before any other sync
+        assert!(!back.shelf.by_name("text a friend").unwrap().hidden, "shown after a reload");
         assert!(!s.shelf.by_name("text a friend").unwrap().hidden);
         let id = s.shelf.by_name("text a friend").unwrap().id;
         s.shelf.set_hidden(id, true);
         s.sync_shelf();
         assert!(s.shelf.by_name("text a friend").unwrap().hidden, "her own hide on a garland charm sticks");
+        s.body_charms.journeys.learned.push(BodyCharm::new("tea", Glyph::Tea, 1));
+        s.sync_shelf();
+        assert!(s.shelf.by_name("tea").unwrap().hidden && s.relearn("tea"));
+        let back = crate::Save::from_json(&s.to_json()).unwrap();
+        assert!(!back.shelf.by_name("tea").unwrap().hidden, "a relearned charm is shown after a reload too");
     }
 
     #[test]
@@ -354,6 +360,24 @@ mod tests {
         assert!(s.shelf.item(id).is_none() && s.body_charms.garland.iter().all(|c| c.name != "sip"));
         let back = crate::Save::from_json(&s.to_json()).unwrap();
         assert!(back.shelf.by_name("sip").is_none() && back.shelf.by_name("water").is_none(), "gone after a reload");
+    }
+
+    #[test]
+    fn a_deleted_or_renamed_pool_extra_stays_gone() {
+        let mut s = crate::Save::new();
+        let kitchen = s.shelf.by_name("kitchen").unwrap().id;
+        assert!(s.remove_item(kitchen));
+        s.sync_shelf();
+        assert!(s.shelf.by_name("kitchen").is_none() && s.body_charms.pool().iter().all(|c| c.name != "kitchen"));
+        let back = crate::Save::from_json(&s.to_json()).unwrap();
+        assert!(back.shelf.by_name("kitchen").is_none(), "gone after a reload");
+        let hi = s.shelf.by_name("say hi").unwrap().id;
+        assert!(s.rename_item(hi, "wave"));
+        s.sync_shelf();
+        assert!(s.shelf.by_name("say hi").is_none() && s.shelf.item(hi).unwrap().name == "wave", "no duplicate under the old name");
+        assert!(s.body_charms.hang(BodyCharm::new("kitchen", Glyph::Kettle, 1)), "hanging it again brings it back");
+        s.sync_shelf();
+        assert!(!s.shelf.by_name("kitchen").unwrap().hidden);
     }
 
     #[test]
