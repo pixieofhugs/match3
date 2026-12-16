@@ -1,11 +1,12 @@
 //! The shelf sheet (#1304), over FocusSetup: "what are we doing?". One list of items (`Shelf`); a long hold on one makes
 //! it the focus, a quick tap hangs it on (or takes it off) this session's break list as a charm (blue tick). A pencil
-//! turns on edit mode (the tiles wiggle, a tap opens the edit card). It closes on a swipe down or the "done" plate.
+//! turns on edit mode (the tiles wiggle, a tap opens the edit card). Shown habits can be the focus too.
+//! Tapping one explains that she has learned it. The sheet closes on a swipe down or the "done" plate.
 //! The first open plays a ghost hand through both gestures, once.
 use super::*;
 use crate::ui::local::Local;
 use crate::ui::motion;
-use coven_meta::body_charm::{self, Glyph, PICKS};
+use coven_meta::body_charm::{self, Glyph};
 use coven_meta::shelf::CAP;
 use coven_meta::tutorial;
 use coven_meta::Save;
@@ -47,7 +48,7 @@ struct Sheet {
     shut: Option<f32>,
     edit: bool,
     card: Option<Draft>,
-    /// The item that shook at its fifth charm, and when.
+    /// The item that shook when it could not join the break list, and when.
     shake: Option<(u32, f32)>,
     /// Gold sparkles from a made focus: where, when.
     sparks: Vec<(Vec2, f32)>,
@@ -140,9 +141,7 @@ enum Tile {
 
 fn tiles(save: &Save, edit: bool, kept: &[u32]) -> Vec<Tile> {
     let mut v = vec![Tile::Plain];
-    // a learned charm is a habit now, off the break list: only editing shows it
-    let learned = |n: &str| save.body_charms.journeys.learned.iter().any(|c| c.name == n);
-    v.extend(save.shelf.shown().filter(|i| edit || !learned(&i.name)).map(|i| Tile::Item(i.id, false)));
+    v.extend(save.shelf.shown().map(|i| Tile::Item(i.id, false)));
     // a hidden item still on the break list keeps its tile, or nothing could take it off
     let picked: Vec<String> = save.body_charms.picked().into_iter().map(|c| c.name).collect();
     v.extend(save.shelf.items.iter().filter(|i| i.hidden && (edit || picked.contains(&i.name) || kept.contains(&i.id))).map(|i| Tile::Item(i.id, true)));
@@ -414,7 +413,7 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
     }
     if let Some((i, res)) = act {
         let b = centre(i, all.len(), scroll);
-        press(jw, save, pick, all[i], k.p(b.x, b.y), res, edit);
+        press(save, pick, all[i], k.p(b.x, b.y), res, edit, m);
     }
 
     SHEET.with_borrow_mut(|s| burst(&mut s.sparks, m, now));
@@ -431,9 +430,8 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
 }
 
 /// A hold or a tap on tile `t`.
-#[allow(clippy::too_many_arguments)]
-fn press(_jw: &Jewels, save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, res: HoldTap, edit: bool) {
-    let (now, m) = (get_time() as f32, Mock::new().m);
+fn press(save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, res: HoldTap, edit: bool, m: f32) {
+    let now = get_time() as f32;
     let mut dirty = false;
     match t {
         Tile::Add if res.tapped => open_card(None, save),
@@ -455,22 +453,25 @@ fn press(_jw: &Jewels, save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, 
                 dirty = true;
             }
         }
-        Tile::Item(id, _) if res.tapped && !edit && save.shelf.task != Some(id) => {
-            let name = save.shelf.item(id).map(|i| i.name.clone()).unwrap_or_default();
-            let on = save.body_charms.picked().iter().any(|p| p.name == name);
-            if on {
-                if save.body_charms.drop_pick(&name) {
+        Tile::Item(id, _) if res.tapped && !edit => {
+            let Some(item) = save.shelf.item(id) else { return };
+            let name = &item.name;
+            let refuse = |line| {
+                SHEET.with_borrow_mut(|s| s.shake = Some((id, now)));
+                speak(line, c - vec2(0.0, 70.0 * m));
+                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Invalid);
+            };
+            if save.body_charms.pool().iter().all(|charm| &charm.name != name) {
+                refuse(coven_meta::copy::shelf::HABIT);
+            } else if save.shelf.task != Some(id) {
+                if save.body_charms.picked().iter().any(|charm| &charm.name == name) {
+                    dirty = save.body_charms.drop_pick(name);
+                    if !dirty { why_not("one charm stays along the way~"); }
+                } else if save.body_charms.add_pick(name) {
                     dirty = true;
                 } else {
-                    why_not("one charm stays along the way~");
+                    refuse(coven_meta::copy::shelf::PLENTY);
                 }
-            } else if save.body_charms.add_pick(&name) {
-                dirty = true;
-            } else {
-                // a fifth, or one that isn't a break charm (a habit now): the item shakes and she says why
-                SHEET.with_borrow_mut(|s| s.shake = Some((id, now)));
-                speak(refused(save), vec2(c.x, c.y - 70.0 * m));
-                crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Invalid);
             }
         }
         _ => {}
@@ -478,11 +479,6 @@ fn press(_jw: &Jewels, save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, 
     if dirty {
         SHEET.with_borrow_mut(|s| s.dirty = true);
     }
-}
-
-/// Why a tap couldn't put an item on the break list: it's full, or the item isn't a break charm (a habit now).
-fn refused(save: &Save) -> &'static str {
-    if save.body_charms.picked().len() >= PICKS { coven_meta::copy::shelf::PLENTY } else { coven_meta::copy::shelf::HABIT }
 }
 
 fn open_card(id: Option<u32>, save: &Save) {
@@ -599,6 +595,7 @@ fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use coven_meta::body_charm::PICKS;
 
     #[test]
     fn the_sheet_fits_a_full_shelf_under_the_dial() {
@@ -672,23 +669,55 @@ mod tests {
     }
 
     #[test]
-    fn a_learned_charm_leaves_the_tiles_and_a_tap_on_it_is_a_habit_not_plenty() {
+    fn a_shown_learned_charm_can_be_the_focus_and_explains_its_tap() {
         let _serial = crate::ui::local::serial();
+        std::env::set_var("SIGILS_STEP", "0.016");
         let mut save = Save::new();
         save.sync_shelf();
-        let water = save.body_charms.garland.remove(0); // graduates: a habit now, still shown on the shelf
+        let water = save.body_charms.garland.remove(0);
         save.body_charms.journeys.learned.push(water);
         save.sync_shelf();
-        let name = "water";
-        let id = save.shelf.by_name(name).filter(|i| !i.hidden).unwrap().id;
-        assert!(!tiles(&save, false, &[]).contains(&Tile::Item(id, false)), "{name} is a habit: no tile outside edit");
-        assert!(tiles(&save, true, &[]).contains(&Tile::Item(id, false)), "editing still shows it");
-        while save.body_charms.picked().len() > 1 {
-            let n = save.body_charms.picked()[0].name.clone();
-            save.body_charms.drop_pick(&n);
+        let id = save.shelf.by_name("water").unwrap().id;
+        let tile = Tile::Item(id, false);
+        for edit in [false, true] {
+            assert!(tiles(&save, edit, &[]).contains(&tile), "shown water should be on the shelf");
         }
-        assert!(!save.body_charms.add_pick(name));
-        assert_eq!(refused(&save), coven_meta::copy::shelf::HABIT, "one pick on: not \"4 is plenty\"");
+
+        let mut pick = FocusPick::default();
+        let tap = HoldTap { tapped: true, ..Default::default() };
+        let hold = HoldTap { held: true, ..Default::default() };
+        for full in [false, true] {
+            if full {
+                let extra = save.body_charms.tray()[0].name.clone();
+                assert!(save.body_charms.add_pick(&extra));
+            }
+            let before = save.body_charms.picked();
+            assert_eq!(before.len() == PICKS, full);
+            ui::voice::hush();
+            press(&mut save, &mut pick, tile, Vec2::ZERO, tap, false, 1.0);
+            assert_eq!(ui::voice::bubble_line().as_deref(), Some(coven_meta::copy::shelf::HABIT));
+            assert_eq!(save.body_charms.picked(), before);
+            assert_eq!(save.shelf.task, None);
+        }
+        let cook = save.shelf.by_name("cook").unwrap().id;
+        press(&mut save, &mut pick, Tile::Item(cook, false), Vec2::ZERO, tap, false, 1.0);
+        assert_eq!(ui::voice::bubble_line().as_deref(), Some(coven_meta::copy::shelf::PLENTY), "a fifth eligible charm still gets the full-list hint");
+        press(&mut save, &mut pick, tile, Vec2::ZERO, hold, false, 1.0);
+        assert_eq!(save.shelf.task, Some(id));
+        assert!(save.body_charms.picked().iter().all(|c| c.name != "water"));
+        ui::voice::hush();
+        press(&mut save, &mut pick, tile, Vec2::ZERO, tap, false, 1.0);
+        assert_eq!(ui::voice::bubble_line().as_deref(), Some(coven_meta::copy::shelf::HABIT));
+        assert_eq!(save.shelf.task, Some(id));
+
+        save.shelf.set_hidden(id, true);
+        assert!(!tiles(&save, false, &[]).iter().any(|t| matches!(t, Tile::Item(i, _) if *i == id)));
+        let hidden = Tile::Item(id, true);
+        assert!(tiles(&save, true, &[]).contains(&hidden));
+        press(&mut save, &mut pick, hidden, Vec2::ZERO, tap, true, 1.0);
+        assert!(SHEET.with_borrow(|s| s.card.as_ref().is_some_and(|c| c.id == Some(id) && c.hidden)));
+        reset();
+        ui::voice::hush();
     }
 
     #[test]
