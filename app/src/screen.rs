@@ -216,7 +216,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
         (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
         (Main | FocusDone | Onboard(Beat::Cast) | BreakOver | Home | KitchenPlace, OpenLevel, _) => (LevelStart, vec![]),
-        (Main | GardenPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
+        (Main | GardenPlace | BarnPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
         (Main | FocusDone, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
         // the won board is done with, so planting moves on to the next level
@@ -237,7 +237,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (House, OpenWardrobe, _) => (Wardrobe, vec![]),
         (Map, OpenMoth, _) => (MothCart, vec![]),
         (House, OpenRecords, _) => (Records, vec![]),
-        (House, OpenResearch, _) => (Research, vec![]),
+        (House | FocusDone, OpenResearch, _) => (Research, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main | FocusDone, OpenPotBloom(_), _) => (GardenPlace, vec![]),
@@ -272,8 +272,9 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Win, Back, _) => (Main, vec![Effect::NewLevel]), // the castle locket goes home (#955)
         // the lost board is done with, so the next visit starts fresh
         (OutOfMoves, Garden, _) => (GardenPlace, vec![NewPlay]),
-        // every screen but Main has a way home (#1031); the board is given up as Restart does
-        (Pause | OutOfMoves | BankEmpty, Back, _) => (Main, vec![NewPlay]),
+        // every screen but Main has a way home (#1031); going home never throws a live board away (#1326): only Restart gives one up
+        (Pause | BankEmpty, Back, _) => (Main, vec![]),
+        (OutOfMoves, Back, _) => (Main, vec![NewPlay]), // its board is already lost
         _ => (screen, vec![]),
     }
 }
@@ -287,7 +288,7 @@ pub fn route(screen: Screen, event: Event, desktop: bool, play_locked: bool, res
         (_, Event::OpenLevel, true) => (screen, vec![]),
         (Screen::Main | Screen::FocusDone, Event::OpenLevel, _) if resting => (screen, vec![]),
         (Screen::Edit, Event::ToggleEdit | Event::EditorDone, true) => (Screen::Main, vec![Effect::NewPlay]), // leaving the desktop editor mustn't open Play (#70); NewPlay loads the edited level
-        (Screen::Main | Screen::GardenPlace, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
+        (Screen::Main | Screen::GardenPlace | Screen::BarnPlace, Event::OpenFocus, true) => (Screen::FocusRun, vec![]),
         _ => next(screen, event, desktop),
     }
 }
@@ -427,6 +428,22 @@ mod tests {
         for s in all {
             assert_ne!(route(s, Event::Back, false, false, false).0, s, "{s:?} traps her");
         }
+    }
+
+    #[test]
+    fn going_home_keeps_the_board_but_a_lost_one() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(next(Pause, Back, false), (Main, vec![]), "#1326");
+        assert_eq!(next(BankEmpty, Back, false), (Main, vec![]), "the board waits right here");
+        assert_eq!(next(OutOfMoves, Back, false), (Main, vec![NewPlay]), "its board is already lost");
+    }
+
+    #[test]
+    fn the_barn_homecoming_plate_and_the_find_charm_lead_somewhere() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(next(BarnPlace, OpenFocus, false), (FocusSetup, vec![]), "#1346");
+        assert_eq!(route(BarnPlace, OpenFocus, false, true, false), (FocusRun, vec![]), "a running session");
+        assert_eq!(next(FocusDone, OpenResearch, false), (Research, vec![]), "#1331");
     }
 
     #[test]

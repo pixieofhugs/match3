@@ -242,7 +242,7 @@ fn find_charm(found: Option<(coven_meta::focus::Find, u8)>, waiting: bool, c: Ve
     let (find, g) = found?;
     let (label, face, go) = match find {
         coven_meta::focus::Find::Bloom => ("shimmer bloom!", icon::Stars::Leaf, Event::Garden),
-        coven_meta::focus::Find::Study => ("bright idea!", icon::Stars::House, Event::OpenHouse),
+        coven_meta::focus::Find::Study => ("bright idea!", icon::Stars::House, Event::OpenResearch),
     };
     Some((Locket::new(c, r, g as usize).lit(true).dim(waiting).label(label), face, go))
 }
@@ -810,6 +810,8 @@ mod tests {
         let (charm, _, go) = find_charm(found, false, Vec2::ZERO, 26.0).unwrap();
         assert!(!charm.is_dim(), "lit after it");
         assert_eq!(go, Event::Garden);
+        let (_, _, study) = find_charm(Some((coven_meta::focus::Find::Study, 2)), false, Vec2::ZERO, 26.0).unwrap();
+        assert_ne!(next(Screen::FocusDone, study, false).0, Screen::FocusDone, "every find leads off FocusDone (#1331)");
         assert!(find_charm(None, false, Vec2::ZERO, 26.0).is_none());
     }
 

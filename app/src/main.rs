@@ -269,7 +269,7 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
 /// "Start over" from Pause on the gift board is still the gift; any other new board is not (#1010).
 /// Only the first: a second would be an endless free retry (#1027).
 /// Judged from the landing's effects, not the tap: Flow lands after Pause's exit, frames later.
-/// Pause emits NewPlay via Restart and via Back on the gift board (#1054): going home from the gift keeps the one free restart, on purpose.
+/// Pause emits NewPlay via Restart only: going home keeps the board, gift or not (#1326).
 fn restarts_gift(gift: bool, restarts: u8, from: Screen, effects: &[Effect]) -> bool {
     gift && restarts == 0 && from == Screen::Pause && effects.contains(&Effect::NewPlay)
 }
@@ -2167,9 +2167,9 @@ mod tests {
         assert!(!restarts_gift(false, 0, Screen::Pause, &[Effect::NewPlay]), "a paid board stays paid");
         let (_, try_again) = screen::next(Screen::OutOfMoves, Event::TryAgain, false);
         assert!(!restarts_gift(true, 0, Screen::OutOfMoves, &try_again), "the gift was one go");
-        // going home from the gift board spends the one free restart, on purpose (#1054)
+        // going home keeps the gift board, so it spends no restart (#1326)
         let (_, home) = screen::next(Screen::Pause, Event::Back, false);
-        assert!(restarts_gift(true, 0, Screen::Pause, &home));
+        assert!(home.is_empty());
     }
 
     #[test]
