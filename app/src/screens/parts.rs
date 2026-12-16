@@ -10,6 +10,7 @@ use crate::ui::local::Local;
 pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, par: Option<f32>, tint: Option<usize>, m: f32) {
     let (deep, mid) = tint.map_or((MANA_DEEP, MANA_MID), |g| (mix(GEMS[g], BLACK, 0.45), mix(GEMS[g], WHITE, 0.1)));
     let par_y = par.map(|p| c.y + r - 2.0 * r * p);
+    let blend_height = 0.12 * r;
     draw_circle(c.x, c.y, r + 10.5 * m, SILVER_DEEP); // the silver rim, light from the top
     draw_circle_lines(c.x, c.y, r + 8.0 * m, 3.0 * m, TITLE);
     draw_circle_lines(c.x, c.y, r + 1.5 * m, 1.5 * m, DIM_VIOLET);
@@ -26,7 +27,7 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, par: Option<f32>, t
         // above par the mana is gold: honey at the boundary, bright at the surface; a soft few px blend between
         match par_y {
             Some(py) => {
-                let g = ((py - y) / (1.5 * m) + 0.5).clamp(0.0, 1.0);
+                let g = crate::ui::light::ease((py - y) / blend_height + 0.5);
                 let w = ((py - y) / (py - level).max(1.0)).clamp(0.0, 1.0);
                 mix(blue, mix(PAR_GOLD_DEEP, PAR_GOLD_HI, w), g)
             }
@@ -48,7 +49,9 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, par: Option<f32>, t
                 // colour only blends linearly between a quad's corners, so the par line needs rows of its own: cut the strip there and at even steps
                 let (top, bot) = (ta.min(tb), ba.max(bb));
                 let mut ys: Vec<f32> = (0..=8).map(|k| top + (bot - top) * k as f32 / 8.0).collect();
-                ys.extend(par_y.into_iter().flat_map(|py| [py - 0.75 * m, py + 0.75 * m]).filter(|y| (top..bot).contains(y)));
+                if let Some(py) = par_y {
+                    ys.extend((-2..=2).map(|i| py + i as f32 * blend_height * 0.25).filter(|y| (top..bot).contains(y)));
+                }
                 ys.sort_by(f32::total_cmp);
                 let v = |x: f32, y: f32| {
                     let (t, b) = if x == x0 { (ta, ba) } else { (tb, bb) };
@@ -65,11 +68,6 @@ pub fn mana_orb(c: Vec2, r: f32, f: f32, t: f32, surge: f32, par: Option<f32>, t
             if (vec2(x0, y0) - c).length() < r - 1.0 && (vec2(x1, y1) - c).length() < r - 1.0 {
                 draw_line(x0, y0, x1, y1, 1.6 * m, fade(WHITE, 0.75)); // the bright meniscus
             }
-        }
-        // a thin bright seam where the gold floats on the blue, so the band reads without its colour
-        if let Some(py) = par_y.filter(|&py| py > level + 2.0 * m) {
-            let h = (r * r - (py - c.y).powi(2)).max(0.0).sqrt() - 2.0 * m;
-            draw_rectangle(c.x - h, py - 0.6 * m, 2.0 * h, 1.2 * m, fade(PAR_GOLD_HI, 0.8));
         }
         // motes of starlight drift up through the mana and wink out at the surface
         for i in 0..12 {
