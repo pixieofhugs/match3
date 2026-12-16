@@ -1049,7 +1049,7 @@ pub struct BodyLocket<'a> {
 
 impl<'a> BodyLocket<'a> {
     pub fn new(c: Vec2, r: f32, charm: &'a coven_meta::body_charm::BodyCharm) -> Self {
-        BodyLocket { c, r, charm, lit: Lit::Idle, label: &charm.name, column: None, hook: None, count: 0 }
+        BodyLocket { c, r, charm, lit: Lit::Idle, label: charm.label(), column: None, hook: None, count: 0 }
     }
     pub fn lit(self, lit: Lit) -> Self {
         BodyLocket { lit, ..self }

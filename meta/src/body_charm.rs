@@ -144,6 +144,10 @@ impl BodyCharm {
         self.part = part;
         self
     }
+    /// What hangs under its locket: a journey charm's "after I wake: water" is "water"; the full name stays for roomy cards.
+    pub fn label(&self) -> &str {
+        self.name.split_once(": ").map_or(&self.name, |(_, short)| short)
+    }
     /// Its label after the break, "what did you do?": the defaults in the past tense, any other as it is.
     pub fn past(&self) -> &str {
         match self.name.as_str() {
@@ -152,7 +156,7 @@ impl BodyCharm {
             "breathe" => "breathed",
             "walk" => "walked",
             "eat something" => "eaten in the last 3 hours?",
-            n => n,
+            _ => self.label(),
         }
     }
 }
@@ -764,6 +768,12 @@ mod tests {
     use crate::Save;
 
     const T0: u64 = 1_700_000_000;
+
+    #[test]
+    fn journey_charms_hang_a_short_label() {
+        let label = |n: &str| BodyCharm::new(n, Glyph::Drop, 0).label().to_string();
+        assert_eq!((label("after I wake: water"), label("before bed: phone down"), label("walk")), ("water".into(), "phone down".into(), "walk".into()));
+    }
 
     #[test]
     fn past_tense_for_defaults_only() {

@@ -387,7 +387,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
         }
     };
     let count = |i: usize| save.body_charms.count(&charms[i].name, now, off);
-    let tapped = super::body_charms::row_at(jw, &k, 616.0, true, &charms, &look, &|i| charms[i].name.clone(), &count);
+    let tapped = super::body_charms::row_at(jw, &k, 616.0, true, &charms, &look, &|i| charms[i].label().to_string(), &count);
     spell_slip(jw, &k, save, c);
     let Some(s) = save.focus.as_mut() else { return ev };
     // pause / resume and end early: round lockets like Main's
