@@ -168,7 +168,7 @@ pub fn ghost(jw: &Jewels, spots: &[Vec2], e: f32, m: f32, now: f32) {
 /// Item `i` of `n` on a stage that shows every one at once (the Garden's bed #1252, the Barn's floor #1263): its foot and
 /// size, back row first, left to right. 3 make one row, 4 to 6 two, more three; each row back is 85% the size of the one in
 /// front, `lift` mock px higher so its things show over the front row's heads, and staggered half a `pitch` when it would
-/// sit straight behind. `base` is the front row's middle.
+/// sit straight behind. `base` is the middle of the rows' middles (the front row's middle when there is one row).
 pub fn rows(n: usize, base: Vec2, m: f32, pitch: f32, lift: f32) -> Vec<(Vec2, f32)> {
     let rows = n.div_ceil(3).clamp(1, 3);
     let row_of = |row: usize| ((n + row) / rows, rows - 1 - row);

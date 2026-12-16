@@ -87,7 +87,11 @@ impl Garden {
     }
 
     /// Pets `pot` on bonus day `today`: true the first time that day, false when it was already loved (no second boost).
+    /// Only a growing plant can be loved: petting an empty plot, a crystal or a bloom boosts nothing (#1332).
     pub fn pet(&mut self, pot: usize, today: u64) -> bool {
+        if !matches!(self.pots.get(pot), Some(Some(Bud::Plant(_)))) || self.minutes_left(pot).is_none() {
+            return false;
+        }
         self.loved_day.resize(self.pots.len().max(self.loved_day.len()), 0);
         std::mem::replace(&mut self.loved_day[pot], today) != today
     }
@@ -286,6 +290,10 @@ mod tests {
         g.bloom_with(BLOOM_MIN, 2, 7, || 5);
         assert_eq!(g.since_shimmer, 4, "loved and attuned do not stack: two misses at boost 2");
         assert!(serde_json::from_str::<Garden>("{}").unwrap().loved_day.is_empty());
+        let mut g = Garden { pots: vec![None, Some(Bud::Plant(Species::Kale))], ..Default::default() };
+        assert!(!g.pet(0, 7) && g.loved_day.iter().all(|&d| d == 0), "petting an empty plot is not a love");
+        g.bloom(BLOOM_MIN, || 1);
+        assert!(!g.pet(1, 7) && g.loved_day.iter().all(|&d| d == 0), "nor is petting a bloom");
     }
 
     #[test]
