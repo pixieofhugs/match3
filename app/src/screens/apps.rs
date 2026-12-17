@@ -6,15 +6,21 @@ use coven_meta::{wander::App, Save};
 use crate::ui::local::Local;
 use std::collections::HashMap;
 
-/// How far the lists are scrolled, in mockup px, and the pointer's last y while dragging them.
-static SCROLL: Local<(f32, Option<f32>)> = Local::new((0.0, None));
+/// How far the lists are scrolled, in mockup px, the pointer's last y while dragging them, and whether the last
+/// press began inside the list (a press on the pill or the footer never reaches a half-hidden row).
+static SCROLL: Local<(f32, Option<f32>, bool)> = Local::new((0.0, None, false));
 /// The scrolling area, in mockup px: under the pill and above the pinned footer line.
 const TOP: f32 = 120.0;
 const BOT: f32 = 760.0;
 
 /// Start the next visit at the top.
 pub fn leave() {
-    SCROLL.set((0.0, None));
+    SCROLL.set((0.0, None, false));
+}
+
+/// Whether screen y `y` is inside the scrolling list band.
+fn in_list(k: &Mock, y: f32) -> bool {
+    (k.p(0.0, TOP).y..k.p(0.0, BOT).y).contains(&y)
 }
 
 /// The page's colour over `[y0, y1]` mock px, going from opacity `a0` to `a1`.
@@ -47,11 +53,14 @@ pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>
         bottom += 25.0 + add.len() as f32 * 46.0;
     }
     let max = (bottom + 20.0 - BOT).max(0.0);
-    let (mut scroll, mut drag) = SCROLL.get();
+    let (mut scroll, mut drag, mut from_list) = SCROLL.get();
     scroll -= mouse_wheel().1.clamp(-1.0, 1.0) * 40.0;
     let pointer = mouse_position().1;
-    if is_mouse_button_pressed(MouseButton::Left) && (k.p(0.0, TOP).y..k.p(0.0, BOT).y).contains(&pointer) {
-        drag = Some(pointer);
+    if is_mouse_button_pressed(MouseButton::Left) {
+        from_list = in_list(&k, pointer);
+        if from_list {
+            drag = Some(pointer);
+        }
     }
     if let (Some(last), true) = (drag, is_mouse_button_down(MouseButton::Left)) {
         scroll += (last - pointer) / m;
@@ -60,7 +69,7 @@ pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>
         drag = None;
     }
     scroll = scroll.clamp(0.0, max);
-    SCROLL.set((scroll, drag));
+    SCROLL.set((scroll, drag, from_list));
     // a panel as far as it shows
     let panel = |y: f32, h: f32, calm: bool| {
         let (t, b) = (y.max(TOP - 9.0), (y + h).min(BOT + 46.0));
@@ -70,7 +79,7 @@ pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>
         }
     };
     // a press acts on lift and only within the list, so a drag never flips a switch
-    let tap = |r: Rect, ry: f32| (TOP..BOT).contains(&(ry + 23.0)) && control::hold_or_tap(r).tapped;
+    let tap = |r: Rect, ry: f32| from_list && (TOP..BOT).contains(&(ry + 23.0)) && control::hold_or_tap(r).tapped;
 
     let row = |i: usize, y0: f32| (y0 + i as f32 * 46.0, k.p(0.0, y0 + i as f32 * 46.0 + 28.0).y);
     // long names shrink to fit beside the switch; the package name when the phone gave no label
@@ -176,6 +185,15 @@ mod tests {
         assert_eq!(super::nice_name("org.jellyfin.mobile"), "Jellyfin");
         assert_eq!(super::nice_name("dev.jdtech.jellyfin"), "Findroid");
         assert_eq!(super::nice_name("com.android.app"), "Com.android.app"); // all filler: the package as it is
+    }
+
+    #[test]
+    fn only_presses_inside_the_list_reach_a_row() {
+        let _serial = crate::ui::local::serial();
+        let k = crate::ui::frame::Mock { o: macroquad::math::vec2(0.0, 10.0), m: 2.0 };
+        assert!(!super::in_list(&k, 10.0 + 110.0 * 2.0)); // the pill's lower half, over a half-hidden row
+        assert!(super::in_list(&k, 10.0 + 400.0 * 2.0));
+        assert!(!super::in_list(&k, 10.0 + 780.0 * 2.0)); // the pinned footer
     }
 
     #[test]
