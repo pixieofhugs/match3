@@ -371,6 +371,30 @@ pub fn spell_goals(left: [Option<u32>; 3], per: usize, n: usize) -> Vec<Goal> {
     (0..3).filter_map(|place| left[place].map(|l| Goal { at: l as usize * per, place })).filter(|g| g.at <= n || GOALS_PAST_END).collect()
 }
 
+/// Segments of SVG-style path data (absolute `M`, `L`, `C`, `Z`, every command spelled out); a curve becomes 8 segments.
+fn glyph_segments(d: &str) -> Vec<(Vec2, Vec2)> {
+    let mut out = Vec::new();
+    let (mut cur, mut start) = (Vec2::ZERO, Vec2::ZERO);
+    for (args, cmd) in d.split(['M', 'L', 'C', 'Z']).skip(1).zip(d.chars().filter(|c| c.is_ascii_alphabetic())) {
+        let n: Vec<f32> = args.split([',', ' ']).filter(|s| !s.is_empty()).map(|s| s.parse().unwrap()).collect();
+        let pt = |i: usize| vec2(n[2 * i], n[2 * i + 1]);
+        match cmd {
+            'M' => (cur, start) = (pt(0), pt(0)),
+            'L' => out.push((std::mem::replace(&mut cur, pt(0)), pt(0))),
+            'Z' => out.push((std::mem::replace(&mut cur, start), start)),
+            _ => {
+                let p0 = cur;
+                for i in 1..=8 {
+                    let (u, v) = (i as f32 / 8.0, 1.0 - i as f32 / 8.0);
+                    let e = p0 * (v * v * v) + pt(0) * (3.0 * v * v * u) + pt(1) * (3.0 * v * u * u) + pt(2) * (u * u * u);
+                    out.push((std::mem::replace(&mut cur, e), e));
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Draws the goals' glyphs on the rim of the spell `spell` just drew: faint silver at rest, in the place's colour once
 /// the weave (`lit` stars, the newest `age` seconds old) has reached it. Outside the rings, so never over a rune socket.
 #[allow(clippy::too_many_arguments)]
@@ -392,11 +416,26 @@ pub fn spell_goal_marks(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, ag
             (fade(SILVER, if past { 0.35 } else { 0.6 }), 8.5 * su)
         };
         let q = |x: f32, y: f32| p + vec2(x, y) * size / 6.0;
-        let path = |pts: &[(f32, f32)]| pts.windows(2).for_each(|w| crate::ui::light::line(q(w[0].0, w[0].1), q(w[1].0, w[1].1), 1.5 * m, ink));
+        let path = |d: &str| glyph_segments(d).into_iter().for_each(|(a, b)| crate::ui::light::line(q(a.x, a.y), q(b.x, b.y), 1.5 * m, ink));
+        let spark = |x: f32, y: f32| if done { jewel::sparkle(q(x, y), 2.0 * size / 6.0, 0.0, col) };
         match g.place {
-            0 => path(&[(-3.0, 6.0), (-4.5, 0.0), (0.0, -6.0), (4.5, 0.0), (0.0, 4.0), (-3.0, 6.0), (0.0, -6.0), (0.0, 4.0)]), // a leaf on its stem
-            1 => path(&[(-3.0, -2.0), (-1.5, -6.0), (1.5, -6.0), (3.0, -2.0), (0.0, 6.0), (-3.0, -2.0), (3.0, -2.0), (1.5, -6.0), (0.0, 6.0), (-1.5, -6.0)]), // a faceted crystal
-            _ => path(&[(-6.0, -4.0), (6.0, -4.0), (4.0, -4.0), (3.5, 5.0), (-3.5, 5.0), (-4.0, -4.0), (-6.0, -6.0), (6.0, -6.0), (-6.0, -4.0)]), // a lidded pot
+            0 => {
+                // a sprout: stem, two leaves, ground line
+                path("M0,6 C0,3 0,1 0,-1 M0,1 C-1,-2 -5,-2 -5.5,-4 C-3,-5 -0.5,-3.5 0,1 M0,-1 C1,-4 4.5,-5 5.5,-4 C5,-1.5 1.5,-1 0,-1 M-3,6 L3,6");
+                spark(3.5, 3.5);
+            }
+            1 => {
+                // a cut gem
+                path("M-5,-1.5 L-3,-4.5 L3,-4.5 L5,-1.5 L0,5.5 Z M-5,-1.5 L5,-1.5 M-3,-4.5 L-1.5,-1.5 L0,-4.5 L1.5,-1.5 L3,-4.5 M-1.5,-1.5 L0,5.5 L1.5,-1.5");
+                spark(4.5, -4.5);
+            }
+            _ => {
+                // a lidded pot: body, rim, domed lid, knob, side handles
+                path("M-4.5,-1 L-4.5,4 C-4.5,5.5 -3.5,5.5 -3,5.5 L3,5.5 C3.5,5.5 4.5,5.5 4.5,4 L4.5,-1 Z M-5.5,-1 L5.5,-1 M-4,-1 C-4,-3.5 4,-3.5 4,-1 M0,-3 L0,-4 M-1,-4 L1,-4 M-4.5,1 L-6,1 M4.5,1 L6,1");
+                if done {
+                    path("M-3,-4.5 C-4,-5.3 -2,-5.8 -3,-6.5 M3,-4.5 C2,-5.3 4,-5.8 3,-6.5"); // steam
+                }
+            }
         }
     }
 }
