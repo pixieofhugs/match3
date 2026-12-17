@@ -715,6 +715,11 @@ impl BodyCharms {
         }
     }
 
+    /// "not now" still rests the offers on `day` (#1633: a journeys visit waits it out).
+    pub fn resting(&self, day: u64) -> bool {
+        self.journeys.rest_until.is_some_and(|r| day < r)
+    }
+
     /// "not now": every offer rests a week.
     pub fn rest_offers(&mut self, day: u64) {
         (self.journeys.rest_until, self.journeys.offered_day) = (Some(day + REST_DAYS), Some(day));

@@ -46,28 +46,72 @@ fn ready(name: &str, s: &coven_meta::Save) -> bool {
         "kitchen" => Place::Kitchen.ready(s),
         "caves" => Place::Caves.ready(s),
         "barn" => Place::Barn.ready(s),
-        "table" => s.next_step() == coven_meta::next::Step::Feed,
+        "table" => s.next_step(None) == coven_meta::next::Step::Feed,
         _ => false,
     }
 }
 
-/// The big plate's word and tap for `step` (#904); Play is the caller's own "next challenge" or "play".
-pub fn step_plate(step: coven_meta::next::Step) -> (&'static str, Event) {
+/// The big plate's word and tap for `step` (#904, #1633): it names the real thing. Play is the caller's own "next challenge" or
+/// "play", but says what it plays for when a restart is short of mana.
+pub fn step_plate(save: &coven_meta::Save, step: coven_meta::next::Step) -> (String, Event) {
     use coven_meta::next::Step::*;
     match step {
-        Play => ("play", Event::OpenLevel),
-        Kitchen => ("collect dinner", Event::OpenKitchen),
-        Harvest(pot) => ("harvest", Event::OpenPotBloom(pot)),
-        Plant => ("plant", Event::OpenPot),
-        Feed => ("feed", Event::OpenFeed),
-        Barn => ("collect", Event::OpenBarn),
-        Caves => ("collect", Event::OpenCaves),
-        See(_) => ("come see!", Event::OpenIsle),
-        Cook => ("cook", Event::OpenKitchen),
-        Light => ("light a lantern", Event::OpenBarn),
-        Sow => ("plant in the caves", Event::OpenCaves),
-        Study => ("study", Event::OpenResearch),
+        Play => (save.earn_colour().map_or("play".to_string(), |c| format!("play for {}", colour_name(c))), Event::OpenLevel),
+        Kitchen => ("collect dinner".to_string(), Event::OpenKitchen),
+        Harvest(pot) => ("harvest".to_string(), Event::OpenPotBloom(pot)),
+        Plant => (save.plant_seed().map_or("plant".to_string(), |s| format!("plant {}", a_an(s.name()))), Event::OpenPot),
+        Feed => ("give a snack".to_string(), Event::OpenFeed),
+        Barn => ("collect eggs and more".to_string(), Event::OpenBarn),
+        Caves => ("collect from the caves".to_string(), Event::OpenCaves),
+        See(Wake::Charms) => ("come see your journeys".to_string(), Event::OpenCharms),
+        See(w) => (format!("come see {}", match w { Wake::House => "the kitchen", Wake::Cart => "the moth cart", Wake::Table => "the tea table", Wake::Study => "the study", Wake::Records => "the records", Wake::Wardrobe => "the wardrobe", _ => "the caves" }), Event::OpenIsle),
+        Cook => (save.cook_dish().map_or("cook".to_string(), |d| format!("cook {}", d.name())), Event::OpenKitchen),
+        // shortcut: FeedAnimals (#1548) isn't built, so Light stands in for it
+        Light => ("light a lantern".to_string(), Event::OpenBarn),
+        Sow => ("plant in the caves".to_string(), Event::OpenCaves),
+        Study => (save.study_to_start().map_or("study".to_string(), |s| format!("study the {}", super::coop_study::title(s))), Event::OpenResearch),
     }
+}
+
+/// The step the big plate on the screen she is on holds (#1633): taken once, on the screen's first frame, and kept until she
+/// leaves so the plate never changes under her finger. `win` asks for Win's `win_step`.
+static HELD: Local<Option<coven_meta::next::Step>> = Local::new(None);
+
+pub fn held(save: &coven_meta::Save, win: bool) -> coven_meta::next::Step {
+    HELD.with_borrow_mut(|h| *h.get_or_insert_with(|| if win { save.win_step() } else { save.next_step(None) }))
+}
+
+/// The plate shows something else in place of the held step (Win's next challenge or focus, FocusDone's woken place):
+/// hold what it shows, so leaving never counts a step she didn't see.
+pub fn show(step: coven_meta::next::Step) {
+    HELD.set(Some(step));
+}
+
+/// Leaving a screen: the step it held, if it took one, and forget it.
+pub fn release() -> Option<coven_meta::next::Step> {
+    HELD.take()
+}
+
+/// The wake a screen is the door of (#1633): entering it meets that place.
+pub fn door(to: crate::screen::Screen) -> Option<Wake> {
+    use crate::screen::Screen::*;
+    Some(match to {
+        KitchenPlace => Wake::House, MothCart => Wake::Cart, Feed => Wake::Table, Research => Wake::Study,
+        Records => Wake::Records, Wardrobe => Wake::Wardrobe, CavesPlace => Wake::Caves,
+        _ => return None,
+    })
+}
+
+/// "a moonflower", "an apple": the article for a plant's name.
+fn a_an(name: &str) -> String {
+    format!("{} {name}", if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
+}
+
+/// A place's own big plate once its own job is done (#1633): the next step in the Isle, else back to play. None while the step
+/// would only reopen the place itself (`own`).
+pub fn place_plate(save: &coven_meta::Save, own: Event) -> Option<(String, Event)> {
+    let (label, ev) = step_plate(save, save.next_step(Some(coven_meta::next::Hub::Isle)));
+    (ev != own).then_some((label, ev))
 }
 
 /// A ready room or outdoor destination lights the Isle locket.
@@ -591,7 +635,7 @@ pub fn draw(s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
         }
     }
     // and she says its one line in the sky, clear of the places, dots toward it (#1615)
-    if let Some((w, c)) = coven_meta::wake::to_meet(s).and_then(|w| Some((w, spot_of(w, s, &k)?))) {
+    if let Some((w, c)) = coven_meta::wake::unmet(s).next().and_then(|w| Some((w, spot_of(w, s, &k)?))) {
         cloud_line(&k, 28.0, 88.0, 232.0, w.meet_line().unwrap_or_default(), c);
     }
     let now = if motion::reduced() { 0.0 } else { get_time() as f32 };
@@ -619,15 +663,38 @@ mod tests {
         use coven_meta::next::Step;
         let mut s = coven_meta::Save::fresh();
         s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
-        let step = s.next_step();
+        s.told_news();
+        let step = s.next_step(None);
         assert_eq!(step, Step::See(Wake::House));
-        let (label, ev) = step_plate(step);
-        assert_eq!((label, ev), ("come see!", Event::OpenIsle));
+        let (label, ev) = step_plate(&s, step);
+        assert_eq!((label.as_str(), ev), ("come see the kitchen", Event::OpenIsle));
         for from in [Screen::FocusDone, Screen::BreakOver, Screen::Win] {
             assert_eq!(next(from, ev, false).0, Screen::Isle, "{from:?}");
         }
-        coven_meta::wake::meet_all(&mut s);
-        assert_eq!(s.next_step(), Step::Play, "one visit and it is gone");
+        assert_eq!(door(Screen::KitchenPlace), Some(Wake::House));
+        coven_meta::wake::meet(&mut s, Wake::House);
+        assert_eq!(s.next_step(None), Step::Play, "one visit to its door and it is gone");
+    }
+
+    #[test]
+    fn plates_name_the_real_thing_and_a_done_place_points_on_or_back_to_play() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::next::Step;
+        let mut s = coven_meta::Save::fresh();
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
+        s.met = s.woke.clone();
+        s.told_news();
+        s.garden.food.push(coven_meta::garden::Species::Kale);
+        s.garden.mana[coven_meta::garden::AMBER as usize] = coven_meta::kitchen::fire_cost(1);
+        s.progress.xp = coven_meta::xp::xp_for(8);
+        s.told_news();
+        let (label, ev) = step_plate(&s, Step::Cook);
+        assert!(label.starts_with("cook ") && label.len() > 5, "{label}");
+        assert_eq!(ev, Event::OpenKitchen);
+        assert_eq!(place_plate(&s, Event::OpenKitchen), None, "the kitchen's own next job is not a plate");
+        s.garden.food.clear();
+        let (label, ev) = place_plate(&s, Event::OpenKitchen).expect("back to play");
+        assert_eq!((label.as_str(), ev), ("play", Event::OpenLevel));
     }
 
     #[test]
@@ -636,7 +703,7 @@ mod tests {
         use crate::screen::{next, Screen};
         use coven_meta::next::Step::*;
         for step in [Cook, Light, Sow, Study] {
-            let ev = step_plate(step).1;
+            let ev = step_plate(&coven_meta::Save::new(), step).1;
             for from in [Screen::FocusDone, Screen::BreakOver, Screen::Win] {
                 assert_ne!(next(from, ev, false).0, from, "{step:?} from {from:?}");
             }

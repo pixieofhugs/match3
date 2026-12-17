@@ -464,7 +464,7 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
     let off = local_offset(at);
     // a journey offer (#1085), only once the seal is cast (this is the post-cast cue), and never on a moment a wake or a level-up card took
     let day = coven_meta::bonus::day(at, off);
-    let offer = (!wake_now && save.news().is_empty()).then(|| save.body_charms.offer(save.progress.level(), day)).flatten();
+    let offer = (!wake_now && !first && save.news().is_empty()).then(|| save.body_charms.offer(save.progress.level(), day)).flatten();
     // she left mid-question and the offer moved on: don't open the next one straight into graduation
     if ASKING.get().is_some_and(|j| !offer.as_ref().is_some_and(|o| matches!(o, Offer::Open(js) if js.contains(&j)) || matches!(o, Offer::Walk(w) if *w == j))) {
         ASKING.set(None);
@@ -521,12 +521,12 @@ fn cue(save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &J
 
 /// What the big centre locket leads to, with its name, whether it wears the House and whether the Feed heart: a place that
 /// just woke, else wherever next_step leads (#904), else None (Play). None until the garden wakes (#1135).
-fn centre(garden_woke: bool, place: Option<Place>, next: Step) -> Option<(Event, &'static str, bool, bool)> {
+fn centre(garden_woke: bool, place: Option<Place>, next: Step, plate: (String, Event)) -> Option<(Event, String, bool, bool)> {
     match (place, next) {
         _ if !garden_woke => None,
-        (Some(p), _) => Some((p.event(), p.name(), p == Place::Kitchen, false)),
+        (Some(p), _) => Some((p.event(), p.name().to_string(), p == Place::Kitchen, false)),
         (None, Step::Play) => None,
-        (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, matches!(s, Step::Kitchen | Step::Cook), s == Step::Feed)),
+        (None, s) => Some((plate.1, plate.0, matches!(s, Step::Kitchen | Step::Cook), s == Step::Feed)),
     }
 }
 
@@ -543,6 +543,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     let b = s.and_then(|s| s.bonus.clone()).unwrap_or_default();
     if let Some(s) = s.filter(|_| b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0) {
         if s.phase(at) == Phase::OnBreak {
+            house_map::show(Step::Play); // the break is off the phone: the arrival's plate (under the seal) was never live (#1633)
             if let Some(j) = save.body_charms.journeys.ending.filter(|_| !wake_now && save.news().is_empty()) {
                 let again = save.body_charms.journeys.done.iter().any(|d| d.0 == j && d.1 > 1);
                 return super::journey_end::draw(kit, save, j, again, coven_meta::bonus::day(at, local_offset(at))); // the constellation completes (#1470)
@@ -557,7 +558,9 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     }
     let seal_due = coven_meta::tutorial::due(save, "focus:seal");
     let leveled = save.news();
-    let next = save.next_step();
+    let next = house_map::held(save, false);
+    let next_plate = house_map::step_plate(save, next);
+    let play_label = house_map::step_plate(save, Step::Play).0; // "play for mint" when a restart is short of it (#1633)
     let garden_woke = coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden); // the first break has no place to go (#1135)
     let (barn_built, caves_built) = (save.built_barn().is_some(), save.caves_built());
     let Save { bank, focus, rewards, garden, hints, shelf, .. } = save;
@@ -677,7 +680,11 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     let big_label = |name: &str| text(Style::CharmLabel.px(18.0 * m).tint(WHITE), name, vec2(big.x, big.y + br + 24.0 * m), 0.5);
     // a place that just woke, else wherever next_step leads (#904), else Play
     let from_cloud = ev;
-    let go = centre(garden_woke, big_place(leveled), next);
+    let place = big_place(leveled);
+    if place.is_some() || !garden_woke {
+        house_map::show(Step::Play); // the centre shows a woken place or Play, not the held step (#1633)
+    }
+    let go = centre(garden_woke, place, next, next_plate);
     if let Some((go, name, house, feed)) = go {
         if !waiting {
             jw.glow(big, (120.0 + 8.0 * (now * 1.4).sin()) * m, fade(LAMP, 0.28));
@@ -690,7 +697,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
         if Locket::new(big, br, gem).bright().dim(waiting).draw(jw, &draw).tapped {
             ev = Some(go);
         }
-        big_label(name);
+        big_label(&name);
         if play(left, sr, "play") {
             ev = Some(Event::OpenLevel);
         }
@@ -698,7 +705,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
         if play(big, br, "") {
             ev = Some(Event::OpenLevel);
         }
-        big_label("play");
+        big_label(&play_label);
         if garden_woke && Locket::new(left, sr, Gem::MINT).dim(waiting).label("garden").draw(jw, &|c| icon::stars(icon::Stars::Leaf, c, m)).tapped {
             ev = Some(Event::Garden);
         }
@@ -996,10 +1003,11 @@ mod tests {
     #[test]
     fn the_centre_is_play_until_the_garden_wakes() {
         let _serial = crate::ui::local::serial();
-        assert!(centre(false, Some(Place::Barn), Step::Kitchen).is_none(), "forced to Play before the garden wakes");
-        assert!(centre(true, None, Step::Play).is_none());
-        assert!(centre(true, Some(Place::Barn), Step::Play).is_some_and(|c| !c.2));
-        assert!(centre(true, None, Step::Kitchen).is_some_and(|c| c.2));
+        let plate = |s: Step| house_map::step_plate(&Save::new(), s);
+        assert!(centre(false, Some(Place::Barn), Step::Kitchen, plate(Step::Kitchen)).is_none(), "forced to Play before the garden wakes");
+        assert!(centre(true, None, Step::Play, plate(Step::Play)).is_none());
+        assert!(centre(true, Some(Place::Barn), Step::Play, plate(Step::Play)).is_some_and(|c| !c.2));
+        assert!(centre(true, None, Step::Kitchen, plate(Step::Kitchen)).is_some_and(|c| c.2));
     }
 
     #[test]

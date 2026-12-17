@@ -127,7 +127,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             screens::journeys::begin_settle(&mut save.body_charms.journeys, get_time() as f32);
             // the exit check-in's cloud (#1453) takes the taps under it before Main does: nothing on Main answers through it
             let feel = screens::feel::on_main(save, clock.now);
-            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref()));
+            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), screens::house_map::held(save, false), ask, recall.as_deref(), save, &screens::wish(me, lines, save), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref()));
             screens::reunion::bunny(save.reunion.mess);
             if let Some(cloud) = feel {
                 screens::feel::draw(&Mock::new(), kit.jw, kit.store, save, cloud, clock.now);
@@ -662,8 +662,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
                 store.write(save);
             }
         }
-        if mode == Screen::Isle && to != Screen::Isle {
-            coven_meta::wake::meet_all(save); // she has seen what woke (#1615)
+        if to != mode && change_plate(save, mode, to) {
             store.write(save);
         }
         if visits_place(to) {
@@ -676,6 +675,27 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
     }
 
     (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r) = (mode, idx, seed, gift, gift_restarts, nudge, garden_since, fresh);
+}
+
+/// Leaving `mode` for `to` (#1633): the step its big plate held counts as a chore when taken, and leaving a plate twice a day
+/// rests its kind; entering a place's door meets it (the journeys are met on the Charms page). True when the save changed.
+fn change_plate(save: &mut coven_meta::Save, mode: Screen, to: Screen) -> bool {
+    let mut changed = false;
+    if let Some(step) = screens::house_map::release().filter(|&s| s != coven_meta::next::Step::Play) {
+        let (_, ev) = screens::house_map::step_plate(save, step);
+        if to == screen::next(mode, ev, false).0 {
+            save.chore_taken(step);
+        } else if matches!(mode, Screen::Win | Screen::FocusDone | Screen::BreakOver) && !(mode == Screen::FocusDone && to == Screen::BreakOver) {
+            // FocusDone only reaches BreakOver when the break ends, and the break had no plate to take
+            save.today.skip(step.kind());
+        }
+        changed = true;
+    }
+    if let Some(w) = screens::house_map::door(to) {
+        coven_meta::wake::meet(save, w);
+        changed = true;
+    }
+    changed
 }
 
 /// A real Garden transition can reach the potting screen before its first Main reveal.
@@ -698,6 +718,62 @@ fn finish_loop(save: &mut coven_meta::Save, from: Screen) -> bool {
 #[cfg(test)]
 mod loop_tests {
     use super::*;
+
+    #[test]
+    fn leaving_a_plate_counts_the_step_it_showed() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::{garden::{self, Species}, next::Step, wake::Wake};
+        use screens::house_map::{release, show};
+        release();
+        // a Win holding Plant: the plate shows "next challenge" (Plant is Win's own locket), so leaving skips nothing
+        let mut s = coven_meta::Save::new();
+        s.garden.mana[garden::GREEN as usize] = garden::POUR * 4;
+        s.garden.seeds = vec![Species::Kale];
+        s.garden.pots = vec![None];
+        s.want = Some(Species::Kale);
+        s.wins_since_place = 3;
+        s.bank.moves = 99;
+        assert_eq!(s.win_step(), Step::Plant);
+        for _ in 0..2 {
+            assert_eq!(screens::win::plate_step(&s, 10), Step::Play);
+            change_plate(&mut s, Screen::Win, Screen::LevelStart);
+        }
+        assert!(!s.today.skipped(Step::Plant.kind()), "a step she never saw is no skip");
+        // the plate held Cook: leaving for the next board twice rests it; taking it is a chore
+        for _ in 0..2 {
+            show(Step::Cook);
+            change_plate(&mut s, Screen::Win, Screen::LevelStart);
+        }
+        assert!(s.today.skipped(Step::Cook.kind()));
+        show(Step::Kitchen);
+        change_plate(&mut s, Screen::Win, Screen::KitchenPlace);
+        assert_eq!(s.chores_in_row, 1);
+        assert!(!s.today.skipped(Step::Kitchen.kind()));
+        // FocusDone showing a woken place in the held Barn's stead holds Play: off to the break counts nothing
+        for _ in 0..2 {
+            show(Step::Barn);
+            show(Step::Play);
+            change_plate(&mut s, Screen::FocusDone, Screen::BreakOver);
+        }
+        assert!(!s.today.skipped(Step::Barn.kind()));
+        // the break ending lands on BreakOver: the plate held at arrival (under the seal) is no skip
+        for _ in 0..2 {
+            show(Step::Barn);
+            change_plate(&mut s, Screen::FocusDone, Screen::BreakOver);
+        }
+        assert!(!s.today.skipped(Step::Barn.kind()));
+        // leaving a live FocusDone plate some other way (home) still counts
+        for _ in 0..2 {
+            show(Step::Barn);
+            change_plate(&mut s, Screen::FocusDone, Screen::Main);
+        }
+        assert!(s.today.skipped(Step::Barn.kind()) && s.chores_in_row == 1);
+        // the Isle holds nothing; its kitchen door meets the House
+        s.met.clear();
+        s.woke.push(Wake::House);
+        assert!(change_plate(&mut s, Screen::Isle, Screen::KitchenPlace));
+        assert!(s.met.contains(&Wake::House));
+    }
 
     #[test]
     fn leaving_the_loop_page_clears_loop_pending_once() {

@@ -225,7 +225,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     use coven_meta::next::Step;
     let lantern = |c: Vec2| jw.glow(c, (62.0 + 6.0 * (now * 2.2).sin()) * m, fade(LAMP, 0.55));
     if woken(Wake::Garden) || woken(Wake::House) {
-        if step != Step::Play { lantern(isle); }
+        if lights_isle(step) { lantern(isle); }
         for w in [Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe, Wake::Caves] { glow(w, isle); }
         if Locket::new(isle, lr, Gem::MINT).label("isle").draw(jw, &|c| icon::stars(icon::Stars::Map, c, m)).tapped {
             ev = Some(Event::OpenIsle);
@@ -239,6 +239,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         // the journey (#1466): the active journey's picture, where her magic's orb was
         let journey = save.body_charms.journeys.active.or(save.body_charms.journeys.paused.first().copied()).map_or(coven_meta::body_charm::Journey::Body, |a| a.journey);
         glow(Wake::Charms, charms);
+        if step == Step::See(Wake::Charms) { lantern(charms); } // the journeys wait on their own locket (#1633)
         if Locket::new(charms, lr, Gem::ROSE).label("journey").draw(jw, &|c| screens::journeys::icon(jw, &save.body_charms, journey, c, 34.0 * m, now)).tapped {
             ev = Some(Event::OpenCharms);
         }
@@ -467,9 +468,22 @@ mod wish_card_tests {
     }
 }
 
+/// Whether the held step lights the Isle's lantern: every step but Play and the journeys, which sit on the Charms locket.
+fn lights_isle(step: coven_meta::next::Step) -> bool {
+    !matches!(step, coven_meta::next::Step::Play | coven_meta::next::Step::See(Wake::Charms))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_journeys_light_the_charms_locket_not_the_isle() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::next::Step;
+        assert!(!lights_isle(Step::See(Wake::Charms)) && !lights_isle(Step::Play));
+        assert!(lights_isle(Step::See(Wake::Study)) && lights_isle(Step::Cook) && lights_isle(Step::Harvest(0)));
+    }
 
     #[test]
     fn a_wake_line_outranks_the_dish_card_and_the_wish_tap() {

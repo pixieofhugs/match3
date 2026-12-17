@@ -137,7 +137,12 @@ impl Caves {
 
     /// Whether `plant` would start empty nook `i` (nothing spent): awake, a pour of violet, and an unlocked charm or a mushroom seed.
     pub fn can_plant(&self, i: usize, g: &Garden, level: u32, unlocked: &[bool; ITEMS]) -> bool {
-        self.nooks[i].bud.is_none() && self.sleeps_till(i, level, unlocked).is_none() && g.mana[PURPLE as usize] >= POUR
+        g.mana[PURPLE as usize] >= POUR && self.could_plant(i, g, level, unlocked)
+    }
+
+    /// `can_plant` but for the violet: only the pour is missing (#1633's EARN step names it).
+    pub fn could_plant(&self, i: usize, g: &Garden, level: u32, unlocked: &[bool; ITEMS]) -> bool {
+        self.nooks[i].bud.is_none() && self.sleeps_till(i, level, unlocked).is_none()
             && if i < CRYSTAL_NOOKS { Crystal::ALL.into_iter().any(|c| unlocked[charm_of(c)]) } else { g.seeds.iter().any(|s| s.grows_in_caves()) }
     }
 

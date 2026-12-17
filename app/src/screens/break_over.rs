@@ -188,9 +188,9 @@ pub fn due(save: &Save, now: u64) -> Option<Screen> {
 }
 
 /// The big plate follows `next_step` like Focus Done's (#1447): its label and event, gem and her cloud's two lines.
-fn big(step: coven_meta::next::Step) -> (&'static str, Event, usize, [&'static str; 2]) {
+fn big(save: &Save, step: coven_meta::next::Step) -> (String, Event, usize, [&'static str; 2]) {
     use coven_meta::next::Step::*;
-    let (label, ev) = house_map::step_plate(step);
+    let (label, ev) = house_map::step_plate(save, step);
     match step {
         Play => (label, ev, Gem::ROSE, ["break's done!", "play time ✨"]),
         Kitchen => (label, ev, Gem::AMBER, ["break's done!", "dinner's waiting ✨"]),
@@ -215,8 +215,8 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, gift: &mut bool) -> Option<Eve
     // she waves you back in the middle, her cloud floating above her
     chibi::draw(bee, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
     let say = k.r(100.0, 19.0, 190.0, 84.0);
-    let step = save.next_step();
-    let (label, go, gem, lines) = big(step);
+    let step = house_map::held(save, false);
+    let (label, go, gem, lines) = big(save, step);
     cloud(&k, say, &lines, say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)));
 
     // a fresh spell, unlit, a soft sparkle breathing in its orb
@@ -226,7 +226,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, gift: &mut bool) -> Option<Eve
 
     let plate = k.r(36.0, 614.0, 318.0, 62.0);
     // the plate takes a little slop above, where three taps landed and missed (#1447)
-    let play = Plate::new(plate, label, gem).slop(8.0 * m).draw(jw).tapped;
+    let play = Plate::new(plate, &label, gem).slop(8.0 * m).draw(jw).tapped;
     // "focus again" is a locket
     let lc = k.p(195.0, 734.0);
     locket(jw, lc, 27.0 * m, m, 1.0, Some(LIGHT[0]), true);
@@ -350,14 +350,14 @@ mod tests {
     fn the_big_plate_follows_the_next_step() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
-        assert_eq!((big(save.next_step()).0, big(save.next_step()).1), ("play", Event::OpenLevel));
-        assert_eq!(crate::screen::next(Screen::BreakOver, big(save.next_step()).1, false).0, Screen::LevelStart);
+        assert_eq!((big(&save, save.next_step(None)).0, big(&save, save.next_step(None)).1), ("play for sky".to_string(), Event::OpenLevel), "a study waits on sky: EARN names it (#1633)");
+        assert_eq!(crate::screen::next(Screen::BreakOver, big(&save, save.next_step(None)).1, false).0, Screen::LevelStart);
         save.progress.reached = 200;
         save.garden.pots = vec![Some(coven_meta::garden::Bud::Plant(coven_meta::garden::Species::Daisy))];
         save.garden.blooms.push(coven_meta::bloom::Bloom { pot: 0, shimmer: false, new: false, seen: false });
-        let step = save.next_step();
+        let step = save.next_step(None);
         assert!(matches!(step, coven_meta::next::Step::Harvest(_)), "{step:?}");
-        let (label, ev, ..) = big(step);
+        let (label, ev, ..) = big(&save, step);
         assert_eq!(label, "harvest");
         assert_eq!(crate::screen::next(Screen::BreakOver, ev, false).0, Screen::GardenPlace);
     }
@@ -367,7 +367,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         use coven_meta::next::Step::*;
         for s in [Play, Kitchen, Harvest(0), Plant, Feed, Barn, Caves, See(coven_meta::wake::Wake::House), Cook, Light, Sow, Study] {
-            let ev = crate::screens::house_map::step_plate(s).1;
+            let ev = crate::screens::house_map::step_plate(&Save::new(), s).1;
             assert_ne!(crate::screen::next(Screen::BreakOver, ev, false).0, Screen::BreakOver, "{s:?}");
         }
     }
