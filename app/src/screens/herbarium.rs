@@ -15,8 +15,9 @@ fn opens_at(cat: Category) -> Option<u32> {
     UNLOCKS.iter().find(|r| matches!(r.1, Unlock::Seeds(_, list) if list.iter().any(|s| s.info().1 == cat))).map(|r| r.0)
 }
 
-/// `sel` is [tab, row]: the category tab and the row within it. The caller keeps it between frames. `level` locks tabs.
-pub fn draw(kit: &Kit, sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32) -> Option<Event> {
+/// `sel` is [tab, row]: the category tab and the row within it. The caller keeps it between frames. `level` locks tabs;
+/// the barn's tab opens with its plans learned (`plans`, #1545).
+pub fn draw(kit: &Kit, sel: &mut [usize; 2], g: &Garden, barn: &Barn, plans: bool, level: u32) -> Option<Event> {
     let Kit { jw, art, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -25,11 +26,11 @@ pub fn draw(kit: &Kit, sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32
 
     // the book: one cream page; the shelves are bookmark ribbons tucked into its top edge, each in its own gem
     let page = k.r(16.0, 136.0, 358.0, 560.0);
-    // the fifth ribbon is the barn's page (#448): the shimmer animals, open once the Barn wakes
+    // the fifth ribbon is the barn's page (#448): the shimmer animals, open once the barn plans are learned
     let mut left = 28.0;
     for (i, (label, cat)) in TABS.map(|(l, c)| (l, Some(c))).into_iter().chain([("barn", None)]).enumerate() {
         let on = i == sel[0];
-        let open = cat.map_or_else(|| coven_meta::xp::level_of(coven_meta::xp::Unlock::Place(coven_meta::xp::Place::Barn)).is_none_or(|l| level >= l), |c| coven_meta::xp::category_open(c, level, g));
+        let open = cat.map_or(plans, |c| coven_meta::xp::category_open(c, level, g));
         let gem = GEMS[[Gem::MINT, Gem::ROSE, Gem::VIOLET, Gem::AMBER, Gem::SUN][i]];
         // the picked ribbon hangs longer and is lit; the rest sit shorter; a locked one is short and violet
         let top = if !open { 84.0 } else if on { 78.0 } else { 94.0 };
@@ -55,11 +56,11 @@ pub fn draw(kit: &Kit, sel: &mut [usize; 2], g: &Garden, barn: &Barn, level: u32
                 *sel = [i, 0];
             }
         } else {
-            let at = cat.map_or(coven_meta::xp::level_of(coven_meta::xp::Unlock::Place(coven_meta::xp::Place::Barn)), opens_at);
+            let at = cat.and_then(opens_at);
             let face = Rect::new(r.x, r.y + n, r.w, page.y - r.y - n);
             State::Moon { at }.lock_mark(face, m);
             blocked(Rect::new(r.x, r.y, r.w, page.y - r.y), &match (at, cat) {
-                (Some(lv), None) => format!("the barn wakes at level {lv} ✨"),
+                (_, None) => "we could study the barn plans ✨".to_string(),
                 (Some(lv), _) => format!("{label} are napping till level {lv} ✨"),
                 _ => format!("{label} are still growing ✨"),
             });
@@ -222,7 +223,7 @@ mod tests {
     fn the_total_counts_only_what_has_a_tab() {
         let _serial = crate::ui::local::serial();
         assert_eq!(collectibles(), 36); // #1032: 18 winnable species, normal and shimmer
-        for s in Species::ALL.iter().filter(|&&s| coven_meta::xp::seed_open(s, u32::MAX)) {
+        for s in Species::ALL.iter().filter(|&&s| coven_meta::xp::seed_open(s, u32::MAX, true)) {
             assert!(TABS.iter().any(|t| t.1 == s.info().1), "{s:?} has no tab");
         }
     }

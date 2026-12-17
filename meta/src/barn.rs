@@ -101,7 +101,7 @@ impl Animal {
     }
     /// The blueprint its home is built from (`research`).
     pub fn study(self) -> Study {
-        Study::ALL[self as usize]
+        [Study::Coop, Study::Stall, Study::Hive, Study::CloudPen][self as usize]
     }
     /// The materials its home costs. The hen is free: Pip comes with the Barn (#866).
     pub fn needs(self) -> &'static [Need] {

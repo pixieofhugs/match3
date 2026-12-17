@@ -1,6 +1,6 @@
 //! The big button's next step (#904): the most useful place to go, or Play, so the meta loop (kitchen, garden, feed,
 //! barn, caves) is the easy tap instead of a small locket.
-use crate::{barn::Animal, caves, garden::Bud, energy, garden, kitchen, wake::{self, Wake}, Save};
+use crate::{barn::Animal, caves, garden::Bud, energy, garden, kitchen, research::Study, wake::{self, Wake}, Save};
 
 /// Where the big button leads.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -36,12 +36,12 @@ impl Save {
 
     pub fn caves_ready(&self) -> bool {
         let blocked = |i: usize| matches!(self.caves.nooks[i].bud, Some(Bud::Crystal(_))) && caves::satchel_full(&self.satchel);
-        self.caves_awake() && (0..caves::NOOKS).any(|i| self.caves.ready(i) && !blocked(i))
+        self.research.built(Study::CavesMap) && (0..caves::NOOKS).any(|i| self.caves.ready(i) && !blocked(i))
     }
 
-    /// The Caves have woken (#1133): moon 4 and, on a new save, a satchel item unlocked (board 10), so they never open with every nook asleep.
+    /// The Caves are woken (#1512, #1545): the caves map is learned, so the board deals violet, the mana that builds them.
     pub fn caves_awake(&self) -> bool {
-        self.progress.level() >= caves::wakes() && (!self.ladder || self.satchel.unlocked.iter().any(|&u| u))
+        self.research.learned(Study::CavesMap)
     }
 
     /// The fewest focused minutes each awake place still needs for its next finish (#1442): garden bloom, caves
@@ -51,14 +51,24 @@ impl Save {
         let level = self.progress.level().max(kitchen::wakes());
         [
             wake::woken(self, Wake::Garden).then(|| soonest((0..self.garden.pots.len()).map(|i| self.garden.minutes_left(i)).collect())).flatten(),
-            self.caves_awake().then(|| soonest((0..caves::NOOKS).map(|i| self.caves.left(i)).collect())).flatten(),
+            self.research.built(Study::CavesMap).then(|| soonest((0..caves::NOOKS).map(|i| self.caves.left(i)).collect())).flatten(),
             wake::woken(self, Wake::House).then(|| soonest((0..kitchen::burners(level)).map(|i| self.kitchen.left(i)).collect())).flatten(),
         ]
     }
 
-    /// An animal awake at her level has something in its basket.
+    /// The Barn is built and an animal awake at her level has something in its basket.
     pub fn barn_ready(&self) -> bool {
-        self.barn.first_ready(self.progress.level().max(Animal::Hen.arrives())).is_some()
+        self.research.built(Study::BarnPlans) && self.barn.first_ready(self.progress.level().max(Animal::Hen.arrives())).is_some()
+    }
+
+    /// The Caves are built (#1545): mushroom seeds, gifts, wishes and dishes wait for them (#1131).
+    pub fn caves_built(&self) -> bool {
+        self.research.built(Study::CavesMap)
+    }
+
+    /// The Barn once it is built (#1545), else None: its hen lives only in a built Barn (#1131), so her eggs wait for it.
+    pub fn built_barn(&self) -> Option<&crate::barn::Barn> {
+        self.research.built(Study::BarnPlans).then_some(&self.barn)
     }
 
     /// The most useful place to go next: a ready dish, a bloom or a seed to plant, food to feed, something to collect; else Play.
@@ -112,6 +122,8 @@ mod tests {
         let mut s = Save::new();
         s.progress.reached = 200;
         s.barn.stalls[Animal::Hen as usize].basket = 1;
+        assert_eq!(s.next_step(), Step::Play, "the Barn isn't built");
+        s.research.grant(Study::BarnPlans);
         assert_eq!(s.next_step(), Step::Barn);
         s.garden.food.push(Species::Daisy);
         assert_eq!(s.next_step(), Step::Feed);
@@ -179,7 +191,7 @@ mod tests {
     #[test]
     fn a_grown_crystal_does_not_light_the_caves_while_the_satchel_is_full() {
         let mut s = Save::new();
-        s.progress.xp = crate::xp::xp_for(caves::wakes());
+        s.research.grant(Study::CavesMap);
         s.caves.nooks[0] = caves::Nook { bud: Some(Bud::Crystal(crate::garden::Crystal::Ruby)), grown: caves::CRYSTAL_MIN, ..Default::default() };
         s.satchel.uses = Default::default();
         assert!(s.caves_ready());
