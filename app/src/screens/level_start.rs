@@ -88,7 +88,11 @@ pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &J
         let t = vec2(r.x + 15.0 * m, c.y);
         draw_triangle(t + vec2(0.0, -6.0 * m), t + vec2(-6.0 * m, 5.0 * m), t + vec2(6.0 * m, 5.0 * m), GEMS[5]);
         text(Style::Label.px(13.0 * m).tint(ink), "hard", vec2(r.x + 24.0 * m + (w - 34.0 * m) / 2.0, c.y + 1.0 * m), 0.5);
-        text(Style::Small.px(11.0 * m).tint(LABEL), "a rarer seed ✨", k.p(195.0, 188.0), 0.5);
+    }
+    // the one rarer-seed line (#1514): a hard level's, or the par bonus's condition (par is the moves to finish with spare, #1007)
+    let line = if bonus == 1 { Some(par_line(level, hard)) } else { hard.then(|| "a rarer seed ✨".to_string()) };
+    if let Some(line) = line {
+        text(Style::Small.px(11.0 * m).tint(LABEL), &line, k.p(195.0, 188.0), 0.5);
     }
     let c = k.p(195.0, 290.0);
     stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
@@ -206,3 +210,20 @@ pub(crate) fn draw_coins(pl: &mut Play, satchel: &Satchel, jw: &Jewels, now: f32
 pub(crate) const COIN_FLIGHT: f32 = 0.6;
 /// How wide LevelStart's goal row may spread, centre to centre, in mock px.
 pub(crate) const GOAL_SPAN: f32 = 290.0;
+
+/// The par bonus's line (#1514): the moves to finish with spare, for a rarer seed (an even rarer one on a hard level, which already pays one).
+fn par_line(level: usize, hard: bool) -> String {
+    format!("win with {} moves left for {} rarer seed ✨", coven_meta::par::par(level), if hard { "an even" } else { "a" })
+}
+
+#[cfg(test)]
+mod par_line_tests {
+    use super::*;
+
+    #[test]
+    fn the_par_line_fits_the_popups_title_band() {
+        let _serial = crate::ui::local::serial();
+        let widest = (1..=100).filter(|&l| coven_meta::par::par(l) > 0).map(|l| crate::ui::text::measure_offscreen(Style::Small, 11.0, &par_line(l, true)) as i32).max().unwrap();
+        assert!(widest <= 300, "{widest}px"); // the card is 362 wide; the check is without the sparkle glyph
+    }
+}

@@ -591,6 +591,15 @@ impl Game {
         })
     }
 
+    /// A legal swap that makes a 2x2 square and no line (#1514): what the guide hand shows to teach squares.
+    pub fn teach_square(&self) -> Option<(usize, usize)> {
+        self.legal_moves().into_iter().find(|&(a, b)| {
+            let mut t = self.clone();
+            t.cells.swap(a, b);
+            t.runs().is_empty() && !t.squares().is_empty()
+        })
+    }
+
     /// The Fair bot's move: like `bot_move` but without peeking. It judges a move by its first wave only (goal gems
     /// plus blocker hits, then power pieces made, then gems cleared), which never depends on the refill. Plays closest to a person.
     pub fn fair_move(&self) -> Option<(usize, usize)> {
@@ -755,6 +764,13 @@ mod tests {
         assert_eq!(steps[0].cleared, vec![0, 1, 7, 8]);
         assert!(steps[0].created.is_empty());
         assert_eq!(g.moves_left, 19);
+    }
+
+    #[test]
+    fn teach_square_finds_the_swap_that_only_makes_a_square() {
+        let g = board(&[(0, R), (1, R), (8, R), (14, R)]);
+        assert_eq!(g.teach_square(), Some((7, 14)));
+        assert_eq!(board(&[]).teach_square(), None);
     }
 
     #[test]
