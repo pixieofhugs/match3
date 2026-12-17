@@ -313,7 +313,10 @@ pub(crate) fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_m
         Harvest(pot) => (format!("the {n} bloomed! can we pick it?"), ("harvest", Event::OpenPotBloom(pot))),
         Feed => (format!("can i taste the {n}? ✨"), ("feed", Event::OpenFeed)),
         Cook => (format!("can we cook with the {n}? ✨"), ("cook", Event::OpenKitchen)),
-        Collect => unreachable!("crop_step never collects: dishes go through dish_wish"),
+        Collect => {
+            debug_assert!(false, "crop_step never collects: dishes go through dish_wish");
+            ("dinner is ready!".into(), ("collect", Event::OpenKitchen)) // harmless fallback in release
+        }
     };
     (vec![format!("my wish: {n}"), line], Some(go))
 }
