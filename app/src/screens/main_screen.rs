@@ -75,12 +75,13 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         screens::popover(vec2(chip.center().x, below.y), &["your move bank".to_string(), "1 focused minute = 1 move".to_string()], Some(("start a focus", Event::OpenFocus)));
     }
     let crown = k.p(205.0, 45.0); // her mana balance (#1505): fills, no numbers
-    for c in 0..6 {
+    let open = crown_open(save);
+    for c in (0..6).filter(|&c| open[c]) {
         let at = crown + Vec2::from_angle(crate::crown_angle(c)) * CROWN_R * m;
         screens::hud::mana_socket(jw, at, CROWN_SOCKET_R * m, c, crown_fill(&save.garden.mana, c), 0.0, m, now);
     }
-    if ui::control::tap(Rect::new(crown.x - 30.0 * m, crown.y - 26.0 * m, 60.0 * m, 52.0 * m), None).tapped {
-        screens::popover(vec2(crown.x, below.y), &crown_lines(&save.garden.mana), None);
+    if open.contains(&true) && ui::control::tap(Rect::new(crown.x - 30.0 * m, crown.y - 26.0 * m, 60.0 * m, 52.0 * m), None).tapped {
+        screens::popover(vec2(crown.x, below.y), &crown_lines(&save.garden.mana, open), None);
     }
     let gear = k.p(344.0, 45.0);
     icon::draw(Icon::Settings, gear, 40.0 * m, WHITE);
@@ -285,11 +286,19 @@ fn crown_fill(mana: &[u32; 6], c: usize) -> f32 {
     mana[c].min(next) as f32 / next as f32
 }
 
-/// The crown's popover: the balance per colour with what it spends on today (sun: the lantern, until #1532 lands).
-fn crown_lines(mana: &[u32; 6]) -> Vec<String> {
+/// Which colours have a job yet (#1131: hidden until woken), GEMS order: rose once the runes wake, amber with the kitchen,
+/// sun once the Barn is built, mint with the garden, sky with the study, violet once the Caves are built.
+fn crown_open(save: &coven_meta::Save) -> [bool; 6] {
+    let woken = |w: Wake| wake::woken(save, w);
+    [woken(Wake::Runes), woken(Wake::House), save.built_barn().is_some(), woken(Wake::Garden), woken(Wake::Study), save.caves_built()]
+}
+
+/// The crown's popover: the balance per open colour with what it spends on today.
+fn crown_lines(mana: &[u32; 6], open: [bool; 6]) -> Vec<String> {
+    // sun says what it does today; switch to "feeds the animals" when #1532 lands
     let job = ["luck for gifts", "lights the kitchen fire", "lights a lantern", "waters and pours", "studies new places", "wakes the caves' nooks"];
     let mut lines = vec![format!("your {}", screens::MANA)];
-    lines.extend((0..6).map(|c| format!("{} {} · {}", screens::colour_name(c as u8), mana[c], job[c])));
+    lines.extend((0..6).filter(|&c| open[c]).map(|c| format!("{} {} · {}", screens::colour_name(c as u8), mana[c], job[c])));
     lines.push("a challenge or a focus seal makes more ✨".to_string());
     lines
 }
@@ -433,9 +442,32 @@ mod tests {
         let mana = [0, 1, 2, 4, 5, 99];
         let fills: Vec<f32> = (0..6).map(|c| crown_fill(&mana, c)).collect();
         assert_eq!(fills, [0.0, 1.0, 2.0 / 3.0, 1.0, 1.0, 1.0], "a socket is full once it can pay its next spend");
-        let lines = crown_lines(&mana);
+        let lines = crown_lines(&mana, [true; 6]);
         assert_eq!(lines.len(), 8);
         assert!(lines[3].starts_with("sun 2 · ") && lines[5].starts_with("sky 5 · ") && lines[6].starts_with("violet 99 · "));
+        assert_eq!(crown_lines(&mana, [false, false, false, true, false, false]).len(), 3, "only open colours get a line");
+    }
+
+    #[test]
+    fn the_crown_waits_for_each_colour_to_wake() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::research::Study;
+        let mut s = coven_meta::Save::fresh();
+        assert_eq!(crown_open(&s), [false; 6], "a fresh save shows no crown");
+        let mut want = [false; 6];
+        let steps: [(usize, &dyn Fn(&mut coven_meta::Save)); 6] = [
+            (3, &|s| s.woke.push(Wake::Garden)),
+            (1, &|s| s.woke.push(Wake::House)),
+            (4, &|s| s.woke.push(Wake::Study)),
+            (2, &|s| s.research.grant(Study::BarnPlans)),
+            (5, &|s| s.research.grant(Study::CavesMap)),
+            (0, &|s| s.woke.push(Wake::Runes)),
+        ];
+        for (c, wake) in steps {
+            wake(&mut s);
+            want[c] = true;
+            assert_eq!(crown_open(&s), want, "colour {c}'s socket appears with its place");
+        }
     }
 
     #[test]
