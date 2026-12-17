@@ -583,7 +583,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     // the journey's setting-up spell (#1468), offered until it's done: it winds the dial to 10 and tells Begin
     if save.vow_asked() {
         // #1469: the first focus asks Body's vow, held like a journey's (#1467); it arms that focus as the setting-up spell
-        let held = go && sweep::held_on(k.r(150.0, 176.0, 226.0, 38.0).center(), 70.0 * m);
+        let held = go && sweep::held_on(k.r(150.0, 176.0, 226.0, 38.0).center(), 113.0 * m);
         spell_pill(&k, jw, false, now, if pick.vow > 0.0 { "keep holding..." } else { "hold: I'll notice my body" }, pick.vow);
         if hold_vow(pick, save, held, get_frame_time()) {
             (pick.spell, pick.minutes, pick.glide) = (true, SPELL_MINS, None);
@@ -598,7 +598,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     } else {
         pick.spell = false;
     }
-    if pick.spell {
+    if pick.spell || save.vow_asked() {
         // her one ask for the flip, and nothing after it: the flip is the start (#1469)
         let r = k.r(150.0, 218.0, 226.0, 20.0);
         text(Style::Handwriting.px(14.0 * m).tint(STAR_GOLD), "turn me over, i'll keep time \u{2728}", r.center(), 0.5);
@@ -656,8 +656,8 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
         if says_ward {
             coven_meta::tutorial::seen(save, "wake:ward");
         }
-        if rune_line.is_some() {
-            coven_meta::tutorial::seen(save, "wake:runes");
+        if rune_line.is_some() && !says_ward && pour.is_none() {
+            coven_meta::tutorial::seen(save, "wake:runes"); // only once the cloud really drew it
         }
     }
     ev

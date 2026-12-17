@@ -282,7 +282,8 @@ pub fn status_line(st: &Status, at: Vec2, px: f32, m: f32) -> Rect {
 
 /// Every screen but Main and the focus pages: while a spell runs, a pill at the top says what it is doing, and a tap goes back to it.
 pub fn pill(save: &Save, mode: Screen, now: u64) -> Option<Event> {
-    if matches!(mode, Screen::Main | Screen::FocusRun | Screen::FocusDone | Screen::FocusSetup | Screen::BreakOver | Screen::Play | Screen::Pause | Screen::LevelStart | Screen::Win | Screen::OutOfMoves | Screen::BankEmpty | Screen::Gallery | Screen::Edit | Screen::Stats { .. } | Screen::SaveUnreadable) {
+    // an allowlist (screen.rs's EndEarly arm, less Main and FocusRun): a paused spell stays Focusing, so Reunion and the rest are reachable mid-spell
+    if !matches!(mode, Screen::Settings | Screen::BodyCharms | Screen::Apps { .. } | Screen::Isle | Screen::GardenPlace | Screen::BarnPlace | Screen::CavesPlace | Screen::KitchenPlace | Screen::Wardrobe | Screen::Records | Screen::Research | Screen::MothCart | Screen::Feed | Screen::Herbarium | Screen::Journal | Screen::Charms) {
         return None;
     }
     let st = status(save, now)?;
@@ -520,6 +521,15 @@ mod status_tests {
         let (a, b) = (status(&run(false), 1_000_120).unwrap(), status(&run(true), 1_000_120).unwrap());
         assert!(a.say.starts_with("focusing · ") && !a.waiting);
         assert_eq!((b.say.as_str(), b.waiting), ("focus waiting · back", true));
+    }
+
+    #[test]
+    fn the_pill_stays_off_screens_a_spell_never_runs_over() {
+        let _serial = crate::ui::local::serial();
+        let save = run(false);
+        for s in [Screen::Reunion, Screen::Home, Screen::Create, Screen::Onboard(crate::screen::Beat::Sky)] {
+            assert!(pill(&save, s, 1_000_120).is_none());
+        }
     }
 
     #[test]
