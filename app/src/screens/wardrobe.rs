@@ -8,7 +8,7 @@ use crate::ui::local::Local;
 use crate::chibi::{self, Act, Art};
 use crate::ui::light::{arc, dot, ease, light, line, ring};
 use coven_meta::copy::Bumbleina;
-use coven_meta::Save;
+use coven_meta::{shop, Save};
 use std::f32::consts::{PI, TAU};
 
 /// The outfits: name, and the art once hers. Her title's is hers; the moth tailor sells the other two (#913), and the rest are not sewn yet (#445).
@@ -22,9 +22,17 @@ pub(super) const OUTFITS: [(&str, Option<Art>); 7] = [
     ("first light", Some(Art::Girl)), // the founder's set (#1379): the star dress's art until the art session paints it
 ];
 
-/// The name of the outfit `a` wears (the House's wardrobe line).
-pub(super) fn name_of(a: Art) -> &'static str {
-    OUTFITS.iter().find(|o| o.1 == Some(a)).map_or("", |o| o.0)
+/// Which outfit she wears: her pick, or the first one in her title's art. By index, since "first light" shares the star dress's art.
+pub(super) fn worn_index(b: &Bumbleina) -> Option<usize> {
+    match b.worn {
+        Some(w) if Art::outfit(w as usize).is_some() => Some(w as usize),
+        _ => OUTFITS.iter().position(|o| o.1 == Some(Art::of(&b.pronouns))),
+    }
+}
+
+/// The name of the outfit she wears (the House's wardrobe line).
+pub(super) fn name_of(b: &Bumbleina) -> &'static str {
+    worn_index(b).map_or("", |i| OUTFITS[i].0)
 }
 
 // the change, in seconds from the drop: the doors shut, she changes behind them, they open, the sparkles settle
@@ -306,7 +314,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
             text(Style::Small.px(11.0 * m).fit(OUTFITS[i].0, 70.0 * m).tint(tint), OUTFITS[i].0, c + vec2(0.0, 50.0 * m), 0.5);
             if !owns(i) {
                 icon::draw(Icon::Sparkle, c + vec2(18.0, -20.0) * m, 10.0 * m, STAR_GOLD);
-                text(Style::Caption.px(12.0f32.max(12.0 * m)).tint(WHITE), if OUTFITS[i].1.is_some() { "moth tailor" } else { "soon" }, c + vec2(0.0, 63.0 * m), 0.5);
+                text(Style::Caption.px(12.0f32.max(12.0 * m)).tint(WHITE), if i == shop::FIRST_LIGHT as usize { "sets" } else if OUTFITS[i].1.is_some() { "moth tailor" } else { "soon" }, c + vec2(0.0, 63.0 * m), 0.5);
             }
         }
     });
