@@ -26,8 +26,8 @@ pub const BLOOM_MIN: u32 = 25;
 pub const WATER_COST: u32 = 1;
 pub const WATER_MIN: u32 = 5;
 /// Step-weighted gems of one colour that make one whole mana in the per-gem purse (#1247). Gems carry the pay: powers pay
-/// only through their popped gems. Measured over levels 1-60 of `level_pay`: purse + one spark per spare move averages
-/// 23.6 mana a win (the old flat 12 plus spares paid 23.5).
+/// only through their popped gems. Measured over levels 1-60 of `level_pay`: the purse alone averages 9.8 mana a win at 28
+/// (17.4 at 17); the aimed finale (#1513) pays the leftover moves on top.
 pub const GEMS_PER_MANA: u32 = 28;
 /// A cascade step's gems count this much more per step after the first, up to `MAX_COMBO`.
 const COMBO_STEP: f32 = 0.25;
@@ -457,7 +457,7 @@ mod tests {
 
     #[test]
     fn purse_pay_stays_within_ten_percent_of_its_mean() {
-        const WIN_MANA: f32 = 17.4; // levels 1-60 since #1513: leftover moves (12 at most) pay what the aimed finale clears, not a flat +1 (was 23.5)
+        const WIN_MANA: f32 = 9.8; // levels 1-60 at 28 gems a mana (#1611): the board pays about 60% of the 17.4 it paid at 17 gems (#1513)
         let rows = &crate::level_pay::LEVEL_PAY[..60];
         let new = rows.iter().map(|r| Purse::from_pay(r.weighted).mana().iter().sum::<u32>() as f32).sum::<f32>() / 60.0;
         println!("mean win pay per level 1-60: {new:.1}");
