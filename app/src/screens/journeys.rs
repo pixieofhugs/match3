@@ -78,9 +78,9 @@ pub fn card_state(b: &BodyCharms, j: Journey) -> Card {
     }
 }
 
-/// The five steps lit so far: the vow (a begun journey has made it), the setting-up spell, then the charms joined.
+/// The five steps lit so far: the vow (lit once vowed; the default Body journey is not, until #1469), the setting-up spell, then the charms joined.
 fn lit_of(a: &Active) -> [bool; 5] {
-    [true, a.spell_done, a.charms_joined >= 1, a.charms_joined >= 2, a.charms_joined >= 3]
+    [a.vowed, a.spell_done, a.charms_joined >= 1, a.charms_joined >= 2, a.charms_joined >= 3]
 }
 
 /// How `j` stands, and which of its five steps are lit.
@@ -712,6 +712,8 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let b = begun(Journey::Move);
         assert_eq!(status(&b, Journey::Move), (Mode::Active, [true, false, true, false, false]));
+        // the default Body journey is never vowed (#1469 will), so its vow star stays dark
+        assert_eq!(status(&BodyCharms::default(), Journey::Body).1, [false, false, true, false, false]);
         for j in JOURNEYS {
             let s = stars(j);
             assert_eq!(s.iter().filter(|x| x.1.is_some()).count(), 5);
