@@ -59,10 +59,15 @@ pub struct Bonus {
     pub seed: Option<crate::garden::Species>,
 }
 
+/// The paid minutes that light `colour`'s sigil: 5 for rose, 10 amber ... 25 sky, and 25 for violet too (#1531).
+pub fn sigil_min(colour: u8) -> u32 {
+    (5 * (colour as u32 + 1)).min(FULL_MIN)
+}
+
 /// The mana the sigils lit by `paid_min` focused minutes pay, per colour: +2 each at 5/10/15/20/25 minutes, and
 /// violet (#1531) lights with the fifth, at `FULL_MIN`, paying +1. Nothing more past 25 minutes.
 pub fn sigil_mana(paid_min: u32) -> [u32; 6] {
-    std::array::from_fn(|i| match (i, paid_min >= (5 * (i as u32 + 1)).min(FULL_MIN)) {
+    std::array::from_fn(|i| match (i, paid_min >= sigil_min(i as u8)) {
         (_, false) => 0,
         (5, true) => 1,
         _ => SIGIL_MANA,
@@ -234,6 +239,7 @@ mod tests {
         assert_eq!(sigil_mana(24), [n, n, n, n, 0, 0]);
         assert_eq!(sigil_mana(25), [n, n, n, n, n, 1]);
         assert_eq!(sigil_mana(60), sigil_mana(25));
+        assert_eq!((0..6).map(sigil_min).collect::<Vec<_>>(), [5, 10, 15, 20, 25, 25]);
         // the seal pays it with the roll, once
         let mut s = full_session(T0);
         s.paid_min = 25;
@@ -286,7 +292,7 @@ mod tests {
         assert!(save.roll_due());
         let before = save.bank.moves;
         let paid = save.begin(T0 + 3 * 3600, DEFAULT_PRESET);
-        assert_eq!(paid, Some(40)); // what FocusRun shows
+        assert_eq!(paid, Some((40, sigil_mana(40)))); // what FocusRun shows
         assert_eq!(save.bank.moves, before + 40);
         assert_eq!(save.rewards.since_big, 0);
         assert!(!save.roll_due());

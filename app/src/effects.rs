@@ -54,6 +54,8 @@ pub enum Fx {
     Shoot { x0: f32, x1: f32 },
     /// Teacup twirl over the board rect.
     Twirl { board: Rect },
+    /// A rose gem's little heart, rising off `at` while its motes fly to the colour that needs them (#1610).
+    Heart { at: Vec2 },
 }
 
 impl Fx {
@@ -62,7 +64,7 @@ impl Fx {
             Fx::Cloud { left: 0 } | Fx::Frost { left: 0 } | Fx::Stone | Fx::Jar { .. } => 0.8,
             Fx::Cloud { .. } | Fx::Frost { .. } | Fx::Glug { .. } | Fx::Pin | Fx::Spark { .. } => 0.45,
             Fx::Seed { .. } | Fx::Ribbon | Fx::Bramble | Fx::Grow { .. } | Fx::Charm { .. } | Fx::Fairy { .. } => 0.9,
-            Fx::Shoot { .. } => 0.7,
+            Fx::Shoot { .. } | Fx::Heart { .. } => 0.7,
             Fx::Twirl { .. } => 1.4,
             Fx::Tower { .. } => 1.6,
         }
@@ -108,7 +110,7 @@ impl Fx {
             Fx::Charm { .. } => [if p < 0.55 { 1.0 } else { 0.0 }, if p >= 0.55 { 1.0 - (p - 0.55) / 0.45 } else { 0.0 }, 0.0, 0.0],
             Fx::Pin => [1.0 - keys(p, &[(0.0, 0.0), (0.6, 0.0), (0.75, 1.0)]), after(0.35), 0.0, 0.0],
             Fx::Spark { .. } => [1.0 - keys(p, &[(0.0, 0.0), (0.4, 0.0), (0.5, 1.0)]), after(0.35), 0.0, 0.0],
-            Fx::Fairy { .. } | Fx::Twirl { .. } => [env(p), 0.0, 0.0, 0.0],
+            Fx::Fairy { .. } | Fx::Twirl { .. } | Fx::Heart { .. } => [env(p), 0.0, 0.0, 0.0],
             Fx::Shoot { .. } => [1.0 - keys(p, &[(0.0, 0.0), (0.75, 0.0), (1.0, 1.0)]), seed_fade(p), 0.0, 0.0],
         }
     }
@@ -654,6 +656,11 @@ impl Jewels {
                     light_path(&curl, h * 0.06, rgba(WHITE, 0.6 * e), rgba(WHITE, e));
                 }
             }
+            Fx::Heart { at } => {
+                let q = at - vec2(0.0, if crate::ui::motion::reduced() { 0.0 } else { 0.7 * h * out(p) }); // reduced motion: it fades in place
+                self.glow(q, h * 0.6, rgba(LIGHT[coven_meta::garden::ROSE as usize], 0.5 * al[0]));
+                text_mid(Style::Caption.px(0.7 * h).tint(rgba(Color::new(1.0, 0.86, 0.92, 1.0), al[0])), "\u{2661}", q, 0.5);
+            }
         }
     }
 
@@ -763,12 +770,12 @@ fn lune(head: Vec2, r: f32, tilt: f32) -> Vec<Vec2> {
 mod tests {
     use super::*;
 
-    fn all() -> [Fx; 18] {
+    fn all() -> [Fx; 19] {
         [
             Fx::Cloud { left: 0 }, Fx::Cloud { left: 2 }, Fx::Frost { left: 0 }, Fx::Frost { left: 1 },
             Fx::Seed { to: Vec2::ZERO }, Fx::Ribbon, Fx::Glug { ci: 0 }, Fx::Jar { ci: 5 }, Fx::Stone, Fx::Bramble,
             Fx::Grow { to: Vec2::ONE }, Fx::Tower { dir: 1.0 }, Fx::Charm { k: 2, from: Vec2::ZERO }, Fx::Pin, Fx::Spark { from: Vec2::ZERO, burst: 3 }, Fx::Fairy { other: Vec2::ONE },
-            Fx::Shoot { x0: 0.0, x1: 1.0 }, Fx::Twirl { board: Rect::new(0.0, 0.0, 1.0, 1.0) },
+            Fx::Shoot { x0: 0.0, x1: 1.0 }, Fx::Twirl { board: Rect::new(0.0, 0.0, 1.0, 1.0) }, Fx::Heart { at: Vec2::ZERO },
         ]
     }
 

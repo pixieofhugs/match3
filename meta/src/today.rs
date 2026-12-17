@@ -22,8 +22,8 @@ pub struct Today {
     stretch_secs: u64,
     #[serde(default)]
     nudged: bool,
-    /// Not saved: an earned move was drawn from the bank today this run (#1453), so the board was really played.
-    #[serde(skip)]
+    /// An earned move was drawn from the bank today (#1453), so the board was really played; `roll` clears it daily.
+    #[serde(default)]
     spent: bool,
     /// Not saved: the last tick this run.
     #[serde(skip)]

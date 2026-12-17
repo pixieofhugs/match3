@@ -125,6 +125,10 @@ struct Play {
     pouch_pulse: [f32; 6],
     /// Each colour's waves whose gain waits on a pouch mote landing (#1247).
     pouch_due: [VecDeque<Due>; 6],
+    /// The working colour with the least mana, where cleared rose gems pay (#1610). Garden mana can't change mid-level, so it is read once at the deal.
+    low: u8,
+    /// A rose gem paid `low` this level and the one-time teaching line has not been said yet.
+    wilded: bool,
     /// Seconds the level-end screen has been showing.
     end_t: f32,
     /// Set by the loop each frame: the move bank is empty, so no swaps start.
@@ -378,6 +382,8 @@ impl Play {
             landed: Default::default(),
             pouch_pulse: [0.0; 6],
             pouch_due: Default::default(),
+            low: coven_meta::garden::GREEN,
+            wilded: false,
             end_t: 0.0,
             frozen: false,
             swapped: false,
@@ -449,7 +455,8 @@ impl Play {
         for &(i, c, p) in &r.opening {
             pl.game.cells[i as usize] = POWERS.get(p as usize).map_or(Cell::Gem(c), |&q| Cell::Special(c, q));
         }
-        let (g, purse) = (&mut pl.game, &mut pl.purse);
+        pl.low = save.lowest_colour();
+        let (g, purse, low) = (&mut pl.game, &mut pl.purse, pl.low);
         let done = r.moves.iter().take_while(|&&(k, a, b)| {
             let (a, b) = (a as usize, b as usize);
             let mut board = g.cells.clone();
@@ -464,7 +471,7 @@ impl Play {
                 6 => g.twirl(),
                 _ => None,
             };
-            steps.inspect(|s| bank_steps(purse, board, s)).is_some() // what she had matched is back in the purse
+            steps.inspect(|s| bank_steps(purse, board, s, low)).is_some() // what she had matched is back in the purse
         });
         let done = done.count();
         pl.landed = pl.purse;
@@ -715,8 +722,13 @@ fn crown_socket(hud: Vec2, m: f32, colour: usize) -> Vec2 {
 
 /// A cleared gem's mana flies to the pouch, the finale's as any match's (#1513).
 fn pouch_dust(pl: &mut Play, at: Vec2, r: f32, c: usize) -> u32 {
-    let target = Some(pouch_base(pl) + c);
-    jewel::burst(at, r, GEMS[c], target, &mut pl.dust);
+    let (to, from) = (wild(c, pl.low), c); // rose's heart flies in rose, to the colour that needs it (#1610)
+    if to != from {
+        pl.wilded = true;
+        pl.fx.push((effects::Fx::Heart { at }, 0, get_time() as f32));
+    }
+    let target = Some(pouch_base(pl) + to);
+    jewel::burst(at, r, GEMS[from], target, &mut pl.dust);
     jewel::MOTES_PER_GEM
 }
 /// A blocker break's own star dust: it flies to that blocker's goal chip, or just sparkles out when the level has no such goal (#761).
@@ -740,7 +752,7 @@ fn mana_burst(pl: &mut Play, b: &Board) {
         if goal.is_none() {
             let motes = pouch_dust(pl, at, b.cs * 0.34, c); // a bigger arc for the combo
             if motes > 0 {
-                pl.pouch_due[c].push_back(Due { gems: 0, step: 0, motes, shown: true }); // decorative combo motes carry no gain
+                pl.pouch_due[wild(c, pl.low)].push_back(Due { gems: 0, step: 0, motes, shown: true }); // decorative combo motes carry no gain
             }
             continue;
         }
@@ -1029,7 +1041,7 @@ impl Finale {
     fn fire(&mut self, i: usize, purse: &mut coven_meta::garden::Purse) -> Vec<Step> {
         let board = self.game.cells.clone();
         let steps = self.game.finale_fire(i, FINALE_WAVES.saturating_sub(self.waves).max(1));
-        bank_steps(purse, board, &steps);
+        bank_steps(purse, board, &steps, self.aim.first().copied().unwrap_or(coven_meta::garden::GREEN));
         self.waves += steps.len();
         for s in &steps {
             self.order.retain(|o| !s.cleared.contains(o));
@@ -1169,7 +1181,7 @@ fn land_phase(pl: &mut Play, b: &Board, phase: Phase, now: f32, u: f32) {
             for &(i, _) in &fired {
                 let c = pl.shown[i].color().map_or(star_colour(&pl.rec.palette, i), usize::from); // a star has no colour
                 for _ in 0..3 {
-                    sent[c] += pouch_dust(pl, b.center(i), b.cs * 0.5, c); // a fountain
+                    sent[wild(c, pl.low)] += pouch_dust(pl, b.center(i), b.cs * 0.5, c); // a fountain
                 }
             }
             for &i in &cleared {
@@ -1180,7 +1192,7 @@ fn land_phase(pl: &mut Play, b: &Board, phase: Phase, now: f32, u: f32) {
                         sent < pl.totals[k] as u32 * jewel::MOTES_PER_GEM
                     });
                     if goal.is_none() {
-                        sent[c as usize] += pouch_dust(pl, b.center(i), b.cs * 0.34, c as usize); // not a goal's need: the pouch
+                        sent[wild(c as usize, pl.low)] += pouch_dust(pl, b.center(i), b.cs * 0.34, c as usize); // not a goal's need: the pouch
                     } else {
                         let first = pl.dust.len();
                         jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], goal, &mut pl.dust);
@@ -1452,7 +1464,7 @@ fn swipe(pl: &mut Play, b: &Board, h: usize, i: usize, d: Vec2) {
                 sfx::play("last-moves");
             }
             pl.queue.push_back(Phase::Swap(i, j));
-            bank_steps(&mut pl.purse, swapped, &steps);
+            bank_steps(&mut pl.purse, swapped, &steps, pl.low);
             for (k, s) in steps.into_iter().enumerate() {
                 if !s.cleared.is_empty() {
                     pl.queue.push_back(Phase::Pop(s.cleared.clone(), s.fired.clone(), s.created.clone(), k as u32 + 1));
@@ -1480,17 +1492,23 @@ fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usiz
     if let Some(&Phase::Swap(a, b)) = pl.queue.back() {
         board.swap(a, b); // the fairy's swap: its first wave clears the swapped cells
     }
-    bank_steps(&mut pl.purse, board, &steps);
+    bank_steps(&mut pl.purse, board, &steps, pl.low);
     queue_steps(pl, steps);
 }
 
 /// Banks a move's waves in the purse as the core decides them (the win pays on that frame, #485): each cleared gem at its
 /// cascade step (a power's popped gems pay as any gems; the power itself pays nothing, #1247). `board` is the board the first wave cleared.
-fn bank_steps(purse: &mut coven_meta::garden::Purse, mut board: Vec<Cell>, steps: &[Step]) {
+/// A cleared rose gem is wild: it pays the colour `low` instead (#1610).
+fn bank_steps(purse: &mut coven_meta::garden::Purse, mut board: Vec<Cell>, steps: &[Step], low: u8) {
     for (k, s) in steps.iter().enumerate() {
-        s.cleared.iter().filter_map(|&i| board[i].color()).for_each(|c| purse.add_gems(c, 1, k as u32 + 1));
+        s.cleared.iter().filter_map(|&i| board[i].color()).for_each(|c| purse.add_gems(wild(c as usize, low) as u8, 1, k as u32 + 1));
         board.clone_from(&s.after);
     }
+}
+
+/// The pouch colour a cleared gem of colour `c` pays: rose is wild and pays `low` (#1610).
+fn wild(c: usize, low: u8) -> usize {
+    if c == coven_meta::garden::ROSE as usize { low as usize } else { c }
 }
 
 /// A fired star has no colour: its cell picks one of the level's own.
@@ -1501,7 +1519,7 @@ fn star_colour(palette: &[u8], i: usize) -> usize {
 /// The gems a wave adds to the pouch per colour: read before its cells empty.
 fn wave_gain(pl: &Play, cleared: &[usize]) -> [u32; 6] {
     let mut gain = [0; 6];
-    cleared.iter().filter_map(|&i| pl.shown[i].color()).for_each(|c| gain[c as usize % 6] += 1);
+    cleared.iter().filter_map(|&i| pl.shown[i].color()).for_each(|c| gain[wild(c as usize, pl.low) % 6] += 1);
     gain
 }
 
@@ -1597,7 +1615,7 @@ fn conf() -> Conf {
 }
 
 fn dealt(l: &Level, n: usize, seed: u64, save: &coven_meta::Save) -> Play {
-    Play { hint_after: hint_after(n, &save.progress), ..Play::dealt(l, n, seed, coven_meta::caves::palette(n - 1, l.colors, l.needs(4), save.caves_awake())) }
+    Play { hint_after: hint_after(n, &save.progress), low: save.lowest_colour(), ..Play::dealt(l, n, seed, coven_meta::caves::palette(n - 1, l.colors, l.needs(4), save.caves_awake())) }
 }
 
 #[macroquad::main(conf)]
@@ -1813,7 +1831,7 @@ async fn main() {
             evs,
         );
         frame::apply_effects(
-            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
+            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, focus_pick: &mut focus_pick, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
             evs,
         )
         .await;
@@ -2287,9 +2305,9 @@ mod tests {
         let level = crate::dev::level(12);
         let mut pl = Play::new(&level, 12, 1);
         assert!(!pl.deal.is_empty(), "level 12 has a blocker goal");
-        pouch_dust(&mut pl, Vec2::ZERO, 10.0, 0);
-        let base = pl.totals.len() + pl.deal.len();
-        assert!(!pl.dust.is_empty() && pl.dust.iter().all(|d| d.goal == Some(base)), "mana dust aims at pouch orb 0, not a blocker chip");
+        pouch_dust(&mut pl, Vec2::ZERO, 10.0, 2);
+        let base = pl.totals.len() + pl.deal.len() + 2;
+        assert!(!pl.dust.is_empty() && pl.dust.iter().all(|d| d.goal == Some(base)), "mana dust aims at pouch orb 2, not a blocker chip");
     }
 
     #[test]
@@ -2493,7 +2511,7 @@ mod tests {
             swipe(&mut pl, &b, h, i, b.center(j) - b.center(i));
         }
         let board = pl.game.cells.clone();
-        bank_steps(&mut pl.purse, board, &pl.game.twirl().unwrap()); // a teacup twirl, as the tap branch records it (use_item needs a window)
+        bank_steps(&mut pl.purse, board, &pl.game.twirl().unwrap(), pl.low); // a teacup twirl, as the tap branch records it (use_item needs a window)
         pl.rec.moves.push((6, 0, 0));
         assert_eq!(pl.rec.moves.len(), 4);
         let mut save = coven_meta::Save::new();
@@ -2744,7 +2762,7 @@ mod tests {
                     }
                     while let Some(i) = settled.next() {
                         let board = settled.game.cells.clone();
-                        bank_steps(&mut want, board, &settled.fire(i, &mut Default::default()));
+                        bank_steps(&mut want, board, &settled.fire(i, &mut Default::default()), save.lowest_colour());
                     }
                 }
                 let (_, shown) = pay_end(&mut pl, &mut save, 0, 1).unwrap();
@@ -2831,7 +2849,7 @@ mod tests {
         let level = crate::dev::level(12);
         let mut pl = Play::new(&level, 12, 1);
         pl.queue.push_back(Phase::Pop(Vec::new(), Vec::new(), Vec::new(), 2)); // mid-cascade, so the settle flush waits
-        let c = (0..6).find(|&c| !pl.game.goals.iter().any(|g| g.0 as usize == c)).unwrap();
+        let c = (1..6).find(|&c| !pl.game.goals.iter().any(|g| g.0 as usize == c)).unwrap(); // not rose: it is wild (#1610)
         let (base, mut cleared) = (pouch_base(&pl), [0; 6]);
         cleared[c] = 3;
         (pl.praise, pl.chain_cleared) = (Some(("nice!", 1.0)), cleared);
@@ -2909,6 +2927,24 @@ mod tests {
     }
 
     #[test]
+    fn a_cleared_rose_gem_pays_the_lowest_colour_not_rose() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::garden::{Purse, GREEN, ROSE};
+        let low = coven_meta::Save::new().lowest_colour(); // a fresh garden: mint only
+        assert_eq!(low, GREEN);
+        let step = Step { cleared: vec![0, 1, 2], ..Default::default() };
+        let board = vec![Cell::Gem(ROSE), Cell::Gem(ROSE), Cell::Gem(coven_meta::garden::SKY)];
+        let mut purse = Purse::default();
+        bank_steps(&mut purse, board, &[step], low);
+        let mut want = Purse::default();
+        want.add_gems(low, 2, 1);
+        want.add_gems(coven_meta::garden::SKY, 1, 1);
+        assert_eq!(purse, want, "two rose gems pay the lowest colour; rose gets nothing");
+        assert_eq!(wild(ROSE as usize, low), low as usize);
+        assert_eq!(wild(GREEN as usize, low), GREEN as usize);
+    }
+
+    #[test]
     fn a_fired_star_takes_a_colour_the_level_deals() {
         let _serial = crate::ui::local::serial();
         let palette = [1u8, 3, 4];
@@ -2920,7 +2956,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut purse = coven_meta::garden::Purse::default();
         let step = Step { fired: vec![(0, Power::Row)], ..Default::default() };
-        bank_steps(&mut purse, vec![Cell::Special(0, Power::Row)], &[step]);
+        bank_steps(&mut purse, vec![Cell::Special(0, Power::Row)], &[step], 1);
         assert_eq!(purse, Default::default());
     }
 

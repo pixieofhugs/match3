@@ -67,6 +67,10 @@ impl Rarity {
     pub fn name(self) -> &'static str {
         ["common", "dewy", "starlit", "moonkissed"][self as usize]
     }
+    /// Green mana a seed of this rarity costs to plant (#1548): rarer costs more. Every other pour stays `POUR`.
+    pub fn pour(self) -> u32 {
+        [3, 3, 4, 5][self as usize]
+    }
 }
 
 /// Every species, in design/plants.md table order. `info` matches on all of them, so a species without a
@@ -262,9 +266,10 @@ impl Purse {
     }
 
     /// The purse a level of `cleared` gems all matched singly makes (the sims; they have no finale, #1513).
-    pub fn from_level(cleared: [u32; 6]) -> Self {
+    /// Rose is wild: its gems pay `low`, the save's lowest working colour (#1610).
+    pub fn from_level(cleared: [u32; 6], low: u8) -> Self {
         let mut p = Self::default();
-        cleared.iter().enumerate().for_each(|(c, &n)| p.add_gems(c as u8, n, 1));
+        cleared.iter().enumerate().for_each(|(c, &n)| p.add_gems(if c as u8 == ROSE { low } else { c as u8 }, n, 1));
         p
     }
 
@@ -362,6 +367,7 @@ impl Garden {
 
     /// Plants and pours into the first empty pot, which becomes a bud at once. Green mana grows `seed`
     /// (spending it; a mushroom seed belongs in the Caves); purple grows a crystal picked by `roll` (plus the pots already filled, so two pours on one roll can differ) and needs no seed. Other colours have no job yet.
+    /// A seed costs its `Rarity::pour` of green; a crystal costs `POUR`.
     /// Returns the bud, or None (nothing spent) without a free pot, enough mana, the seed, or the colour open at `level`.
     pub fn pour(&mut self, seed: Option<Species>, colour: u8, roll: u64, level: u32) -> Option<Bud> {
         self.pour_at(self.free_pot()?, seed, colour, roll, level)
@@ -372,7 +378,8 @@ impl Garden {
         if self.pots.get(pot)?.is_some() {
             return None;
         }
-        if !crate::xp::colour_open(colour, level) || self.mana.get(colour as usize).is_none_or(|&m| m < POUR) {
+        let cost = if colour == GREEN { seed?.rarity().pour() } else { POUR };
+        if !crate::xp::colour_open(colour, level) || self.mana.get(colour as usize).is_none_or(|&m| m < cost) {
             return None;
         }
         let bud = match colour {
@@ -383,7 +390,7 @@ impl Garden {
             PURPLE => Bud::Crystal(Crystal::ALL[(mix(roll.wrapping_add(self.pots.iter().flatten().count() as u64)) % 6) as usize]),
             _ => return None,
         };
-        self.mana[colour as usize] -= POUR;
+        self.mana[colour as usize] -= cost;
         self.pots[pot] = Some(bud);
         if let Some(day) = self.loved_day.get_mut(pot) {
             *day = 0; // a new plant can be loved, even when this pot's daily boost was already spent
@@ -515,6 +522,19 @@ mod tests {
         g.seeds.push(Species::Corn);
         assert_eq!(g.pour(Some(Species::Corn), GREEN, 0, 2), None);
         assert_eq!(g.mana[3], 0);
+    }
+
+    #[test]
+    fn a_seed_costs_mint_by_its_rarity() {
+        let ladder = [Rarity::Common, Rarity::Dewy, Rarity::Starlit, Rarity::Moonkissed].map(Rarity::pour);
+        assert_eq!(ladder, [3, 3, 4, 5], "#1548");
+        let moon = *Species::ALL.iter().find(|s| s.rarity() == Rarity::Moonkissed && !s.grows_in_caves()).unwrap();
+        let mut g = Garden { seeds: vec![moon], mana: [0, 0, 0, 4, 0, 0], ..Default::default() };
+        assert_eq!(g.pour(Some(moon), GREEN, 0, 99), None, "4 mint is short of a moonkissed seed");
+        assert_eq!(g.mana[GREEN as usize], 4, "nothing spent");
+        g.mana[GREEN as usize] = 6;
+        assert_eq!(g.pour(Some(moon), GREEN, 0, 99), Some(Bud::Plant(moon)));
+        assert_eq!(g.mana[GREEN as usize], 1);
     }
 
     #[test]

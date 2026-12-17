@@ -6,7 +6,7 @@
 //!    and optionally with XP per win (arg: xp_per_win, step).
 //!    cargo run --release -q -p coven-meta --example loopcheck_curve -- [levels_per_day] [xp_per_win] [step_override_unused]
 use coven_meta::focus::DEFAULT_PRESET;
-use coven_meta::garden::{Purse, GREEN};
+use coven_meta::garden::{Purse, GREEN, ROSE};
 use coven_meta::level_pay::LEVEL_PAY;
 use coven_meta::{copy::Bumbleina, xp, Save, STARTER_GIFT};
 
@@ -36,13 +36,19 @@ fn attempt(s: &mut Save, rng: &mut Rng, app_rule: bool, xp_per_win: u32) -> Opti
     }
     (0..need).for_each(|_| assert!(s.bank.draw()));
     if won {
-        let (seed, _) = s.level_won_par(at, &Purse::from_pay(p.weighted), rng.next(), false, false);
+        let mut pay = p.weighted; // rose is wild: its gems fill the lowest colour (#1610)
+        let low = s.lowest_colour() as usize;
+        if low != ROSE as usize {
+            pay[low] += pay[ROSE as usize];
+            pay[ROSE as usize] = 0.0;
+        }
+        let (seed, _) = s.level_won_par(at, &Purse::from_pay(pay), rng.next(), false, false);
         s.garden.pour(Some(seed), GREEN, 0, s.progress.level());
         if xp_per_win > 0 {
             xp::grant_xp(s, xp_per_win);
         }
     } else {
-        s.garden.lose_purse(&Purse::from_level(p.cleared));
+        s.garden.lose_purse(&Purse::from_level(p.cleared, s.lowest_colour()));
     }
     Some(won)
 }
