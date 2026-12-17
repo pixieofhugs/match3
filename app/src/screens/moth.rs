@@ -422,6 +422,11 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
         }
     }
     let tab = TAB.get();
+    if let Some(line) = shop::tab_sleeps(save, tab) {
+        super::barn::tailor(k.p(195.0, 436.0), 150.0 * m, 1.0);
+        cloud(&k, k.r(88.0, 260.0, 214.0, 62.0), &[line], k.p(0.0, 277.0).y, k.p(190.0, 370.0));
+        return back.then_some(Event::Back);
+    }
     if tab == 2 {
         decor(kit, &k, save, rotation);
         return back.then_some(Event::Back);

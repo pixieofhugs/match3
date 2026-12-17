@@ -20,7 +20,7 @@ pub enum Wake {
     House,
     /// The Caves, once the caves map is learned and the Caves built (#1545).
     Caves,
-    /// The moth cart (#1441): right after the kitchen, but only once starshine can be bought.
+    /// The moth cart (#1441, #1516): after the first focus that paid a minute, where starshine is bought.
     Cart,
     /// The feed table, at the first dish.
     Table,
@@ -92,7 +92,8 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
             woken(save, Wake::Feed) || g.hay > 0 || !g.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0) || save.progress.level() >= crate::kitchen::wakes()
         }
         Wake::Caves => save.research.built(Study::CavesMap),
-        Wake::Cart => woken(save, Wake::House),
+        // the first finished focus that paid a minute (#1516), so starshine is buyable from then on; replaces the House rule
+        Wake::Cart => save.rewards.sessions > 0 || save.progress.xp > 0,
         // the book remembers the first dish even if it was fed before a spaced Main visit; a fallback dish never enters it
         Wake::Table => woken(save, Wake::House) && (!save.kitchen.book.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0)),
         Wake::Study => woken(save, Wake::House),
@@ -248,7 +249,7 @@ mod tests {
     fn charms_wake_on_the_main_visit_after_the_ward() {
         let mut s = after_one_session();
         s.rewards.sessions = 3;
-        s.woke = vec![Wake::Moon, Wake::Garden];
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::Cart];
         assert_eq!(take(&mut s, Moment::Main, 5), None, "not before the Ward");
         assert_eq!(take(&mut s, Moment::FocusDone, 5), Some(Wake::Ward));
         assert_eq!(take(&mut s, Moment::FocusDone, 5), None, "Charms waits for Main");
@@ -261,7 +262,7 @@ mod tests {
         let mut s = Save::fresh();
         s.sync_shelf();
         assert!(s.body_charms.owned.is_empty(), "the ladder's early saves keep the old tray");
-        s.woke = vec![Wake::Moon, Wake::Garden, Wake::Ward];
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::Cart, Wake::Ward];
         s.rewards.sessions = 3;
         assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Charms));
         assert!(!s.body_charms.owned.is_empty());
