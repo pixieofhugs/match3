@@ -1571,7 +1571,7 @@ fn conf() -> Conf {
 }
 
 fn dealt(l: &Level, n: usize, seed: u64, save: &coven_meta::Save) -> Play {
-    Play { hint_after: hint_after(n, &save.progress), ..Play::dealt(l, n, seed, coven_meta::caves::palette(n - 1, l.colors, l.needs(4), save.progress.level())) }
+    Play { hint_after: hint_after(n, &save.progress), ..Play::dealt(l, n, seed, coven_meta::caves::palette(n - 1, l.colors, l.needs(4), save.caves_awake())) }
 }
 
 #[macroquad::main(conf)]

@@ -232,7 +232,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         Screen::Wardrobe => evs.extend(screens::wardrobe::draw(kit, me, save)),
         Screen::Records => evs.extend(screens::records::draw(kit, save)),
         Screen::KitchenPlace => evs.extend(screens::kitchen::draw(kit, save)),
-        Screen::Herbarium => evs.extend(screens::herbarium::draw(kit, herb, &save.garden, &save.barn, save.progress.level())),
+        Screen::Herbarium => evs.extend(screens::herbarium::draw(kit, herb, &save.garden, &save.barn, save.research.learned(coven_meta::research::Study::BarnPlans), save.progress.level())),
         Screen::Journal => {
             let today = today(clock.now);
             evs.extend(screens::journal::draw(kit, me, save, lines, today))

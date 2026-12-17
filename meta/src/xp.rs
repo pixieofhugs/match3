@@ -3,14 +3,13 @@
 //! Kingdom progress measures the puzzle: one step per level win.
 use crate::barn::Animal;
 use crate::garden::Species::{self, *};
-use crate::garden::{Bud, Category, Garden, PURPLE};
+use crate::garden::{Bud, Category, Garden};
 use crate::Save;
 use serde::{Deserialize, Serialize};
 
 /// XP per focused (paid) minute.
 pub const XP_PER_MINUTE: u32 = 1;
-/// Total XP for levels 1 to 7, front-loaded (#855): the first session, even the short 10-minute one (#1254), reaches level 2 (the Kitchen), the
-/// Barn comes about day 3 and the Caves about day 5 at one session a day (with the daily question).
+/// Total XP for levels 1 to 7, front-loaded (#855): the first session, even the short 10-minute one (#1254), reaches level 2 (the Kitchen).
 pub const CURVE: [u32; 7] = [0, 10, 75, 150, 275, 450, 700];
 /// Past `CURVE`, going from level n to n + 1 costs `STEP * n` XP: level 8 at 1225, level 10 at 2500.
 pub const STEP: u32 = 75;
@@ -19,7 +18,8 @@ pub const START_POTS: usize = 3;
 /// Seeds a level-1 player can win: four commons, and every pair of them is a dish (#866).
 pub const START_SEEDS: [Species; 4] = [Strawberry, Blueberry, Corn, Kale];
 
-/// The places that wake as an unlock; the Garden is always awake, so it is not one.
+/// The places on Main's spots that wake; the Garden is always awake, so it is not one. Only the Kitchen wakes by level:
+/// the Barn and the Caves are studied and built (`research`, #1545).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Place {
     Kitchen,
@@ -61,21 +61,18 @@ pub enum Unlock {
 pub type Row = (u32, Unlock);
 
 /// Everything that wakes, by the level it wakes at: sorted by level, rows may share one, and a playtest change is a
-/// one-line edit. On #855's curve at one session a day (`examples/month.rs`): kitchen day 1, barn, hen and tomato
-/// day 3, caves, violet and cow day 6, the 3rd burner and bees day 11, cloud-sheep day 18. Inputs wake before the
-/// places that use them: tomato with the hen (the omelette), violet with the Caves (its gems deal there). Flowers and carnivorous plants get rows once their art lands (design/plants.md);
-/// past the table a level unlocks nothing yet.
-pub const UNLOCKS: [Row; 21] = [
+/// one-line edit. On #855's curve at one session a day (`examples/month.rs`): kitchen day 1, hen and tomato
+/// day 3, cow day 6, the 3rd burner and bees day 11, cloud-sheep day 18. Inputs wake before the
+/// places that use them: tomato with the hen (the omelette). The Barn, the Caves and violet are research, not levels (#1545).
+/// Flowers and carnivorous plants get rows once their art lands (design/plants.md); past the table a level unlocks nothing yet.
+pub const UNLOCKS: [Row; 18] = [
     (2, Unlock::Place(Place::Kitchen)),
     (2, Unlock::Seeds("edamame", &[Edamame])),
     (2, Unlock::Seeds("bok choy", &[BokChoy])),
     (3, Unlock::Seeds("pumpkin", &[Pumpkin])),
     (3, Unlock::Seeds("tomato", &[Tomato])),
-    (3, Unlock::Place(Place::Barn)),
     (3, Unlock::Animal(Animal::Hen)),
-    (4, Unlock::Colour(PURPLE)),
     (4, Unlock::Pot),
-    (4, Unlock::Place(Place::Caves)),
     (4, Unlock::Animal(Animal::Cow)),
     (4, Unlock::Seeds("cherry", &[Cherry])),
     (4, Unlock::Seeds("peach", &[Peach])),
@@ -185,10 +182,9 @@ pub fn category_open(cat: Category, level: u32, g: &Garden) -> bool {
     cat.unlocked(level) || g.seeds.iter().chain(&g.herbarium).copied().chain(potted).any(|s| s.info().1 == cat)
 }
 
-/// Whether a win can pay `s` at `level`. Mushroom seeds wait for the Caves, where they grow (#439).
+/// Whether a win can pay `s` at `level`.
 pub fn seed_open(s: Species, level: u32) -> bool {
-    let row = START_SEEDS.contains(&s) || unlocked(level).iter().any(|r| matches!(r.1, Unlock::Seeds(_, l) if l.contains(&s)));
-    row && (!s.grows_in_caves() || level >= crate::caves::wakes())
+    START_SEEDS.contains(&s) || unlocked(level).iter().any(|r| matches!(r.1, Unlock::Seeds(_, l) if l.contains(&s)))
 }
 
 /// Whether mana `colour` has a job yet at `level`. Green always does; the rest need an `Unlock::Colour`.
@@ -235,7 +231,7 @@ impl Save {
 mod tests {
     use super::*;
     use crate::focus::{Session, DEFAULT_PRESET};
-    use crate::garden::GREEN;
+    use crate::garden::{GREEN, PURPLE};
 
     #[test]
     fn the_curve_starts_at_level_one() {
@@ -258,7 +254,7 @@ mod tests {
         let got: Vec<_> = got.iter().map(|r| r.0).collect();
         assert!(got.windows(2).all(|w| w[0] <= w[1]));
         assert_eq!(s.garden.pots.len(), 4);
-        // one level at a time: level 2 is the kitchen, level 4 violet and the fourth pot
+        // one level at a time: level 2 is the kitchen, level 4 the fourth pot
         let mut s = Save::new();
         assert_eq!(grant_xp(&mut s, 9), []);
         assert_eq!(grant_xp(&mut s, 1), &UNLOCKS[..3], "the Kitchen and its two seeds");
@@ -275,7 +271,7 @@ mod tests {
         grant_xp(&mut s, 10);
         assert_eq!(s.news(), &UNLOCKS[..3]);
         grant_xp(&mut s, 65); // a second level before the card showed: both levels' rows, in order
-        assert_eq!(s.news().len(), 7);
+        assert_eq!(s.news().len(), 6);
         let back = Save::from_json(&s.to_json()).unwrap();
         assert_eq!(back.news(), s.news(), "kept through an app kill");
         s.told_news();
@@ -297,17 +293,13 @@ mod tests {
         assert!(!Category::Mushrooms.unlocked(5) && Category::Mushrooms.unlocked(6));
         assert!(!Category::Flowers.unlocked(99) && !Category::Carnivorous.unlocked(99));
         assert!(!seed_open(Tomato, 2) && seed_open(Tomato, 3));
-        // pins the ordering that keeps the caves clause in `seed_open` from ever deciding alone
-        let caves = crate::caves::wakes();
-        assert!(UNLOCKS.iter().filter(|r| matches!(r.1, Unlock::Seeds(_, l) if l.iter().any(|s| s.grows_in_caves()))).all(|r| caves <= r.0), "mushroom seeds wait for the Caves");
         let mut g = crate::garden::Garden::default();
         for r in 0..300 {
             assert!(START_SEEDS.contains(&g.win_purse(&crate::garden::Purse::default(), r, 1, false, false).0));
         }
         g.mana[PURPLE as usize] = 10;
-        assert_eq!(g.pour(None, PURPLE, 0, 3), None, "no crystals before the Caves");
-        assert!(g.pour(None, PURPLE, 0, 4).is_some());
-        assert_eq!(level_of(Unlock::Colour(PURPLE)), Some(crate::caves::wakes()), "violet opens with the Caves");
+        assert_eq!(g.pour(None, PURPLE, 0, 99), None, "crystals grow in the Caves, never in a pot (#1545)");
+        assert!(!UNLOCKS.iter().any(|r| matches!(r.1, Unlock::Colour(_) | Unlock::Place(Place::Barn | Place::Caves))), "violet, the Barn and the Caves are research");
     }
 
     #[test]
@@ -427,11 +419,12 @@ mod tests {
         let old = |s: &Save| {
             let mut v: serde_json::Value = serde_json::from_str(&s.to_json()).unwrap();
             v.as_object_mut().unwrap().remove("progress");
+            v.as_object_mut().unwrap().remove("research"); // as old as the curve: from before the studies too
             Save::from_json(&v.to_string()).unwrap()
         };
-        let violet = xp_for(level_of(Unlock::Colour(PURPLE)).unwrap());
+        let violet = xp_for(crate::OLD_CAVES_LEVEL);
         assert_eq!(old(&s).progress.xp, violet);
-        assert!(colour_open(PURPLE, old(&s).progress.level()));
+        assert!(old(&s).caves_awake(), "the caves map comes with it");
         let mut s = Save::new();
         s.garden.mana[PURPLE as usize] = 1;
         assert_eq!(old(&s).progress.xp, violet);

@@ -4,6 +4,7 @@ use super::*;
 use crate::ui::local::Local;
 use crate::ui::light::{self, arc, ease, light};
 use coven_meta::wake::{woken, Wake};
+use coven_meta::research::Study;
 use coven_meta::xp::{level_of, Place, Unlock};
 use focus_done::PlaceExt;
 use std::f32::consts::PI;
@@ -71,24 +72,35 @@ pub fn isle_ready(s: &coven_meta::Save) -> bool {
 
 fn wake_level(name: &str) -> Option<u32> {
     let place = match name {
-        "wardrobe" | "record player" | "research" => Place::Kitchen,
+        "research" => Place::Kitchen,
         _ => Place::by_name(name)?,
     };
     level_of(Unlock::Place(place))
 }
 
+/// The study that wakes the place `name` (#1545): learned, then built.
+fn study_of(name: &str) -> Option<Study> {
+    match name {
+        "barn" => Some(Study::BarnPlans),
+        "caves" => Some(Study::CavesMap),
+        "wardrobe" => Some(Study::PatternBook),
+        "record player" => Some(Study::RecordRoom),
+        _ => None,
+    }
+}
+
 pub(super) fn awake(name: &str, s: &coven_meta::Save) -> bool {
     match name {
         MOTH => coven_meta::shop::cart_open(s),
-        "wardrobe" | "record player" | "research" if !s.ladder => true,
+        "research" if !s.ladder => true,
         "table" => woken(s, Wake::Table),
         "research" => woken(s, Wake::Study),
-        "record player" => woken(s, Wake::Records),
-        "wardrobe" => woken(s, Wake::Wardrobe),
+        "record player" => woken(s, Wake::Records) && s.research.built(Study::RecordRoom),
+        "wardrobe" => woken(s, Wake::Wardrobe) && s.research.built(Study::PatternBook),
         "garden" => woken(s, Wake::Garden),
-        "caves" => woken(s, Wake::Garden) && s.caves_awake(),
+        "caves" => woken(s, Wake::Garden) && woken(s, Wake::Caves) && s.research.built(Study::CavesMap),
         "kitchen" if !woken(s, Wake::House) => false,
-        "barn" if !woken(s, Wake::Garden) => false,
+        "barn" => woken(s, Wake::Garden) && s.research.built(Study::BarnPlans),
         _ => wake_level(name).is_none_or(|at| s.progress.level() >= at),
     }
 }
@@ -369,8 +381,13 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
     let why = if go.is_some() { None } else if let Some(lv) = wake_level(name).filter(|lv| *lv > s.progress.level()) {
         Some((format!("wakes at level {lv}"), wake_why(lv, s.progress.xp, super::focus_setup::last_length(s))))
     } else {
-        let condition = match name { "caves" => "unlock a board charm", "table" => "harvest a plant", "garden" => "finish a focus", _ => "soon" };
-        Some((condition.to_string(), condition.to_string()))
+        let condition = match (study_of(name), name) {
+            (Some(w), _) => super::thoughts::study_step(s, w),
+            (_, "table") => "harvest a plant".into(),
+            (_, "garden") => "finish a focus".into(),
+            _ => "soon".into(),
+        };
+        Some((condition.clone(), condition))
     };
     let line = match &why {
         Some((line, _)) => line.clone(),
@@ -617,7 +634,6 @@ mod tests {
         assert_eq!(status("caves", &s, false), "all quiet");
         s.garden.mana[coven_meta::garden::PURPLE as usize] = coven_meta::garden::POUR;
         s.satchel.unlocked[0] = true;
-        s.progress.xp = coven_meta::xp::xp_for(coven_meta::caves::wakes());
         assert_eq!(status("caves", &s, false), "a nook is empty");
     }
 
@@ -642,8 +658,10 @@ mod tests {
     #[test]
     fn doors_show_the_existing_wake_conditions() {
         let _serial = crate::ui::local::serial();
-        let legacy = coven_meta::Save::new();
-        assert!(awake("wardrobe", &legacy) && awake("research", &legacy) && awake("record player", &legacy));
+        let mut legacy = coven_meta::Save::new();
+        assert!(awake("research", &legacy) && !awake("wardrobe", &legacy) && !awake("barn", &legacy), "a place waits to be built (#1545)");
+        [Study::BarnPlans, Study::CavesMap, Study::PatternBook, Study::RecordRoom].into_iter().for_each(|w| legacy.research.grant(w));
+        assert!(awake("wardrobe", &legacy) && awake("record player", &legacy) && awake("barn", &legacy) && awake("caves", &legacy));
         let mut s = coven_meta::Save::fresh();
         let seen = |s: &coven_meta::Save| OUTDOORS.iter().chain(&ROOMS).filter(|sp| shown(sp.0, s)).map(|sp| sp.0).collect::<Vec<_>>();
         assert!(seen(&s).is_empty());
@@ -659,10 +677,13 @@ mod tests {
         assert!(!awake("wardrobe", &s) && !awake("research", &s) && !awake("record player", &s));
         assert_eq!(seen(&s), ["garden", "kitchen"], "no table, barn, caves or the rooms upstairs");
         s.woke.extend([Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe]);
-        assert!(awake("table", &s) && awake("research", &s) && awake("record player", &s) && awake("wardrobe", &s));
-        s.progress.xp = coven_meta::xp::xp_for(coven_meta::caves::wakes());
-        assert!(!awake("caves", &s));
-        s.satchel.unlocked[0] = true;
+        assert!(awake("table", &s) && awake("research", &s) && !awake("record player", &s) && !awake("barn", &s));
+        s.research.grant(Study::RecordRoom);
+        s.research.grant(Study::BarnPlans);
+        assert!(awake("record player", &s) && awake("barn", &s));
+        s.research.grant(Study::CavesMap);
+        assert!(!awake("caves", &s), "built, waiting for its wake on Main");
+        s.woke.push(Wake::Caves);
         assert!(awake("caves", &s));
     }
 }

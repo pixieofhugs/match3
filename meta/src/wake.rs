@@ -1,7 +1,7 @@
 //! Wakes (#1131, #1132): the new-player ladder. A new save meets one new thing at a time; this answers "has X woken?"
 //! (`woken`) and "what should be introduced now?" (`take`). Old saves (`ladder` false) have everything woken.
 //! A screen hides what isn't `woken` and calls `take` once per visit (when the mode changes into Main or FocusDone).
-use crate::{copy, Save};
+use crate::{copy, research::Study, Save};
 use serde::{Deserialize, Serialize};
 
 /// Ladder rows 3 to 8 and 12, in the order they come out when several are due.
@@ -18,17 +18,17 @@ pub enum Wake {
     Journal,
     /// The House locket (#1303), at the first harvest, with only the kitchen table in it.
     House,
-    /// The Caves, when the moon and the board have both reached them (`Save::caves_awake`).
+    /// The Caves, once the caves map is learned and the Caves built (#1545).
     Caves,
     /// The moth cart (#1441): right after the kitchen, but only once starshine can be bought.
     Cart,
     /// The feed table, at the first dish.
     Table,
-    /// The study (research), at level 3.
+    /// The study (research), with the kitchen in the House (#1545).
     Study,
-    /// The record player, at the first record dropped.
+    /// The record player, once the record room is learned and built.
     Records,
-    /// The wardrobe, last of the House's rooms.
+    /// The wardrobe, once the pattern book is learned and the wardrobe built.
     Wardrobe,
     /// Gentle/deep and the ward row, after 3 full sessions.
     Ward,
@@ -46,11 +46,8 @@ pub enum Moment {
 }
 
 pub const ORDER: [Wake; 13] = [
-    Wake::Moon, Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe, Wake::Journal, Wake::Caves, Wake::Ward, Wake::Charms, Wake::Runes,
+    Wake::Moon, Wake::Garden, Wake::House, Wake::Study, Wake::Cart, Wake::Table, Wake::Records, Wake::Wardrobe, Wake::Journal, Wake::Caves, Wake::Ward, Wake::Charms, Wake::Runes,
 ];
-
-/// The player level the study wakes at.
-pub const STUDY_LEVEL: u32 = 3;
 /// Won levels that free the next place wake when no focus spell has.
 pub const WINS_PER_WAKE: u32 = 3;
 
@@ -94,13 +91,13 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
             let g = &save.garden;
             woken(save, Wake::Feed) || g.hay > 0 || !g.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0) || save.progress.level() >= crate::kitchen::wakes()
         }
-        Wake::Caves => save.caves_awake(),
+        Wake::Caves => save.research.built(Study::CavesMap),
         Wake::Cart => woken(save, Wake::House),
         // the book remembers the first dish even if it was fed before a spaced Main visit; a fallback dish never enters it
         Wake::Table => woken(save, Wake::House) && (!save.kitchen.book.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0)),
-        Wake::Study => woken(save, Wake::Table) && save.progress.level() >= STUDY_LEVEL,
-        Wake::Records => woken(save, Wake::Study) && !save.records.found.is_empty(),
-        Wake::Wardrobe => woken(save, Wake::Records),
+        Wake::Study => woken(save, Wake::House),
+        Wake::Records => woken(save, Wake::Study) && save.research.built(Study::RecordRoom),
+        Wake::Wardrobe => woken(save, Wake::Study) && save.research.built(Study::PatternBook),
         Wake::Ward => save.rewards.sessions >= 3,
         // after the 3rd full session, once the Ward has come out: the next Main visit
         Wake::Charms => save.rewards.sessions >= 3 && woken(save, Wake::Ward),
@@ -280,19 +277,35 @@ mod tests {
     }
 
     #[test]
-    fn the_caves_wake_on_main_only_when_the_moon_and_the_board_both_reach_them() {
+    fn a_fresh_save_studies_the_barn_plans_first_and_the_caves_wake_only_after_their_map() {
+        use crate::research::{Lack, COST, STUDY_MIN};
         let mut s = Save::fresh();
-        s.progress.xp = crate::xp::xp_for(crate::caves::wakes());
-        assert!(!s.caves_awake() && !s.caves_ready());
-        assert!((0..9).all(|_| take(&mut s, Moment::Main, 5) != Some(Wake::Caves)));
-        s.satchel.unlocked[0] = true;
-        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House, Wake::Cart];
         s.rewards.sessions = 1;
-        assert!(s.caves_awake());
-        assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Caves));
-        let mut old = Save::new();
-        old.progress.xp = crate::xp::xp_for(crate::caves::wakes());
-        assert!(old.caves_awake(), "an old save needs no satchel item");
+        s.garden.hay = 1; // the first harvest
+        s.progress.xp = crate::xp::xp_for(99);
+        s.satchel.unlocked[0] = true;
+        let mut got = vec![];
+        for _ in 0..4 {
+            s.rewards.sessions += 1;
+            got.extend(take(&mut s, Moment::Main, 5));
+        }
+        assert_eq!(got[..4], [Wake::Moon, Wake::Garden, Wake::House, Wake::Study], "the study wakes with the kitchen, at any level");
+        let open = |s: &Save| Study::ALL.into_iter().filter(|&st| !s.research.learned(st) && s.research.locked(st, 99).is_none()).collect::<Vec<_>>();
+        assert_eq!(open(&s), [Study::BarnPlans], "only the barn plans at first");
+        assert_eq!(s.research.locked(Study::Coop, 99), Some(Lack::Plans));
+        let learn = |s: &mut Save, st| {
+            s.garden.mana[crate::garden::SKY as usize] = COST;
+            s.research.start(0, st, &mut s.garden, s.progress.level()).unwrap();
+            s.research.credit(STUDY_MIN);
+        };
+        learn(&mut s, Study::BarnPlans);
+        assert_eq!(open(&s), [Study::Coop, Study::Stall, Study::CloudPen, Study::CavesMap, Study::PatternBook, Study::RecordRoom], "then the homes and the places (the hive waits for flowers)");
+        assert!(!s.caves_awake() && !due(&s, Wake::Caves, 5));
+        learn(&mut s, Study::CavesMap);
+        assert!(s.caves_awake() && !due(&s, Wake::Caves, 5), "the map deals violet; the Caves wait to be built");
+        s.garden.mana[crate::garden::PURPLE as usize] = 6;
+        s.research.build(Study::CavesMap, &mut s.garden).unwrap();
+        assert!(due(&s, Wake::Caves, 5));
     }
 
     /// Everything but the spacing is due from the start, so only the spacing can hold a wake back.
@@ -300,8 +313,8 @@ mod tests {
         let mut s = Save::fresh();
         s.garden.hay = 1;
         s.kitchen.dishes[0] = 1;
-        s.progress.xp = crate::xp::xp_for(STUDY_LEVEL);
-        s.records.found.push(10);
+        s.research.grant(Study::RecordRoom);
+        s.research.grant(Study::PatternBook);
         s
     }
 
@@ -325,7 +338,7 @@ mod tests {
             }
         }
         let names: Vec<_> = got.iter().map(|g| g.0).collect();
-        assert_eq!(names, [Wake::Moon, Wake::Garden, Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe]);
+        assert_eq!(names, [Wake::Moon, Wake::Garden, Wake::House, Wake::Study, Wake::Cart, Wake::Table, Wake::Records, Wake::Wardrobe]);
         for pair in got.windows(2).skip(1) {
             let ((_, (s0, w0)), (_, (s1, w1))) = (pair[0], pair[1]);
             assert!(s1 > s0 || w1 >= w0 + WINS_PER_WAKE, "{:?} came with no spell or 3 wins since {:?}", pair[1].0, pair[0].0);
@@ -342,7 +355,7 @@ mod tests {
             s.rewards.sessions += 1;
             order.extend(take(&mut s, Moment::Main, 5));
         }
-        assert_eq!(order, [Wake::House, Wake::Cart, Wake::Table, Wake::Study, Wake::Records, Wake::Wardrobe]);
+        assert_eq!(order, [Wake::House, Wake::Study, Wake::Cart, Wake::Table, Wake::Records, Wake::Wardrobe]);
     }
 
     #[test]

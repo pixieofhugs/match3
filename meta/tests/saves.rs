@@ -60,7 +60,7 @@ fn current_save_loads_and_round_trips() {
     assert_eq!((f.awake.clone(), f.welcomed), (vec![(1781600, 1781660)], true));
     assert_eq!((s.kitchen.book.clone(), s.kitchen.left(0), s.kitchen.dishes[Dish::Punch as usize]), (vec![Dish::PumpkinSoup], Some(6), 1));
     assert_eq!((s.kitchen.revealed_crops.clone(), s.kitchen.revealed.clone()), (vec![Species::Corn], vec![Dish::CornMuffins]));
-    assert_eq!((s.research.tubes[0].study, s.research.tubes[0].done_min, s.research.learned.clone()), (Some(Study::Hive), 12, vec![Study::Coop]));
+    assert_eq!((s.research.tubes[0].study, s.research.tubes[0].done_min, s.research.learned.clone()), (Some(Study::Hive), 12, vec![Study::Coop, Study::BarnPlans, Study::CavesMap, Study::PatternBook, Study::RecordRoom]));
     assert_eq!((s.barn.stages, s.barn.paid[2], s.barn.names[1].as_str(), s.garden.hay), ([Stage::Empty, Stage::Home, Stage::Built, Stage::Empty], [true, false], "Biscuit", 3));
     assert_eq!(Save::from_json(&s.to_json()), Ok(s.clone()));
     assert_ne!(s.luck, Default::default(), "the luck counters survive");
@@ -264,9 +264,33 @@ fn no_home_seen_era_save_has_not_seen_the_homecoming() {
 }
 
 #[test]
-fn no_research_era_save_gets_an_empty_study() {
+fn no_research_era_save_gets_an_empty_study_and_its_places() {
     let s = load("v1_no_research");
-    assert_eq!((s.bank.moves, s.research), (77, Default::default()), "from before #577");
+    assert_eq!((s.bank.moves, s.research.tubes, s.research.fresh), (77, Default::default(), None), "from before #577");
+    assert!(PLACES.iter().all(|&p| s.research.learned(p) && s.research.built(p)), "and from before #1545, past the old gates");
+}
+
+const PLACES: [Study; 4] = [Study::BarnPlans, Study::CavesMap, Study::PatternBook, Study::RecordRoom];
+
+#[test]
+fn no_built_era_save_keeps_the_places_its_level_or_wakes_had_opened() {
+    let s = load("v1_no_built");
+    assert!(s.progress.level() >= 4 && !s.ladder);
+    assert!(PLACES.iter().all(|&p| s.research.learned(p) && s.research.built(p)), "from before #1545: level 5 had the Barn and the Caves, an old save every room");
+    assert!(s.caves_awake() && s.research.learned(Study::Coop), "the map deals violet; her own blueprint stays");
+    assert_eq!(Save::from_json(&s.to_json()).unwrap(), s, "migrated once");
+    // a ladder save: only what its level or wakes had reached
+    let fixture = std::fs::read_to_string(format!("{}/tests/saves/v1_no_built/save.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let at = |xp: u32, woke: &[&str]| {
+        let mut v: serde_json::Value = serde_json::from_str(&fixture).unwrap();
+        (v["ladder"], v["woke"], v["progress"]["xp"]) = (true.into(), woke.into(), xp.into());
+        let s = Save::from_json(&v.to_string()).unwrap();
+        PLACES.into_iter().filter(|&p| s.research.built(p)).collect::<Vec<_>>()
+    };
+    assert_eq!(at(xp::xp_for(2), &[]), [], "below both gates");
+    assert_eq!(at(xp::xp_for(3), &[]), [Study::BarnPlans]);
+    assert_eq!(at(xp::xp_for(4), &[]), [Study::BarnPlans, Study::CavesMap]);
+    assert_eq!(at(xp::xp_for(2), &["caves", "records"]), [Study::CavesMap, Study::RecordRoom], "already awake");
 }
 
 #[test]

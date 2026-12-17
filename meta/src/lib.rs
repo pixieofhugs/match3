@@ -60,6 +60,9 @@ pub mod xp;
 
 /// Bump when the save layout changes in a way old files can't be read as.
 pub const SAVE_VERSION: u32 = 1;
+/// The player levels the Barn and the Caves woke at before they were studied (#1545): an old save past them keeps them.
+pub const OLD_BARN_LEVEL: u32 = 3;
+pub const OLD_CAVES_LEVEL: u32 = 4;
 /// Paid once, when Bumbleina is first created (`Save::meet`). PRODUCT.md section 6.
 pub const STARTER_GIFT: u32 = 60;
 
@@ -556,7 +559,7 @@ impl Save {
         // with `progress` on disk, purple mana alone proves nothing (sigils pay violet at any level): it must have been open on the old curve
         let open = v.get("progress").is_none() || crystal || xp::old_level(save.progress.xp) >= 2;
         if (v.get("progress").is_none() || (v.get("told").is_none() && open)) && (g.mana[garden::PURPLE as usize] > 0 || crystal) {
-            save.progress.xp = save.progress.xp.max(xp::xp_for(xp::level_of(xp::Unlock::Colour(garden::PURPLE)).unwrap_or(2)));
+            save.progress.xp = save.progress.xp.max(xp::xp_for(OLD_CAVES_LEVEL));
         }
         for (old, new) in save.shelf.migrate(&save.body_charms.garland) {
             if let Some(f) = save.focus.as_mut().filter(|f| f.task == Some(old)) {
@@ -601,6 +604,18 @@ impl Save {
             for a in barn::Animal::ALL.into_iter().filter(|&a| a != barn::Animal::Hen && level >= a.arrives()) {
                 save.barn.stages[a as usize] = barn::Stage::Home;
             }
+        }
+        // places became studies (#1545): a save from before keeps, learned and built, each place its level or wakes had opened
+        if v.pointer("/research/built").is_none() {
+            use research::Study::*;
+            let level = save.progress.level();
+            let had = [
+                (BarnPlans, level >= OLD_BARN_LEVEL),
+                (CavesMap, level >= OLD_CAVES_LEVEL || (save.ladder && save.woke.contains(&wake::Wake::Caves))),
+                (PatternBook, wake::woken(&save, wake::Wake::Wardrobe)),
+                (RecordRoom, wake::woken(&save, wake::Wake::Records)),
+            ];
+            had.into_iter().filter(|h| h.1).for_each(|(st, _)| save.research.grant(st));
         }
         // the meter shrank from 10 stars to 4 (#1231): an older save can hold 4..9, so it waits one star short and her next meal pays the gift
         save.garden.energy = save.garden.energy.min(energy::FULL - 1);
@@ -706,8 +721,8 @@ mod tests {
     fn settling_a_long_session_credits_the_research_tube() {
         let mut s = Save::new();
         s.garden.mana[garden::SKY as usize] = research::COST;
-        let level = research::Study::Coop.animal().arrives(); // the coop is studied once the hen has come (#1194)
-        s.research.start(0, research::Study::Coop, &mut s.garden, level).unwrap();
+        s.research.learned.push(research::Study::BarnPlans);
+        s.research.start(0, research::Study::Coop, &mut s.garden, 1).unwrap();
         let (start, end) = (1_000_000, 1_000_000 + 50 * 60);
         s.begin(start, focus::PRESETS[2]);
         s.focus.as_mut().unwrap().recalc(end, &mut s.bank, &[]);

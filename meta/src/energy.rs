@@ -126,7 +126,7 @@ impl Save {
         self.garden.energy -= FULL;
         let tier = self.luck.roll_tier(self.rewards.next());
         // shortcut: handmade gives the rare crystal until cosmetics exist (#445); give it its own when they do
-        if tier >= Tier::Rare && self.progress.level() >= crate::caves::wakes() {
+        if tier >= Tier::Rare && self.research.built(crate::research::Study::CavesMap) {
             let c = crate::garden::Crystal::ALL[(self.rewards.next() % 6) as usize];
             if self.caves.receive(c) {
                 return Fed::Gift(Pack::Crystal(c));
@@ -341,7 +341,7 @@ mod tests {
     #[test]
     fn a_rare_gift_is_two_charms_while_the_caves_sleep() {
         let s = Save::new();
-        assert!(s.progress.level() < crate::caves::wakes());
+        assert!(!s.research.built(crate::research::Study::CavesMap));
         rare_gift_leaves_the_nooks(s);
     }
 
@@ -349,6 +349,7 @@ mod tests {
     fn a_rare_gift_is_two_charms_when_every_crystal_nook_is_planted() {
         let mut s = Save::new();
         s.progress.xp = 1_000_000;
+        s.research.grant(crate::research::Study::CavesMap);
         for c in crate::garden::Crystal::ALL.into_iter().take(crate::caves::CRYSTAL_NOOKS) {
             assert!(s.caves.receive(c));
         }
@@ -359,6 +360,7 @@ mod tests {
     fn a_rare_gift_is_one_grown_crystal_in_a_nook_that_melts() {
         let mut s = Save::new();
         s.progress.xp = 1_000_000;
+        s.research.grant(crate::research::Study::CavesMap);
         s.satchel.unlock(12);
         let got = (0..200).find_map(|_| {
             s.garden.energy = FULL;
