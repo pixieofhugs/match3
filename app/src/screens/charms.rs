@@ -162,6 +162,10 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64) -> Option<Event> {
         TAB.set(i);
     }
     if tab == 0 {
+        if !save.met.contains(&coven_meta::wake::Wake::Charms) {
+            coven_meta::wake::meet(save, coven_meta::wake::Wake::Charms); // the journeys tab is the journeys' door (#1633)
+            kit.store.write(save);
+        }
         stage::part(1, k.r(0.0, 70.0, 390.0, 770.0));
         journeys::sky(jw, &k, save, t, calm, open_card.is_none());
         if let Some(j) = open_card {

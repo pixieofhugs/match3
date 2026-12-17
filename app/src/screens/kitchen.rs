@@ -721,6 +721,9 @@ fn stove(kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Eve
         Some(("focus".into(), Gem::SKY, Event::OpenFocus))
     } else if save.kitchen.free(level).is_some() && pantry_bare(save) && recipe.is_none() {
         Some(("to the garden".into(), Gem::MINT, Event::OpenGarden))
+    } else if recipe.is_none() && !moving.is_some() {
+        // the kitchen's own job is done: the next step in the Isle, else back to play (#1633)
+        super::house_map::place_plate(save, Event::OpenKitchen).map(|(label, ev)| (label, if ev == Event::OpenLevel { Gem::ROSE } else { Gem::MINT }, ev))
     } else {
         None
     };

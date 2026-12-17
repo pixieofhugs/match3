@@ -94,20 +94,25 @@ impl Wake {
     }
 }
 
-/// The places that have woken and not been met (#1615), in wake order. None on an old save (`ladder` false).
+/// The places that have woken and not been entered (#1615, #1633), in wake order. None on an old save (`ladder` false).
 pub fn unmet(save: &Save) -> impl Iterator<Item = Wake> + '_ {
     ORDER.into_iter().filter(|&w| save.ladder && w.is_place() && woken(save, w) && !save.met.contains(&w))
 }
 
-/// The first of them: `Step::See`.
+/// What `Step::See` shows next: the first unmet place, else the journeys (`Wake::Charms`, met on the Charms page's journeys
+/// tab) once the Charms woke and a "not now" week has passed (#1633).
 pub fn to_meet(save: &Save) -> Option<Wake> {
-    unmet(save).next()
+    unmet(save).next().or_else(|| {
+        let day = save.today.day().unwrap_or(0);
+        (save.ladder && woken(save, Wake::Charms) && !save.met.contains(&Wake::Charms) && !save.body_charms.resting(day)).then_some(Wake::Charms)
+    })
 }
 
-/// A visit to the Isle meets every place woken so far.
-pub fn meet_all(save: &mut Save) {
-    let all: Vec<_> = unmet(save).collect();
-    save.met.extend(all);
+/// She entered `w`'s door: it is met.
+pub fn meet(save: &mut Save, w: Wake) {
+    if !save.met.contains(&w) {
+        save.met.push(w);
+    }
 }
 
 /// Has `w` woken for this save? Always true on an old save (`ladder` false).

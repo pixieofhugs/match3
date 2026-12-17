@@ -117,7 +117,7 @@ fn page(r: &rs::Research, i: usize) -> Option<rs::Study> {
     r.learned.get(i % r.learned.len().max(1)).copied()
 }
 
-fn title(w: rs::Study) -> &'static str {
+pub fn title(w: rs::Study) -> &'static str {
     ["coop", "cow stall", "hive", "cloud pen", "barn", "caves", "wardrobe", "record room"][w as usize]
 }
 

@@ -127,7 +127,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             screens::journeys::begin_settle(&mut save.body_charms.journeys, get_time() as f32);
             // the exit check-in's cloud (#1453) takes the taps under it before Main does: nothing on Main answers through it
             let feel = screens::feel::on_main(save, clock.now);
-            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref()));
+            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), screens::house_map::held(save, false), ask, recall.as_deref(), save, &screens::wish(me, lines, save), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref()));
             screens::reunion::bunny(save.reunion.mess);
             if let Some(cloud) = feel {
                 screens::feel::draw(&Mock::new(), kit.jw, kit.store, save, cloud, clock.now);
@@ -664,9 +664,22 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
                 store.write(save);
             }
         }
-        if mode == Screen::Isle && to != Screen::Isle {
-            coven_meta::wake::meet_all(save); // she has seen what woke (#1615)
-            store.write(save);
+        if to != mode {
+            // the step the screen's big plate held (#1633): taking it counts as a chore; leaving a plate twice a day rests its kind
+            if let Some(step) = screens::house_map::release().filter(|&s| s != coven_meta::next::Step::Play) {
+                let (_, ev) = screens::house_map::step_plate(save, step);
+                if to == screen::next(mode, ev, false).0 {
+                    save.chore_taken(step);
+                } else if matches!(mode, Screen::Win | Screen::FocusDone | Screen::BreakOver) {
+                    save.today.skip(step.kind());
+                }
+                store.write(save);
+            }
+            // entering a place's door meets it (#1633); the journeys are met on the Charms page
+            if let Some(w) = screens::house_map::door(to) {
+                coven_meta::wake::meet(save, w);
+                store.write(save);
+            }
         }
         if visits_place(to) {
             save.wins_since_place = 0; // she visited a place (#904)

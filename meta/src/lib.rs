@@ -254,9 +254,13 @@ pub struct Save {
     /// Wakes already introduced (`wake::take`).
     #[serde(default)]
     pub woke: Vec<wake::Wake>,
-    /// Place wakes she has since visited the Isle for (#1615): `next::Step::See` waits for one that woke and isn't here.
+    /// Wakes she has entered (#1615, #1633): a place by its Isle door, the journeys by the Charms page. `next::Step::See` waits
+    /// for one that woke and isn't here. A save from before the field has met everything it woke (`from_json`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub met: Vec<wake::Wake>,
+    /// Big-button chore steps taken in a row (#1633); a win or a focus spell resets it, and at `next::CHORE_LIMIT` the button plays.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub chores_in_row: u32,
     /// Focus spells and won levels at the last place wake (#1441); the next one waits for a spell or 3 wins past these.
     #[serde(default, skip_serializing_if = "wake::is_origin")]
     pub wake_at: (u32, u32),
@@ -285,6 +289,10 @@ pub(crate) fn drop_roll(roll: u64) -> u64 {
     garden::mix(roll ^ 0x5245_434F_5244)
 }
 
+fn u32_is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
 fn yes() -> bool {
     true
 }
@@ -308,6 +316,7 @@ impl Save {
         self.progress.won(idx); // one step up the road home
         self.progress.par(bonus);
         self.wins_since_place += 1;
+        self.chores_in_row = 0;
         paid
     }
 
@@ -332,7 +341,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, wish_day: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), weather: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], met: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, starlight: Default::default(), mood: Default::default(), shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, wish_day: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), weather: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], met: vec![], chores_in_row: 0, wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, starlight: Default::default(), mood: Default::default(), shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s.sync_shelf();
         s
@@ -341,6 +350,7 @@ impl Save {
     pub fn fresh() -> Save {
         let mut s = Save::new();
         (s.ladder, s.body_charms.garland, s.shelf) = (true, body_charm::starter(), Default::default());
+        s.met = vec![wake::Wake::Moon]; // the moon has no door; this makes a ladder save always write `met`, so a save without it is an old one (`from_json`)
         s.sync_shelf(); // a fresh shelf, so breathe and the rest of `new`'s garland come back hidden
         s
     }
@@ -508,12 +518,13 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, barn, caves, kitchen, research, progress, luck, shelf, want, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, barn, caves, kitchen, research, progress, luck, shelf, want, chores_in_row, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
         }
         let at = bonus::finished(s, now);
+        *chores_in_row = 0; // a focus spell is a break from chores (#1633)
         // paid minutes, so wandered and away minutes (#136) bloom nothing and earn no XP
         let (min, spell) = (s.paid_min, s.spell.is_some());
         shelf.record_session(s.task, min, bonus::day(at, local_offset));
@@ -578,6 +589,9 @@ impl Save {
         if let (None, Some((d, taps))) = (v.get("shelf"), save.body_charms.taps()) {
             let taps: Vec<_> = taps.iter().flat_map(|(n, k)| (0..*k).map(move |_| n.clone())).collect();
             taps.iter().for_each(|n| save.shelf.record_tick(n, d)); // an old save's taps from today
+        }
+        if v.get("met").is_none() {
+            save.met = save.woke.clone(); // an old save has met what it woke (#1633), like `woken`
         }
         if v.get("told").is_none() {
             save.told = xp::old_level(save.progress.xp);
