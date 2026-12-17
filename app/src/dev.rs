@@ -182,6 +182,8 @@ knobs! {
     shot = "SIGILS_SHOT",
     /// `SIGILS_SHOT_AT=s` is when a lone `SIGILS_SHOT` is taken (default 2.5).
     shot_at = "SIGILS_SHOT_AT",
+    /// `SIGILS_TEXT_LINT=1` keeps every drawn string's rect and, when a shot is saved, writes them beside it and reports overlaps and edge spills (#1520).
+    text_lint = "SIGILS_TEXT_LINT",
     /// `SIGILS_STATS=dev` opens on the play stats, as the old text dump.
     stats = "SIGILS_STATS",
     /// `SIGILS_STUDY=n` runs the coop study with n focus minutes done (50 learns it).

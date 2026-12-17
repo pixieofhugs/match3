@@ -1918,6 +1918,7 @@ fn get_frame_time() -> f32 {
 }
 async fn next_frame() {
     FRAMES.set(FRAMES.get() + 1);
+    ui::text::lint_new_frame();
     miniquad::window::schedule_update(); // blocking_event_loop: keep frames flowing while visible
     macroquad::window::next_frame().await
 }
@@ -1940,6 +1941,7 @@ fn shot() {
         let mut img = get_screen_data();
         img.bytes.chunks_mut(4).for_each(|p| p[3] = 255); // translucent scrims leave alpha < 1, which viewers show grey (#26)
         img.export_png(path);
+        ui::text::lint_report(path);
         TAKEN.set(n + 1);
         // returning from main segfaults in macroquad's teardown; a ghost run exits once its taps are done
         if n + 1 == shots.len() && dev().ghost.is_none() {
