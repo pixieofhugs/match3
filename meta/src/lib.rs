@@ -435,9 +435,9 @@ impl Save {
         pays
     }
     /// Starts a focus session. The old session's unbroken seal is broken first, so replacing it never loses the roll.
-    /// Returns the seal's paid amount, if there was one to break.
-    pub fn begin(&mut self, now: u64, p: focus::Preset) -> Option<u32> {
-        let paid = self.focus.as_mut().and_then(|s| self.rewards.reveal(s, &mut self.bank, &mut self.garden.mana));
+    /// Returns the seal's paid moves and sigil mana, if there was one to break.
+    pub fn begin(&mut self, now: u64, p: focus::Preset) -> Option<(u32, [u32; 6])> {
+        let paid = self.focus.as_mut().and_then(|s| Some((self.rewards.reveal(s, &mut self.bank, &mut self.garden.mana)?, s.bonus.as_ref()?.sigils)));
         self.today.new_stretch();
         self.body_charms.note_session();
         let mut s = focus::Session::start(now, p);
@@ -494,14 +494,16 @@ impl Save {
         }
         ok
     }
-    /// Ends the session early. An attuned one stopped in its first minute gives its mana back and settles plain.
-    pub fn end_early(&mut self, now: u64) {
-        let Some(s) = self.focus.as_mut() else { return };
-        if let Some(g) = s.attune.filter(|_| s.ended.is_none() && s.active_secs(now) < 60) {
+    /// Ends the session early. An attuned one stopped in its first minute gives its mana back and settles plain. Returns the colour refunded.
+    pub fn end_early(&mut self, now: u64) -> Option<u8> {
+        let s = self.focus.as_mut()?;
+        let back = s.attune.filter(|_| s.ended.is_none() && s.active_secs(now) < 60);
+        if let Some(g) = back {
             self.garden.mana[g as usize] += garden::POUR;
             s.attune = None;
         }
         s.stop(now);
+        back
     }
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.

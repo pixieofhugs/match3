@@ -588,6 +588,10 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
             }
             if let Some(s) = focus.as_mut() {
                 rewards.reveal(s, bank, &mut garden.mana); // rolls once and credits; the cast carries the amount down
+                // each lit sigil's gem flies from under the number into Main's crown (#1505)
+                for (i, (g, n)) in super::win::mana_stamps(coven_meta::bonus::sigil_mana(s.paid_min)).into_iter().enumerate() {
+                    super::body_charms::fly(g as usize, vec2(cx + (i as f32 * 36.0 - 90.0) * m, y(342.0)), format!("+{n}"), 0.6 + 0.12 * i as f64, true);
+                }
             }
         }
         land = super::last_cast::landed(now);
