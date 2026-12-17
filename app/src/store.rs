@@ -28,7 +28,7 @@ impl Store {
     }
 
     /// `dir` None (no files dir) or an unreadable save both leave saving paused.
-    fn open_in(dir: Option<PathBuf>) -> (Store, Save) {
+    pub(crate) fn open_in(dir: Option<PathBuf>) -> (Store, Save) {
         let Some(dir) = dir else { return (Store { path: None, paused: true.into(), unreadable: false }, Save::new()) };
         let path = dir.join("save.json");
         let Some(save) = load(&path) else { return (Store { path: None, paused: true.into(), unreadable: true }, Save::new()) };
