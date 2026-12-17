@@ -66,6 +66,7 @@ impl Mood {
             // off is off: nothing she said is kept (#1575)
             self.log.clear();
             self.said = None;
+            self.lean = None;
         }
     }
     /// The face leaning on this session, if the check-in is on.
@@ -150,7 +151,7 @@ mod tests {
         let mut m = Mood { on: Some(true), said: Some(9), ..Default::default() };
         m.pick(8, Feeling::Sad);
         m.answer(false);
-        assert!(m.log.is_empty() && m.said.is_none());
+        assert!(m.log.is_empty() && m.said.is_none() && m.lean.is_none());
     }
 
     #[test]

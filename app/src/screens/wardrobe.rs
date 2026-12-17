@@ -257,8 +257,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let px = |x: f32, y: f32| k.p(x, y);
-    let worn = Art::worn(me);
-    let wear = me.worn.map(usize::from).filter(|&w| Art::outfit(w) == Some(worn)).or_else(|| Art::OUTFITS.iter().position(|&a| a == worn)).unwrap_or(0);
+    let wear = worn_index(me).unwrap_or(0);
     let (prev, changed) = CHANGE.get();
     let since = (get_time() - changed) as f32;
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
@@ -336,6 +335,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use coven_meta::copy::Pronouns;
 
     #[test]
     fn the_doors_shut_hide_the_swap_and_open() {
@@ -346,5 +346,18 @@ mod tests {
         assert_eq!(door_angle(SWAP), 0.0);
         assert_eq!(door_angle(DONE), 122.0, "open again on the new outfit");
         assert!(OUTFITS.iter().zip(Art::OUTFITS).all(|(o, a)| o.1 == Some(a)), "the tray's starters are the outfits she can wear");
+    }
+
+    #[test]
+    fn first_light_is_named_by_index_and_unsewn_picks_fall_back_to_the_title() {
+        let _serial = crate::ui::local::serial();
+        let b = |worn, pronouns| Bumbleina { worn, pronouns, ..Bumbleina::default() };
+        let first = b(Some(coven_meta::shop::FIRST_LIGHT), Pronouns::she_her());
+        assert_eq!((name_of(&first), worn_index(&first)), ("first light", Some(6)));
+        assert_eq!(name_of(&b(None, Pronouns::she_her())), "star dress");
+        assert_eq!(name_of(&b(None, Pronouns::he_him())), "prince coat");
+        for w in [3, 9] {
+            assert_eq!(name_of(&b(Some(w), Pronouns::he_him())), "prince coat", "{w}");
+        }
     }
 }
