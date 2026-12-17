@@ -680,6 +680,16 @@ mod tests {
     }
 
     #[test]
+    fn a_sleeping_screen_face_down_never_opens_an_awake_span() {
+        let mut s = Session::start(T0, P); // 25 + 5
+        let brk = T0 + 25 * 60;
+        assert!(!s.rest(brk + 10, false), "screen asleep, face down: not in hand");
+        assert!(!s.rest(brk + 600, false), "still asleep ten minutes on");
+        assert_eq!((s.awake.len(), s.awake_since), (0, None));
+        assert_eq!(s.active_secs(brk + 200), 25 * 60 + 200, "the break keeps counting");
+    }
+
+    #[test]
     fn the_moon_keeps_the_rested_fraction_through_pickup_and_return() {
         let mut s = Session::start(T0, PRESETS[0]);
         let start = T0 + s.focus_secs;

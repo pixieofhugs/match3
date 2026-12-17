@@ -105,6 +105,14 @@ pub fn accel_z() -> Option<f32> {
     None
 }
 
+/// Whether the screen is on (true on desktop): a sleeping screen is never "on the phone" (#1639).
+pub fn screen_interactive() -> bool {
+    #[cfg(target_os = "android")]
+    return android::screen_interactive();
+    #[cfg(not(target_os = "android"))]
+    true
+}
+
 /// Stops the accelerometer `accel_z` started.
 pub fn accel_stop() {
     #[cfg(target_os = "android")]
@@ -377,6 +385,10 @@ mod android {
     pub fn accel_z() -> Option<f32> {
         let cm = framed!(env, { call_int_method!(env, ACTIVITY, "accelZ", "()I") });
         (cm != i32::MIN).then(|| cm as f32 / 100.0)
+    }
+
+    pub fn screen_interactive() -> bool {
+        framed!(env, { call_bool_method!(env, ACTIVITY, "isInteractive", "()Z") != 0 })
     }
 
     pub fn accel_stop() {

@@ -143,7 +143,7 @@ impl Clock {
             }
             s.look(self.now, looking(self.front.0, circle, self.down));
             // the break counts only off the phone; picking it back up after the cast wakes the nightlight (#301)
-            let opened = s.rest(self.now, self.front.0 && !self.down);
+            let opened = s.rest(self.now, self.front.0 && crate::platform::screen_interactive() && !self.down);
             let cast = s.bonus.as_ref().is_some_and(|b| !b.roll_due);
             self.woke = s.phase(self.now) == Phase::OnBreak && (self.woke || opened && cast);
             // the usage log only when a finished minute needs judging: once a minute, and on coming back

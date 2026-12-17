@@ -358,6 +358,7 @@ public class MainActivity extends Activity {
         resumed = false; // frames still run until the surface goes: accelZ() must not re-register
         QuadNative.activityOnPause();
         BellReceiver.appInFront = false;
+        pauseStopped = true; // keep the last z: no reading is not "face up" (#1639)
         accelStop();
 
         //% MAIN_ACTIVITY_ON_PAUSE
@@ -480,6 +481,7 @@ public class MainActivity extends Activity {
     private volatile int accelZ = Integer.MIN_VALUE;
     private volatile boolean accelOn;
     private volatile boolean resumed;
+    private volatile boolean pauseStopped;
     private final android.hardware.SensorEventListener accelListener = new android.hardware.SensorEventListener() {
         public void onSensorChanged(android.hardware.SensorEvent e) { accelZ = (int) (e.values[2] * 100); }
         public void onAccuracyChanged(android.hardware.Sensor s, int a) {}
@@ -487,11 +489,12 @@ public class MainActivity extends Activity {
 
     public int accelZ() {
         if (!accelOn) {
-            if (!resumed) return Integer.MIN_VALUE;
+            if (!resumed) return pauseStopped ? accelZ : Integer.MIN_VALUE;
             android.hardware.SensorManager sm = getSystemService(android.hardware.SensorManager.class);
             android.hardware.Sensor s = sm == null ? null : sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
             if (s == null) return Integer.MIN_VALUE;
             accelOn = sm.registerListener(accelListener, s, android.hardware.SensorManager.SENSOR_DELAY_UI);
+            if (accelOn) { pauseStopped = false; accelZ = Integer.MIN_VALUE; }
             // onPause may have run mid-register and seen accelOn false (#713): with both volatile, one side unregisters
             if (accelOn && !resumed) accelStop();
         }
@@ -502,7 +505,13 @@ public class MainActivity extends Activity {
         if (!accelOn) return;
         getSystemService(android.hardware.SensorManager.class).unregisterListener(accelListener);
         accelOn = false;
-        accelZ = Integer.MIN_VALUE;
+        if (!pauseStopped) accelZ = Integer.MIN_VALUE;
+    }
+
+    // ours: a sleeping screen is never "on the phone" (#1639).
+    public boolean isInteractive() {
+        android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+        return pm == null || pm.isInteractive();
     }
 
     // ours: wandered minutes (#17), ported from Finch Bridge's BridgeService.usageEvents.
