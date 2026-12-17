@@ -898,6 +898,15 @@ fn practice_nudge(pl: &mut Play, save: &mut coven_meta::Save, level_no: u32) -> 
     due
 }
 
+/// #1514: squares are never explained; once ever, on a Chapter 2 level (11-20) with no lesson card, the guide hand shows a swap that makes one.
+fn square_guide(pl: &mut Play, save: &mut coven_meta::Save, level_no: u32) -> bool {
+    let due = (11..=20).contains(&level_no) && pl.intro.is_none() && pl.guide.is_none() && tutorial::due(save, "hint:squares");
+    let Some(swap) = pl.game.teach_square().filter(|_| due) else { return false };
+    tutorial::seen(save, "hint:squares");
+    (pl.guide, pl.soft) = (Some(swap), true);
+    true
+}
+
 /// ElementIntro (#427): a legal swap is the card's okay. Marks it seen and clears the card and its pointer.
 fn swipe_dismisses_intro(pl: &mut Play, save: &mut coven_meta::Save) -> bool {
     if !pl.swapped {
@@ -2268,6 +2277,25 @@ mod tests {
         assert!(!practice_nudge(&mut pl, &mut save, 12), "once per level, ever");
         (save.practice_nudged, save.progress.reached) = (vec![], 12);
         assert!(!practice_nudge(&mut pl, &mut save, 12), "never on a level already won");
+    }
+
+    #[test]
+    fn the_square_guide_shows_once_ever_on_chapter_two() {
+        let _serial = crate::ui::local::serial();
+        let level = crate::dev::level(12);
+        let mut pl = Play::new(&level, 12, 1);
+        let w = pl.game.w;
+        for i in 0..pl.game.cells.len() {
+            pl.game.cells[i] = Cell::Gem(3 + ((i % w + i / w) % 2) as u8);
+        }
+        for i in [0, 1, w + 1, 2 * w] {
+            pl.game.cells[i] = Cell::Gem(0);
+        }
+        let mut save = coven_meta::Save::new();
+        assert!(!square_guide(&mut pl, &mut save, 21), "not past Chapter 2");
+        assert!(square_guide(&mut pl, &mut save, 12) && pl.guide == Some((w, 2 * w)) && pl.soft);
+        pl.guide = None;
+        assert!(!square_guide(&mut pl, &mut save, 12), "once, ever");
     }
 
     #[test]

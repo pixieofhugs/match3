@@ -627,6 +627,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
                 swap
             });
             start_intro(pl, save, idx as u32 + 1, teach);
+            square_guide(pl, save, idx as u32 + 1);
             save.run = Some(cast_run(pl, &levels[idx], gift)); // the cast charms are spent: keep their board
             store.write(save);
         }
