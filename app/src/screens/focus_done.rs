@@ -536,6 +536,11 @@ fn gate(ev: Option<Event>, from_cloud: Option<Event>, waiting: bool) -> (Option<
     if waiting { (from_cloud, ev != from_cloud) } else { (ev, false) }
 }
 
+/// The level reveal is playing, so a tap on bare page skips it (#1455): there is one (`due`), nobody skipped it, motion is on, and its clock has not run out.
+fn reveal_playing(due: bool, skipped: bool, reduced: bool, clock: f32) -> bool {
+    due && !skipped && !reduced && clock < REVEAL_SECS
+}
+
 pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, wake_now: bool) -> Option<Event> {
     let Kit { store, jw, bee, art } = *kit;
     // after the cast (#301): the break begins with the cue, and once it has run out, the welcome back
@@ -548,6 +553,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
                 let again = save.body_charms.journeys.done.iter().any(|d| d.0 == j && d.1 > 1);
                 return super::journey_end::draw(kit, save, j, again, coven_meta::bonus::day(at, local_offset(at))); // the constellation completes (#1470)
             }
+            super::journey_end::START.set(None); // the ending was not shown: a break that ran out mid-ending leaves no clock (#1561)
             let total = paid(Some(s), &b, b.roll.unwrap_or(0));
             return cue(save, store, at, total, jw, bee, wake_now);
         }
@@ -618,7 +624,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
         land = super::last_cast::landed(now);
         landed_ago = Some(super::last_cast::since_landed(now));
     }
-    staging |= !fresh && !leveled.is_empty() && !waiting && !SKIPPED.get() && !motion::reduced() && reveal_clock(motion::arrival().0, landed_ago) < REVEAL_SECS;
+    staging |= reveal_playing(!fresh && !leveled.is_empty() && !waiting, SKIPPED.get(), motion::reduced(), reveal_clock(motion::arrival().0, landed_ago));
 
     // one number, then one quiet line that says where it came from; the roll joins them as the cast lands
     let roll = b.roll.unwrap_or(if pinned { 12 } else { 0 });
@@ -745,6 +751,16 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
 mod tests {
     use super::*;
     use crate::screen::{next, Screen};
+
+    #[test]
+    fn a_tap_skips_only_a_reveal_that_is_playing() {
+        let _serial = crate::ui::local::serial();
+        assert!(reveal_playing(true, false, false, 0.5), "playing: skippable");
+        assert!(!reveal_playing(true, true, false, 0.5), "already skipped");
+        assert!(!reveal_playing(true, false, true, 0.5), "reduced motion plays none");
+        assert!(!reveal_playing(true, false, false, REVEAL_SECS), "ran out");
+        assert!(!reveal_playing(false, false, false, 0.5), "no level, or waiting");
+    }
 
     #[test]
     fn the_flights_leave_from_the_stamps() {
