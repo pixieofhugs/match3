@@ -394,7 +394,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
     let just = cheer.as_ref().map(|c| c[0].clone());
     let look = |i: usize| {
         let c = &charms[i];
-        if just.as_ref().is_some_and(|j| *j == super::body_charms::cheer(c)[0]) {
+        if just.as_ref().is_some_and(|j| *j == super::body_charms::cheer(c, true)[0]) {
             Lit::Done
         } else if !paused && asked.is_some_and(|id| CARE_CHARM[id] == c.name) {
             Lit::Suggested

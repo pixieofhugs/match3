@@ -13,8 +13,8 @@ const SAID_SECS: f64 = 4.0;
 /// Why a hook won't take a charm while the active journey still needs it (#1465).
 const SAVED: &str = "this hook is saved for your journey ✨";
 
-/// The "+1"s rising now: the gem, where it left the charm, when.
-static RISES: Local<Vec<(usize, Vec2, f64)>> = Local::new(Vec::new());
+/// The "+1"s rising now: the gem, where it left the charm, when, and whether it paid (else a "♡").
+static RISES: Local<Vec<(usize, Vec2, f64, bool)>> = Local::new(Vec::new());
 /// Her cloud's line for the last tap, and when.
 static SAID: Local<Option<([String; 2], f64)>> = Local::new(None);
 /// The editor's garland charm under a finger, and when the press began (a hold lifts it).
@@ -22,8 +22,8 @@ static HELD: Local<Option<(usize, f64)>> = Local::new(None);
 /// The editor's new charm: its name, its mana, whether the name is being typed, its icon and its part of the day (#1471).
 static DRAFT: Local<(String, usize, bool, Glyph, Option<Part>)> = Local::new((String::new(), 0, false, Glyph::Initial, None));
 
-/// Her cloud's two lines for a tap of `c`: a cheer, then what it paid.
-pub fn cheer(c: &BodyCharm) -> [String; 2] {
+/// Her cloud's two lines for a tap of `c`: a cheer, then what it paid ("♡" when `paid` is false).
+pub fn cheer(c: &BodyCharm, paid: bool) -> [String; 2] {
     let first = match c.name.as_str() {
         "water" => "nice sip!".to_string(),
         "stretch" => "nice stretch!".into(),
@@ -34,16 +34,16 @@ pub fn cheer(c: &BodyCharm) -> [String; 2] {
         "sunshine" => "sunny and warm!".into(),
         n => format!("yay, {n}!"),
     };
-    [first, format!("+1 {} {MANA}", colour_name(c.gem))]
+    [first, if paid { format!("+1 {} {MANA}", colour_name(c.gem)) } else { "♡".into() }]
 }
 
 /// Logs `c` for today, pays its +1, starts the "+1" rising from `at` and sets her line; saves.
 pub fn log(save: &mut Save, store: &crate::store::Store, c: &BodyCharm, at: Vec2, now: u64) {
-    save.log_charm(c, now, focus_done::local_offset(now), true);
+    let paid = save.log_charm(c, now, focus_done::local_offset(now), true);
     store.write(save);
     crate::log::log("body_charm", &format!("name={} gem={}", c.name.replace(' ', "_"), c.gem));
-    RISES.with_borrow_mut(|r| r.push((c.gem as usize % 6, at, get_time())));
-    SAID.set(Some((cheer(c), get_time())));
+    RISES.with_borrow_mut(|r| r.push((c.gem as usize % 6, at, get_time(), paid)));
+    SAID.set(Some((cheer(c, paid), get_time())));
 }
 
 /// Her line for the last tap, while it shows.
@@ -54,14 +54,14 @@ pub fn said() -> Option<[String; 2]> {
 /// The "+1"s rising now: "+1" in gold with the colour's rune and its light, 70 px up off the charm, fading.
 pub fn rises(jw: &Jewels, m: f32) {
     let (now, t) = (get_time(), get_time() as f32);
-    RISES.with_borrow_mut(|r| r.retain(|&(_, _, at)| now - at < RISE_SECS));
+    RISES.with_borrow_mut(|r| r.retain(|&(_, _, at, _)| now - at < RISE_SECS));
     RISES.with_borrow(|r| {
-        for &(gem, from, at) in r {
+        for &(gem, from, at, paid) in r {
             let u = ((now - at) / RISE_SECS) as f32;
             let p = from + vec2(0.0, -70.0 * m * (1.0 - (1.0 - u).powi(2)));
             let a = (1.0 - u).min(u * 6.0).clamp(0.0, 1.0);
             jw.glow(p, 22.0 * m, fade(LIGHT[gem], 0.5 * a));
-            text(Style::BigNumber.px(20.0 * m).tint(fade(STAR_GOLD, a)), "+1", p + vec2(-12.0 * m, 7.0 * m), 0.5);
+            text(Style::BigNumber.px(20.0 * m).tint(fade(STAR_GOLD, a)), if paid { "+1" } else { "♡" }, p + vec2(-12.0 * m, 7.0 * m), 0.5);
             jw.draw(gem as u8, p + vec2(12.0 * m, 0.0), 11.0 * m, t, 4600 + gem as u32, Pose { alpha: a, ..Default::default() });
         }
     });
@@ -281,7 +281,8 @@ mod tests {
     fn her_line_names_the_mana_it_paid() {
         let _serial = crate::ui::local::serial();
         let d = body_charm::defaults();
-        assert_eq!(cheer(&d[0]), ["nice sip!".to_string(), format!("+1 sky {MANA}")]);
-        assert_eq!(cheer(&BodyCharm::new("take my meds", Glyph::Initial, 0))[0], "yay, take my meds!");
+        assert_eq!(cheer(&d[0], true), ["nice sip!".to_string(), format!("+1 sky {MANA}")]);
+        assert_eq!(cheer(&BodyCharm::new("take my meds", Glyph::Initial, 0), true)[0], "yay, take my meds!");
+        assert_eq!(cheer(&d[0], false)[1], "♡");
     }
 }

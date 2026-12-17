@@ -375,6 +375,9 @@ pub struct BodyCharms {
     /// Every log of the last week, (name, time) (#1471): the break list's order and the hunger rise read it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     logs: Vec<(String, u64)>,
+    /// Each charm's last paid day (`bonus::day`, #1498): a charm pays its colour once a day, on the first paid tap.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    paid: Vec<(String, u64)>,
     /// Focus sessions begun since any charm was last logged.
     #[serde(default, skip_serializing_if = "is_zero")]
     since_break: u8,
@@ -398,13 +401,13 @@ pub struct BodyCharms {
 
 impl Default for BodyCharms {
     fn default() -> BodyCharms {
-        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], logs: vec![], since_break: 0, journeys: Journeys::default(), dropped: vec![], owned: vec![], fresh: vec![], sunny: false }
+        BodyCharms { garland: defaults(), day: None, today: vec![], picks: vec![], recent: vec![], days: vec![], logs: vec![], paid: vec![], since_break: 0, journeys: Journeys::default(), dropped: vec![], owned: vec![], fresh: vec![], sunny: false }
     }
 }
 
 impl BodyCharms {
-    /// Logs `c` for today and pays +1 of its colour into `mana`.
-    pub fn log(&mut self, c: &BodyCharm, now: u64, off: i32, mana: &mut [u32; 6]) {
+    /// Logs `c` for today and, given `mana` and its first paid tap today, pays +1 of its colour into it. Returns whether it paid.
+    pub fn log(&mut self, c: &BodyCharm, now: u64, off: i32, mana: Option<&mut [u32; 6]>) -> bool {
         let d = day(now, off);
         if self.day != Some(d) {
             (self.day, self.today) = (Some(d), vec![]);
@@ -418,8 +421,14 @@ impl BodyCharms {
         self.logs.retain(|l| l.1 + WEEK > now);
         self.logs.push((c.name.clone(), now));
         self.since_break = 0;
-        mana[c.gem as usize % 6] += 1 + self.glowing(c) as u32; // a journey's joined charms glow: 2x
+        let pays = mana.is_some() && !self.paid.contains(&(c.name.clone(), d));
+        if let Some(mana) = mana.filter(|_| pays) {
+            mana[c.gem as usize % 6] += 1 + self.glowing(c) as u32; // a journey's joined charms glow: 2x
+            self.paid.retain(|p| p.0 != c.name);
+            self.paid.push((c.name.clone(), d));
+        }
         self.end_if_due();
+        pays
     }
 
     /// Whether `c` is one of the active journey's joined charms (#1465): it pays double while the journey runs. One
@@ -791,9 +800,9 @@ mod tests {
     fn a_tap_pays_one_of_its_colour_and_counts_for_today() {
         let mut s = Save::new();
         let water = s.body_charms.garland[0].clone();
-        s.body_charms.log(&water, T0, 0, &mut s.garden.mana);
-        s.body_charms.log(&water, T0 + 60, 0, &mut s.garden.mana);
-        assert_eq!(s.garden.mana, [0, 0, 0, 0, 4, 0], "water pays sky, no cap, and glows 2x on Body");
+        s.body_charms.log(&water, T0, 0, Some(&mut s.garden.mana));
+        s.body_charms.log(&water, T0 + 60, 0, Some(&mut s.garden.mana));
+        assert_eq!(s.garden.mana, [0, 0, 0, 0, 2, 0], "water pays sky once a day, and glows 2x on Body");
         assert_eq!(s.body_charms.count("water", T0 + 60, 0), 2);
         assert_eq!(s.body_charms.count("walk", T0 + 60, 0), 0);
     }
@@ -804,10 +813,10 @@ mod tests {
         let six_am = (T0 / 86_400 + 1) * 86_400 + 6 * 3600 + 8 * 3600;
         let mut c = BodyCharms::default();
         let water = c.garland[0].clone();
-        c.log(&water, six_am - 1, off, &mut [0; 6]);
+        c.log(&water, six_am - 1, off, Some(&mut [0; 6]));
         assert_eq!(c.count("water", six_am - 1, off), 1);
         assert_eq!(c.count("water", six_am, off), 0, "a new day");
-        c.log(&water, six_am, off, &mut [0; 6]);
+        c.log(&water, six_am, off, Some(&mut [0; 6]));
         assert_eq!(c.count("water", six_am, off), 1);
     }
 
@@ -885,7 +894,7 @@ mod journey_tests {
         let mut c = BodyCharms { garland: defaults().into_iter().take(1).collect(), ..Default::default() };
         let water = c.garland[0].clone();
         for i in 0..n {
-            c.log(&water, T0 + i * DAY, 0, &mut [0; 6]);
+            c.log(&water, T0 + i * DAY, 0, Some(&mut [0; 6]));
         }
         (c, crate::bonus::day(T0 + n * DAY, 0))
     }
@@ -951,16 +960,16 @@ mod journey_tests {
         c.take(Journey::Body, on(2), None).unwrap();
         let water = c.garland[0].clone();
         for i in 3..6 {
-            c.log(&water, T0 + i * DAY, 0, &mut [0; 6]);
+            c.log(&water, T0 + i * DAY, 0, Some(&mut [0; 6]));
         }
         assert_eq!(c.offer(1, on(6)), Some(Offer::Walk(Journey::Body)));
         assert_eq!(c.take(Journey::Body, on(5), None).unwrap().name, "stretch");
         assert!(c.journeys.active.is_some() && c.offer(1, on(6)).is_none());
         for i in 6..8 {
-            c.log(&water, T0 + i * DAY, 0, &mut [0; 6]);
+            c.log(&water, T0 + i * DAY, 0, Some(&mut [0; 6]));
         }
         assert!(c.journeys.active.is_some(), "two days is not three");
-        c.log(&water, T0 + 8 * DAY, 0, &mut [0; 6]);
+        c.log(&water, T0 + 8 * DAY, 0, Some(&mut [0; 6]));
         assert!(c.journeys.active.is_none() && c.journeys.done == [(Journey::Body, 1)]);
         assert!(c.garland.iter().any(|g| g.name == "stretch"), "its charms stay");
         assert!(!c.glowing(&water), "and stop glowing");
@@ -970,12 +979,12 @@ mod journey_tests {
         assert_eq!(c.begin(Journey::Body, on(8), None).unwrap().name, "water", "walk again: stars re-light");
         assert_eq!(c.journeys.active.unwrap().charms_joined, 1);
         for i in 9..12 {
-            c.log(&water, T0 + i * DAY, 0, &mut [0; 6]);
+            c.log(&water, T0 + i * DAY, 0, Some(&mut [0; 6]));
         }
         c.take(Journey::Body, on(11), None).unwrap();
         c.take(Journey::Body, on(11), None).unwrap();
         for i in 12..15 {
-            c.log(&water, T0 + i * DAY, 0, &mut [0; 6]);
+            c.log(&water, T0 + i * DAY, 0, Some(&mut [0; 6]));
         }
         assert_eq!(c.journeys.done, [(Journey::Body, 2)], "times counts the walks");
         assert_eq!((c.journeys.ending, c.journeys.pending_settle), (Some(Journey::Body), None), "a re-walk replays the completion, no new keepsake");
@@ -1005,9 +1014,9 @@ mod journey_tests {
         assert_eq!(names(c.order(list.clone(), am, 0)), ["water", "eat something", "stretch", "coffee"], "07:00 hides the night charm");
         assert_eq!(names(c.order(list.clone(), pm, 0)), ["water", "eat something", "stretch", "teeth"], "21:00 hides the morning one");
         // the most logged this week first; hunger needs a log 4+ hours old
-        c.log(&list[1], am, 0, &mut [0; 6]);
+        c.log(&list[1], am, 0, Some(&mut [0; 6]));
         for i in 0..2 {
-            c.log(&list[2], am + i, 0, &mut [0; 6]);
+            c.log(&list[2], am + i, 0, Some(&mut [0; 6]));
         }
         assert_eq!(names(c.order(list.clone(), am + 3 * 3600, 0))[..3], ["stretch", "eat something", "water"]);
         assert_eq!(names(c.order(list.clone(), am + 5 * 3600, 0))[..2], ["eat something", "stretch"], "4+ hours: eat rises");
@@ -1019,7 +1028,7 @@ mod journey_tests {
             c.note_session();
         }
         assert_eq!(names(c.order(list.clone(), am, 0))[0], "stretch");
-        c.log(&list[1], am, 0, &mut [0; 6]);
+        c.log(&list[1], am, 0, Some(&mut [0; 6]));
         assert_eq!(names(c.order(list, am, 0))[0], "eat something", "a log ends the run: back to most-logged");
     }
 
@@ -1070,11 +1079,11 @@ mod journey_tests {
         let mut c = BodyCharms::default();
         let (mut mana, stretch) = ([0; 6], c.garland[1].clone());
         let water = c.garland[0].clone();
-        c.log(&water, T0, 0, &mut mana);
-        c.log(&stretch, T0, 0, &mut mana);
+        c.log(&water, T0, 0, Some(&mut mana));
+        c.log(&stretch, T0, 0, Some(&mut mana));
         assert_eq!((mana[4], mana[2]), (2, 1), "water glows, stretch isn't joined yet");
         c.pause();
-        c.log(&water, T0, 0, &mut mana);
+        c.log(&water, T0 + 86_400, 0, Some(&mut mana));
         assert_eq!(mana[4], 3, "no active journey, no glow");
     }
 
@@ -1143,7 +1152,7 @@ mod journey_tests {
         assert!(c.pool().iter().all(|g| g.name != "water"), "a learned charm is off the break list");
         assert!(c.fits(Journey::People));
         for d in 1..4 {
-            c.log(&c.garland[0].clone(), T0 + d * DAY, 0, &mut [0; 6]);
+            c.log(&c.garland[0].clone(), T0 + d * DAY, 0, Some(&mut [0; 6]));
         }
         let day = crate::bonus::day(T0 + 4 * DAY, 0);
         assert_eq!(c.offer(3, day), Some(Offer::Walk(Journey::People)));
@@ -1180,7 +1189,7 @@ mod journey_tests {
         c.hang(cat);
         let water = c.garland[0].clone();
         for d in 0..3 {
-            c.log(&water, T0 + d * DAY, 0, &mut [0; 6]);
+            c.log(&water, T0 + d * DAY, 0, Some(&mut [0; 6]));
         }
         let day = crate::bonus::day(T0 + 3 * DAY, 0);
         assert_eq!(c.offer(1, day), Some(Offer::Walk(Journey::Body)));
@@ -1203,7 +1212,7 @@ mod journey_tests {
         c.begin(Journey::Move, 1, None).unwrap();
         assert_eq!(c.take(Journey::Move, 2, None).unwrap().name, "go outside");
         let mut mana = [0; 6];
-        c.log(&sun, T0, 0, &mut mana);
+        c.log(&sun, T0, 0, Some(&mut mana));
         assert_eq!(mana[1], 2, "her sunshine is the journey's go outside");
     }
 
@@ -1231,7 +1240,7 @@ mod journey_tests {
         assert!(!names(&s).contains(&"water".to_string()));
         let mut mana = [0; 6];
         for c in s.session_charms(T0, 0) {
-            s.body_charms.log(&c, T0 + 60, 0, &mut mana);
+            s.body_charms.log(&c, T0 + 60, 0, Some(&mut mana));
         }
         assert_eq!(mana[4], 0, "water's colour");
     }
