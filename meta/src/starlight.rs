@@ -70,6 +70,9 @@ pub struct Starlight {
     /// Bit i: star i's silver / gold reward is hers.
     pub silver: u8,
     pub gold: u8,
+    /// Bit i: that reward was paid as mint mana because its thing slept, so the got locket keeps showing mana.
+    pub silver_mana: u8,
+    pub gold_mana: u8,
     /// The gold thread is bought for this season.
     pub thread: bool,
 }
@@ -92,6 +95,10 @@ impl Starlight {
         let n = self.lit();
         let from = if n == 0 { 0 } else { MINUTES[n - 1] };
         n as f32 + MINUTES.get(n).map_or(0.0, |&m| (self.minutes - from) as f32 / (m - from) as f32)
+    }
+    /// Star `i`'s taken reward was paid as mint mana.
+    pub fn paid_mana(&self, gold: bool, i: usize) -> bool {
+        (if gold { self.gold_mana } else { self.silver_mana }) >> i & 1 == 1
     }
     pub fn got(&self, gold: bool, i: usize) -> bool {
         (if gold { self.gold } else { self.silver }) >> i & 1 == 1
@@ -160,6 +167,9 @@ impl Save {
         }
         *(if gold { &mut self.starlight.gold } else { &mut self.starlight.silver }) |= 1 << i;
         let r = self.star_reward(gold, i);
+        if r != (if gold { GOLD } else { SILVER })[i] {
+            *(if gold { &mut self.starlight.gold_mana } else { &mut self.starlight.silver_mana }) |= 1 << i;
+        }
         self.give(r);
         Some(r)
     }
@@ -272,6 +282,29 @@ mod tests {
         assert_eq!((s.starlight.season, s.starlight.minutes), (season(WINTER + 91), 0));
         assert_eq!(s.satchel.uses[0], uses + 1, "star 1's silver was given");
         assert!(!s.starlight.thread);
+    }
+
+    #[test]
+    fn a_rollover_with_the_thread_bought_hands_over_gold_once_and_a_taken_silver_is_not_repeated() {
+        let mut s = awake();
+        s.starlight_credit(70, WINTER);
+        s.claim_silver(0);
+        s.light_gold();
+        let uses = s.satchel.uses[0];
+        let parcels = (0..s.starlight.lit()).filter(|&i| SILVER[i] == Parcel).count() as u32;
+        s.starlight_roll(WINTER + 91);
+        assert_eq!(s.satchel.uses[0], uses + parcels, "silver 1 was taken before the roll, so only the untaken parcels are added");
+        s.starlight_roll(WINTER + 91);
+        assert_eq!(s.satchel.uses[0], uses + parcels, "the new season's roll again gives nothing");
+    }
+
+    #[test]
+    fn a_mana_paid_star_remembers_it_after_the_thing_wakes() {
+        let mut s = Save::fresh();
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House, Wake::Cart];
+        s.starlight_credit(1000, WINTER);
+        s.claim_silver(0);
+        assert!(s.starlight.paid_mana(false, 0) && !s.starlight.paid_mana(true, 0));
     }
 
     #[test]

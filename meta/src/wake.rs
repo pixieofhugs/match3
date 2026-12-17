@@ -16,11 +16,11 @@ pub enum Wake {
     Feed,
     /// The journal, on a later day than the moon. Silent.
     Journal,
-    /// The House locket (#1303), at the first harvest, with only the kitchen table in it.
+    /// The House locket (#1303), at the first harvest, with the kitchen in it. Its wake rolls her wish again, for a dish chance (#1488).
     House,
     /// The Caves, once the caves map is learned and the Caves built (#1545).
     Caves,
-    /// The moth cart (#1441): right after the kitchen, but only once starshine can be bought.
+    /// The moth cart (#1441, #1516): after the first focus that paid a minute, where starshine is bought.
     Cart,
     /// The feed table, at the first dish.
     Table,
@@ -92,7 +92,9 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
             woken(save, Wake::Feed) || g.hay > 0 || !g.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0) || save.progress.level() >= crate::kitchen::wakes()
         }
         Wake::Caves => save.research.built(Study::CavesMap),
-        Wake::Cart => woken(save, Wake::House),
+        // the first finished focus that paid a minute (#1516), so starshine is buyable from then on; replaces the House rule.
+        // Journal answers pay xp with no focus, so their share doesn't count (as on the Home stats).
+        Wake::Cart => save.rewards.sessions > 0 || save.progress.xp > save.journal.len() as u32 * crate::journal::DAILY_XP,
         // the book remembers the first dish even if it was fed before a spaced Main visit; a fallback dish never enters it
         Wake::Table => woken(save, Wake::House) && (!save.kitchen.book.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0)),
         Wake::Study => woken(save, Wake::House),
@@ -143,6 +145,9 @@ fn mark(save: &mut Save, w: Wake, day: u64) {
     if w == Wake::Moon {
         save.moon_day = Some(day);
     }
+    if w == Wake::House && save.progress.level() >= crate::kitchen::wakes() {
+        save.roll_wish(); // the kitchen is open: the next wish may be a dish (#1488)
+    }
     if w == Wake::Charms {
         save.sync_shelf(); // her items join the break list now
     }
@@ -156,6 +161,16 @@ mod tests {
         let mut s = Save::fresh();
         s.rewards.sessions = 1;
         s
+    }
+
+    #[test]
+    fn a_journal_answer_alone_leaves_the_cart_asleep() {
+        let l = crate::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap();
+        let mut s = Save::fresh();
+        s.answer(&l, 5, "rain");
+        assert!(s.progress.xp > 0 && !due(&s, Wake::Cart, 6));
+        s.progress.xp += 1;
+        assert!(due(&s, Wake::Cart, 6), "a paid focus minute on top wakes it");
     }
 
     #[test]
@@ -248,7 +263,7 @@ mod tests {
     fn charms_wake_on_the_main_visit_after_the_ward() {
         let mut s = after_one_session();
         s.rewards.sessions = 3;
-        s.woke = vec![Wake::Moon, Wake::Garden];
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::Cart];
         assert_eq!(take(&mut s, Moment::Main, 5), None, "not before the Ward");
         assert_eq!(take(&mut s, Moment::FocusDone, 5), Some(Wake::Ward));
         assert_eq!(take(&mut s, Moment::FocusDone, 5), None, "Charms waits for Main");
@@ -261,7 +276,7 @@ mod tests {
         let mut s = Save::fresh();
         s.sync_shelf();
         assert!(s.body_charms.owned.is_empty(), "the ladder's early saves keep the old tray");
-        s.woke = vec![Wake::Moon, Wake::Garden, Wake::Ward];
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::Cart, Wake::Ward];
         s.rewards.sessions = 3;
         assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Charms));
         assert!(!s.body_charms.owned.is_empty());
@@ -356,6 +371,15 @@ mod tests {
             order.extend(take(&mut s, Moment::Main, 5));
         }
         assert_eq!(order, [Wake::House, Wake::Study, Wake::Cart, Wake::Table, Wake::Records, Wake::Wardrobe]);
+    }
+
+    #[test]
+    fn waking_the_house_rolls_her_wish_so_a_dish_can_come() {
+        let mut s = Save::fresh();
+        s.progress.xp = crate::xp::xp_for(crate::kitchen::wakes());
+        s.garden.hay = 1;
+        let got = (0..60).filter(|_| { s.woke = vec![Wake::Moon, Wake::Garden]; s.dish_want = None; mark(&mut s, Wake::House, 5); s.dish_want.is_some() }).count();
+        assert!(got > 10, "{got} of 60 rolled a dish");
     }
 
     #[test]

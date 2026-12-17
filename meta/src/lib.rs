@@ -3,7 +3,6 @@
 pub mod barn;
 pub mod bloom;
 pub mod body_charm;
-pub mod brew;
 pub mod bonus;
 pub mod caves;
 pub mod copy;
@@ -190,9 +189,6 @@ pub struct Save {
     /// Levels whose practice nudge (#883) has shown its aimed move, once each, ever.
     #[serde(default)]
     pub practice_nudged: Vec<u32>,
-    /// Focus-timed producers and their basket (#443). Old files have none.
-    #[serde(default)]
-    pub brews: brew::Brews,
     /// Reduced motion (#357): pages fade in instead of folding into stars. Off by default; old files load as off.
     #[serde(default)]
     pub calm: bool,
@@ -333,7 +329,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, wish_day: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), weather: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, starlight: Default::default(), mood: Default::default(), shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, wish_day: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), weather: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, starlight: Default::default(), mood: Default::default(), shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s.sync_shelf();
         s
@@ -378,11 +374,12 @@ impl Save {
         let names = self.focus.as_ref().map_or(&[][..], |s| &s.charms[..]);
         let list = Some(self.body_charms.resolve(names)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.body_charms.picked());
         // #1472: this session's mood lifts its charms to the front (fixed for the session, so taps don't move them)
-        let list = match self.focus.as_ref().and_then(|s| s.mood) {
+        // `open` first: lifting truncates to 4, so closed charms must not use up slots (#1575)
+        let list = body_charm::open(list, now, off);
+        match self.focus.as_ref().and_then(|s| s.mood) {
             Some(face) => mood::lift(list, face),
             None => list,
-        };
-        body_charm::open(list, now, off)
+        }
     }
     /// Puts every charm she has on the shelf (an old save's own, one just made).
     pub fn sync_shelf(&mut self) {
@@ -435,9 +432,9 @@ impl Save {
         pays
     }
     /// Starts a focus session. The old session's unbroken seal is broken first, so replacing it never loses the roll.
-    /// Returns the seal's paid amount, if there was one to break.
-    pub fn begin(&mut self, now: u64, p: focus::Preset) -> Option<u32> {
-        let paid = self.focus.as_mut().and_then(|s| self.rewards.reveal(s, &mut self.bank, &mut self.garden.mana));
+    /// Returns the seal's paid moves and sigil mana, if there was one to break.
+    pub fn begin(&mut self, now: u64, p: focus::Preset) -> Option<(u32, [u32; 6])> {
+        let paid = self.focus.as_mut().and_then(|s| Some((self.rewards.reveal(s, &mut self.bank, &mut self.garden.mana)?, s.bonus.as_ref()?.sigils)));
         self.today.new_stretch();
         self.body_charms.note_session();
         let mut s = focus::Session::start(now, p);
@@ -462,10 +459,10 @@ impl Save {
         self.rewards.sessions == 0 && self.body_charms.journeys.active.is_some_and(|a| a.journey == body_charm::Journey::Body && !a.vowed)
     }
     /// She holds Body's vow (#1469).
-    pub fn vow_body(&mut self) {
+    pub fn vow_body(&mut self, day: u64) {
         let asked = self.vow_asked();
         if let Some(a) = self.body_charms.journeys.active.as_mut().filter(|_| asked) {
-            a.vowed = true;
+            (a.vowed, a.last_step_day) = (true, day); // stamp the vow's day like take_journey, so earlier logged days don't count as steps
         }
     }
     /// Makes the session just begun the setting-up spell, when one is offered.
@@ -494,19 +491,21 @@ impl Save {
         }
         ok
     }
-    /// Ends the session early. An attuned one stopped in its first minute gives its mana back and settles plain.
-    pub fn end_early(&mut self, now: u64) {
-        let Some(s) = self.focus.as_mut() else { return };
-        if let Some(g) = s.attune.filter(|_| s.ended.is_none() && s.active_secs(now) < 60) {
+    /// Ends the session early. An attuned one stopped in its first minute gives its mana back and settles plain. Returns the colour refunded.
+    pub fn end_early(&mut self, now: u64) -> Option<u8> {
+        let s = self.focus.as_mut()?;
+        let back = s.attune.filter(|_| s.ended.is_none() && s.active_secs(now) < 60);
+        if let Some(g) = back {
             self.garden.mana[g as usize] += garden::POUR;
             s.attune = None;
         }
         s.stop(now);
+        back
     }
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, research, progress, luck, shelf, want, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, barn, caves, kitchen, research, progress, luck, shelf, want, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -522,7 +521,6 @@ impl Save {
                 s.found = Some(focus::Find::Bloom);
             }
             reunion.mess = None; // the cloud-bunny hops off
-            brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
             let was = barn.stages;
             barn.idle_min = barn.credit(min, if research.built(crate::research::Study::BarnPlans) { progress.level() } else { 0 }); // no hen in an unbuilt Barn
             barn.roll_arrivals(was, || rewards.next());
@@ -543,7 +541,7 @@ impl Save {
         }
         xp::grant_xp(self, min * xp::XP_PER_MINUTE);
         if min > 0 {
-            self.starlight_credit(min, bonus::day(now, local_offset));
+            self.starlight_credit(min, bonus::day(at, local_offset)); // the day the session ended, like the shelf above
         }
         if spell && min > 0 {
             self.body_charms.spell_done(); // star 2 lights whatever the tick count (#1468)
@@ -715,7 +713,8 @@ mod tests {
     fn a_new_saves_first_focus_asks_the_body_vow_and_flipping_the_phone_ticks_its_job() {
         let mut s = Save::fresh();
         assert!(s.vow_asked() && !s.spell_offered() && !s.facedown);
-        s.vow_body();
+        s.vow_body(5);
+        assert_eq!(s.body_charms.journeys.active.unwrap().last_step_day, 5);
         assert!(!s.vow_asked() && s.spell_offered(), "the vow arms the first focus as its spell, before Charms wakes");
         s.begin(1_000_000, focus::DEFAULT_PRESET);
         s.begin_spell();
@@ -757,6 +756,18 @@ mod tests {
         s.begin(2_000_000, focus::DEFAULT_PRESET); // the pick was taken by the first Begin
         assert_eq!(s.session_charms(1_000_000, 0)[0].name, "water");
         assert_eq!(s.body_charms.garland, garland);
+    }
+
+    #[test]
+    fn a_closed_morning_charm_does_not_use_up_a_lifted_slot() {
+        let mut s = Save::new();
+        s.mood.answer(true);
+        s.mood.pick(3, mood::Feeling::Sad);
+        s.body_charms.garland = ["a", "b", "c", "d"].map(|n| body_charm::BodyCharm::new(n, body_charm::Glyph::Drop, 0)).to_vec();
+        s.body_charms.garland.insert(0, body_charm::BodyCharm::new("morning water", body_charm::Glyph::Drop, 0).at(Some(body_charm::Part::Morning)));
+        s.begin(1_000_000, focus::DEFAULT_PRESET); // 13:46 UTC: mornings are closed
+        let names: Vec<_> = s.session_charms(1_000_000, 0).iter().map(|c| c.name.clone()).collect();
+        assert_eq!(names, ["text a friend", "say hi", "a", "b"]);
     }
 
     #[test]
@@ -877,10 +888,9 @@ mod tests {
     }
 
     #[test]
-    fn settle_credits_paid_minutes_to_brews_not_wandered_ones_and_an_early_stop_counts() {
+    fn settle_credits_paid_minutes_not_wandered_ones_and_an_early_stop_counts() {
         const T0: u64 = 1_000_000;
         let mut s = Save::new();
-        s.brews.start(brew::Brew::new(20, brew::Output(7)));
         s.barn.stalls[0].lit = 1; // a lit hen
         s.caves.nooks[0].bud = Some(garden::Bud::Crystal(garden::Crystal::Ruby));
         s.research.grant(research::Study::CavesMap); // an unbuilt Caves grows nothing
@@ -894,7 +904,6 @@ mod tests {
         f.stop(T0 + 300); // stopped early
         assert!(s.settle(T0 + 300, 0));
         assert_eq!(s.focus.as_ref().unwrap().paid_min, 3);
-        assert_eq!(s.brews.running[0].done_min, 3);
         assert_eq!(s.barn.stalls[0].done_min, 3, "the Barn runs on the same paid minutes");
         assert_eq!(s.caves.nooks[0].grown, 3, "and the Caves");
         assert_eq!(s.kitchen.burners[0].done_min, 3, "and the Kitchen's pots");

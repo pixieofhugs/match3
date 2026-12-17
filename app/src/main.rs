@@ -1812,7 +1812,7 @@ async fn main() {
             evs,
         );
         frame::apply_effects(
-            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
+            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, focus_pick: &mut focus_pick, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
             evs,
         )
         .await;
@@ -1938,6 +1938,7 @@ fn get_frame_time() -> f32 {
 }
 async fn next_frame() {
     FRAMES.set(FRAMES.get() + 1);
+    ui::text::lint_new_frame();
     miniquad::window::schedule_update(); // blocking_event_loop: keep frames flowing while visible
     macroquad::window::next_frame().await
 }
@@ -1960,6 +1961,7 @@ fn shot() {
         let mut img = get_screen_data();
         img.bytes.chunks_mut(4).for_each(|p| p[3] = 255); // translucent scrims leave alpha < 1, which viewers show grey (#26)
         img.export_png(path);
+        ui::text::lint_report(path);
         TAKEN.set(n + 1);
         // returning from main segfaults in macroquad's teardown; a ghost run exits once its taps are done
         if n + 1 == shots.len() && dev().ghost.is_none() {

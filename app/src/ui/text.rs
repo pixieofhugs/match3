@@ -377,6 +377,16 @@ pub(crate) fn measure_offscreen(st: Style, size: f32, s: &str) -> f32 {
     cased(p, s).chars().map(|c| font.metrics(c, p.size).advance_width).sum()
 }
 
+/// The box `st` at `size` px (1.0 mock) fills about its baseline, as the text lint draws it: (cap height above, a quarter of the size below).
+#[cfg(test)]
+pub(crate) fn extent_offscreen(st: Style, size: f32) -> (f32, f32) {
+    let sp = st.spec();
+    let (face, size, lower) = rule(sp.face, size, false, 1.0);
+    let p = Pen { face, size, col: sp.col, drop: sp.drop, drop_col: None, lower, hand: None };
+    let font = fontdue::Font::from_bytes(FAMILY[p.slot()], fontdue::FontSettings::default()).unwrap();
+    (font.metrics('H', p.size).height as f32, p.size * 0.25)
+}
+
 /// One line with its baseline at `at.y`, and its left edge (`align` 0), centre (0.5) or right edge (1) at `at.x`.
 pub fn text(p: impl Into<Pen>, s: &str, at: Vec2, align: f32) {
     let p = p.into();
@@ -384,6 +394,9 @@ pub fn text(p: impl Into<Pen>, s: &str, at: Vec2, align: f32) {
     let m = crate::Mock::new().m;
     let w = measure(p, s);
     let x = at.x + w * (0.5 - align) - w / 2.0;
+    if lint_on() {
+        lint_record(p, s, vec2(x, at.y), w, 0.0);
+    }
     let under = |c: Color| p.drop_col.unwrap_or(c).with_alpha(p.drop_col.unwrap_or(c).a * p.col.a);
     match p.drop {
         Drop::None => {}
@@ -414,6 +427,9 @@ pub fn text_turned(p: impl Into<Pen>, s: &str, pivot: Vec2, local: Vec2, deg: f3
     let s = &*cased(p, s);
     let dir = Vec2::from_angle(rot);
     let mut x = 0.0;
+    if lint_on() {
+        lint_record(p, s, pivot + dir.rotate(local), measure(p, s), rot);
+    }
     FONTS.with(|f| {
         let f = f.borrow();
         for (t, slot, z) in pieces(p, s) {
@@ -444,6 +460,70 @@ fn line(p: Pen, s: &str, at: Vec2, col: Color) {
             }
         }
     });
+}
+
+// Text lint (#1520): with SIGILS_TEXT_LINT set, every drawn string's rect is kept for the frame; a shot dumps them and reports clashes.
+fn lint_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| crate::dev::dev().text_lint.is_some())
+}
+
+static TEXT_RECTS: Local<Vec<(Rect, String)>> = Local::new(Vec::new());
+
+/// Keeps the box of `s` with its baseline-left at `at`, `w` wide, turned `rot` radians (its bounding box).
+fn lint_record(p: Pen, s: &str, at: Vec2, w: f32, rot: f32) {
+    if p.col.a < 0.3 || s.trim().is_empty() {
+        return;
+    }
+    let (up, down) = (FONTS.with(|f| f.borrow()[p.slot()].1.cap) * p.size, p.size * 0.25);
+    let d = Vec2::from_angle(rot);
+    let corners = [vec2(0.0, -up), vec2(w, -up), vec2(0.0, down), vec2(w, down)].map(|c| at + d.rotate(c));
+    let lo = corners.iter().fold(corners[0], |a, &c| a.min(c));
+    let hi = corners.iter().fold(corners[0], |a, &c| a.max(c));
+    TEXT_RECTS.borrow_mut().push((Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y), s.to_string()));
+}
+
+/// Call once a frame, after the frame is drawn and before the next: forgets this frame's rects.
+pub fn lint_new_frame() {
+    if lint_on() {
+        TEXT_RECTS.borrow_mut().clear();
+    }
+}
+
+/// Call when a shot is saved at `shot`: writes the frame's rects beside it (`<shot>.rects.tsv`) and prints the findings to stderr.
+pub fn lint_report(shot: &str) {
+    if !lint_on() {
+        return;
+    }
+    let rects = TEXT_RECTS.borrow().clone();
+    let tsv: String = rects.iter().map(|(r, s)| format!("{:.1}\t{:.1}\t{:.1}\t{:.1}\t{s}\n", r.x, r.y, r.w, r.h)).collect();
+    let _ = std::fs::write(format!("{shot}.rects.tsv"), tsv);
+    let name = std::path::Path::new(shot).file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    for f in lint_findings(&rects, vec2(screen_width(), screen_height())) {
+        eprintln!("text_lint screen={name} {f}");
+    }
+}
+
+/// Overlap that is not worth a report, and the margin text keeps from the screen edge (px).
+const LINT_SLACK: f32 = 2.0;
+const LINT_MARGIN: f32 = 4.0;
+
+/// The clashes among `rects`: text over other text by more than `LINT_SLACK` in both axes, and text past the screen's `LINT_MARGIN`.
+pub(crate) fn lint_findings(rects: &[(Rect, String)], screen: Vec2) -> Vec<String> {
+    let mut out = Vec::new();
+    for (i, (a, an)) in rects.iter().enumerate() {
+        for (b, bn) in &rects[i + 1..] {
+            let (ox, oy) = (a.right().min(b.right()) - a.x.max(b.x), a.bottom().min(b.bottom()) - a.y.max(b.y));
+            if ox > LINT_SLACK && oy > LINT_SLACK {
+                out.push(format!("a=\"{an}\" b=\"{bn}\" px={:.0}", ox.min(oy)));
+            }
+        }
+        let past = (LINT_MARGIN - a.x).max(a.right() - (screen.x - LINT_MARGIN)).max(LINT_MARGIN - a.y).max(a.bottom() - (screen.y - LINT_MARGIN));
+        if past > 0.0 {
+            out.push(format!("a=\"{an}\" b=edge px={past:.0}"));
+        }
+    }
+    out
 }
 
 /// ✨ is a sparkle, ✓ a stroked tick and ♡ a little heart, centred at `c.x`, sitting on the baseline `c.y`.
@@ -660,5 +740,18 @@ mod tests {
         for (i, s) in Style::ALL.iter().enumerate() {
             assert!(!Style::ALL[..i].contains(s), "{s:?} twice");
         }
+    }
+
+    #[test]
+    fn lint_finds_overlap_and_edge() {
+        let _serial = crate::ui::local::serial();
+        let r = |x, y, w, h, n: &str| (Rect::new(x, y, w, h), n.to_string());
+        let screen = vec2(360.0, 800.0);
+        let ok = [r(10.0, 100.0, 50.0, 12.0, "a"), r(60.0, 100.0, 50.0, 12.0, "b"), r(10.0, 111.0, 50.0, 12.0, "c")];
+        assert!(lint_findings(&ok, screen).is_empty()); // touching, and 1 px of slack, are fine
+        let hit = [r(10.0, 100.0, 50.0, 12.0, "a"), r(40.0, 104.0, 50.0, 12.0, "b")];
+        assert_eq!(lint_findings(&hit, screen), ["a=\"a\" b=\"b\" px=8"]);
+        let edge = [r(320.0, 100.0, 38.0, 12.0, "10013")];
+        assert_eq!(lint_findings(&edge, screen), ["a=\"10013\" b=edge px=2"]);
     }
 }
