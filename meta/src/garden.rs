@@ -374,7 +374,7 @@ impl Garden {
     }
 
     /// `pour` into pot `pot` (a sweep plants the plots the finger crosses), which must be empty.
-    pub fn pour_at(&mut self, pot: usize, seed: Option<Species>, colour: u8, roll: u64, level: u32) -> Option<Bud> {
+    pub fn pour_at(&mut self, pot: usize, seed: Option<Species>, colour: u8, _roll: u64, level: u32) -> Option<Bud> {
         if self.pots.get(pot)?.is_some() {
             return None;
         }
@@ -387,7 +387,6 @@ impl Garden {
                 let at = self.seeds.iter().position(|&s| Some(s) == seed && !s.grows_in_caves())?;
                 Bud::Plant(self.seeds.remove(at))
             }
-            PURPLE => Bud::Crystal(Crystal::ALL[(mix(roll.wrapping_add(self.pots.iter().flatten().count() as u64)) % 6) as usize]),
             _ => return None,
         };
         self.mana[colour as usize] -= cost;

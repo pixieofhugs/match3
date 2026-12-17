@@ -313,6 +313,16 @@ mod tests {
     }
 
     #[test]
+    fn a_heart_with_no_charm_unlocked_gives_a_seed_and_keeps_the_lift_and_the_pity_count() {
+        let mut s = Save::new();
+        s.luck.lift_gift();
+        let before = s.luck.clone();
+        s.garden.energy = FULL;
+        assert!(matches!(s.gifted(), Fed::Gift(Pack::Seed(_))));
+        assert_eq!((s.garden.energy, s.luck), (0, before));
+    }
+
+    #[test]
     fn every_gift_is_starlit_or_better_and_both_tiers_turn_up() {
         // every gift has art: screens::cup::draw_stage draws veggies, fruits and mushrooms, not flowers or carnivorous plants
         let drawn = |s: Species| matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms);
