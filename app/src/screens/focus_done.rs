@@ -243,9 +243,12 @@ fn breakdown(mins: u32, wandered: u32, bonuses: &[(&str, u32)], sigils: &[u32]) 
         parts.push(format!("{wandered} wandered"));
     }
     parts.extend(bonuses.iter().filter(|b| b.1 > 0).map(|(label, n)| format!("+{n} {label}")));
-    let lit = sigils.iter().filter(|&&n| n > 0).count();
+    let lit = sigils.iter().filter(|&&n| n >= coven_meta::bonus::SIGIL_MANA).count();
     if lit > 0 {
         parts.push(format!("+{} {} each in {lit} colour{}", coven_meta::bonus::SIGIL_MANA, coven_meta::garden::MANA, if lit == 1 { "" } else { "s" }));
+    }
+    if sigils.get(coven_meta::garden::PURPLE as usize).is_some_and(|&n| n > 0 && n < coven_meta::bonus::SIGIL_MANA) {
+        parts.push(format!("+1 {} {}", coven_meta::garden::name(coven_meta::garden::PURPLE), coven_meta::garden::MANA));
     }
     parts.join(" · ")
 }

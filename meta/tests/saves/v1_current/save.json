@@ -33,6 +33,7 @@
   "journal": [],
   "want": "peach",
   "dish_want": null,
+  "wish_day": null,
   "reunion": { "due": false, "entry": 0, "mess": null },
   "satchel": { "uses": [0, 0, 0, 0, 0, 0, 0], "unlocked": [false, false, false, false, false, false, false] },
   "hints": ["welcome"],

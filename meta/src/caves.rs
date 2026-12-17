@@ -67,10 +67,10 @@ pub fn charm_for(c: Crystal, unlocked: &[bool; ITEMS]) -> Option<usize> {
     Some(charm_of(c)).filter(|&k| unlocked[k]).or_else(|| (0..ITEMS).find(|&k| unlocked[k]))
 }
 
-/// Whether level `idx` (0-based) deals violet in place of sky (#561): a five-colour level, every third, once the Caves
+/// Whether level `idx` (0-based) deals violet in place of sky (#561): a five-colour level, every second, once the Caves
 /// are woken (`Save::caves_awake`, #1512). By level number, so a replay deals the same colours. `needs_sky`: the level's goals or jars name sky.
 pub fn swaps_sky(idx: usize, colors: u8, needs_sky: bool, caves: bool) -> bool {
-    caves && colors == 5 && idx.is_multiple_of(3) && !needs_sky
+    caves && colors == 5 && idx.is_multiple_of(2) && !needs_sky
 }
 
 /// The gem colours level `idx` deals, with the Caves woken or not, for `Game::with_palette`.
@@ -275,9 +275,9 @@ mod tests {
             if lv.colors == 4 { assert_eq!(was, now, "level {}: four colours stay", idx + 1); }
             if lv.colors == 5 && now[5] {
                 swapped += 1;
-                assert!(idx % 3 == 0 && !lv.needs(4) && !now[4], "level {} swapped sky out wrongly", idx + 1);
+                assert!(idx % 2 == 0 && !lv.needs(4) && !now[4], "level {} swapped sky out wrongly", idx + 1);
             }
-            if lv.colors == 5 && idx % 3 != 0 { assert_eq!(was, now); }
+            if lv.colors == 5 && idx % 2 != 0 { assert_eq!(was, now); }
         }
         assert_eq!(six, 3);
         assert!(swapped >= 10, "{swapped} levels deal violet in place of sky");

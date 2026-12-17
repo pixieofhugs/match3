@@ -6,7 +6,7 @@ use crate::ui::local::Local;
 /// The cloud's size in mock px; faces and their words sit inside it.
 pub const SIZE: (f32, f32) = (172.0, 132.0);
 /// A face's centre as a share of the width (first, then the pitch), its y below the cloud's top, its radius, and its word's baseline.
-const FACE: (f32, f32, f32, f32, f32) = (0.21, 0.26, 76.0, 16.0, 112.0);
+const FACE: (f32, f32, f32, f32, f32) = (0.19, 0.31, 76.0, 16.0, 112.0);
 const WORDS: [&str; 3] = ["more", "just right", "too much"];
 
 fn at(i: usize, cloud: Rect, m: f32) -> Vec2 {
@@ -117,7 +117,7 @@ pub fn draw(k: &Mock, jw: &Jewels, store: &crate::store::Store, save: &mut coven
     }
     // saved only once answered or really seen, so a stray tap in the first moment doesn't use up the day
     let mark = marks(t, now, pick.is_some()) && coven_meta::trial::feel_due(&mut save.feel_day, day);
-    if pick.is_some() || (ui::control::any_tap() && !asked) {
+    if pick.is_some() || (ui::control::any_tap() && !asked && crate::stage::live()) {
         if pick.is_some() {
             ui::control::claim_press();
         }
@@ -188,13 +188,13 @@ mod tests {
     fn the_faces_and_their_words_sit_inside_the_cloud() {
         let _serial = crate::ui::local::serial();
         let cloud = Rect::new(0.0, 0.0, SIZE.0, SIZE.1);
-        let hit = ui::control::MIN_HIT / 2.0;
+        let hit = FACE.3 + 10.0; // a face's real tap zone half-width
         assert!(FACE.2 + FACE.3 + 4.0 < FACE.4 - 10.0 && FACE.4 + 8.0 <= SIZE.1, "the words sit between the faces and the cloud's edge");
         for i in 0..3 {
             let c = at(i, cloud, 1.0);
             assert!(c.x - hit >= 0.0 && c.x + hit <= cloud.w && c.y + hit <= cloud.h, "face {i} leaves its cloud");
             if i > 0 {
-                assert!(c.x - at(i - 1, cloud, 1.0).x >= 2.0 * hit, "face {i} overlaps its neighbour");
+                assert!(c.x - at(i - 1, cloud, 1.0).x >= 2.0 * hit, "face {i}'s tap zone overlaps its neighbour's");
             }
         }
     }

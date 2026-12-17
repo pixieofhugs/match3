@@ -9,8 +9,8 @@ use std::f32::consts::TAU;
 use ui::control::{Link, Plate};
 use ui::local::Local;
 
-/// When this showing began.
-static START: Local<Option<f64>> = Local::new(None);
+/// When this showing began, and when it last drew: a gap in drawing (the break ran out, she left) starts the next showing afresh.
+static START: Local<Option<(f64, f64)>> = Local::new(None);
 
 /// When star `k` lights, in seconds in: the first waits a beat, then one every 0.8 s.
 fn lights_at(k: usize) -> f32 {
@@ -26,13 +26,13 @@ fn line(first: bool) -> [String; 2] {
 }
 
 /// Draws the ending of `j` over the break (`again`: it was walked before). Done when she taps; the plate offers the
-/// next open journey's card (`Event::OpenCharms`) once, "not now" just closes.
+/// next open journey's card (`Event::OpenCharms`) once, "not now" closes and rests the offers for a week.
 pub fn draw(kit: &Kit, save: &mut Save, j: Journey, again: bool, day: u64) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     let (k, now) = (Mock::new(), get_time());
     let m = k.m;
-    let start = START.get().unwrap_or(now);
-    START.set(Some(start));
+    let start = START.get().filter(|&(_, last)| now - last < 0.5).map_or(now, |(s, _)| s);
+    START.set(Some((start, now)));
     let el = if motion::reduced() { 99.0 } else { (now - start) as f32 };
     let t = if motion::reduced() { 0.0 } else { now as f32 };
     let a = |from: f32| ((el - from) * 2.0).clamp(0.0, 1.0);
