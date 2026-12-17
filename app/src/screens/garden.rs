@@ -1102,8 +1102,10 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
     let short = |i: usize| mint < seeds[i].0.rarity().pour();
     // with every packet asleep the tray rides up and a "play" plate sits under it: the way to a challenge (#1548)
     let asleep = all_asleep(&seeds, mint);
-    let area = if asleep { k.r(9.0, 690.0, 232.0, 84.0) } else { k.r(9.0, 708.0, 232.0, 120.0) };
-    let play = asleep && e > 0.4 && Plate::new(k.r(20.0, 776.0, 206.0, 52.0), "play", Gem::VIOLET).draw(jw).tapped;
+    let (x, y, w, h) = tray_area(asleep);
+    let area = k.r(x, y, w, h);
+    let (x, y, w, h) = PLAY_PLATE;
+    let play = asleep && e > 0.4 && Plate::new(k.r(x, y, w, h), "play", Gem::VIOLET).draw(jw).tapped;
     let used = super::swish::tray_at(jw, k, 7, seeds.len(), area, target, true, &|i| !short(i), &|i, c, a, floating| {
         let (s, count, wish, recipe) = seeds[i];
         let g = if floating { 1.0 } else { pop(e, 0.55 + 0.08 * i.min(4) as f32, 0.35) };
@@ -1140,6 +1142,14 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
 }
 
 /// Whether the tray has packets and `mint` pays for none of them.
+/// The seed tray's area in mock units; asleep it rides up so its captions and beads clear `PLAY_PLATE`.
+fn tray_area(asleep: bool) -> (f32, f32, f32, f32) {
+    if asleep { (9.0, 680.0, 232.0, 104.0) } else { (9.0, 708.0, 232.0, 120.0) }
+}
+
+/// The "play" plate under a sleeping seed tray, in mock units; it ends at the stage part's bottom (826).
+const PLAY_PLATE: (f32, f32, f32, f32) = (20.0, 792.0, 206.0, 34.0);
+
 fn all_asleep(seeds: &[(Species, usize, bool, bool)], mint: u32) -> bool {
     !seeds.is_empty() && seeds.iter().all(|e| mint < e.0.rarity().pour())
 }
@@ -1287,6 +1297,19 @@ fn planted_puffs(jw: &Jewels, art: [&Plants; 3], spots: &[(Vec2, f32)], m: f32) 
 mod tests {
     use super::*;
     use coven_meta::garden::Species;
+
+    #[test]
+    fn sleeping_tray_captions_and_beads_clear_the_play_plate() {
+        let _serial = crate::ui::local::serial();
+        let (_, y, _, h) = tray_area(true);
+        // packet centre y + 44 (tray_at), caption c + 7 with r 22, baseline + 22 (place::caption_in)
+        let baseline = y + 44.0 + 7.0 + 22.0 + 22.0;
+        let plate = PLAY_PLATE.1;
+        assert!(baseline + 3.0 < plate, "caption baseline {baseline} runs into the plate at {plate}");
+        assert!(y + h + 2.0 + 3.0 < plate, "page beads run into the plate");
+        assert!(baseline < y + h - 6.0, "the rail stays under the captions");
+        assert!(PLAY_PLATE.1 + PLAY_PLATE.3 <= 826.0, "the plate stays inside the stage part");
+    }
 
     #[test]
     fn the_first_visit_intro_shows_once_and_only_with_a_seed_and_an_empty_plot() {
