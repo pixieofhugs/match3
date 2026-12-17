@@ -1,6 +1,7 @@
 //! The reunion (PRODUCT.md section 4, #15): back after 3+ days away (`bonus::Rewards::touch`), Bumbleina shares a
 //! diary line about a trinket she saved, beside the one return gift (`bonus::RETURN`, paid by the next full session).
 //! A cloud-bunny naps in one pot until the next session with a focused minute. Copy never counts the time away.
+use crate::want::{Want, WishStep};
 use crate::Save;
 use serde::{Deserialize, Serialize};
 
@@ -63,8 +64,9 @@ impl Save {
             self.want = Some(self.next_want(self.rewards.rng));
         }
         let today = crate::bonus::day(now, 0); // shortcut: UTC days, so the reroll can come an hour or two off a local 6am
-        if self.wish_day.is_some_and(|d| today > d + 1) {
-            self.roll_wish(); // unmet for more than a bonus day (#1488)
+        let seed_step = match self.wish() { Some(Want::Dish(d)) => self.dish_step(d), _ => self.crop_step() } == WishStep::Seed;
+        if seed_step && self.wish_day.is_some_and(|d| today > d + 1) {
+            self.roll_wish(); // still no seed after more than a bonus day (#1488); a wish she is working on stays
         }
         self.wish_day.get_or_insert(today);
         if back && self.bumbleina.is_some() {
@@ -116,6 +118,17 @@ mod tests {
         s.begin(start, DEFAULT_PRESET);
         s.focus.as_mut().unwrap().recalc(start + 25 * 60, &mut s.bank, &[]);
         assert!(s.settle(start + 25 * 60, 0));
+    }
+
+    #[test]
+    fn a_planted_wish_survives_three_days() {
+        let mut s = Save::new();
+        s.open(T0);
+        s.dish_want = None;
+        s.want = Some(crate::garden::Species::Kale);
+        s.garden.seeds = vec![crate::garden::Species::Kale]; // seed won: no longer at the Seed step
+        s.open(T0 + 3 * DAY);
+        assert_eq!(s.want, Some(crate::garden::Species::Kale));
     }
 
     #[test]

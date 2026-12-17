@@ -12,8 +12,7 @@ const FIRST_OF_DAY: u32 = 10;
 pub const RETURN: u32 = 20;
 /// (moves, percent), summing to 100.
 const TABLE: [(u32, u32); 4] = [(5, 40), (10, 35), (20, 20), (40, 5)];
-/// Mana of each lit sigil's colour paid with the seal (#653): one sigil per 5 focused minutes, six at most (30 min).
-/// Colour i is the dial's socket i, so violet (5) is the 30-minute sigil.
+/// Mana of each lit sigil's colour paid with the seal (#653): +2 per colour at 5/10/15/20/25 min; violet lights at FULL_MIN and pays +1 (#1531).
 pub const SIGIL_MANA: u32 = 2;
 /// Focused minutes that make a session full enough to roll a seed (#885).
 pub const FULL_MIN: u32 = 25;
