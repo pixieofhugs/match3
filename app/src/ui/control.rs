@@ -572,6 +572,17 @@ impl<'a> Charm<'a> {
     pub fn label_px(self, px: f32) -> Self {
         Charm { label_px: Some(px), ..self }
     }
+    /// The caption's pen: `label_px` as given, else fitted to its own width.
+    fn caption_pen(&self, r: f32, m: f32) -> Pen {
+        match self.label_px {
+            Some(px) => {
+                let mut p = Style::CharmLabel.at_scale(m).tint(SILVER); // not px(): it would snap a size under the ladder floor back up
+                p.size = px;
+                p
+            }
+            None => Style::CharmLabel.px(14.0 * m).tint(SILVER).fit(self.label, self.label_w.unwrap_or(2.0 * r + 40.0 * m)),
+        }
+    }
     /// Its sway starts `phase` radians along, so a row doesn't swing in step.
     pub fn phase(self, phase: f32) -> Self {
         Charm { phase, ..self }
@@ -609,15 +620,7 @@ impl<'a> Charm<'a> {
                 draw_arc(c.x, c.y, 32, r - 5.0 * m, 205.0, 2.5 * m, 50.0, fade(WHITE, 0.6)); // its shine
             }
         }
-        let pen = Style::CharmLabel.px(14.0 * m).tint(SILVER);
-        let pen = match self.label_px {
-            Some(px) => {
-                let mut p = pen; // px() would snap a fitted size under the ladder floor back up
-                p.size = px;
-                p
-            }
-            None => pen.fit(self.label, self.label_w.unwrap_or(2.0 * r + 40.0 * m)),
-        };
+        let pen = self.caption_pen(r, m);
         text(pen, self.label, vec2(c.x, c.y + r + 22.0 * m), 0.5);
         self.state.paint(Some(jw), Shape::Round(c, r), m);
         tap(hit, self.state.why())
@@ -1310,6 +1313,13 @@ mod tests {
         let (left, right) = plate_label_span(r);
         assert!(left >= 36.0 + 12.0 + 8.0, "left {left}");
         assert!(right > left && right <= r.right());
+    }
+
+    #[test]
+    fn a_shared_caption_size_below_the_ladder_floor_is_kept() {
+        let _serial = crate::ui::local::serial();
+        let ch = Charm::new(CharmKind::Item(0), vec2(0.0, 0.0), 27.0, "x").label_px(10.0);
+        assert_eq!(ch.caption_pen(27.0, 1.0).size, 10.0, "a fitted size under 13 must not snap back up (6924faab)");
     }
 
     #[test]

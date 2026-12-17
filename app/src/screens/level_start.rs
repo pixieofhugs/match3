@@ -32,7 +32,7 @@ pub(crate) fn a_replayed_level_says_so() {
 
 /// The orb's caption: with an empty bank the level's limit isn't what gates play (#981).
 pub(crate) fn moves_caption(bank: u32) -> &'static str {
-    if bank == 0 { "bank 0" } else { "moves" }
+    if bank == 0 { "bank 0" } else { "swaps" }
 }
 
 /// The bank the orb is told: the gift level is free, so it never reads as an empty bank (#1009).
@@ -43,14 +43,14 @@ pub(crate) fn bank_shown(gift: bool, bank: u32) -> u32 {
 #[test]
 pub(crate) fn the_gift_level_never_captions_bank_0() {
     let _serial = crate::ui::local::serial();
-    assert_eq!(moves_caption(bank_shown(true, 0)), "moves");
+    assert_eq!(moves_caption(bank_shown(true, 0)), "swaps");
     assert_eq!(moves_caption(bank_shown(false, 0)), "bank 0");
 }
 
 #[test]
 pub(crate) fn an_empty_bank_captions_the_orb_bank_0() {
     let _serial = crate::ui::local::serial();
-    assert_eq!((moves_caption(0), moves_caption(5)), ("bank 0", "moves"));
+    assert_eq!((moves_caption(0), moves_caption(5)), ("bank 0", "swaps"));
 }
 
 /// "LevelStart" (#363): no card, just the spell you are about to cast, unlit, its orb holding the level's moves,
