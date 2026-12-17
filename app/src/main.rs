@@ -826,6 +826,7 @@ fn press_edge() -> bool {
 }
 /// A full-screen dim layer, faded with the transition and never scaled by it.
 fn backdrop(c: Color) {
+    crate::ui::text::lint_new_frame(); // what was drawn so far is hidden under it, so the text lint drops it
     push_camera_state();
     set_default_camera();
     // raw: the scrim fades by its own `scrim`, not also by the popup layer's alpha

@@ -470,17 +470,22 @@ fn lint_on() -> bool {
 
 static TEXT_RECTS: Local<Vec<(Rect, String)>> = Local::new(Vec::new());
 
+/// The bounding box of a string `w` wide with its baseline-left at `at`, `up` above the baseline and `down` below, turned `rot` radians.
+fn lint_box(at: Vec2, w: f32, up: f32, down: f32, rot: f32) -> Rect {
+    let d = Vec2::from_angle(rot);
+    let corners = [vec2(0.0, -up), vec2(w, -up), vec2(0.0, down), vec2(w, down)].map(|c| at + d.rotate(c));
+    let lo = corners.iter().fold(corners[0], |a, &c| a.min(c));
+    let hi = corners.iter().fold(corners[0], |a, &c| a.max(c));
+    Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y)
+}
+
 /// Keeps the box of `s` with its baseline-left at `at`, `w` wide, turned `rot` radians (its bounding box).
 fn lint_record(p: Pen, s: &str, at: Vec2, w: f32, rot: f32) {
     if p.col.a < 0.3 || s.trim().is_empty() {
         return;
     }
-    let (up, down) = (FONTS.with(|f| f.borrow()[p.slot()].1.cap) * p.size, p.size * 0.25);
-    let d = Vec2::from_angle(rot);
-    let corners = [vec2(0.0, -up), vec2(w, -up), vec2(0.0, down), vec2(w, down)].map(|c| at + d.rotate(c));
-    let lo = corners.iter().fold(corners[0], |a, &c| a.min(c));
-    let hi = corners.iter().fold(corners[0], |a, &c| a.max(c));
-    TEXT_RECTS.borrow_mut().push((Rect::new(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y), s.to_string()));
+    let r = lint_box(at, w, FONTS.with(|f| f.borrow()[p.slot()].1.cap) * p.size, p.size * 0.25, rot);
+    TEXT_RECTS.borrow_mut().push((r, s.to_string()));
 }
 
 /// Call once a frame, after the frame is drawn and before the next: forgets this frame's rects.
@@ -753,5 +758,13 @@ mod tests {
         assert_eq!(lint_findings(&hit, screen), ["a=\"a\" b=\"b\" px=8"]);
         let edge = [r(320.0, 100.0, 38.0, 12.0, "10013")];
         assert_eq!(lint_findings(&edge, screen), ["a=\"10013\" b=edge px=2"]);
+    }
+
+    #[test]
+    fn lint_box_is_cap_height_up_and_a_quarter_down_straight_and_turned() {
+        let _serial = crate::ui::local::serial();
+        let near = |r: Rect, v: [f32; 4]| assert!([r.x, r.y, r.w, r.h].iter().zip(v).all(|(a, b)| (a - b).abs() < 1e-3), "{r:?} vs {v:?}");
+        near(lint_box(vec2(10.0, 100.0), 50.0, 8.0, 3.0, 0.0), [10.0, 92.0, 50.0, 11.0]);
+        near(lint_box(vec2(10.0, 100.0), 50.0, 8.0, 3.0, std::f32::consts::FRAC_PI_2), [7.0, 100.0, 11.0, 50.0]); // down the page: the box swings left
     }
 }
