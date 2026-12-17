@@ -286,10 +286,12 @@ impl Save {
     }
 
     /// Whether hook `hook` of the week holding `day` is bought: it stays empty until Monday. A clock set back to an
-    /// earlier week than the last purchase counts as bought, so the weekly cap cannot be dodged.
+    /// earlier week than the last purchase counts as bought, so the weekly cap cannot be dodged. Once three are bought
+    /// every hook reads bought, even one a newly unlocked charm moved onto.
     pub fn hook_bought(&self, day: u64, hook: usize) -> bool {
         let week = week_no(day);
         week < self.shop.hooks.0
+            || self.hook_bits(day).count_ones() as usize >= HOOKS
             || week_stock(week, &self.satchel.unlocked).get(hook).is_some_and(|&item| self.hook_bits(day) >> item & 1 == 1)
     }
 
@@ -304,7 +306,7 @@ impl Save {
             return Err(Lack::NotSold);
         };
         let bits = self.hook_bits(day);
-        if self.hook_bought(day, hook) || bits.count_ones() as usize >= HOOKS {
+        if self.hook_bought(day, hook) {
             return Err(Lack::Owned);
         }
         let (count, price) = BUNDLES[item];
@@ -606,6 +608,22 @@ mod tests {
         let left: Vec<_> = (0..HOOKS).filter_map(|h| s.buy_hook(5, h).ok()).collect();
         assert_eq!(s.shop.hooks.1.count_ones() as usize, HOOKS.min(2 + left.len()));
         assert!(s.shop.hooks.1.count_ones() as usize <= HOOKS, "never more than three a week");
+    }
+
+    #[test]
+    fn after_three_buys_a_newly_unlocked_charm_leaves_no_hook_open() {
+        let mut s = Save::new();
+        s.credit_starshine(1000);
+        s.satchel.unlocked[..3].copy_from_slice(&[true; 3]);
+        for h in 0..HOOKS {
+            s.buy_hook(5, h).unwrap();
+        }
+        s.satchel.unlocked[3] = true;
+        assert_eq!(week_stock(1, &s.satchel.unlocked), [3, 0, 1]);
+        assert!((0..HOOKS).all(|h| s.hook_bought(5, h)), "item 3's hook reads bought, no plate to light");
+        let before = s.starshine;
+        assert_eq!(s.buy_hook(5, 0), Err(Lack::Owned));
+        assert_eq!((s.starshine, s.satchel.uses[3]), (before, 0));
     }
 
     #[test]
