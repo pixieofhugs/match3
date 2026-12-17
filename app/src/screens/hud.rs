@@ -243,7 +243,7 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
         screens::par_fizz(jw, sc, 25.0 * m, frac, now - at, m);
     }
     text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Body face: the moves count reads plainer than Display
-    text(Style::Caption.px(9.5 * m).tint(SILVER), "moves", vec2(sc.x, sc.y + 18.0 * m), 0.5);
+    text(Style::Caption.px(9.5 * m).tint(SILVER), "swaps left", vec2(sc.x, sc.y + 18.0 * m), 0.5);
 
     // pause: the moon the board sleeps under (the Pause popup, #363)
     let pz = mk(40.0, 62.0);

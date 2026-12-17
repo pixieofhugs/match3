@@ -2021,12 +2021,12 @@ const TRACKS: [Option<(&str, &[u8])>; 24] = [
     recording!("music-board"),
     recording!("music-focus"),
     recording!("music-home-2"),
-    recording!("music-hard"),
+    None, // slot 4 was removed; later save IDs stay stable
     recording!("music-board-3"),
     recording!("music-board-4"),
-    recording!("music-board-5"),
+    None, // slot 7 was removed; later save IDs stay stable
     recording!("music-focus-2"),
-    recording!("music-focus-3"),
+    None, // slot 9 was removed; later save IDs stay stable
     recording!("music-home-choir"),
     recording!("music-home-storybook-1"),
     recording!("music-home-storybook-2"),
@@ -2038,7 +2038,7 @@ const TRACKS: [Option<(&str, &[u8])>; 24] = [
     None, // slot 18 was removed; later save IDs stay stable
     recording!("music-board-7"),
     recording!("music-board-8"),
-    recording!("music-board-9"),
+    None, // slot 21 was removed; later save IDs stay stable
     recording!("music-hard-2"),
     recording!("music-home-fairyball"),
 ];
@@ -3021,8 +3021,8 @@ mod tests {
         let mut sorted = roles.clone();
         sorted.sort();
         assert_eq!(sorted, (0..TRACKS.len()).filter(|s| !records::RETIRED.contains(s) && *s != records::BOARD_8).collect::<Vec<_>>());
-        assert_eq!(TRACKS.iter().position(Option::is_none), Some(18));
-        assert_eq!(TRACKS.iter().flatten().count(), TRACKS.len() - 1);
+        let gone: Vec<usize> = (0..TRACKS.len()).filter(|&s| TRACKS[s].is_none()).collect();
+        assert_eq!(gone, records::RETIRED, "a retired slot has no bytes, and only a retired slot has none");
         assert!(TRACKS.iter().flatten().all(|(_, bytes)| bytes.starts_with(b"OggS")));
     }
 

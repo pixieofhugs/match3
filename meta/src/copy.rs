@@ -195,7 +195,7 @@ pub const POKES: [&str; 9] = [
 pub const FOCUS_POKES: [&str; 8] = [
     "let's grow some star magic ✨",
     "i'll sit right here with you",
-    "every minute is a spark ✨",
+    "every minute becomes magic ✨",
     "any length is a good spell!",
     "deep breath in... and out",
     "you've got this, star-friend",
@@ -260,7 +260,6 @@ pub mod onboard {
     pub const TITLE_ASK: &str = "what's my title?";
     /// Princess, Prince, Royal, None, in `Title` order.
     pub const TITLES: [&str; 4] = ["princess", "prince", "royal", "none"];
-    pub const CLOTHES: &str = "my clothes follow my title for now";
     pub const BREATHE: [&str; 2] = ["my star magic is so low...", "help me gather some?"];
     pub const IN_OUT: [&str; 2] = ["breathe in...", "and out"];
     pub const HOLD: &str = "hold the orb";
@@ -273,7 +272,7 @@ pub mod onboard {
 }
 
 /// What she says when tapped on first launch's Cast, over the gift (#470).
-pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "i saved every spark for you", "every focused minute turns into moves ✨", "ready when you are, star-friend", "that's a whole spell of moves!"];
+pub const GIFT_POKES: [&str; 5] = ["it's all yours, go on! ✨", "i saved every move for you", "every focused minute turns into moves ✨", "ready when you are, star-friend", "that's a whole spell of moves!"];
 
 #[cfg(test)]
 mod tests {

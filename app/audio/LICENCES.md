@@ -11,7 +11,7 @@ Molly selected the clips. Most were generated on the desktop with ComfyUI (`tool
 | `pet-*.ogg` | Locally synthesized animal calls and plant chime | Original synthesis, no third-party samples |
 | every other `.ogg` | Stable Audio 3 small SFX | Stability AI Community License: free under $1M/yr revenue |
 
-The seven music loops use restored masters of the original lossless picks. The boss loop (`music-hard.ogg`) also includes five locally synthesized answers to its lead melody.
+The music loops use restored masters of the original lossless picks.
 
 The sound effects use 45 remasters (`power-made-bomb.ogg` was replaced by the synthesized chime, see its row): 38 from matching lossless takes and seven from the previously shipped effects. `bomb-fires.ogg` and the `combo-*-bomb.ogg` files also carry locally synthesized low harmonics.
 

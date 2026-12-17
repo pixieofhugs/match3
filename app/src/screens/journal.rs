@@ -215,9 +215,10 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64)
 
     // the pages, newest first, as ruled notebook pages that scroll by wheel or drag
     let (area_top, area_bot) = (top + 16.0 * m, y(844.0).max(screen_height()));
+    let iw = (358.0 - 16.0 - 22.0 - 14.0) * m; // card inner width less the 22 margin indent and a 14 right pad (#607)
     let pages: Vec<(Vec<String>, Vec<String>)> = earlier
         .iter()
-        .map(|p| (wrap(Style::Speech.px(13.0 * m), &format!("{} · {}", p.date(), me.fill(&p.question)), 322.0 * m), wrap(Style::Body.px(15.0 * m), &p.answer, 322.0 * m)))
+        .map(|p| (wrap(Style::Speech.px(13.0 * m), &format!("{} · {}", p.date(), me.fill(&p.question)), iw), wrap(Style::Body.px(15.0 * m), &p.answer, iw)))
         .collect();
     let height = |p: &(Vec<String>, Vec<String>)| 20.0 + 26.0 * (p.0.len() + p.1.len()) as f32;
     let total: f32 = pages.iter().map(|p| height(p) + 10.0).sum();

@@ -107,8 +107,8 @@ mod tests {
         r.stacks[HOME].clear();
         assert_eq!(r.stack(HOME).to_vec(), Records::start().stacks[HOME], "an empty stack plays the old rotation");
         assert_eq!(r.stack(LEVELS).to_vec(), BOARD_SLOTS, "other places are untouched");
-        r.stacks[HOME] = vec![99, 3, 4];
-        assert_eq!(r.stack(HOME).to_vec(), [3], "out-of-range and boss slots drop out");
+        r.stacks[HOME] = vec![99, 3, 4, 7, 9, 18, 21];
+        assert_eq!(r.stack(HOME).to_vec(), [3], "out-of-range, retired and boss slots drop out");
         r.stacks[HOME] = vec![99, 22];
         assert_eq!(r.stack(HOME).to_vec(), Records::start().stacks[HOME], "nothing left plays the old rotation");
         r.stacks[HOME] = vec![99, 3, 5];
