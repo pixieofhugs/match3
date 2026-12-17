@@ -1,7 +1,8 @@
 //! Gloom clouds (grid `1` `2` `3`), frost (the `frost` grid), star seeds (grid `*`), hex ribbons
 //! (grid `&`), mana jars (grid `r o y g b p`), hex stones (`x`), hex brambles (`v`) and invader towers (2x2 `T`).
 //! Rules: design/levels.md § The elements.
-use crate::{Cell, Game, Level, Step};
+use crate::items::{C, D};
+use crate::{Cell, Game, Level, Power, Step};
 
 /// Star seeds on the board at once.
 const LIVE_SEEDS: usize = 2;
@@ -14,6 +15,11 @@ const TOWER_HITS: u8 = 8;
 
 /// (cell, layers left) per blocker hit.
 type Hits = Vec<(usize, u8)>;
+
+/// A wave that hits any blocker.
+fn first_hit(s: &Step) -> bool {
+    [s.clouds.len(), s.frost.len(), s.ribbons.len(), s.jars.len(), s.stones.len(), s.brambles.len(), s.towers.len()].iter().any(|&n| n > 0)
+}
 
 impl Game {
     pub(crate) fn place_blockers(&mut self, level: &Level) {
@@ -106,10 +112,36 @@ impl Game {
         self.blocker_goals.iter().map(|g| self.blocker_left(g)).sum()
     }
 
-    /// A blocker lesson's swap: one that clears exactly one layer, so the rule can be repeated and copied. The refill is
-    /// unknown, so each swap is judged on 8 peeks and must clear at least one layer on every peek; then fewest peeks that
-    /// clear other than one, the smallest clear, fewest cascades and nearest mid-board. None when no swap reliably clears.
-    pub fn teach_blocker(&self) -> Option<(usize, usize)> {
+    /// A blocker lesson's swap (`sure_blocker_swap`). When the deal has none, plants one (#699): a 3-in-a-row one swap
+    /// makes beside a blocker, and for a stone, which only a blast breaks, with a bomb in it. Plants only plain gems
+    /// and that power, so the goals stay as dealt. None when nothing fits.
+    pub fn teach_blocker(&mut self) -> Option<(usize, usize)> {
+        if let Some(m) = self.sure_blocker_swap() {
+            return Some(m); // also a lesson re-entered before its swap, which finds the planted one
+        }
+        let first = if self.blocker_goals.contains(&"stones") { Cell::Special(0, Power::Bomb) } else { C };
+        let hits = |g: &Game, a: usize, b: usize| g.clone().swap(a, b).is_some_and(|s| first_hit(&s[0]));
+        let m = self.plant(&[(0, 0, first), (1, 0, C), (2, 0, D), (2, 1, C)], [(2, 0), (2, 1)], hits)?;
+        self.sure_blocker_swap().or(Some(m))
+    }
+
+    /// The star seed lesson's swap (#699): one whose first match drops a seed toward the bottom. None on the board:
+    /// plants a 3-in-a-row one swap makes under one. None when nothing fits.
+    pub fn teach_seed(&mut self) -> Option<(usize, usize)> {
+        let drops = |g: &Game, a: usize, b: usize| {
+            // the seed stays put in the swap, so a first-wave fall from its cell is the seed falling
+            let still = g.cells[a] != Cell::Seed && g.cells[b] != Cell::Seed;
+            still && g.clone().swap(a, b).is_some_and(|steps| steps[0].falls.iter().any(|&(f, _)| g.cells[f] == Cell::Seed))
+        };
+        let found = self.legal_moves().into_iter().find(|&(a, b)| drops(self, a, b));
+        found.or_else(|| self.plant(&[(0, 0, C), (1, 0, C), (2, 0, D), (2, 1, C)], [(2, 0), (2, 1)], drops))
+    }
+
+    /// A swap that clears exactly one layer, so the rule can be repeated and copied. Its own match must hit a blocker
+    /// (a cascade's hit is refill luck, #699); the refill is unknown, so each swap is judged on 8 peeks and must clear
+    /// at least one layer on every peek; then fewest peeks that clear other than one, the smallest clear, fewest
+    /// cascades and nearest mid-board. None when no swap reliably clears.
+    fn sure_blocker_swap(&self) -> Option<(usize, usize)> {
         let (w, h) = (self.w as i32, (self.cells.len() / self.w) as i32);
         let off = |i: usize| (2 * (i % self.w) as i32 - w + 1).abs() + (2 * (i / self.w) as i32 - h + 1).abs();
         let before = self.blockers_left();
@@ -120,7 +152,7 @@ impl Game {
                     .map(|k| {
                         let mut t = self.peek(k);
                         let steps = t.swap(a, b)?;
-                        Some((before.saturating_sub(t.blockers_left()), steps.len() > 1))
+                        first_hit(&steps[0]).then_some((before.saturating_sub(t.blockers_left()), steps.len() > 1))
                     })
                     .collect::<Option<_>>()?;
                 let most = hits.iter().map(|h| h.0).max()?;
@@ -635,27 +667,23 @@ grid
         let one = |g: &Game, p| cleared(g, p) == 1;
         for n in [11, 17, 24, 25, 37, 43, 49, 56, 64, 73] {
             let level = parse(&std::fs::read_to_string(format!("{}/../levels/{n:04}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap();
-            let (mut possible, mut hit, mut silent) = (0, 0, 0);
+            let (mut possible, mut hit) = (0, 0);
             for seed in 0..20 {
-                let g = Game::new(&level, seed);
+                let mut g = Game::new(&level, seed);
+                let dealt = g.clone();
                 let pick = g.teach_blocker();
-                // a swap that clears exactly one on every peek; the real refill is another deal, so a hit is likely, not certain
-                let exists = g.legal_moves().into_iter().any(|(a, b)| {
+                // a swap on the deal that clears exactly one on every peek; the real refill is another deal, so a hit is likely, not certain
+                let exists = dealt.legal_moves().into_iter().any(|(a, b)| {
                     (0..8).all(|k| {
-                        let mut t = g.peek(k);
-                        t.swap(a, b).is_some() && g.blockers_left().saturating_sub(t.blockers_left()) == 1
+                        let mut t = dealt.peek(k);
+                        t.swap(a, b).is_some() && dealt.blockers_left().saturating_sub(t.blockers_left()) == 1
                     })
                 });
                 possible += exists as u32;
                 hit += pick.is_some_and(|p| exists && one(&g, p)) as u32;
-                // no sure swap: stay silent (bot_move fallback) or still really clear a layer
-                if !exists {
-                    assert!(pick.is_none_or(|p| cleared(&g, p) >= 1), "level {n} seed {seed}: {pick:?} clears none");
-                }
-                silent += pick.is_none() as u32;
-            }
-            if n == 56 {
-                assert!(silent * 2 > 20, "level {n}: lesson spoke on {} of 20 seeds", 20 - silent);
+                // no sure swap on the deal: it plants one (#699), which really clears a layer
+                let pick = pick.unwrap_or_else(|| panic!("level {n} seed {seed}: no lesson swap"));
+                assert!(cleared(&g, pick) >= 1, "level {n} seed {seed}: {pick:?} clears none");
             }
             eprintln!("level {n}: exactly one on {hit}/{possible} seeds");
             assert!(hit * 5 >= possible * 4, "level {n}: {hit}/{possible}");

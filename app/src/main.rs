@@ -562,8 +562,13 @@ fn start_intro(pl: &mut Play, save: &coven_meta::Save, level_no: u32, teach: Opt
     if let Some((a, b)) = combo {
         (pl.shown[a], pl.shown[b]) = (pl.game.cells[a], pl.game.cells[b]);
     }
-    // a blocker lesson clears one blocker, so the player can repeat it; the greedy bot would wipe several
-    let blocker = pl.intro.filter(|it| it.blocker()).and_then(|_| pl.game.teach_blocker());
+    // a blocker lesson clears one blocker, so the player can repeat it; the greedy bot would wipe several.
+    // It and the seed lesson plant their setup on a deal that lacks one (#699)
+    let blocker = match pl.intro {
+        Some(it) if it.blocker() => pl.game.teach_blocker(),
+        Some(it) if it.id == "element:seeds" => pl.game.teach_seed(),
+        _ => None,
+    };
     // a power lesson swaps to make that very piece (#658); the greedy bot only sometimes does
     let shape = match pl.intro.map(|it| it.id) {
         Some("element:clearer") => Some(Power::Row),
@@ -572,8 +577,8 @@ fn start_intro(pl: &mut Play, save: &coven_meta::Save, level_no: u32, teach: Opt
         _ => None,
     };
     let shape = shape.and_then(|p| pl.game.teach_shape(p));
-    if shape.is_some() {
-        pl.shown = pl.game.cells.clone(); // a planted shape rewrote gems
+    if shape.is_some() || blocker.is_some() {
+        pl.shown = pl.game.cells.clone(); // a planted shape or setup rewrote gems
     }
     (pl.guide, pl.soft) = (combo.or(blocker).or(shape).or_else(|| pl.intro.and_then(|_| pl.game.bot_move())).or(teach), false);
 }
@@ -2405,16 +2410,21 @@ mod tests {
     #[test]
     fn every_intro_guides_a_swap_that_teaches_its_lesson() {
         let _serial = crate::ui::local::serial();
-        // known gaps (#658): teach_blocker and the seed lesson don't yet land on every deal for these, so they are not asserted
-        let gaps = ["element:thick_cloud", "element:storm_cloud", "element:ribbon", "element:jar", "element:stone", "element:bramble", "element:tower", "element:seeds"];
-        for it in coven_meta::tutorial::INTROS.iter().filter(|it| !gaps.contains(&it.id)) {
+        // a deal without the lesson's setup gets one planted (#699); the tower (part 2) has no level file yet
+        for it in &coven_meta::tutorial::INTROS {
             let level = crate::dev::level(it.level as usize);
             for seed in 0..200 {
                 let mut pl = Play::new(&level, it.level as usize, seed);
                 start_intro(&mut pl, &coven_meta::Save::new(), it.level, None);
                 assert_eq!(pl.intro.map(|i| i.id), Some(it.id));
+                let cells = pl.game.cells.clone();
+                start_intro(&mut pl, &coven_meta::Save::new(), it.level, None); // re-entered before the swap: nothing more planted
+                assert_eq!(pl.game.cells, cells, "{} seed {seed}: re-entry planted again", it.id);
                 let (a, b) = pl.guide.unwrap_or_else(|| panic!("{} seed {seed}: no guided swap", it.id));
                 let blockers = pl.game.blockers_left();
+                // seed depth: rows of live seeds, a collected one counting as a full board below
+                let depth = |g: &Game| g.cells.iter().enumerate().filter(|(_, c)| **c == Cell::Seed).map(|(i, _)| i / g.w).sum::<usize>() + g.h * (2 - g.blocker_left("seeds") as usize);
+                let deep = depth(&pl.game);
                 let steps = pl.game.swap(a, b).unwrap_or_else(|| panic!("{} seed {seed}: the guided swap is illegal", it.id));
                 let made = |q: &[Power]| steps[0].created.iter().any(|&(_, c)| matches!(c, Cell::Special(_, p) if q.contains(&p)));
                 let ok = match it.id {
@@ -2422,6 +2432,8 @@ mod tests {
                     "element:bomb" => made(&[Power::Bomb]),
                     "element:star" => made(&[Power::Star]),
                     "element:combos" => steps[0].fired.len() >= 2,
+                    "element:stone" => !steps[0].fired.is_empty() && !steps[0].stones.is_empty(), // the planted power's blast cracks it
+                    "element:seeds" => depth(&pl.game) > deep, // moves a seed down (or collects it)
                     _ if it.blocker() => blockers > pl.game.blockers_left(), // teach_blocker aims for exactly one, but the refill is unknown
                     _ => !steps[0].cleared.is_empty(),
                 };
