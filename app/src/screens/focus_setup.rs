@@ -368,6 +368,8 @@ pub struct FocusPick {
     pub spell: bool,
     /// How full the vow's held breath is (#1467); letting go keeps it.
     pub vow: f32,
+    /// Bumbleina's rune line was drawn this visit (#1568): leaving, Begin included, marks it seen.
+    pub rune_said: bool,
 }
 
 impl FocusPick {
@@ -464,6 +466,14 @@ fn chip(k: &Mock, save: &Save, cy: f32) -> bool {
 /// The setting-up spell's dial length.
 const SPELL_MINS: u32 = 10;
 
+/// The spell pill, in mock space.
+const PILL: [f32; 4] = [150.0, 176.0, 226.0, 38.0];
+
+/// A press on the spell pill itself, never in the dial's drag band where the two touch.
+fn on_vow_pill(k: &Mock, p: Vec2) -> bool {
+    k.r(PILL[0], PILL[1], PILL[2], PILL[3]).contains(p) && p.distance(k.p(195.0, DIAL_Y)) >= 104.0 * 1.45 * k.m
+}
+
 /// One frame of the vow's hold: it fills while held and makes the vow when full. True the frame it is made.
 fn hold_vow(pick: &mut FocusPick, save: &mut Save, held: bool, dt: f32) -> bool {
     pick.vow = sweep::fill_step(pick.vow, held, dt);
@@ -476,7 +486,7 @@ fn hold_vow(pick: &mut FocusPick, save: &mut Save, held: bool, dt: f32) -> bool 
 
 /// "your setting-up spell": a pill by Bumbleina, gold-lined and glowing once picked. True on a tap.
 fn spell_pill(k: &Mock, jw: &Jewels, on: bool, t: f32, label: &str, fill: f32) -> bool {
-    let (m, r) = (k.m, k.r(150.0, 176.0, 226.0, 38.0));
+    let (m, r) = (k.m, k.r(PILL[0], PILL[1], PILL[2], PILL[3]));
     if on {
         jw.glow(r.center(), 120.0 * m, fade(LAMP, 0.18 + 0.06 * (t * 2.0).sin()));
     }
@@ -521,7 +531,10 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     let felt = save.mood.leaning(day);
     let lines: Vec<&str> = match &rune_line {
         _ if says_ward => vec![coven_meta::copy::wake::WARD],
-        Some(l) if pour.is_none() => l.iter().map(String::as_str).collect(),
+        Some(l) if pour.is_none() => {
+            pick.rune_said = true;
+            l.iter().map(String::as_str).collect()
+        }
         _ if asking => vec!["want me to ask", "how you're feeling?"],
         _ if pour.is_none() && felt.and_then(Feeling::line).is_some() => vec![felt.and_then(Feeling::line).unwrap_or_default()],
         _ => vec![lean.as_deref().unwrap_or(if save.deep { "only the good stuff, okay?" } else { "let's focus together!" })],
@@ -583,7 +596,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     // the journey's setting-up spell (#1468), offered until it's done: it winds the dial to 10 and tells Begin
     if save.vow_asked() {
         // #1469: the first focus asks Body's vow, held like a journey's (#1467); it arms that focus as the setting-up spell
-        let held = go && sweep::held_on(k.r(150.0, 176.0, 226.0, 38.0).center(), 70.0 * m);
+        let held = go && !pick.turning && sweep::finger_down() && control::press_origin().is_some_and(|p| on_vow_pill(&k, p));
         spell_pill(&k, jw, false, now, if pick.vow > 0.0 { "keep holding..." } else { "hold: I'll notice my body" }, pick.vow);
         if hold_vow(pick, save, held, get_frame_time()) {
             (pick.spell, pick.minutes, pick.glide) = (true, SPELL_MINS, None);
@@ -598,7 +611,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     } else {
         pick.spell = false;
     }
-    if pick.spell {
+    if pick.spell || save.vow_asked() {
         // her one ask for the flip, and nothing after it: the flip is the start (#1469)
         let r = k.r(150.0, 218.0, 226.0, 20.0);
         text(Style::Handwriting.px(14.0 * m).tint(STAR_GOLD), "turn me over, i'll keep time \u{2728}", r.center(), 0.5);
@@ -656,9 +669,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
         if says_ward {
             coven_meta::tutorial::seen(save, "wake:ward");
         }
-        if rune_line.is_some() {
-            coven_meta::tutorial::seen(save, "wake:runes");
-        }
+        runes_said(pick, save);
     }
     ev
 }
@@ -749,7 +760,15 @@ fn finish_bell_return(pick: &mut FocusPick, save: &mut Save, at: u64) -> Option<
     start_picked(pick, save, at, attune.map(usize::from))
 }
 
+/// Marks the rune line seen once the cloud really drew it.
+fn runes_said(pick: &mut FocusPick, save: &mut Save) {
+    if std::mem::take(&mut pick.rune_said) {
+        coven_meta::tutorial::seen(save, "wake:runes");
+    }
+}
+
 fn start_picked(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>) -> Option<Event> {
+    runes_said(pick, save);
     pick.bell = BellGate::Idle;
     begin(save, pick.minutes, at);
     if std::mem::take(&mut pick.spell) {
@@ -921,6 +940,30 @@ mod tests {
         const { assert!(CLOUD_TWO[0] + CLOUD_TWO[1] < 176.0, "the two-line cloud clears the spell pill") };
         coven_meta::tutorial::seen(&mut save, "wake:runes");
         assert!(runes_line(&save).is_none(), "said once");
+    }
+
+    #[test]
+    fn begin_after_a_pour_marks_the_rune_line_seen() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::fresh();
+        assert!(save.luck.roll_perfect(0));
+        save.woke.push(Wake::Runes);
+        assert!(runes_line(&save).is_some());
+        let mut pick = FocusPick { minutes: 25, rune_said: true, ..Default::default() };
+        request_begin(&mut pick, &mut save, 1_000_000, Some(1), false);
+        assert!(runes_line(&save).is_none(), "the line drawn this visit is seen once she begins");
+        assert!(!pick.rune_said);
+        ATTUNE.set(None);
+    }
+
+    #[test]
+    fn the_vow_hold_takes_the_pill_and_never_the_dials_drag_band() {
+        let _serial = crate::ui::local::serial();
+        let k = Mock { o: Vec2::ZERO, m: 1.0 };
+        assert!(on_vow_pill(&k, vec2(160.0, 195.0)), "the pill's left end (\"hold:\")");
+        assert!(on_vow_pill(&k, vec2(370.0, 180.0)));
+        assert!(!on_vow_pill(&k, vec2(240.0, 290.0)), "the dial's band under the pill");
+        assert!(!on_vow_pill(&k, vec2(195.0, 212.0)), "the pill's corner inside the band");
     }
 
     #[test]
