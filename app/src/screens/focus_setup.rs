@@ -678,7 +678,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
         if says_ward {
             coven_meta::tutorial::seen(save, "wake:ward");
         }
-        runes_said(pick, save);
+        leave(pick, save);
     }
     ev
 }
@@ -769,8 +769,8 @@ fn finish_bell_return(pick: &mut FocusPick, save: &mut Save, at: u64) -> Option<
     start_picked(pick, save, at, attune.map(usize::from))
 }
 
-/// Marks the rune line seen once the cloud really drew it.
-fn runes_said(pick: &mut FocusPick, save: &mut Save) {
+/// However she leaves (Begin, a tap away, system back): the rune line drawn is seen, and the mood ask is done for today.
+pub fn leave(pick: &mut FocusPick, save: &mut Save) {
     pick.mood_asked = false;
     if std::mem::take(&mut pick.rune_said) {
         coven_meta::tutorial::seen(save, "wake:runes");
@@ -778,7 +778,7 @@ fn runes_said(pick: &mut FocusPick, save: &mut Save) {
 }
 
 fn start_picked(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>) -> Option<Event> {
-    runes_said(pick, save);
+    leave(pick, save);
     pick.bell = BellGate::Idle;
     begin(save, pick.minutes, at);
     if std::mem::take(&mut pick.spell) {
@@ -845,6 +845,17 @@ mod tests {
         request_begin(&mut pick, &mut save, 1_000_000, None, false);
         assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
         assert!(!pick.spell, "Begin uses the pick up");
+    }
+
+    #[test]
+    fn leaving_ends_the_mood_ask_for_the_day() {
+        let _serial = crate::ui::local::serial();
+        let (mut save, mut pick) = (Save::new(), FocusPick { mood_asked: true, ..Default::default() });
+        save.mood.asked_on(7);
+        assert!(save.mood.asks(99, 7, pick.mood_asked), "it stays up while she is here");
+        leave(&mut pick, &mut save);
+        assert!(!save.mood.asks(99, 7, pick.mood_asked), "a same-day return does not ask again (#1575)");
+        assert!(save.mood.asks(99, 8, pick.mood_asked), "tomorrow may ask");
     }
 
     #[test]
