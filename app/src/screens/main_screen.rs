@@ -127,8 +127,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let card = dish.map(|d| screens::dish_wish::rect(screens::dish_wish::bubbles(save, d).len())).map(|r| k.r(r.x, r.y, r.w, r.h));
     let thoughts = match (line, dish) {
         (Some(line), _) => vec![line.to_string()],
-        (None, Some(_)) => vec![],
-        (None, None) => screens::thoughts::list(wish, screens::thoughts::plant_soon(garden) && woken(Wake::Garden), ask, next),
+        (None, _) => screens::thoughts::list(wish, screens::thoughts::plant_soon(garden) && woken(Wake::Garden), ask, next),
     };
     let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) && !card.is_some_and(|c| c.contains(pointer())) {
@@ -375,6 +374,8 @@ mod wish_card_tests {
         s.woke.push(Wake::Garden);
         s.want = Some(Species::Corn);
         s.garden.food = vec![Species::Corn];
+        assert_eq!(wish_card(s.want, s.crop_step(), 5).1, Some(("play", Event::OpenLevel)), "no kitchen yet: play, not cook (#1538)");
+        s.woke.push(Wake::House);
         assert_eq!(wish_card(s.want, s.crop_step(), 5).1, Some(("cook", Event::OpenKitchen)), "no tea table yet");
         s.woke.push(Wake::Table);
         assert_eq!(wish_card(s.want, s.crop_step(), 5).1, Some(("feed", Event::OpenFeed)));
@@ -397,6 +398,16 @@ mod tests {
         assert!(dish_card(&s, None).is_some() && wish_tapped(Some(0), "corn", None));
         let line = Some("a new thing");
         assert!(dish_card(&s, line).is_none() && !wish_tapped(Some(0), "corn", line));
+    }
+
+    #[test]
+    fn a_dish_wish_has_her_words() {
+        let _serial = crate::ui::local::serial();
+        let lines = coven_meta::journal::Lines::parse(include_str!("../../../assets/bumbleina.txt")).unwrap();
+        let mut s = coven_meta::Save::new();
+        s.dish_want = Some(coven_meta::kitchen::Dish::BerryBowl);
+        let said = screens::wish(&Default::default(), &lines, &s);
+        assert!(said.contains("berry bowl"), "{said}");
     }
 
     #[test]
