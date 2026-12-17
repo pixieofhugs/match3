@@ -53,6 +53,28 @@ pub(crate) fn an_empty_bank_captions_the_orb_bank_0() {
     assert_eq!((moves_caption(0), moves_caption(5)), ("bank 0", "swaps"));
 }
 
+/// What the empty orb writes: the count and caption, unless the gold glass over it writes them (par, #1007), so they aren't drawn twice (#1613).
+pub(crate) fn orb_words(par: Option<f32>, moves: u32, bank: u32) -> Option<(String, &'static str)> {
+    par.is_none().then(|| (moves.to_string(), moves_caption(bank)))
+}
+
+#[test]
+pub(crate) fn the_gold_orb_is_not_written_twice() {
+    let _serial = crate::ui::local::serial();
+    assert_eq!(orb_words(Some(0.5), 20, 5), None);
+    assert_eq!(orb_words(None, 20, 5), Some(("20".into(), "swaps")));
+}
+
+#[test]
+pub(crate) fn the_orb_count_and_caption_do_not_collide() {
+    let _serial = crate::ui::local::serial();
+    use crate::ui::text::extent_offscreen;
+    let rad = 96.0; // mock px; the unlit orb's number (0.33 rad at 0.08 below the centre) over its caption (0.115 rad at 0.25)
+    let ((_, down), (up, _)) = (extent_offscreen(Style::BigNumber, 0.33 * rad), extent_offscreen(Style::Caption, 0.115 * rad));
+    let overlap = (0.08 * rad + down) - (0.25 * rad - up);
+    assert!(overlap <= 1.0, "the count's box runs {overlap} px into the caption's");
+}
+
 /// "LevelStart" (#363): no card, just the spell you are about to cast, unlit, its orb holding the level's moves,
 /// what it needs, the satchel's charms hung from a garland, and the Cast plate.
 #[allow(clippy::too_many_arguments)]
@@ -96,9 +118,11 @@ pub(crate) fn draw(pl: &mut Play, level: usize, replay: bool, hard: bool, jw: &J
     }
     let c = k.p(195.0, 290.0);
     stage::part(2, Rect::new(c.x - 100.0 * m, c.y - 100.0 * m, 200.0 * m, 200.0 * m));
-    screens::spell(jw, c, 96.0 * m, 10, 0, screens::Spell::Unlit(Some((&pl.game.moves_left.to_string(), moves_caption(bank)))), now, m);
     // above par the full orb's mana is gold (#1007): the glass drawn over the empty one, its count in white
     let par = screens::par_frac(level, pl.game.moves_left);
+    // the gold glass writes the count itself, so the empty orb doesn't write it a second time underneath (#1613)
+    let orb = orb_words(par, pl.game.moves_left, bank);
+    screens::spell(jw, c, 96.0 * m, 10, 0, screens::Spell::Unlit(orb.as_ref().map(|(n, w)| (n.as_str(), *w))), now, m);
     if par.is_some() {
         let u = 96.0 * m / 150.0;
         screens::mana_orb(c, 74.0 * u, 1.0, now, 0.0, par, None, u);
