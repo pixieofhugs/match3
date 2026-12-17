@@ -322,7 +322,7 @@ fn note_day(save: &mut coven_meta::Save, now: u64, test_run: bool, noted_day: &m
 
 /// A frame that follows a long background gap runs the return check, as at launch (#488). True when it was a return.
 fn resume_return(save: &mut coven_meta::Save, last: u64, now: u64) -> bool {
-    coven_meta::focus::backgrounded(last, now) && save.open(now)
+    coven_meta::focus::backgrounded(last, now) && save.open(now, screens::focus_done::local_offset(now))
 }
 
 /// The idle clock one frame on: it runs while nothing is happening and resets the moment `busy`.
@@ -1675,7 +1675,7 @@ async fn main() {
     // a clock set back while the app was killed: last_open is the last wall time seen, so shift the session back against it (#507)
     launch_shift(&mut save, clock.now);
     let was_open = save.rewards.last_open; // before open moves it
-    save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
+    save.open(clock.now, screens::focus_done::local_offset(clock.now)); // seeds the roll, flags a return (and its reunion) after 3+ days away
     // the hidden pay-rate trial (#906): today's arm, and yesterday's numbers once per bonus day, kept out of desktop test runs
     let mut noted_day = 0;
     note_day(&mut save, clock.now, test_run, &mut noted_day);
@@ -2466,6 +2466,7 @@ mod tests {
                 // seed depth: rows of live seeds, a collected one counting as a full board below
                 let depth = |g: &Game| g.cells.iter().enumerate().filter(|(_, c)| **c == Cell::Seed).map(|(i, _)| i / g.w).sum::<usize>() + g.h * (2 - g.blocker_left("seeds") as usize);
                 let deep = depth(&pl.game);
+                let before = pl.game.cells.clone();
                 let steps = pl.game.swap(a, b).unwrap_or_else(|| panic!("{} seed {seed}: the guided swap is illegal", it.id));
                 let made = |q: &[Power]| steps[0].created.iter().any(|&(_, c)| matches!(c, Cell::Special(_, p) if q.contains(&p)));
                 let ok = match it.id {
@@ -2474,8 +2475,8 @@ mod tests {
                     "element:star" => made(&[Power::Star]),
                     "element:combos" => steps[0].fired.len() >= 2,
                     "element:stone" => !steps[0].fired.is_empty() && !steps[0].stones.is_empty(), // the planted power's blast cracks it
-                    "element:seeds" => depth(&pl.game) > deep, // moves a seed down (or collects it)
-                    _ if it.blocker() => blockers > pl.game.blockers_left(), // teach_blocker aims for exactly one, but the refill is unknown
+                    "element:seeds" => depth(&pl.game) > deep && steps[0].falls.iter().any(|&(from, _)| before[from] == Cell::Seed), // a seed falls in the first wave
+                    _ if it.blocker() => blockers > pl.game.blockers_left() && coven_core::first_hit(&steps[0]), // teach_blocker aims for exactly one, but the refill is unknown
                     _ => !steps[0].cleared.is_empty(),
                 };
                 assert!(ok, "{} seed {seed}: the guided swap doesn't teach it", it.id);
@@ -3064,7 +3065,7 @@ mod tests {
         let mut save = coven_meta::Save::new();
         save.meet(Default::default());
         save.rewards.rng = 7;
-        assert!(!save.open(t0));
+        assert!(!save.open(t0, 0));
         assert!(!resume_return(&mut save, t0, t0 + 1), "a slow frame");
         assert!(!resume_return(&mut save, t0, t0 + 10), "away, but not for days");
         assert!(!save.reunion.due);

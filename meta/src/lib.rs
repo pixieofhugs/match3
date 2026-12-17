@@ -302,7 +302,7 @@ impl Save {
 
     /// `level_won` with par-beaten given: the sims pay the bot's mean left, which is par itself, so they pass false (humans beat it about half the time).
     pub fn level_won_par(&mut self, idx: usize, purse: &garden::Purse, roll: u64, hard: bool, bonus: bool) -> (garden::Species, [u32; 6]) {
-        let wish = self.want.filter(|_| self.garden.wish_step(&self.caves, self.want) == want::WishStep::Seed);
+        let wish = self.wish_seed();
         let paid = self.garden.win_purse_for(purse, roll, self.progress.level(), self.caves_built(), hard, bonus, wish);
         self.find_record(drop_roll(roll));
         self.progress.won(idx); // one step up the road home
@@ -508,7 +508,8 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, barn, caves, kitchen, research, progress, luck, shelf, want, .. } = self;
+        let wish = self.wish_seed(); // read before the fields below are borrowed apart
+        let Save { bank, focus, rewards, garden, reunion, barn, caves, kitchen, research, progress, luck, shelf, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -536,7 +537,6 @@ impl Save {
             }
             // a full session: 1 in 3 also rolls a seed, drawn as a hard win's is (#885)
             if min >= bonus::FULL_MIN && rewards.next() % 3 == 0 {
-                let wish = want.filter(|_| garden.wish_step(caves, *want) == want::WishStep::Seed);
                 let seed = garden.seed_for(rewards.next(), progress.level(), research.built(crate::research::Study::CavesMap), true, wish);
                 garden.seeds.push(seed);
                 s.bonus.iter_mut().for_each(|b| b.seed = Some(seed));
