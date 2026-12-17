@@ -261,11 +261,16 @@ fn pick_lantern(k: &Mock, x: f32) -> bool {
     control::tap(k.r(x - 42.0, 214.0, 84.0, 148.0), None).tapped
 }
 
+/// The animal homes the decor stall offers: none until the Barn is built.
+fn decor_homes(save: &Save) -> Vec<coven_meta::barn::Animal> {
+    save.built_barn().map_or(vec![], |b| b.living(save.progress.level()).collect())
+}
+
 /// The same four decorations as the barn tray; try each in a specific stall before buying it there.
 fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64) {
     use coven_meta::barn::{Animal, Barn, Decor, DECOR_PRICE};
     let Kit { jw, store, .. } = *kit;
-    let homes: Vec<_> = save.built_barn().map_or(vec![], |b| b.living(save.progress.level()).collect());
+    let homes = decor_homes(save);
     let home = homes.get(HOME.get()).copied();
     let m = k.m;
     for i in 0..Decor::ALL.len() {
@@ -736,7 +741,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let s = Save { ladder: true, ..Save::default() };
         assert!(s.built_barn().is_none());
-        assert!(s.built_barn().map_or(vec![], |b| b.living(3).collect::<Vec<_>>()).is_empty());
+        assert!(decor_homes(&s).is_empty());
     }
     use coven_meta::copy::Pronouns;
 
