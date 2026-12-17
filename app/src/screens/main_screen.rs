@@ -38,7 +38,7 @@ fn dawn(played: u32) {
 /// The top bar has the mana crown: sockets for each colour with a job, filled toward its next spend; tap opens "your
 /// mana" (#1505).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, wish: &str, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>, focus: Option<&screens::focus_run::Status>) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<(&str, &str)>, save: &coven_meta::Save, wish: &str, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>, focus: Option<&screens::focus_run::Status>) -> Option<Event> {
     let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -140,10 +140,11 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         None => screens::thoughts::list(wish, screens::thoughts::plant_soon(garden) && woken(Wake::Garden), ask, next),
     };
     // under a dish card the recall has no bubble of its own, so it joins her thoughts (#1637)
-    if dish.is_some() {
-        thoughts.extend(recall.map(|r| format!("from the journal: {r}")));
-    }
     let (x, y, w, h) = if dish.is_some() { MAIN_NOTE_DISH } else { MAIN_NOTE };
+    if let (Some(_), Some((_, answer))) = (dish, recall) {
+        let r = k.r(x, y, w, h); // her words only, cut to the 4 lines the cloud clears the cart locket with
+        thoughts.push(screens::thoughts::clip(answer, 4, |a| format!("from the journal: \"{a}\""), |t| screens::thoughts::wrap_in(r, t, k.m).len()));
+    }
     let note = screens::thoughts::rect(&k, k.r(x, y, w, h), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) && !card.is_some_and(|c| c.contains(pointer())) {
         let answer = her_tap(save);
@@ -189,7 +190,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         }
     }
     // now and then Bumbleina brings an old answer back up, in a speech bubble by her; under a dish card her note has its spot
-    if let Some(line) = recall.filter(|_| dish.is_none()) {
+    if let Some((line, _)) = recall.filter(|_| dish.is_none()) {
         let lines = wrap(Style::Speech.px(13.0 * m), line, 196.0 * m);
         let h = 30.0 + 19.0 * lines.len() as f32;
         let mut words = vec![(Style::Small, "from the journal", 11.0, LABEL, 20.0)];
