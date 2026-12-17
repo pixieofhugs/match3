@@ -409,3 +409,9 @@ fn a_task_settled_after_six_belongs_to_the_day_it_finished() {
     let entry = save.shelf.history.last().unwrap();
     assert_eq!((entry.item, entry.min, entry.day), (Some(task), preset.focus_min, 39));
 }
+
+#[test]
+fn a_save_from_before_wish_day_loads_with_none_so_its_wish_waits() {
+    let s = load("v1_no_wish_day");
+    assert_eq!(s.wish_day, None, "from before #1488: counts as today on the next open");
+}
