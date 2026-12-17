@@ -119,9 +119,8 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         coven_meta::next::Activity::Kitchen => chibi::reaction::draw(bee, chibi::reaction::Reaction::Hello, her),
     };
     if doing == coven_meta::next::Activity::Kitchen {
-        let (s, now) = (her.w * 0.28 / 63.0, get_time() as f32);
-        let pc = vec2(her.x + her.w * 0.9, her.bottom() - 36.0 * s);
-        super::kitchen::cooking_pot(jw, pc, s, now);
+        let (pc, s) = pot_at(her);
+        super::kitchen::cooking_pot(jw, pc, s, get_time() as f32);
     }
     // The journal beside her takes its own taps.
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
@@ -129,7 +128,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     // Her wish note overlaps her sprite and takes its own taps.
     let next = screens::thoughts::next_line(save, player, |p| super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(p), super::focus_done::Form::Sentence));
     let (journal_up, ask) = (woken(Wake::Journal), ask && woken(Wake::Journal));
-    // a dish wish (#866) is a card of its own in the strip beside her, so her thoughts drop the wish line and move under her;
+    // a dish wish (#866) is a card of its own in the strip beside her, so her thoughts move under her, its line leading;
     // a wake line (#1132) outranks both: it is the one new thing this moment. Dishes wait for the kitchen (House).
     let dish = dish_card(save, line);
     let wish = her_wish(save, wish, dish);
@@ -154,7 +153,9 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         ev = screens::dish_wish::draw(&k, save, d, art, face, now).or(ev);
     }
     let tapped_thought = screens::thoughts::draw(&k, note, face, &thoughts, now);
-    if wish_tapped(tapped_thought, wish, line) {
+    if wish_tapped(tapped_thought, wish, line) && dish.is_some() {
+        ev = wish_tap(save, dish); // the dish line answers as its card does
+    } else if wish_tapped(tapped_thought, wish, line) {
         let step = save.crop_step();
         let (lines, go) = wish_card(save.want, step, screens::focus_setup::last_length(save));
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
@@ -181,13 +182,13 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
             ev = Some(Event::OpenJournal);
         }
     }
-    // now and then Bumbleina brings an old answer back up, in a speech bubble by her
-    if let Some(line) = recall {
+    // now and then Bumbleina brings an old answer back up, in a speech bubble by her; under a dish card her note has its spot
+    if let Some(line) = recall.filter(|_| dish.is_none()) {
         let lines = wrap(Style::Speech.px(13.0 * m), line, 196.0 * m);
         let h = 30.0 + 19.0 * lines.len() as f32;
         let mut words = vec![(Style::Small, "from the journal", 11.0, LABEL, 20.0)];
         words.extend(lines.iter().enumerate().map(|(i, l)| (Style::Speech, l.as_str(), 13.0, BLUSH, 40.0 + 19.0 * i as f32)));
-        screens::written(&k, k.r(20.0, 420.0 - h, 218.0, h), 2.0, &words);
+        screens::written(&k, k.r(RECALL_X, RECALL_BOTTOM - h, RECALL_W, h), 2.0, &words);
     }
 
     stage::part(3, k.r(8.0, 500.0, 374.0, 340.0));
@@ -307,10 +308,28 @@ fn crown_lines(mana: &[u32; 6], open: [bool; 6]) -> Vec<String> {
     lines
 }
 
-/// Her wish line among her thoughts: it waits for the garden, and a dish card says the dish wish itself (#1488).
+/// Her wish line among her thoughts: a crop wish waits for the garden, a dish wish for its card (#1488), so a dish line
+/// never opens the crop card.
 fn her_wish<'a>(save: &coven_meta::Save, wish: &'a str, dish: Option<coven_meta::kitchen::Dish>) -> &'a str {
-    if wake::woken(save, Wake::Garden) && dish.is_none() { wish } else { "" }
+    let shows = if save.dish_want.is_some() { dish.is_some() } else { wake::woken(save, Wake::Garden) };
+    if shows { wish } else { "" }
 }
+
+/// What a tap on her wish line opens itself: a dish card's own event; None leaves it to the crop wish card.
+fn wish_tap(save: &coven_meta::Save, dish: Option<coven_meta::kitchen::Dish>) -> Option<Event> {
+    dish.map(|d| screens::dish_wish::cloud_event(save, d))
+}
+
+/// The cooking pot beside her (#1458): its centre and its px per Kitchen mock px, from her rect.
+fn pot_at(her: Rect) -> (Vec2, f32) {
+    let s = her.w * 0.28 / 63.0;
+    (vec2(her.x + her.w * 0.9, her.bottom() - 36.0 * s), s)
+}
+
+/// The journal recall's bubble by her feet, mock px: its left, width and bottom (it grows up with its lines).
+const RECALL_X: f32 = 20.0;
+const RECALL_W: f32 = 218.0;
+const RECALL_BOTTOM: f32 = 420.0;
 
 /// Her wish line was tapped (not while a wake line stands in for her thoughts).
 fn wish_tapped(tapped: Option<usize>, wish: &str, line: Option<&str>) -> bool {
@@ -331,8 +350,9 @@ pub(crate) fn road_circles(at: &[Vec2; 11], orb: Option<Vec2>, m: f32) -> Vec<(V
 pub(crate) const MAIN_HER: (f32, f32, f32, f32) = (80.0, 178.0, 200.0, 268.0);
 /// Her thoughts' note on Main (mock px x, y, w, h); it wins taps where it overlaps her.
 pub(crate) const MAIN_NOTE: (f32, f32, f32, f32) = (260.0, 300.0, 126.0, 72.0);
-/// Her thoughts' note while a dish card fills the strip right of her (#1488): under her, left of the card, over the shop.
-pub(crate) const MAIN_NOTE_DISH: (f32, f32, f32, f32) = (136.0, 378.0, 126.0, 72.0);
+/// Her thoughts' note while a dish card fills the strip right of her (#1488): under her, left of her cooking pot and the
+/// card, over the shop.
+pub(crate) const MAIN_NOTE_DISH: (f32, f32, f32, f32) = (100.0, 378.0, 126.0, 72.0);
 /// The journal's centre on Main, mock px: right of her under her thoughts, clear of the road and the lockets.
 pub(crate) const MAIN_JOURNAL: (f32, f32) = (332.0, 448.0);
 /// Play's centre on Main, mock px, and the orbit round it that the small lockets sit on.
@@ -450,33 +470,54 @@ mod tests {
     }
 
     #[test]
-    fn a_dish_card_keeps_her_thoughts_but_not_the_wish_line() {
+    fn a_dish_card_keeps_her_words_and_its_line_taps_as_the_card() {
         let _serial = crate::ui::local::serial();
         let mut s = coven_meta::Save::new();
         s.woke.extend([Wake::Garden, Wake::House]);
-        s.dish_want = Some(coven_meta::kitchen::Dish::BerryBowl);
+        let d = coven_meta::kitchen::Dish::BerryBowl;
+        s.dish_want = Some(d);
         let dish = dish_card(&s, None);
         assert!(dish.is_some());
         let wish = her_wish(&s, "can we make berry bowl?", dish);
-        assert!(!wish_tapped(Some(0), wish, None), "the card answers for the dish, not a crop popover");
-        assert_eq!(screens::thoughts::list(wish, true, false, None).len(), 1, "her other thoughts stay");
-        assert_eq!(her_wish(&s, "corn", None), "corn");
+        let thoughts = screens::thoughts::list(wish, true, false, None);
+        assert_eq!((thoughts[0].as_str(), thoughts.len()), ("can we make berry bowl?", 2), "her line leads, her other thoughts stay");
+        assert!(wish_tapped(Some(0), wish, None));
+        assert_eq!(wish_tap(&s, dish), Some(screens::dish_wish::cloud_event(&s, d)), "the card answers for the dish, not a crop popover");
+        s.dish_want = None;
+        assert_eq!((her_wish(&s, "corn", None), wish_tap(&s, None)), ("corn", None), "a crop wish opens its wish card");
     }
 
     #[test]
-    fn the_note_clears_the_dish_card_the_journal_and_the_shop() {
+    fn a_dish_wish_before_its_card_has_no_line() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::new();
+        (s.ladder, s.progress.xp) = (true, coven_meta::xp::xp_for(30));
+        s.woke.push(Wake::Garden);
+        s.dish_want = Some(coven_meta::kitchen::Dish::BerryBowl);
+        let dish = dish_card(&s, None);
+        assert!(dish.is_none(), "the House sleeps");
+        let wish = her_wish(&s, "can we make berry bowl?", dish);
+        assert!(!wish_tapped(Some(0), wish, None), "no dish line to open the crop card");
+    }
+
+    #[test]
+    fn the_note_clears_the_dish_card_the_journal_the_shop_the_recall_and_the_pot() {
         let _serial = crate::ui::local::serial();
         use macroquad::prelude::{vec2, Rect};
         let (x, y, w, h) = MAIN_NOTE_DISH;
         let journal = Rect::new(MAIN_JOURNAL.0 - 40.0, MAIN_JOURNAL.1 - 45.0, 80.0, 100.0);
         let cart = MAIN_PLAY - vec2(0.0, MAIN_ORBIT);
         let shop = Rect::new(cart.x - 40.0, cart.y - 40.0, 80.0, 80.0); // a labelled locket's tap square, r 26 + 14
+        let (pc, s) = pot_at(Rect::new(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3));
+        let pot = Rect::new(pc.x - 38.0 * s, pc.y - 16.0 * s, 76.0 * s, 56.0 * s); // handle to handle, the lid to the flames
         for lines in 1..=4 { // "i have a question for you in the journal!" wraps to 4
             let note = screens::thoughts::grow(Rect::new(x, y, w, h), lines, 1.0);
             for n in 0..=4 {
                 assert!(!note.overlaps(&screens::dish_wish::rect(n)), "{lines}-line note under a {n}-bubble card");
             }
-            assert!(!note.overlaps(&journal) && !note.overlaps(&shop), "{lines}-line note: {note:?}");
+            assert!(!note.overlaps(&journal) && !note.overlaps(&shop) && !note.overlaps(&pot), "{lines}-line note: {note:?}");
+            let recall = Rect::new(RECALL_X, RECALL_BOTTOM - 49.0, RECALL_W, 49.0); // one line: the recall waits under a dish card
+            assert!(note.overlaps(&recall), "the recall has the note's spot, so main_screen::draw skips it under a dish card");
             assert!(note.x >= 0.0 && note.right() <= 390.0);
         }
     }
