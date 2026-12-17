@@ -7,7 +7,7 @@ use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
 use coven_meta::garden::Bud;
-use coven_meta::kitchen::{self, Dish, Ingredient, Lack, AMBER, FIRE_COST, MAX_BURNERS};
+use coven_meta::kitchen::{self, Dish, Ingredient, Lack, AMBER, MAX_BURNERS};
 use coven_meta::xp::{level_of, Unlock};
 use coven_meta::Save;
 use super::sweep::{self, over_locket, Sweep};
@@ -215,8 +215,8 @@ fn cooking(save: &Save) -> Option<(f32, Cooking)> {
 /// Where the cook plate goes for `d`: a level when a burner is free and only the amber is short (#1345), else None
 /// (cook, or say why: a busy stove is a dinner to collect or a focus, not a level).
 fn amber_plate(save: &Save, d: Dish, level: u32) -> Option<(String, Event)> {
-    (save.kitchen.free(level).is_some() && matches!(kitchen::Kitchen::lacking(d, &save.garden, &save.barn), Some(Lack::Amber)))
-        .then(|| (format!("the fire needs {FIRE_COST} {}! play", colour_name(AMBER)), Event::OpenLevel))
+    let Some(Lack::Amber(n)) = kitchen::Kitchen::lacking(d, &save.garden, &save.barn) else { return None };
+    save.kitchen.free(level).map(|_| (format!("the fire needs {n} {}! play", colour_name(AMBER)), Event::OpenLevel))
 }
 
 /// Whether nothing in the larder can cook: under two units, and no held ingredient is a named one-ingredient recipe (#1330).
@@ -242,7 +242,7 @@ fn when(d: Dish) -> String {
 fn needs(l: Lack) -> String {
     match l {
         Lack::Ingredient(i) => format!("needs 1 {}", i.name()),
-        Lack::Amber => format!("needs 1 {}", colour_name(AMBER)),
+        Lack::Amber(n) => format!("needs {n} {}", colour_name(AMBER)),
     }
 }
 
@@ -258,7 +258,7 @@ fn why_not_cook(save: &Save, d: Dish, level: u32) -> String {
     if let Some(i) = d.ingredients().iter().find(|i| i.held(&save.garden, &save.barn) == 0) {
         return format!("we need {} for {}! the garden and the barn grow more \u{2728}", i.name(), d.name());
     }
-    format!("the fire {}", needs_mana(FIRE_COST, AMBER))
+    format!("the fire {}", needs_mana(kitchen::fire_cost(d.ingredients().len()), AMBER))
 }
 
 /// The ingredients the pantry holds that some recipe uses, and any in the slots: plants first, then the Barn's goods.
@@ -1519,7 +1519,7 @@ mod tests {
         let (label, go) = amber_plate(&save, soup, 1).expect("no amber: the plate points at a level");
         assert_eq!(go, Event::OpenLevel);
         assert!(label.starts_with("the fire needs"), "{label}");
-        save.garden.mana[AMBER_GEM] = FIRE_COST;
+        save.garden.mana[AMBER_GEM] = kitchen::fire_cost(soup.ingredients().len());
         assert_eq!(amber_plate(&save, soup, 1), None, "amber enough: the plate cooks");
         save.garden.mana[AMBER_GEM] = 0;
         save.garden.food.clear();

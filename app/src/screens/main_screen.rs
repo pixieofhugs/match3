@@ -281,8 +281,8 @@ const CROWN_SOCKET_R: f32 = 8.0;
 
 /// How full colour `c`'s socket is: what she has toward its next spend (0 to 1).
 fn crown_fill(mana: &[u32; 6], c: usize) -> f32 {
-    use coven_meta::{barn::LIGHT_COST, garden::POUR, kitchen::FIRE_COST, research::COST};
-    let next = [POUR, FIRE_COST, LIGHT_COST, POUR, COST, POUR][c];
+    use coven_meta::{barn::LIGHT_COST, garden::POUR, research::COST};
+    let next = [POUR, coven_meta::kitchen::fire_cost(1), LIGHT_COST, POUR, COST, POUR][c];
     mana[c].min(next) as f32 / next as f32
 }
 
@@ -443,7 +443,7 @@ mod tests {
     #[test]
     fn the_crown_shows_the_balance_per_colour() {
         let _serial = crate::ui::local::serial();
-        let mana = [0, 1, 2, 4, 5, 99];
+        let mana = [0, 2, 2, 4, 5, 99];
         let fills: Vec<f32> = (0..6).map(|c| crown_fill(&mana, c)).collect();
         assert_eq!(fills, [0.0, 1.0, 2.0 / 3.0, 1.0, 1.0, 1.0], "a socket is full once it can pay its next spend");
         let lines = crown_lines(&mana, [true; 6]);
