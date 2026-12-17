@@ -35,8 +35,8 @@ pub enum WishStep {
     Seed,
     /// Holds the seed; `mana` is whether POUR mana of the wish's colour is ready (green, or violet for a mushroom).
     Plant { mana: bool },
-    /// Planted, waiting for a focus to bloom it.
-    Focus,
+    /// Planted (or cooking), waiting for `left` more focused minutes.
+    Focus { left: u32 },
     /// Bloomed in this pot.
     Harvest(usize),
     /// Harvested food held: feed her.
@@ -57,7 +57,7 @@ impl crate::garden::Garden {
         }
         if w.grows_in_caves() {
             if let Some(i) = (0..caves.nooks.len()).find(|&i| caves.nooks[i].bud == Some(crate::garden::Bud::Plant(w))) {
-                return if caves.ready(i) { WishStep::Harvest(i) } else { WishStep::Focus };
+                return if caves.ready(i) { WishStep::Harvest(i) } else { WishStep::Focus { left: caves.left(i).unwrap_or(0) } };
             }
             if self.seeds.contains(&w) {
                 return WishStep::Plant { mana: self.mana[crate::garden::PURPLE as usize] >= crate::garden::POUR };
@@ -67,7 +67,7 @@ impl crate::garden::Garden {
         // two pots of the species: a bloomed one wins over a bud
         match (0..self.pots.len()).filter(|&i| self.pots[i] == Some(crate::garden::Bud::Plant(w))).max_by_key(|&i| self.bloom_in(i).is_some()) {
             Some(i) if self.bloom_in(i).is_some() => WishStep::Harvest(i),
-            Some(_) => WishStep::Focus,
+            Some(_) => WishStep::Focus { left: (0..self.pots.len()).filter(|&i| self.pots[i] == Some(crate::garden::Bud::Plant(w))).filter_map(|i| self.minutes_left(i)).min().unwrap_or(0) },
             None if self.seeds.contains(&w) => WishStep::Plant { mana: self.mana[crate::garden::GREEN as usize] >= crate::garden::POUR },
             None => WishStep::Seed,
         }
@@ -171,7 +171,7 @@ impl Save {
             return if crate::wake::woken(self, crate::wake::Wake::Table) { WishStep::Feed } else { WishStep::Collect };
         }
         if let Some(b) = k.burners.iter().position(|b| b.dish == Some(d)) {
-            return if k.ready(b) { WishStep::Collect } else { WishStep::Focus };
+            return if k.ready(b) { WishStep::Collect } else { WishStep::Focus { left: k.left(b).unwrap_or(0) } };
         }
         match d.ingredients().iter().find(|i| self.spot(**i) != Spot::Pantry) {
             None => WishStep::Cook,
@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(g.wish_step(&Default::default(), w), WishStep::Plant { mana: true });
         g.seeds.pop();
         g.pots[1] = Some(Bud::Plant(Species::Corn));
-        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Focus);
+        assert_eq!(g.wish_step(&Default::default(), w), WishStep::Focus { left: crate::garden::BLOOM_MIN });
         g.blooms.push(Bloom { pot: 1, shimmer: false, new: false, seen: true });
         assert_eq!(g.wish_step(&Default::default(), w), WishStep::Harvest(1));
         g.pots[0] = Some(Bud::Plant(Species::Corn)); // a bud in the higher pot must not hide the bloom below
@@ -277,7 +277,7 @@ mod tests {
         assert_eq!(g.wish_step(&c, w), WishStep::Plant { mana: true });
         g.seeds.clear();
         c.nooks[3] = Nook { bud: Some(Bud::Plant(Species::Glowcap)), ..Default::default() };
-        assert_eq!(g.wish_step(&c, w), WishStep::Focus);
+        assert_eq!(g.wish_step(&c, w), WishStep::Focus { left: MUSHROOM_MIN });
         c.nooks[3].grown = MUSHROOM_MIN;
         assert_eq!(g.wish_step(&c, w), WishStep::Harvest(3));
     }
@@ -337,13 +337,13 @@ mod tests {
         s.garden.pots[0] = Some(Bud::Plant(Species::Strawberry));
         s.garden.grown = vec![10];
         assert_eq!(s.spot(Ingredient::Plant(Species::Strawberry)), Spot::Growing { caves: false, at: 0, frac: 0.4 });
-        assert_eq!(s.dish_step(d), WishStep::Focus);
+        assert_eq!(s.dish_step(d), WishStep::Focus { left: crate::garden::BLOOM_MIN - 10 });
         s.garden.pots[0] = None;
         s.garden.food = vec![Species::Strawberry, Species::Blueberry];
         assert_eq!(s.dish_step(d), WishStep::Cook);
         s.garden.food.clear();
         s.kitchen.burners[0] = Burner { dish: Some(d), done_min: 3, ..Default::default() };
-        assert_eq!(s.dish_step(d), WishStep::Focus);
+        assert_eq!(s.dish_step(d), WishStep::Focus { left: d.minutes() - 3 });
         s.kitchen.burners[0].done_min = d.minutes();
         assert_eq!(s.dish_step(d), WishStep::Collect);
         s.kitchen.burners[0] = Burner::default();

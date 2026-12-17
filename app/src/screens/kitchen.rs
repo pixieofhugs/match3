@@ -252,7 +252,8 @@ fn why_not_cook(save: &Save, d: Dish, level: u32) -> String {
         if (0..kitchen::burners(level)).any(|i| save.kitchen.ready(i)) {
             return "collect a dinner to free a burner \u{2728}".into();
         }
-        return "every burner's cooking! a focus will finish one \u{2728}".into();
+        let soonest = (0..kitchen::burners(level)).filter_map(|i| save.kitchen.left(i)).min().unwrap_or(0);
+        return if soonest <= super::focus_setup::last_length(save) { "every burner's cooking! one more focus frees one \u{2728}".into() } else { format!("every burner's cooking! {soonest} more focused minutes frees one \u{2728}") };
     }
     if let Some(i) = d.ingredients().iter().find(|i| i.held(&save.garden, &save.barn) == 0) {
         return format!("we need {} for {}! the garden and the barn grow more \u{2728}", i.name(), d.name());
@@ -1533,5 +1534,20 @@ mod tests {
             b.dish = Some(soup);
         }
         assert_eq!(amber_plate(&save, soup, 1), None, "every burner busy: why_not_cook's burner line, not a level");
+    }
+    #[test]
+    fn a_full_stove_names_the_nearest_burners_real_wait() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::fresh();
+        let d = *Dish::ALL.iter().find(|d| d.minutes() == coven_meta::kitchen::DISH3_MIN).expect("a 3-ingredient dish");
+        for (b, done) in save.kitchen.burners.iter_mut().zip([d.minutes() - 20, d.minutes() - 24]) {
+            *b = coven_meta::kitchen::Burner { dish: Some(d), done_min: done, ..Default::default() };
+        }
+        let level = save.progress.level().max(kitchen::wakes());
+        let cap = focus_setup::last_length(&save);
+        assert!(cap < 20, "a fresh save's first dial is short");
+        assert_eq!(why_not_cook(&save, d, level), "every burner's cooking! 20 more focused minutes frees one \u{2728}");
+        save.kitchen.burners[0].done_min = d.minutes() - cap;
+        assert_eq!(why_not_cook(&save, d, level), "every burner's cooking! one more focus frees one \u{2728}");
     }
 }
