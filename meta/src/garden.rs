@@ -448,28 +448,12 @@ mod tests {
     }
 
     #[test]
-    fn purse_pay_matches_the_old_mean_within_ten_percent() {
-        const OLD_WIN_MANA: u32 = 12; // the flat pay this model replaced
+    fn purse_pay_stays_within_ten_percent_of_its_mean() {
+        const WIN_MANA: f32 = 17.6; // levels 1-60 since #1513: leftover moves pay what the finale clears, not a flat +1 (was 23.5)
         let rows = &crate::level_pay::LEVEL_PAY[..60];
-        let (mut old, mut new) = ([0.0; 6], [0.0; 6]);
-        for r in rows {
-            // the old pay was `win_pay(cleared, WIN_MANA + spare)` (9eb2b362:meta/src/garden.rs:259): split by cleared share, remainder to the most-cleared
-            let (total, top, pot) = (r.cleared.iter().sum::<u32>(), most(r.cleared), OLD_WIN_MANA + r.left);
-            let split: [u32; 6] = std::array::from_fn(|c| pot * r.cleared[c] / total);
-            for c in 0..6 {
-                old[c] += split[c] as f32;
-            }
-            old[top] += (pot - split.iter().sum::<u32>()) as f32;
-            let p = Purse::from_pay(r.weighted).mana();
-            for c in 0..6 {
-                new[c] += p[c] as f32;
-            }
-        }
-        let (old, new) = (old.map(|x| x / 60.0), new.map(|x| x / 60.0));
-        println!("mean win pay per colour, levels 1-60: old {old:.2?}, new {new:.2?}");
-        let (old, new) = (old.iter().sum::<f32>(), new.iter().sum::<f32>());
-        println!("mean win pay per level 1-60: old {old:.1}, new {new:.1}");
-        assert!((new / old - 1.0).abs() < 0.10, "old {old}, new {new}");
+        let new = rows.iter().map(|r| Purse::from_pay(r.weighted).mana().iter().sum::<u32>() as f32).sum::<f32>() / 60.0;
+        println!("mean win pay per level 1-60: {new:.1}");
+        assert!((new / WIN_MANA - 1.0).abs() < 0.10, "want about {WIN_MANA}, got {new}");
     }
 
     #[test]
