@@ -135,7 +135,7 @@ impl Save {
         let g = &self.garden;
         let level = self.progress.level();
         let key = |s: &Species| (g.herbarium.contains(s), g.seeds.iter().filter(|&h| h == s).count());
-        Species::ALL.into_iter().filter(|&s| xp::seed_open(s, level)).min_by_key(key).unwrap_or(Species::Kale)
+        Species::ALL.into_iter().filter(|&s| xp::seed_open(s, level, self.caves_built())).min_by_key(key).unwrap_or(Species::Kale)
     }
 }
 
@@ -206,7 +206,7 @@ mod tests {
         assert_eq!(s.answer(&l, 20_795, "   "), None, "a blank answer pays nothing");
         let seed = s.answer(&l, 20_795, " the cat sat on my keyboard ").unwrap();
         assert_eq!(s.garden.seeds, vec![seed]);
-        assert!(crate::xp::seed_open(seed, s.progress.level()), "a seed open at the player level");
+        assert!(crate::xp::seed_open(seed, s.progress.level(), s.caves_built()), "a seed open at the player level");
         assert_eq!(s.page(20_795), Some(&Page { day: 20_795, question: l.ask(20_795).into(), answer: "the cat sat on my keyboard".into() }));
         assert_eq!(s.answer(&l, 20_795, "again"), None, "one answer a day");
         assert!(s.answer(&l, 20_796, "soup night").is_some());

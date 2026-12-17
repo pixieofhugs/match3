@@ -498,7 +498,12 @@ pub(crate) fn seed_golden(save: &mut Save, step: &str) -> bool {
     match step {
         "golden" => save.barn.offer = true,
         "egg" => save.barn.egg_min = Some(HATCH_MIN * 11 / 20),
-        "hatch" => save.barn.egg_min = Some(HATCH_MIN),
+        "hatch" => {
+            // the ordinary chick (19 of 20 hatches), not whatever the roll picks
+            save.barn.egg_min = None;
+            save.barn.second_hen = Some(false);
+            HATCHED.set(Some((get_time(), false)));
+        }
         "decor" => save.starshine = 60,
         "decor-all" => save.barn.decor[hen as usize] = [true; 4],
         _ => save.barn.second_hen = Some(true),
@@ -545,7 +550,7 @@ fn nest(jw: &Jewels, spot: (Vec2, f32), m: f32, barn: &Barn, offer: bool, now: f
         jw.glow(c - vec2(0.0, 10.0 * s), 34.0 * s, fade(GOLD, 0.45));
         standing(8, c + vec2(0.0, 10.0 * s), 38.0 * s);
         let ring = c - vec2(0.0, 16.0 * s);
-        dot_ring(ring, 40.0 * s, 20, min as f32 / HATCH_MIN as f32, |on| if on { (2.2 * s, GOLD) } else { (1.3 * s, fade(DIM_VIOLET, 0.8)) });
+        dot_ring(ring, 28.0 * s, 20, min as f32 / HATCH_MIN as f32, |on| if on { (2.2 * s, GOLD) } else { (1.3 * s, fade(DIM_VIOLET, 0.8)) });
     } else if let Some(shimmer) = hatched {
         let t = HATCHED.get().map_or(1.0, |(at, _)| ((get_time() - at) as f32 / 1.6).clamp(0.0, 1.0));
         jw.glow(c - vec2(0.0, 16.0 * s), 46.0 * s, fade(if shimmer { GEMS[Gem::VIOLET] } else { GOLD }, 0.4));

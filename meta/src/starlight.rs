@@ -107,7 +107,7 @@ impl Save {
             Parcel => CHARMS.iter().any(|&k| self.satchel.unlocked[k]),
             Record(_) => woken(self, Wake::Records),
             Outfit(_) => woken(self, Wake::Wardrobe),
-            Decor(_) => self.barn.here(Animal::Hen, self.progress.level()),
+            Decor(_) => self.built_barn().is_some_and(|b| b.here(Animal::Hen, self.progress.level())),
             Mana(_) => true,
         };
         if open { r } else { Mana(MANA) }
@@ -196,6 +196,7 @@ mod tests {
         let mut s = Save::new();
         s.satchel.unlocked = [true; crate::satchel::ITEMS];
         s.progress.xp = crate::xp::xp_for(Animal::Hen.arrives());
+        s.research.grant(crate::research::Study::BarnPlans);
         s
     }
 

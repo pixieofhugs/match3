@@ -2,6 +2,10 @@
 //! the cascade's `Step`s and never touches `moves_left`. Pre-level charms turn a dealt gem into a power piece.
 use crate::{Cell, Game, Power, Step};
 
+/// `Game::plant`'s two colours.
+pub(crate) const C: Cell = Cell::Gem(0);
+pub(crate) const D: Cell = Cell::Gem(1);
+
 impl Game {
     /// Moon pin: clears the piece or ribbon at `i` (a power piece goes off), or hits the blocker there like a
     /// one-cell blast: a cloud or tower loses one layer, a stone breaks, a bramble is cut.
@@ -156,27 +160,43 @@ impl Game {
         if let Some(m) = self.legal_moves().into_iter().find(|&(a, b)| made(self, a, b).is_some()) {
             return Some(m);
         }
-        // (dx, dy, true for the shape's colour) and the swap's two cells: a clearer's 4, a bomb's T, a star's 5
-        type Plan = (&'static [(i32, i32, bool)], [(i32, i32); 2]);
+        // (dx, dy, C for the shape's colour) and the swap's two cells: a clearer's 4, a bomb's T, a star's 5
+        type Plan = (&'static [(i32, i32, Cell)], [(i32, i32); 2]);
         let (cells, swap): Plan = match p {
-            Power::Bomb => (&[(1, 0, true), (1, 1, true), (0, 2, true), (1, 2, false), (2, 2, true), (1, 3, true)], [(1, 2), (1, 3)]),
-            Power::Star => (&[(0, 0, true), (1, 0, true), (2, 0, false), (3, 0, true), (4, 0, true), (2, 1, true)], [(2, 0), (2, 1)]),
-            _ => (&[(0, 0, true), (1, 0, true), (2, 0, false), (3, 0, true), (2, 1, true)], [(2, 0), (2, 1)]),
+            Power::Bomb => (&[(1, 0, C), (1, 1, C), (0, 2, C), (1, 2, D), (2, 2, C), (1, 3, C)], [(1, 2), (1, 3)]),
+            Power::Star => (&[(0, 0, C), (1, 0, C), (2, 0, D), (3, 0, C), (4, 0, C), (2, 1, C)], [(2, 0), (2, 1)]),
+            _ => (&[(0, 0, C), (1, 0, C), (2, 0, D), (3, 0, C), (2, 1, C)], [(2, 0), (2, 1)]),
         };
+        self.plant(cells, swap, |g, a, b| made(g, a, b).is_some())
+    }
+
+    /// Paints `plan` ((dx, dy, piece): `C` and `D` stand for two colours, a power takes `C`'s) on plain gems at the
+    /// spot nearest the middle (else turned on its diagonal) where the board stays match-free and `ok` accepts the
+    /// plan's `swap`, and returns that swap. A `C` cell may also be an unswapped piece already of that colour (a ribbon
+    /// matched where it sits).
+    pub(crate) fn plant(&mut self, plan: &[(i32, i32, Cell)], swap: [(i32, i32); 2], ok: impl Fn(&Game, usize, usize) -> bool) -> Option<(usize, usize)> {
         let (w, h) = (self.w as i32, (self.cells.len() / self.w) as i32);
         let off = |x: i32, y: i32| (2 * x - w + 1).abs() + (2 * y - h + 1).abs();
         let mut spots: Vec<(i32, i32)> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).collect();
         spots.sort_by_key(|&(x, y)| off(x, y));
         let at = |x: i32, y: i32| ((0..w).contains(&x) && (0..h).contains(&y)).then(|| (y * w + x) as usize);
-        for (x, y) in spots {
-            let (Some(a), Some(b)) = (at(x + swap[0].0, y + swap[0].1), at(x + swap[1].0, y + swap[1].1)) else { continue };
+        // the plan as given at every spot, then turned on its diagonal (a row of chains leaves only columns free)
+        for (flip, (x, y)) in [false, true].into_iter().flat_map(|f| spots.iter().map(move |&s| (f, s))) {
+            let at = |dx: i32, dy: i32| if flip { at(x + dy, y + dx) } else { at(x + dx, y + dy) };
+            let (Some(a), Some(b)) = (at(swap[0].0, swap[0].1), at(swap[1].0, swap[1].1)) else { continue };
             for &c in &self.palette {
                 for &d in self.palette.iter().filter(|&&d| d != c) {
-                    let put = cells.iter().map(|&(dx, dy, is_c)| at(x + dx, y + dy).filter(|&i| matches!(self.cells[i], Cell::Gem(_))).map(|i| (i, Cell::Gem(if is_c { c } else { d })))).collect::<Option<Vec<_>>>();
+                    let paint = |t: Cell| match t {
+                        Cell::Special(_, q) => Cell::Special(if q == Power::Star { 0 } else { c }, q),
+                        _ => Cell::Gem(if t == C { c } else { d }),
+                    };
+                    let kept = |i: usize, t: Cell| t == C && i != a && i != b && self.cells[i].color() == Some(c);
+                    let fits = |i: usize, t: Cell| matches!(self.cells[i], Cell::Gem(_)) || kept(i, t);
+                    let put = plan.iter().map(|&(dx, dy, t)| at(dx, dy).filter(|&i| fits(i, t)).map(|i| (i, t))).collect::<Option<Vec<_>>>();
                     let Some(put) = put else { continue };
                     let mut g = self.clone();
-                    put.iter().for_each(|&(i, cell)| g.cells[i] = cell);
-                    if g.matches().is_empty() && made(&g, a, b).is_some() {
+                    put.iter().filter(|&&(i, t)| !kept(i, t)).for_each(|&(i, t)| g.cells[i] = paint(t));
+                    if g.matches().is_empty() && ok(&g, a, b) {
                         self.cells = g.cells;
                         return Some((a, b));
                     }

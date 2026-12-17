@@ -124,9 +124,15 @@ impl Save {
     /// save's RNG, then charms leaning toward the last flavour fed (#436, tiers #447).
     fn gifted(&mut self) -> Fed {
         self.garden.energy -= FULL;
+        // no charm unlocked yet: a seed, without spending a pending wish/perfect lift or the pity count on a tier
+        if !self.satchel.unlocked.iter().any(|&u| u) {
+            let seed = gift(self.rewards.next(), self.progress.level(), self.caves_built());
+            self.garden.seeds.push(seed);
+            return Fed::Gift(Pack::Seed(seed));
+        }
         let tier = self.luck.roll_tier(self.rewards.next());
         // shortcut: handmade gives the rare crystal until cosmetics exist (#445); give it its own when they do
-        if tier >= Tier::Rare && self.progress.level() >= crate::caves::wakes() {
+        if tier >= Tier::Rare && self.research.built(crate::research::Study::CavesMap) {
             let c = crate::garden::Crystal::ALL[(self.rewards.next() % 6) as usize];
             if self.caves.receive(c) {
                 return Fed::Gift(Pack::Crystal(c));
@@ -136,7 +142,7 @@ impl Save {
         Fed::Gift(match a {
             Some(k) => Pack::Charms(tier, k, b),
             None => {
-                let seed = gift(self.rewards.next(), self.progress.level());
+                let seed = gift(self.rewards.next(), self.progress.level(), self.caves_built());
                 self.garden.seeds.push(seed);
                 Pack::Seed(seed)
             }
@@ -159,11 +165,11 @@ pub fn dish_stars(d: Dish) -> u32 {
 
 /// A starlit-or-better seed at any level; starlit is three times likelier than moonkissed. Mushrooms wait for the
 /// Caves, so every gift shows up where the player can plant it.
-fn gift(roll: u64, level: u32) -> Species {
+pub(crate) fn gift(roll: u64, level: u32, caves: bool) -> Species {
     let pool: Vec<(Species, u64)> = Species::ALL
         .into_iter()
         // species some level pays out are the ones with art; flowers and carnivorous plants have none yet
-        .filter(|&s| crate::xp::seed_open(s, u32::MAX) && (!s.grows_in_caves() || level >= crate::caves::mushrooms_wake()))
+        .filter(|&s| crate::xp::seed_open(s, u32::MAX, caves) && (!s.grows_in_caves() || level >= crate::caves::mushrooms_wake()))
         .filter_map(|s| match s.rarity() {
             Rarity::Starlit => Some((s, 3)),
             Rarity::Moonkissed => Some((s, 1)),
@@ -310,7 +316,7 @@ mod tests {
     fn every_gift_is_starlit_or_better_and_both_tiers_turn_up() {
         // every gift has art: screens::cup::draw_stage draws veggies, fruits and mushrooms, not flowers or carnivorous plants
         let drawn = |s: Species| matches!(s.info().1, Category::Veggies | Category::Fruits | Category::Mushrooms);
-        let gifts: Vec<Species> = (0..400).map(|r| gift(r, u32::MAX)).collect();
+        let gifts: Vec<Species> = (0..400).map(|r| gift(r, u32::MAX, true)).collect();
         assert!(gifts.iter().all(|&s| rare(s) && drawn(s)), "{gifts:?}");
         assert!(gifts.contains(&Species::Pumpkin) && gifts.contains(&Species::Glowcap));
         let starlit = gifts.iter().filter(|s| s.rarity() == Rarity::Starlit).count();
@@ -341,7 +347,7 @@ mod tests {
     #[test]
     fn a_rare_gift_is_two_charms_while_the_caves_sleep() {
         let s = Save::new();
-        assert!(s.progress.level() < crate::caves::wakes());
+        assert!(!s.research.built(crate::research::Study::CavesMap));
         rare_gift_leaves_the_nooks(s);
     }
 
@@ -349,6 +355,7 @@ mod tests {
     fn a_rare_gift_is_two_charms_when_every_crystal_nook_is_planted() {
         let mut s = Save::new();
         s.progress.xp = 1_000_000;
+        s.research.grant(crate::research::Study::CavesMap);
         for c in crate::garden::Crystal::ALL.into_iter().take(crate::caves::CRYSTAL_NOOKS) {
             assert!(s.caves.receive(c));
         }
@@ -359,6 +366,7 @@ mod tests {
     fn a_rare_gift_is_one_grown_crystal_in_a_nook_that_melts() {
         let mut s = Save::new();
         s.progress.xp = 1_000_000;
+        s.research.grant(crate::research::Study::CavesMap);
         s.satchel.unlock(12);
         let got = (0..200).find_map(|_| {
             s.garden.energy = FULL;
@@ -376,9 +384,9 @@ mod tests {
     #[test]
     fn no_gift_is_a_mushroom_before_the_caves_wake() {
         let w = crate::caves::mushrooms_wake();
-        assert!((0..400).all(|r| !gift(r, w - 1).grows_in_caves()));
-        assert!((0..400).any(|r| gift(r, w).grows_in_caves()));
-        assert!((0..400).all(|r| !gift(r, 5).grows_in_caves()), "no cave species at level 5");
+        assert!((0..400).all(|r| !gift(r, w - 1, true).grows_in_caves()));
+        assert!((0..400).any(|r| gift(r, w, true).grows_in_caves()));
+        assert!((0..400).all(|r| !gift(r, 5, true).grows_in_caves()), "no cave species at level 5");
     }
 
     #[test]

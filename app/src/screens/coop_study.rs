@@ -1,5 +1,5 @@
-//! The Research screen (#577): the attic study. Sky starts a blueprint (any animal home) through `meta::research`, and the
-//! paid focus minutes saved in the tube draw it.
+//! The Research screen (#577): the attic study. Sky starts a blueprint (the barn plans first, then any animal home or place,
+//! #1545) through `meta::research`, and the paid focus minutes saved in the tube draw it. A learned place is built here.
 use crate::frame::Kit;
 use crate::ui::motion;
 use super::*;
@@ -8,7 +8,7 @@ use crate::ui::light::{ease, line};
 use crate::ui::state::State;
 use art::{attic, plan, tube, Paper};
 use crate::ui::local::Local;
-use coven_meta::{barn::{Animal, Stage}, garden::SKY, research::{self as rs, Lack}, Save};
+use coven_meta::{barn::{Animal, Barn, Stage}, garden::{Garden, SKY}, research::{self as rs, Lack, Research}, Save};
 
 const PRICE: u32 = rs::COST;
 const MINUTES: u32 = rs::STUDY_MIN;
@@ -82,10 +82,10 @@ fn subject(s: &Study, r: &rs::Research) -> Option<rs::Study> {
     r.tubes[0].study.or(s.pick)
 }
 
-/// The scrolls on the tray: every plan not learned yet, the ones she can study now first.
+/// The scrolls on the tray: every plan not learned yet, the ones she can study now first (the rest sleep behind the barn plans).
 fn offered(r: &rs::Research, level: u32) -> Vec<rs::Study> {
     let mut v: Vec<_> = rs::Study::ALL.into_iter().filter(|&w| !r.learned(w) && !(w == rs::Study::Hive && !coven_meta::garden::Category::Flowers.unlocked(u32::MAX))).collect(); // no flower seed can be won yet, so the hive scroll could never start (#1344)
-    v.sort_by_key(|w| w.locked(level).is_some());
+    v.sort_by_key(|&w| r.locked(w, level).is_some());
     v
 }
 
@@ -118,23 +118,40 @@ fn page(r: &rs::Research, i: usize) -> Option<rs::Study> {
 }
 
 fn title(w: rs::Study) -> &'static str {
-    ["coop", "cow stall", "hive", "cloud pen"][w as usize]
+    ["coop", "cow stall", "hive", "cloud pen", "barn", "caves", "wardrobe", "record room"][w as usize]
 }
 
-
-/// Whether `w`'s home is built in the Barn (#448). The coop never is: Pip comes with the Barn.
-fn built(b: &coven_meta::barn::Barn, w: rs::Study) -> bool {
-    w != rs::Study::Coop && b.stages[w.animal() as usize] != Stage::Empty
+/// Whether `w` is built: an animal's home in the Barn (#448; the coop never is: Pip comes with the Barn), or a place here.
+fn built(b: &Barn, r: &Research, w: rs::Study) -> bool {
+    match w.animal() {
+        Some(a) => w != rs::Study::Coop && b.stages[a as usize] != Stage::Empty,
+        None => r.built(w),
+    }
 }
 
-/// "Build it" on a finished blueprint: the coop shows its footprint here; the others open their home in the Barn.
-fn build(s: &mut Study, w: rs::Study, minutes: u32, now: f64, calm: bool) -> Option<Event> {
-    if w == rs::Study::Coop {
+/// The build plate's label and mana for a learned `w`, and why it sleeps: a place shows its cost and the first colour she is short of.
+fn build_plate(w: rs::Study, g: &Garden) -> (String, usize, Option<String>) {
+    let Some(&(gem, _)) = w.cost().first() else { return (format!("build the {}", title(w)), Gem::SUN, None) };
+    let cost: Vec<_> = w.cost().iter().map(|&(c, n)| format!("{n} {}", colour_name(c))).collect();
+    let short = w.cost().iter().find(|&&(c, n)| g.mana[c as usize] < n).map(|&(c, n)| needs_mana(n, c));
+    (format!("build · {}", cost.join(" + ")), gem as usize, short)
+}
+
+/// "Build it" on a finished blueprint: a place is paid for here; the coop shows its footprint; the others open their home in the Barn.
+fn build(s: &mut Study, save: &mut Save, w: rs::Study, minutes: u32, now: f64, calm: bool) -> Option<Event> {
+    let Some(a) = w.animal() else {
+        match save.research.build(w, &mut save.garden) {
+            Ok(()) => sfx::play(sfx::POUR_MANA),
+            Err(why) => why_not(&lack(why)),
+        }
+        return None;
+    };
+    if a == Animal::Hen {
         s.leave(Room::Barn, minutes, now, calm);
         return None;
     }
     s.leave(Room::Desk, minutes, now, calm);
-    super::barn::ask_home(w.animal());
+    super::barn::ask_home(a);
     Some(Event::OpenBarn)
 }
 
@@ -166,7 +183,7 @@ fn scroll_icon(k: &Mock, c: Vec2, scale: f32, alpha: f32, w: rs::Study) {
     for x in [roll.x, roll.right()] {
         draw_ellipse(x, roll.center().y, r * 0.12, roll.h * 0.5, 0.0, fade(INK, alpha));
     }
-    art::portrait(w.animal(), c - vec2(0.0, 0.12 * r), r * 1.27, alpha);
+    art::portrait(w, c - vec2(0.0, 0.12 * r), r * 1.27, alpha);
 }
 
 /// Why a study can't start, in her words.
@@ -175,7 +192,9 @@ fn lack(l: Lack) -> String {
         Lack::Mana => needs_mana(PRICE, Gem::SKY as u8),
         Lack::Asleep | Lack::Busy | Lack::Running => "the tube is busy studying \u{2728}".into(),
         Lack::Learned => "this plan is already learned \u{2728}".into(),
-        Lack::Level(n) => format!("opens at level {n} \u{2728}"),
+        Lack::Plans => "the barn plans come first \u{2728}".into(),
+        Lack::Blueprint => "learn its blueprint first \u{2728}".into(),
+        Lack::Built => "it's built already \u{2728}".into(),
         Lack::Flowers => "needs flowers \u{2728}".into(),
     }
 }
@@ -248,7 +267,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
     let calm = motion::reduced();
     let desk = k.r(136.0, 324.0, 150.0, 124.0);
     let big = k.r(52.0, 100.0, 286.0, 430.0);
-    let plate = |label: &str, gem| place::plate(jw, &k, label, gem, 2.0, State::Normal);
+    let plate = |label: &str, gem, state| place::plate(jw, &k, label, gem, 2.0, state);
     let who = subject(s, &save.research);
     let minutes = saved_minutes(&save.research, who);
     let learned = who.is_some_and(|w| save.research.learned(w));
@@ -314,9 +333,9 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
             place::plaque(big, who.map_or("the study", title), &message, k.m);
             if tray && !avail.is_empty() {
                 let area = k.r(20.0, 609.0, 348.0, 110.0);
-                if let Some((i, from, _)) = swish::tray_at(jw, &k, 43, avail.len(), area, big, false, &|i| avail[i].locked(level).is_none(), &|i, c, scale, held| {
+                if let Some((i, from, _)) = swish::tray_at(jw, &k, 43, avail.len(), area, big, false, &|i| save.research.locked(avail[i], level).is_none(), &|i, c, scale, held| {
                     if scale > 0.0 {
-                        let locked = avail[i].locked(level);
+                        let locked = save.research.locked(avail[i], level);
                         scroll_icon(&k, c, if held { 1.28 } else { scale }, if locked.is_some() { 0.45 } else { 1.0 }, avail[i]);
                         if !held {
                             let name = if locked == Some(Lack::Flowers) { "needs flowers" } else { title(avail[i]) };
@@ -324,7 +343,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
                         }
                     }
                 }) {
-                    if let Some(why) = avail[i].locked(level) {
+                    if let Some(why) = save.research.locked(avail[i], level) {
                         why_not(&lack(why));
                     } else {
                         s.pick = Some(avail[i]);
@@ -364,7 +383,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
                     s.page = who.and_then(|w| save.research.learned.iter().position(|&l| l == w)).unwrap_or(0);
                     s.leave(Room::Book, minutes, now, calm);
                 } else if !started {
-                    if plate(&format!("study · {PRICE} {}", colour_name(Gem::SKY as u8)), Gem::SKY) {
+                    if plate(&format!("study · {PRICE} {}", colour_name(Gem::SKY as u8)), Gem::SKY, State::Normal) {
                         match save.research.start(0, w, &mut save.garden, save.progress.level()) {
                             Ok(()) => {
                                 s.paid = now;
@@ -374,8 +393,12 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
                             Err(why) => why_not(&lack(why)),
                         }
                     }
-                } else if learned && !built(&save.barn, w) && plate(&format!("build the {}", title(w)), Gem::SUN) {
-                    out = build(s, w, minutes, now, calm);
+                } else if learned && !built(&save.barn, &save.research, w) {
+                    let (label, gem, why) = build_plate(w, &save.garden);
+                    if plate(&label, gem, why.as_deref().map_or(State::Normal, |why| State::Disabled { why })) {
+                        out = build(s, save, w, minutes, now, calm);
+                        store.write(save);
+                    }
                 }
             }
         }
@@ -392,28 +415,30 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
             }
             let page = page(&save.research, s.page);
             if let Some(w) = page {
-                art::portrait(w.animal(), k.p(134.0, 327.0), 58.0 * k.m, 1.0);
+                art::portrait(w, k.p(134.0, 327.0), 58.0 * k.m, 1.0);
                 text(Style::Caption.px(16.0 * k.m).tint(INK), title(w), k.p(134.0, 375.0), 0.5);
                 art::blueprint(jw, k.r(200.0, 285.0, 105.0, 95.0), Paper { who: w, fraction: 1.0, previous: 1.0, pen: false, pulse: 0.0 }, k.m);
             }
             place::hero_frame(jw, &pts, Gem::SKY, k.m, now as f32);
             let note = match page {
                 None => "your learned plans will go here".to_string(),
-                Some(w) if built(&save.barn, w) => format!("{} · built", title(w)),
+                Some(w) if built(&save.barn, &save.research, w) => format!("{} · built", title(w)),
                 Some(w) if pages_n > 1 => format!("{} · page {} of {pages_n}", title(w), s.page % pages_n + 1),
                 Some(w) => format!("{} · learned", title(w)),
             };
             place::plaque(big, "blueprint book", &note, k.m);
-            if let Some(w) = page.filter(|&w| !built(&save.barn, w)) {
-                if plate(&format!("build the {}", title(w)), Gem::SUN) {
-                    out = build(s, w, saved_minutes(&save.research, Some(w)), now, calm);
+            if let Some(w) = page.filter(|&w| !built(&save.barn, &save.research, w)) {
+                let (label, gem, why) = build_plate(w, &save.garden);
+                if plate(&label, gem, why.as_deref().map_or(State::Normal, |why| State::Disabled { why })) {
+                    out = build(s, save, w, saved_minutes(&save.research, Some(w)), now, calm);
+                    store.write(save);
                 }
             }
         }
         Room::Barn => {
             footprint(jw, &k, now as f32);
             place::plaque(big, "Pip's coop", "footprint ready · build a nest here", k.m);
-            if plate("back to the study", Gem::SKY) {
+            if plate("back to the study", Gem::SKY, State::Normal) {
                 s.returned = now;
                 s.room = Room::Desk;
             }
@@ -434,7 +459,7 @@ mod tests {
         assert_eq!(s.drawn(20, 10.0, true), 20.0);
         s.leave(Room::Book, 20, 12.0, false);
         assert!(s.room == Room::Book && s.last_seen == 20.0);
-        assert_eq!(ink(50.0, rs::Study::Coop), 1.0);
+        assert_eq!(ink(50.0, rs::Study::BarnPlans), 1.0);
     }
 
     #[test]
@@ -442,24 +467,26 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut r = rs::Research::default();
         let mut g = coven_meta::garden::Garden::default();
-        assert_eq!(saved_minutes(&r, Some(rs::Study::Coop)), 0);
+        assert_eq!(saved_minutes(&r, Some(rs::Study::BarnPlans)), 0);
         g.mana[SKY as usize] = PRICE;
-        r.start(0, rs::Study::Coop, &mut g, 3).unwrap();
+        r.start(0, rs::Study::BarnPlans, &mut g, 3).unwrap();
         r.credit(20);
-        assert_eq!(saved_minutes(&r, Some(rs::Study::Coop)), 20);
+        assert_eq!(saved_minutes(&r, Some(rs::Study::BarnPlans)), 20);
         r.credit(MINUTES);
-        assert_eq!((saved_minutes(&r, Some(rs::Study::Coop)), r.learned.len()), (MINUTES, 1));
+        assert_eq!((saved_minutes(&r, Some(rs::Study::BarnPlans)), r.learned.len()), (MINUTES, 1));
     }
 
     #[test]
     fn the_tray_offers_every_plan_not_yet_learned() {
         let _serial = crate::ui::local::serial();
+        use rs::Study::*;
         let mut r = rs::Research::default();
-        assert_eq!(offered(&r, 99).len(), 3, "no hive scroll while no flower seed can be won");
-        r.learned = vec![rs::Study::Coop, rs::Study::Hive];
-        assert_eq!(offered(&r, 99), [rs::Study::Stall, rs::Study::CloudPen]);
-        r.learned.clear();
-        assert_eq!(offered(&r, 99), [rs::Study::Coop, rs::Study::Stall, rs::Study::CloudPen]);
+        let v = offered(&r, 99);
+        assert_eq!(v.len(), 7, "no hive scroll while no flower seed can be won");
+        assert_eq!(v[0], BarnPlans, "the barn plans first");
+        assert!(v[1..].iter().all(|&w| r.locked(w, 99) == Some(Lack::Plans)), "the rest sleep behind them");
+        r.learned = vec![BarnPlans, Coop, Hive];
+        assert_eq!(offered(&r, 99), [Stall, CloudPen, CavesMap, PatternBook, RecordRoom]);
     }
 
     #[test]
@@ -479,10 +506,10 @@ mod tests {
         let (mut r, mut g) = (rs::Research::default(), coven_meta::garden::Garden::default());
         let mut s = Study { pick: Some(rs::Study::Hive), ..Default::default() };
         assert!(put_back(&mut s, &r) && s.pick.is_none());
-        s.pick = Some(rs::Study::Coop);
+        s.pick = Some(rs::Study::BarnPlans);
         g.mana[SKY as usize] = PRICE;
-        r.start(0, rs::Study::Coop, &mut g, 3).unwrap();
-        assert!(!put_back(&mut s, &r) && s.pick == Some(rs::Study::Coop));
+        r.start(0, rs::Study::BarnPlans, &mut g, 3).unwrap();
+        assert!(!put_back(&mut s, &r) && s.pick == Some(rs::Study::BarnPlans));
     }
 
     #[test]
@@ -490,17 +517,17 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let (mut r, mut g) = (rs::Research::default(), coven_meta::garden::Garden::default());
         g.mana[SKY as usize] = PRICE;
-        r.start(0, rs::Study::Coop, &mut g, 3).unwrap();
+        r.start(0, rs::Study::BarnPlans, &mut g, 3).unwrap();
         let mut s = Study::default();
         enter(&mut s, &r); // she looks in on the running study, then focus finishes it off this screen
         r.credit(MINUTES);
         enter(&mut s, &r);
-        assert_eq!(subject(&s, &r), Some(rs::Study::Coop), "the done desk shows on her return");
+        assert_eq!(subject(&s, &r), Some(rs::Study::BarnPlans), "the done desk shows on her return");
         s.completed_at = Some(1.0); // the desk drew it whole
         enter(&mut s, &r);
         assert_eq!(subject(&s, &r), None, "then the desk is ready for the next scroll");
         r.learned.push(rs::Study::Stall);
-        assert_eq!((page(&r, 0), page(&r, 1), page(&r, 2)), (Some(rs::Study::Coop), Some(rs::Study::Stall), Some(rs::Study::Coop)));
+        assert_eq!((page(&r, 0), page(&r, 1), page(&r, 2)), (Some(rs::Study::BarnPlans), Some(rs::Study::Stall), Some(rs::Study::BarnPlans)));
         assert_eq!(page(&rs::Research::default(), 0), None);
     }
 
@@ -509,11 +536,11 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let (mut r, mut g) = (rs::Research::default(), coven_meta::garden::Garden::default());
         g.mana[SKY as usize] = PRICE;
-        r.start(0, rs::Study::Coop, &mut g, 3).unwrap();
+        r.start(0, rs::Study::BarnPlans, &mut g, 3).unwrap();
         r.credit(MINUTES);
         let mut s = Study::default(); // a fresh run: nothing remembered in memory
         enter(&mut s, &r);
-        assert_eq!((subject(&s, &r), s.last_seen), (Some(rs::Study::Coop), 0.0), "traced from blank, once");
+        assert_eq!((subject(&s, &r), s.last_seen), (Some(rs::Study::BarnPlans), 0.0), "traced from blank, once");
         let mut s = Study::default();
         enter(&mut s, &rs::Research { learned: r.learned.clone(), ..Default::default() });
         assert_eq!(subject(&s, &r), None, "an already-seen plan is in the book, not on the desk");
@@ -524,7 +551,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let (mut r, mut g) = (rs::Research::default(), coven_meta::garden::Garden::default());
         g.mana[SKY as usize] = PRICE;
-        r.start(0, rs::Study::Coop, &mut g, 3).unwrap();
+        r.start(0, rs::Study::BarnPlans, &mut g, 3).unwrap();
         r.credit(20);
         let mut s = Study::default();
         enter(&mut s, &r);
@@ -538,24 +565,39 @@ mod tests {
     fn a_new_save_studies_the_coop_then_the_stall_and_builds_the_stall() {
         let _serial = crate::ui::local::serial();
         use coven_meta::barn::{Barn, COW_HAY, COW_SUN, SUN};
-        let (mut r, mut g, mut b) = (rs::Research::default(), coven_meta::garden::Garden::default(), Barn::default());
+        let (mut r, mut g, mut b) = (Research { learned: vec![rs::Study::BarnPlans], ..Default::default() }, Garden::default(), Barn::default());
         let lv = Animal::Cow.arrives();
         for w in [rs::Study::Coop, rs::Study::Stall] {
             g.mana[SKY as usize] = PRICE;
             r.start(0, w, &mut g, lv).unwrap();
             r.credit(MINUTES);
         }
-        assert!(r.learned(rs::Study::Stall) && !built(&b, rs::Study::Stall));
+        assert!(r.learned(rs::Study::Stall) && !built(&b, &r, rs::Study::Stall));
         assert_eq!(b.project(&r), Some(Animal::Cow), "the Barn's project entry is the stall");
-        assert!(build(&mut Study::default(), rs::Study::Stall, MINUTES, 0.0, true) == Some(Event::OpenBarn));
+        assert!(build(&mut Study::default(), &mut Save::new(), rs::Study::Stall, MINUTES, 0.0, true) == Some(Event::OpenBarn));
         (g.hay, g.mana[SUN as usize]) = (COW_HAY, COW_SUN);
         b.pay(Animal::Cow, 0, &mut g, &r).unwrap();
         b.pay(Animal::Cow, 1, &mut g, &r).unwrap();
-        assert!(built(&b, rs::Study::Stall), "the book shows it built, with no build plate");
+        assert!(built(&b, &r, rs::Study::Stall), "the book shows it built, with no build plate");
         b.credit(25, lv);
         assert!(b.move_in(Animal::Cow, "Clover"));
         assert!(b.living(lv).any(|a| a == Animal::Cow));
-        assert!(!built(&b, rs::Study::Coop), "the coop is never built: Pip comes with the Barn");
+        assert!(!built(&b, &r, rs::Study::Coop), "the coop is never built: Pip comes with the Barn");
+    }
+
+    #[test]
+    fn a_learned_place_is_built_here_and_its_plate_sleeps_while_short() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.research.learned = vec![rs::Study::BarnPlans, rs::Study::CavesMap];
+        let (label, gem, why) = build_plate(rs::Study::CavesMap, &save.garden);
+        assert!(label.contains('6') && gem == coven_meta::garden::PURPLE as usize && why.is_some(), "{label}");
+        save.garden.mana[coven_meta::garden::PURPLE as usize] = 6;
+        assert_eq!(build_plate(rs::Study::CavesMap, &save.garden).2, None);
+        assert_eq!(save.research.build(rs::Study::CavesMap, &mut save.garden), Ok(())); // what `build` pays with
+        assert!(build_plate(rs::Study::CavesMap, &save.garden).2.is_some(), "spent");
+        assert!(built(&save.barn, &save.research, rs::Study::CavesMap) && save.garden.mana[coven_meta::garden::PURPLE as usize] == 0);
+        assert!(!built(&save.barn, &save.research, rs::Study::BarnPlans), "learned, not built");
     }
 
     #[test]

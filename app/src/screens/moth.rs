@@ -30,6 +30,8 @@ static HOME: Local<usize> = Local::new(0);
 /// (when, which), when the tasted record began, and when a frame was last drawn (a gap means she came back in).
 static TAB: Local<usize> = Local::new(0);
 static TRY: Local<Option<usize>> = Local::new(None);
+/// An outfit the wardrobe sent her for (see `open_on`).
+static WANTED: Local<Option<usize>> = Local::new(None);
 static BOUGHT: Local<Option<(f64, usize)>> = Local::new(None);
 static TASTE: Local<Option<(usize, f64)>> = Local::new(None);
 static SEEN: Local<f64> = Local::new(f64::NEG_INFINITY);
@@ -248,6 +250,13 @@ fn lantern_x(index: usize, count: usize) -> f32 {
     195.0 + (index as f32 - (count - 1) as f32 * 0.5) * 90.0
 }
 
+/// While nothing is tried, each lantern breathes a little light: that is where to tap.
+fn beckon(jw: &Jewels, c: Vec2, m: f32) {
+    if !motion::reduced() {
+        jw.glow(c, 66.0 * m, fade(LAMP, 0.1 + 0.1 * (get_time() as f32 * 3.0).sin().abs()));
+    }
+}
+
 /// Every lantern answers on its hanging item and price tag.
 fn pick_lantern(k: &Mock, x: f32) -> bool {
     control::tap(k.r(x - 42.0, 214.0, 84.0, 148.0), None).tapped
@@ -257,7 +266,7 @@ fn pick_lantern(k: &Mock, x: f32) -> bool {
 fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64) {
     use coven_meta::barn::{Animal, Barn, Decor, DECOR_PRICE};
     let Kit { jw, store, .. } = *kit;
-    let homes: Vec<_> = save.barn.living(save.progress.level()).collect();
+    let homes: Vec<_> = save.built_barn().map_or(vec![], |b| b.living(save.progress.level()).collect());
     let home = homes.get(HOME.get()).copied();
     let m = k.m;
     for i in 0..Decor::ALL.len() {
@@ -266,6 +275,7 @@ fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64) {
         let x = lantern_x(i, 4);
         let c = k.p(x, 270.0);
         lantern(jw, c, k.p(0.0, 201.0).y, TRY.get() == Some(index), m);
+        if TRY.get().is_none() { beckon(jw, c, m); }
         super::barn::decor::picture(d, c, 40.0 * m);
         if home.is_some_and(|a| save.barn.decor[a as usize][index]) {
             text(Style::Label.px(14.0 * m).tint(OK_GREEN), "yours", k.p(x, 338.0), 0.5);
@@ -312,8 +322,16 @@ fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64) {
 }
 
 /// The way round a locked outfit's refusal: the cart, once it is open.
-pub(super) fn outfit_go(save: &Save) -> Option<(&'static str, Event)> {
-    shop::cart_open(save).then_some(("visit the cart", Event::OpenMoth))
+pub(super) fn outfit_go(save: &Save, it: usize) -> Option<(&'static str, Event)> {
+    shop::cart_open(save).then(|| {
+        open_on(it);
+        ("visit the cart", Event::OpenMoth)
+    })
+}
+
+/// The next fresh entry opens on the outfits tab with `it` tried on (shortcut: an unused offer lingers until the next entry).
+pub(super) fn open_on(it: usize) {
+    WANTED.set(Some(it));
 }
 
 pub(super) fn outfit_hint(save: &Save) -> &'static str {
@@ -355,7 +373,11 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
         ROOM.set(CartRoom::DressUp);
         HOME.set(0);
         reset(0); // she came in afresh
+        if let Some(it) = WANTED.get().filter(|it| shop::outfit_stock(shop::visit_no(day)).contains(it)) {
+            TRY.set(Some(it));
+        }
     }
+    WANTED.set(None);
     let back = header(jw, &k, "the moth tailor", true, None);
     // the purse counts down as the buy's shards leave it
     let owed = match BOUGHT.get() {
@@ -418,6 +440,7 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
         let c = k.p(cx, 270.0);
         if tab == 0 {
             lantern(jw, c, k.p(0.0, 201.0).y, on, m);
+            if picked.is_none() { beckon(jw, c, m); }
             chibi::draw_quiet(OUTFITS[it].1.unwrap_or_default(), Act::Create, k.r(cx - 27.0, 232.0, 54.0, 76.0), WHITE);
         } else {
             light(&[vec2(c.x, k.p(0.0, 201.0).y), c - vec2(0.0, 36.0 * m)], 1.0, SILVER, 0.5, m);
@@ -665,8 +688,8 @@ mod tests {
     fn a_locked_outfit_routes_to_the_cart_only_while_it_is_open() {
         let _serial = crate::ui::local::serial();
         let open = Save { ladder: false, ..Save::default() };
-        assert_eq!(outfit_go(&open).map(|g| g.1), Some(Event::OpenMoth));
-        assert!(outfit_go(&Save { ladder: true, ..Save::default() }).is_none());
+        assert_eq!(outfit_go(&open, 1).map(|g| g.1), Some(Event::OpenMoth));
+        assert!(outfit_go(&Save { ladder: true, ..Save::default() }, 1).is_none());
     }
     use coven_meta::copy::Pronouns;
 
