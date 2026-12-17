@@ -29,6 +29,8 @@ pub const WATER_MIN: u32 = 5;
 /// only through their popped gems. Measured over levels 1-60 of `level_pay`: the purse alone averages 9.8 mana a win at 28
 /// (17.4 at 17); the aimed finale (#1513) pays the leftover moves on top.
 pub const GEMS_PER_MANA: u32 = 28;
+/// The finale's clears (#1513) keep the rate the purse paid before #1611: only board matches pay at `GEMS_PER_MANA`.
+pub const FINALE_GEMS_PER_MANA: u32 = 17;
 /// A cascade step's gems count this much more per step after the first, up to `MAX_COMBO`.
 const COMBO_STEP: f32 = 0.25;
 const MAX_COMBO: f32 = 2.0;
@@ -260,6 +262,15 @@ impl Purse {
         self.gems[colour as usize % 6] += n as f32 * bonus;
     }
 
+    /// Banks what a finale clear made in `from` at `FINALE_GEMS_PER_MANA` instead of `GEMS_PER_MANA`.
+    pub fn add_finale(&mut self, from: &Purse) {
+        let k = GEMS_PER_MANA as f32 / FINALE_GEMS_PER_MANA as f32;
+        (0..6).for_each(|c| {
+            self.gems[c] += from.gems[c] * k;
+            self.whole[c] += from.whole[c];
+        });
+    }
+
     /// `n` whole mana of `colour`. Powers pay only through their popped gems.
     pub fn add_mana(&mut self, colour: u8, n: u32) {
         self.whole[colour as usize % 6] += n;
@@ -462,6 +473,19 @@ mod tests {
         let new = rows.iter().map(|r| Purse::from_pay(r.weighted).mana().iter().sum::<u32>() as f32).sum::<f32>() / 60.0;
         println!("mean win pay per level 1-60: {new:.1}");
         assert!((new / WIN_MANA - 1.0).abs() < 0.10, "want about {WIN_MANA}, got {new}");
+    }
+
+    #[test]
+    fn a_finale_clear_pays_at_17_gems_a_mana_and_a_board_clear_at_28() {
+        let (mut board, mut fin, mut via) = (Purse::default(), Purse::default(), Purse::default());
+        board.add_gems(SKY, GEMS_PER_MANA, 1);
+        fin.add_gems(SKY, FINALE_GEMS_PER_MANA, 1);
+        via.add_finale(&fin);
+        assert_eq!(board.mana()[SKY as usize], 1);
+        assert_eq!(via.mana()[SKY as usize], 1, "17 finale gems make a mana");
+        let mut short = Purse::default();
+        short.add_gems(SKY, FINALE_GEMS_PER_MANA, 1);
+        assert_eq!(short.mana()[SKY as usize], 0, "17 board gems do not");
     }
 
     #[test]

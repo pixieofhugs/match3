@@ -91,6 +91,7 @@ struct Due {
     step: u32,
     motes: u32,
     shown: bool,
+    fin: bool, // a finale clear: it shows at the finale's gem rate
 }
 
 #[derive(Clone)]
@@ -752,7 +753,7 @@ fn mana_burst(pl: &mut Play, b: &Board) {
         if goal.is_none() {
             let motes = pouch_dust(pl, at, b.cs * 0.34, c); // a bigger arc for the combo
             if motes > 0 {
-                pl.pouch_due[wild(c, pl.low)].push_back(Due { gems: 0, step: 0, motes, shown: true }); // decorative combo motes carry no gain
+                pl.pouch_due[wild(c, pl.low)].push_back(Due { gems: 0, step: 0, motes, shown: true, fin: false }); // decorative combo motes carry no gain
             }
             continue;
         }
@@ -1036,11 +1037,13 @@ impl Finale {
         self.game.cells.iter().position(|c| matches!(c, Cell::Special(..)))
     }
 
-    /// Sets off the clearer at `i`, banking what it clears in `purse` at the normal gem rate.
+    /// Sets off the clearer at `i`, banking what it clears in `purse` at the finale's gem rate.
     fn fire(&mut self, i: usize, purse: &mut coven_meta::garden::Purse) -> Vec<Step> {
         let board = self.game.cells.clone();
         let steps = self.game.finale_fire(i, FINALE_WAVES.saturating_sub(self.waves).max(1));
-        bank_steps(purse, board, &steps, self.aim.first().copied().unwrap_or(coven_meta::garden::GREEN));
+        let mut made = coven_meta::garden::Purse::default();
+        bank_steps(&mut made, board, &steps, self.aim.first().copied().unwrap_or(coven_meta::garden::GREEN));
+        purse.add_finale(&made); // the finale keeps the old 17 gems a mana (#1611)
         self.waves += steps.len();
         for s in &steps {
             self.order.retain(|o| !s.cleared.contains(o));
@@ -1525,12 +1528,24 @@ fn wave_gain(pl: &Play, cleared: &[usize]) -> [u32; 6] {
 /// A wave popped (#1247): each colour's gain waits for the first of the `sent` pouch motes to land, weighted at cascade
 /// `step` as `bank_steps` banked it; a colour that sends none (all to goals) shows at the pop.
 fn land_wave(pl: &mut Play, gain: [u32; 6], sent: [u32; 6], step: u32) {
+    let fin = pl.fin.is_some();
     for (c, &gems) in gain.iter().enumerate() {
         if sent[c] > 0 {
-            pl.pouch_due[c].push_back(Due { gems, step, motes: sent[c], shown: false });
+            pl.pouch_due[c].push_back(Due { gems, step, motes: sent[c], shown: false, fin });
         } else {
-            pl.landed.add_gems(c as u8, gems, step);
+            show_gems(pl, c, gems, step, fin);
         }
+    }
+}
+
+/// Adds `gems` of colour `c` to the shown pouch as `bank_steps` and `Finale::fire` bank them: a finale clear at its own rate.
+fn show_gems(pl: &mut Play, c: usize, gems: u32, step: u32, fin: bool) {
+    if fin {
+        let mut made = coven_meta::garden::Purse::default();
+        made.add_gems(c as u8, gems, step);
+        pl.landed.add_finale(&made);
+    } else {
+        pl.landed.add_gems(c as u8, gems, step);
     }
 }
 
@@ -1556,7 +1571,7 @@ fn pouch_mote(pl: &mut Play, c: usize) {
 /// Adds a wave's colour-`c` gain to the shown pouch, unless a mote already showed it.
 fn show_due(pl: &mut Play, c: usize, d: &Due) {
     if !d.shown {
-        pl.landed.add_gems(c as u8, d.gems, d.step);
+        show_gems(pl, c, d.gems, d.step, d.fin);
     }
 }
 
@@ -2761,7 +2776,9 @@ mod tests {
                     }
                     while let Some(i) = settled.next() {
                         let board = settled.game.cells.clone();
-                        bank_steps(&mut want, board, &settled.fire(i, &mut Default::default()), save.lowest_colour());
+                        let mut made = coven_meta::garden::Purse::default();
+                        bank_steps(&mut made, board, &settled.fire(i, &mut Default::default()), save.lowest_colour());
+                        want.add_finale(&made);
                     }
                 }
                 let (_, shown) = pay_end(&mut pl, &mut save, 0, 1).unwrap();
