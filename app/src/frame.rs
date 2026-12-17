@@ -332,7 +332,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             }
             screens::board::draw(pl, &b, jw);
             screens::board::fx(pl, &b, jw);
-            if screens::hud::draw(pl, idx + 1, save.bank.moves, u, jw, &b, &save.satchel, live) {
+            if screens::hud::draw(pl, idx + 1, save.bank.moves, u, jw, &b, &save.satchel, live, mode != Screen::LevelStart) {
                 evs.push(Event::OpenPause);
             }
             // On the finishing move, give the last mark time to land before the end card covers the spell.
