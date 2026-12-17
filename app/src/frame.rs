@@ -588,6 +588,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             screens::coop_study::visit(save, to == Screen::Research);
         }
         screens::jars::arrive(mode, to);
+        screens::starlight::arrive(mode, to);
         if to == Screen::BarnPlace && mode != to {
             screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) }, save.barn.due());
         }

@@ -482,11 +482,11 @@ fn on_vow_pill(k: &Mock, p: Vec2) -> bool {
 }
 
 /// One frame of the vow's hold: it fills while held and makes the vow when full. True the frame it is made.
-fn hold_vow(pick: &mut FocusPick, save: &mut Save, held: bool, dt: f32) -> bool {
+fn hold_vow(pick: &mut FocusPick, save: &mut Save, held: bool, dt: f32, day: u64) -> bool {
     pick.vow = sweep::fill_step(pick.vow, held, dt);
     let made = pick.vow >= 1.0 && save.vow_asked();
     if made {
-        save.vow_body();
+        save.vow_body(day);
     }
     made
 }
@@ -607,7 +607,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
         // #1469: the first focus asks Body's vow, held like a journey's (#1467); it arms that focus as the setting-up spell
         let held = go && !pick.turning && sweep::finger_down() && control::press_origin().is_some_and(|p| on_vow_pill(&k, p));
         spell_pill(&k, jw, false, now, if pick.vow > 0.0 { "keep holding..." } else { "hold: I'll notice my body" }, pick.vow);
-        if hold_vow(pick, save, held, get_frame_time()) {
+        if hold_vow(pick, save, held, get_frame_time(), day) {
             (pick.spell, pick.minutes, pick.glide) = (true, SPELL_MINS, None);
         }
     } else if save.spell_offered() {
@@ -740,7 +740,7 @@ pub fn request_begin(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Optio
     }
     // #1469: the first focus is Body's setting-up spell however she begins it, pill or not
     if save.vow_asked() {
-        save.vow_body();
+        save.vow_body(coven_meta::bonus::day(at, super::focus_done::local_offset(at)));
         pick.spell = true;
     }
     let day = coven_meta::bonus::day(at, super::focus_done::local_offset(at));
@@ -863,11 +863,11 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let (mut save, mut pick) = (Save::new(), FocusPick::default());
         assert!(save.vow_asked());
-        assert!(!hold_vow(&mut pick, &mut save, true, sweep::HOLD_SECS / 2.0), "half a hold is no vow");
-        assert!(!hold_vow(&mut pick, &mut save, false, 9.0), "letting go keeps the fill, makes nothing");
+        assert!(!hold_vow(&mut pick, &mut save, true, sweep::HOLD_SECS / 2.0, 0), "half a hold is no vow");
+        assert!(!hold_vow(&mut pick, &mut save, false, 9.0, 0), "letting go keeps the fill, makes nothing");
         assert!((pick.vow - 0.5).abs() < 1e-6);
         assert!(save.vow_asked());
-        assert!(hold_vow(&mut pick, &mut save, true, sweep::HOLD_SECS / 2.0));
+        assert!(hold_vow(&mut pick, &mut save, true, sweep::HOLD_SECS / 2.0, 0));
         assert!(!save.vow_asked() && save.spell_offered());
     }
 
