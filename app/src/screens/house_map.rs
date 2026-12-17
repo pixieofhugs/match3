@@ -277,7 +277,7 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
             Some(n) => format!("studying · {n} min to go"),
             None => "all quiet".into(),
         },
-        "wardrobe" => format!("wearing {}", super::wardrobe::name_of(chibi::Art::worn(&s.bumbleina.clone().unwrap_or_default()))),
+        "wardrobe" => format!("wearing {}", super::wardrobe::name_of(&s.bumbleina.clone().unwrap_or_default())),
         "record player" => {
             let owned = (0..coven_meta::records::TRACK_COUNT).filter(|&track| s.owns_record(track)).count();
             format!("{owned} records")
