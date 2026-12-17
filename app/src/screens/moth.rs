@@ -76,11 +76,6 @@ fn shards_left(t: f32) -> usize {
     (0..SHARDS).filter(|&i| t >= 0.1 + 0.05 * i as f32).count()
 }
 
-/// A buy only begins when the purse covers it; a short purse opens the jars instead.
-fn can_buy(starshine: u32, price: u32) -> bool {
-    starshine >= price
-}
-
 /// Seconds since the last buy, or `STITCH_END` once calm pages skip the show.
 fn buy_age(since: f64) -> f32 {
     if motion::reduced() { STITCH_END } else { (get_time() - since) as f32 }
@@ -207,11 +202,15 @@ fn shards(jw: &Jewels, k: &Mock, t: f32) {
     }
 }
 
+/// When star `i` blooms: the nine light in order from 0.8 s to 1.6 s.
+fn when(i: usize) -> f32 {
+    0.8 + 0.8 * i as f32 / (STARS.len() - 1) as f32
+}
+
 /// Her constellation inside `at`: the stars bloom where the thread passes, the threads between them draw, then all fade.
 fn stars(jw: &Jewels, k: &Mock, at: Rect, t: f32) {
     let m = k.m;
     let gone = 1.0 - ease((t - STITCHED) / STARS_FADE);
-    let when = |i: usize| 0.8 + 0.8 * i as f32 / (STARS.len() - 1) as f32;
     let p = |i: usize| vec2(at.x + STARS[i].0 * at.w, at.y + STARS[i].1 * at.h);
     for &(a, b) in &THREADS {
         let u = ease((t - when(a.max(b))) / 0.2);
@@ -373,6 +372,10 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
         ROOM.set(CartRoom::DressUp);
         HOME.set(0);
         reset(0); // she came in afresh
+        back(); // a slip left open by another route shuts
+        if WANTED.get().is_some_and(|it| shop::SETS.iter().any(|s| s.outfit as usize == it)) {
+            reset(3); // a set's outfit is sold on the sets tab
+        }
         if let Some(it) = WANTED.get().filter(|it| shop::outfit_stock(shop::visit_no(day)).contains(it)) {
             TRY.set(Some(it));
         }
@@ -381,7 +384,7 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
     let back = header(jw, &k, "the moth tailor", true, None);
     // the purse counts down as the buy's shards leave it
     let owed = match BOUGHT.get() {
-        Some((since, _)) if TAB.get() == 0 => OUTFIT_PRICE * (SHARDS - shards_left(buy_age(since))) as u32 / SHARDS as u32,
+        Some((since, _)) if TAB.get() < 2 => [OUTFIT_PRICE, RECORD_PRICE][TAB.get()] * (SHARDS - shards_left(buy_age(since))) as u32 / SHARDS as u32,
         _ => 0,
     };
     let balance = control::starshine_chip(jw, k.p(336.0, 45.0), m, save.starshine + owed, 0.0, 1.0);
@@ -547,7 +550,7 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
     text(Style::Heading.px(24.0 * m).tint(WHITE), name, mid(716.0), 0.5);
     text(Style::Label.px(13.0 * m).tint(LABEL), desc, mid(738.0), 0.5);
     let plate = k.r(75.0, 750.0, 240.0, 44.0);
-    let worn_now = tab == 0 && Art::worn(me) == OUTFITS[it].1.unwrap_or_default();
+    let worn_now = tab == 0 && super::wardrobe::worn_index(me) == Some(it);
     if owns(it) && (tab == 1 || worn_now) {
         text(Style::Label.px(14.0 * m).tint(OK_GREEN), if tab == 1 { "it's on your record player" } else { "wearing \u{2728}" }, mid(772.0), 0.5);
     } else if owns(it) {
@@ -556,7 +559,7 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
             store.write(save);
         }
     } else {
-        let short = !can_buy(save.starshine, price);
+        let short = save.starshine < price; // a short purse opens the jars instead of a buy
         let resp = Plate::new(plate, "", Gem::SUN).draw(jw);
         let (left, right) = control::plate_label_span(plate);
         let pen = Style::Ribbon.px(17.0 * plate.h / 52.0).tint(SILVER_PALE);
@@ -780,18 +783,14 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let b = |t| beats(t);
         assert_eq!(b(0.0), Beats { shards: false, dark: 0.0, thread: false, stars: false, burst: None });
+        assert!(!b(0.79).stars && b(0.81).stars);
+        assert!(when(0) == 0.8 && (when(STARS.len() - 1) - 1.6).abs() < 1e-6 && (1..STARS.len()).all(|i| when(i) > when(i - 1)));
         assert!(b(0.5).shards && b(0.5).thread && b(0.5).dark > 0.0 && !b(0.5).stars);
         assert!(b(1.2).stars && b(1.2).thread && !b(1.2).shards && b(1.2).dark == 1.0);
         assert!(b(1.9).burst.is_some() && b(1.9).dark == 0.0 && !b(1.9).thread && b(1.9).stars, "stars fade through the burst");
         assert!(!b(2.4).stars && b(2.4).burst.is_some());
         assert_eq!(b(STITCH_END), b(0.0));
         assert_eq!((shards_left(0.0), shards_left(0.1), shards_left(0.15), shards_left(0.5)), (0, 1, 2, SHARDS));
-    }
-
-    #[test]
-    fn a_short_purse_starts_no_beat() {
-        let _serial = crate::ui::local::serial();
-        assert!(!can_buy(OUTFIT_PRICE - 1, OUTFIT_PRICE) && can_buy(OUTFIT_PRICE, OUTFIT_PRICE));
     }
 
     #[test]

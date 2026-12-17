@@ -125,7 +125,19 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
             crate::ui::light::line(from.lerp(to, (head - 0.18).max(0.0)), from.lerp(to, head), b.cs * 0.052, WHITE.with_alpha(light));
         }
     }
+    // the finale's cut to its settled board crossfades: the cut-off pieces fade out as the settled ones fade in (#1513)
+    let faded = pl.fin.as_ref().and_then(|f| f.faded.as_ref()).map(|(old, t0)| (old, ((now - t0) / crate::FINALE_FADE).min(1.0))).filter(|f| f.1 < 1.0);
     for (i, c) in pl.shown.iter().enumerate() {
+        let fade_in = match faded {
+            Some((old, k)) if old[i] != *c => {
+                if drawn(old[i]) {
+                    let p = b.center(i);
+                    draw_piece(jw, old[i], p, r, fall(b, p, pl.shown.len()), now, pl.ids[i], Pose { alpha: 1.0 - k, ..Pose::default() });
+                }
+                k
+            }
+            _ => 1.0,
+        };
         // a charm's pendant is still dropping onto this cell: its piece blooms out of it at 0.55 (#761)
         let blooming = pl.fx.iter().any(|&(fx, at, t0)| at == i && matches!(fx, effects::Fx::Charm { .. }) && (now - t0) / fx.secs() < 0.55);
         if !drawn(*c) || blooming {
@@ -186,6 +198,7 @@ pub(crate) fn draw(pl: &Play, b: &Board, jw: &Jewels) {
             pose.lean += (axis.x / b.cs) * 9.0 * lean;
             pose.halo += 0.55 * lean.max(0.0);
         }
+        pose.alpha *= fade_in;
         draw_piece(jw, *c, p, r, fall(b, p, pl.shown.len()), now, pl.ids[i], pose);
     }
     // power pieces going off

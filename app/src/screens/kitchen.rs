@@ -520,22 +520,11 @@ fn burner(kit: &Kit, k: &Mock, i: usize, save: &Save, lit: usize, picks: Picks, 
     if ready {
         jw.glow(pc, 57.0 * m, fade(BUTTER, 0.45 + 0.1 * (now * 2.0).cos()));
     }
-    pot_body(pc, 63.0 * m, 31.0 * m, 0.68 * m);
-    draw_ellipse(pc.x, pc.y, 29.0 * m, 4.5 * m, 0.0, if picks.iter().any(Option::is_some) { COPPER_SMALL } else { POT_EMPTY });
-    for j in 0..12 {
-        let a = j as f32 * TAU / 12.0;
-        let p = foot + vec2(a.cos() * 31.0, a.sin() * 5.0) * m;
-        let col = if j < count || j == 0 && lid_t.is_some_and(|t| (FIRE_AT..FIRE_AT + 0.6).contains(&t)) {
-            if ready {
-                BUTTER
-            } else {
-                FIRE
-            }
-        } else {
-            DIM_VIOLET
-        };
-        draw_triangle(p + vec2(-2.0, 1.0) * m, p + vec2(2.0, 1.0) * m, p + vec2(0.7, -5.5) * m, col);
-    }
+    let rim = if picks.iter().any(Option::is_some) { COPPER_SMALL } else { POT_EMPTY };
+    pot_on_flames(pc, m, rim, |j| {
+        let lit = j < count || j == 0 && lid_t.is_some_and(|t| (FIRE_AT..FIRE_AT + 0.6).contains(&t));
+        (if !lit { DIM_VIOLET } else if ready { BUTTER } else { FIRE }, 1.0)
+    });
     for (j, ing) in picks.into_iter().flatten().enumerate() {
         ingredient(art, ing, pc + vec2(-18.0 + 18.0 * j as f32, -6.0 + (now * 1.7 + j as f32).sin() * 1.2) * m, 24.0 * m);
     }
@@ -1086,18 +1075,24 @@ pub(super) fn pot_body(pc: Vec2, pw: f32, ph: f32, m: f32) {
     draw_ellipse(pc.x, pc.y, pw / 2.0, 9.5 * m, 0.0, COPPER_RIM);
 }
 
+/// The pot body and its ring of 12 flames, shared by the Kitchen burner and Main's cooking pot. `flame(j)` is a flame's colour and height scale.
+fn pot_on_flames(pc: Vec2, s: f32, rim: Color, flame: impl Fn(usize) -> (Color, f32)) {
+    let foot = pc + vec2(0.0, 36.0 * s);
+    pot_body(pc, 63.0 * s, 31.0 * s, 0.68 * s);
+    draw_ellipse(pc.x, pc.y, 29.0 * s, 4.5 * s, 0.0, rim);
+    for j in 0..12 {
+        let a = j as f32 * TAU / 12.0;
+        let p = foot + vec2(a.cos() * 31.0, a.sin() * 5.0) * s;
+        let (col, h) = flame(j);
+        draw_triangle(p + vec2(-2.0, 1.0) * s, p + vec2(2.0, 1.0) * s, p + vec2(0.7, -5.5 * h) * s, col);
+    }
+}
+
 /// The Kitchen's burner pot as a small lidded pot on its ring of flames, `s` px per Kitchen mock px (Main's cooking pot, #1458).
 pub(super) fn cooking_pot(jw: &Jewels, pc: Vec2, s: f32, now: f32) {
     let foot = pc + vec2(0.0, 36.0 * s);
     jw.glow(foot, 40.0 * s, fade(FIRE, 0.3));
-    pot_body(pc, 63.0 * s, 31.0 * s, 0.68 * s);
-    draw_ellipse(pc.x, pc.y, 29.0 * s, 4.5 * s, 0.0, COPPER_SMALL);
-    for j in 0..12 {
-        let a = j as f32 * TAU / 12.0;
-        let p = foot + vec2(a.cos() * 31.0, a.sin() * 5.0) * s;
-        let flick = 1.0 + 0.25 * (now * 7.0 + j as f32 * 1.9).sin();
-        draw_triangle(p + vec2(-2.0, 1.0) * s, p + vec2(2.0, 1.0) * s, p + vec2(0.7, -5.5 * flick) * s, FIRE);
-    }
+    pot_on_flames(pc, s, COPPER_SMALL, |j| (FIRE, 1.0 + 0.25 * (now * 7.0 + j as f32 * 1.9).sin()));
     draw_ellipse(pc.x, pc.y, 32.0 * s, 5.0 * s, 0.0, LID);
     draw_ellipse(pc.x, pc.y - 3.0 * s, 25.0 * s, 7.0 * s, 0.0, LID_TOP);
     draw_poly(pc.x, pc.y - 11.0 * s, 5, 4.0 * s, -90.0, GLOW_GOLD);

@@ -23,7 +23,7 @@ pub(crate) fn draw(levels: &mut Vec<Level>, idx: &mut usize, rate: &mut Option<f
         if *c == Cell::Hole {
             text(Style::Body.px(28.0 * u).tint(TILE), "x", vec2(b.center(i).x, b.center(i).y + 8.0 * u), 0.5);
         } else {
-            // blockers aren't played yet, so they're drawn only here
+            // tiles and blockers drawn here with the same art the play screen uses
             draw_tile(jw, l, i, b.center(i), b.cs * 0.5, get_time() as f32);
         }
     }

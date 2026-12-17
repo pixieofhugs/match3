@@ -182,6 +182,8 @@ knobs! {
     shot = "SIGILS_SHOT",
     /// `SIGILS_SHOT_AT=s` is when a lone `SIGILS_SHOT` is taken (default 2.5).
     shot_at = "SIGILS_SHOT_AT",
+    /// `SIGILS_TEXT_LINT=1` keeps every drawn string's rect and, when a shot is saved, writes them beside it and reports overlaps and edge spills (#1520).
+    text_lint = "SIGILS_TEXT_LINT",
     /// `SIGILS_STATS=dev` opens on the play stats, as the old text dump.
     stats = "SIGILS_STATS",
     /// `SIGILS_STUDY=n` runs the coop study with n focus minutes done (50 learns it).
@@ -306,7 +308,7 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     }
     // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
     if let Some(n) = dev().garden.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
-        (0..n).for_each(|r| _ = save.garden.win_purse(&coven_meta::garden::Purse::from_level([4, 2, 3, 6, 1, 4], 0), r, save.progress.level(), save.caves_built(), false, false));
+        (0..n).for_each(|r| _ = save.garden.win_purse(&coven_meta::garden::Purse::from_level([4, 2, 3, 6, 1, 4]), r, save.progress.level(), save.caves_built(), false, false));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
         save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }

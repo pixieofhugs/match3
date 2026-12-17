@@ -27,6 +27,7 @@ static VOW: Local<Option<Vow>> = Local::new(None);
 /// Opens `j`'s card the next time the page draws (FocusDone's "a new path!" offer, #1466).
 pub fn open_card(j: Journey) {
     CARD.set(Some(j));
+    super::charms::show_journeys_tab(); // the card is only drawn on the journeys tab
 }
 
 /// The open card, if any.
@@ -347,6 +348,7 @@ pub fn main_sky(jw: &Jewels, k: &Mock, save: &Save, t: f32) {
         let b = spot_rect(k, j);
         if let Some((_, since)) = settling.filter(|s| s.0 == j) {
             let q = (t - since) / SETTLE_SECS;
+            let land = 1.0 - 0.5 * ((t - since - (SETTLE_SECS - 0.3)) / 0.3).clamp(0.0, 1.0); // ends at the keepsake's dim, so the swap doesn't jump
             let (arrive, draw) = ((q / 0.5).min(1.0), ((q - 0.5) / 0.5).clamp(0.0, 1.0));
             let at = |u: f32| vec2(b.x, b.y) + shape(j, u) * vec2(b.w, b.h);
             let seq = stars(j);
@@ -354,13 +356,13 @@ pub fn main_sky(jw: &Jewels, k: &Mock, save: &Save, t: f32) {
             // lines draw along the picture once the stars are in
             let curve: Vec<Vec2> = (0..=(120.0 * draw) as usize).map(|i| at(i as f32 / 120.0)).collect();
             for w in curve.windows(2) {
-                ui::light::line(w[0], w[1], 1.2 * m, fade(STAR_GOLD, 0.85));
+                ui::light::line(w[0], w[1], 1.2 * m, fade(STAR_GOLD, 0.85 * land));
             }
             for (i, &(u, _)) in seq.iter().enumerate() {
                 let a = ui::light::ease((arrive * 1.6 - 0.6 * i as f32 / n).clamp(0.0, 1.0)); // each star's own start
                 let p = at(u) + vec2(18.0, -46.0) * m * (1.0 - a);
-                jw.glow(p, 9.0 * m, fade(GLOW_GOLD, 0.5 * a));
-                jewel::sparkle_keep(p, 2.4 * m * a, 0.0, fade(STAR_GOLD, a));
+                jw.glow(p, 9.0 * m, fade(GLOW_GOLD, 0.5 * a * land));
+                jewel::sparkle_keep(p, 2.4 * m * a, 0.0, fade(STAR_GOLD, a * land));
             }
         } else if matches!(mode, Mode::Done | Mode::Active) {
             Figure { j, b, mode, lit, r: 2.2 * m, t, calm: motion::reduced(), dim: 0.5, labels: None }.draw(jw);
@@ -371,9 +373,11 @@ pub fn main_sky(jw: &Jewels, k: &Mock, save: &Save, t: f32) {
 /// The sky tab: every journey she can walk, two to a row. A tap opens its card. `live` is false under a card.
 pub fn sky(jw: &Jewels, k: &Mock, save: &Save, t: f32, calm: bool, live: bool) {
     let m = k.m;
-    text(Style::Small.px(13.0 * m).tint(LABEL), "one path at a time", k.p(195.0, 148.0), 0.5);
     let level = save.progress.level();
     let b = &save.body_charms;
+    if JOURNEYS.into_iter().any(|j| status(b, j).0 == Mode::Active) {
+        text(Style::Small.px(13.0 * m).tint(LABEL), "one path at a time", k.p(195.0, 148.0), 0.5);
+    }
     let shown = JOURNEYS.into_iter().filter(|&j| j.moon() <= level || status(b, j).0 != Mode::Open);
     for (i, j) in shown.enumerate() {
         let (cx, top) = (100.0 + 190.0 * (i % 2) as f32, 170.0 + 205.0 * (i / 2) as f32);
@@ -398,7 +402,7 @@ pub fn sky(jw: &Jewels, k: &Mock, save: &Save, t: f32, calm: bool, live: bool) {
 /// The step names a card shows beside each star.
 fn step_names(j: Journey) -> [String; 5] {
     let c = j.charms();
-    let short = |i: usize| c[i].name.rsplit(": ").next().unwrap_or_default().to_string();
+    let short = |i: usize| c[i].label().to_string();
     ["vow".into(), "setting-up spell".into(), short(0), short(1), short(2)]
 }
 
@@ -591,7 +595,9 @@ fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: V
     let her = chibi::draw(bee, Act::FocusRun, k.r(255.0, 612.0, 110.0, 150.0));
     let say = k.r(36.0, 650.0, 224.0, 70.0);
     cloud(k, say, &[line], say.y + 20.0 * m, her_face().unwrap_or(her.center()));
-    if !made && Link::new("not yet", k.p(195.0, 782.0), 14.0 * m, 0.5).draw().tapped {
+    let (sw, sh) = (screen_width(), screen_height());
+    let outside = control::tap(Rect::new(0.0, 0.0, sw, panel.y), None).tapped || control::tap(Rect::new(0.0, panel.bottom(), sw, sh - panel.bottom()), None).tapped;
+    if !made && (Link::new("not yet", k.p(195.0, 782.0), 14.0 * m, 0.5).draw().tapped || outside) {
         VOW.set(None);
         return false;
     }
@@ -639,6 +645,7 @@ mod tests {
         let mut js = BodyCharms::default().journeys;
         js.pending_settle = Some(Journey::Rest);
         begin_settle(&mut js, 5.0);
+        begin_settle(&mut js, 9.0); // a repeat must not restart it
         assert_eq!((js.pending_settle, SETTLE.get()), (None, Some((Journey::Rest, 5.0))));
         SETTLE.set(None);
     }

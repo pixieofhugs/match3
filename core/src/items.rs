@@ -407,4 +407,18 @@ mod tests {
         assert!((21..28).all(|i| steps[0].cleared.contains(&i)), "the whole row goes");
         assert_eq!((won.cells, won.cleared, won.moves_left), (cells, cleared, moves));
     }
+
+    #[test]
+    fn a_finale_fire_of_depth_one_stops_at_its_own_wave_though_the_fall_matches() {
+        let level = parse("moves 20\ncolors 5\ngoal red 1\ngrid\n.......\n.......\n.......\n.......\n.......\n.......\n.......\n").unwrap();
+        let mut g = Game::new(&level, 4);
+        g.goals.iter_mut().for_each(|goal| goal.1 = 0);
+        // a diagonal stripe makes no three; column 0 reads 0,2,3,1,3,3,2 down, so clearing row 3 drops a 3 onto two more
+        g.cells = (0..49).map(|i| Cell::Gem(((i % 7 + i / 7 * 2) % 5) as u8)).collect();
+        (g.cells[14], g.cells[35]) = (Cell::Gem(3), Cell::Gem(3));
+        g.cells[24] = Cell::Special(1, Power::Row);
+        assert!(g.matches().is_empty());
+        assert_eq!(g.clone().finale_fire(24, 2).len(), 2, "the fall makes a match");
+        assert_eq!(g.finale_fire(24, 1).len(), 1);
+    }
 }
