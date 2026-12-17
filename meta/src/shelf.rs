@@ -248,7 +248,8 @@ impl Shelf {
         for (c, hidden) in b.garland.iter().map(|c| (c, false)).chain(extra) {
             self.put(&c.name, c.glyph, c.gem, false, hidden);
             if let Some(i) = self.items.iter_mut().find(|i| i.name == c.name.trim()) {
-                i.part = i.part.or(c.part);
+                // the garland is the truth for its window; learned and pool extras only fill a gap
+                i.part = if hidden { i.part.or(c.part) } else { c.part };
             }
         }
         self.items.iter_mut().filter(|i| fresh.contains(&i.name)).for_each(|i| i.hidden = false);
@@ -330,6 +331,18 @@ mod tests {
         s.absorb(&b, &[]);
         assert_eq!(s.items.len(), 19, "no repeats: 11 starters, water, breathe, dishes, tea, 4 break-list extras");
         assert!(s.by_name("tea").unwrap().hidden && !s.by_name("dishes").unwrap().hidden);
+    }
+
+    #[test]
+    fn the_garland_sets_a_window_and_can_clear_it() {
+        let mut b = BodyCharms::default();
+        b.garland.push(BodyCharm::new("dishes", Glyph::Plate, 0).at(Some(Part::Night)));
+        let mut s = Shelf::default();
+        s.absorb(&b, &[]);
+        assert_eq!(s.by_name("dishes").unwrap().part, Some(Part::Night));
+        b.garland.last_mut().unwrap().part = None;
+        s.absorb(&b, &[]);
+        assert_eq!(s.by_name("dishes").unwrap().part, None, "an any-time charm clears the window");
     }
 
     #[test]
