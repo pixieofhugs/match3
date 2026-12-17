@@ -1,5 +1,6 @@
-//! Wants (#14, PRODUCT.md section 4): Bumbleina wishes for one plant at a time. The wish waits forever, through days and
-//! restarts; giving her that harvested food grants it for a bonus, and she picks a new wish from what can grow now.
+//! Wants (#14, PRODUCT.md section 4): Bumbleina wishes for one plant at a time. A wish still at the Seed step (no seed won
+//! yet) rerolls on open after 2 unmet bonus days; once she is working on it, it waits through days and restarts.
+//! Giving her that harvested food grants it for a bonus, and she picks a new wish from what can grow now.
 //! Plants keep their natural colours (PRODUCT.md section 5), so a want names a species, not a colour.
 use crate::garden::{pick, Bud, Species};
 use crate::kitchen::{Dish, Ingredient};

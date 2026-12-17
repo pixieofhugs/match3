@@ -10,8 +10,8 @@ use ui::control::{BodyLocket, Lit};
 /// How long the "+1" rises, and how long her cloud keeps the charm's line.
 const RISE_SECS: f64 = 1.4;
 const SAID_SECS: f64 = 4.0;
-/// Why a hook won't take a charm while the active journey still needs it (#1465).
 const FULL: &str = "your garland is full! drag one off first";
+/// Why a hook won't take a charm while the active journey still needs it (#1465).
 const SAVED: &str = "this hook is saved for your journey ✨";
 
 /// The gains in the air: the gem, where it left, when, its label, and whether it flies into Main's crown (#1505) or rises.

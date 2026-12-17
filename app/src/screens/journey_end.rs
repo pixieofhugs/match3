@@ -12,6 +12,11 @@ use ui::local::Local;
 /// When this showing began, and when it last drew: a gap in drawing (the break ran out, she left) starts the next showing afresh.
 static START: Local<Option<(f64, f64)>> = Local::new(None);
 
+/// When the showing began: `prev` is (start, last drawn); a gap over 0.5 s starts afresh at `now`.
+fn showing_start(prev: Option<(f64, f64)>, now: f64) -> f64 {
+    prev.filter(|&(_, last)| now - last < 0.5).map_or(now, |(s, _)| s)
+}
+
 /// When star `k` lights, in seconds in: the first waits a beat, then one every 0.8 s.
 fn lights_at(k: usize) -> f32 {
     0.6 + 0.8 * k as f32
@@ -31,7 +36,7 @@ pub fn draw(kit: &Kit, save: &mut Save, j: Journey, again: bool, day: u64) -> Op
     let Kit { store, jw, bee, .. } = *kit;
     let (k, now) = (Mock::new(), get_time());
     let m = k.m;
-    let start = START.get().filter(|&(_, last)| now - last < 0.5).map_or(now, |(s, _)| s);
+    let start = showing_start(START.get(), now);
     START.set(Some((start, now)));
     let el = if motion::reduced() { 99.0 } else { (now - start) as f32 };
     let t = if motion::reduced() { 0.0 } else { now as f32 };
@@ -97,4 +102,17 @@ pub fn draw(kit: &Kit, save: &mut Save, j: Journey, again: bool, day: u64) -> Op
         }
     }
     go
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gap_in_drawing_starts_the_showing_afresh() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(showing_start(Some((10.0, 12.0)), 12.016), 10.0);
+        assert_eq!(showing_start(Some((10.0, 12.0)), 12.6), 12.6);
+        assert_eq!(showing_start(None, 5.0), 5.0);
+    }
 }
