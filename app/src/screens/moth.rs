@@ -322,7 +322,7 @@ fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64) {
 
 /// The way round a locked outfit's refusal: the cart, once it is open.
 pub(super) fn outfit_go(save: &Save, it: usize) -> Option<(&'static str, Event)> {
-    shop::cart_open(save).then(|| {
+    (shop::cart_open(save) && set_sleeps(save, it).is_none()).then(|| {
         open_on(it);
         ("visit the cart", Event::OpenMoth)
     })
@@ -331,6 +331,16 @@ pub(super) fn outfit_go(save: &Save, it: usize) -> Option<(&'static str, Event)>
 /// The next fresh entry opens on the outfits tab with `it` tried on (shortcut: an unused offer lingers until the next entry).
 pub(super) fn open_on(it: usize) {
     WANTED.set(Some(it));
+}
+
+/// Why a set-only outfit can't be fetched yet: the cart's sets tab still sleeps (#1621).
+fn set_sleeps(save: &Save, it: usize) -> Option<&'static str> {
+    (it == shop::FIRST_LIGHT as usize).then(|| shop::tab_sleeps(save, 3)).flatten()
+}
+
+/// `outfit_hint` for outfit `it`: a set-only outfit shows its sleeping tab's line.
+pub(super) fn outfit_hint_for(save: &Save, it: usize) -> &'static str {
+    set_sleeps(save, it).unwrap_or_else(|| outfit_hint(save))
 }
 
 pub(super) fn outfit_hint(save: &Save) -> &'static str {
@@ -698,6 +708,22 @@ mod tests {
         let open = Save { ladder: false, ..Save::default() };
         assert_eq!(outfit_go(&open, 1).map(|g| g.1), Some(Event::OpenMoth));
         assert!(outfit_go(&Save { ladder: true, ..Save::default() }, 1).is_none());
+    }
+
+    #[test]
+    fn a_set_outfit_whose_tab_sleeps_gets_the_sleep_line_and_no_route() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::{research::Study, wake::Wake};
+        let mut s = Save::fresh();
+        s.woke.push(Wake::Cart);
+        s.research.grant(Study::PatternBook);
+        let it = shop::FIRST_LIGHT as usize;
+        assert!(outfit_go(&s, it).is_none());
+        assert_eq!(outfit_hint_for(&s, it), "once we've found all three rooms \u{2728}");
+        assert!(outfit_go(&s, 1).is_some(), "a plain outfit still routes");
+        s.research.grant(Study::RecordRoom);
+        s.research.grant(Study::BarnPlans);
+        assert!(outfit_go(&s, it).is_some());
     }
     use coven_meta::copy::Pronouns;
 
