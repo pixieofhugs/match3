@@ -93,7 +93,7 @@ impl Save {
             Step::Kitchen
         } else if let Some(pot) = g.ready_pot().filter(|_| wake::woken(self, Wake::Garden)) {
             Step::Harvest(pot)
-        } else if wake::woken(self, Wake::Garden) && g.free_pot().is_some() && g.mana[garden::GREEN as usize] >= garden::POUR && g.seeds.iter().any(|s| !s.grows_in_caves()) {
+        } else if wake::woken(self, Wake::Garden) && g.free_pot().is_some() && g.seeds.iter().any(|s| !s.grows_in_caves() && g.mana[garden::GREEN as usize] >= s.rarity().pour()) {
             Step::Plant
         } else if wake::woken(self, Wake::Table) && (!g.food.is_empty() || self.kitchen.dishes.iter().any(|&n| n > 0)) && g.energy < energy::FULL {
             Step::Feed

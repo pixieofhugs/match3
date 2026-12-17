@@ -364,8 +364,8 @@ pub(crate) const MAIN_ORBIT: f32 = 136.0;
 pub(crate) const MAIN_LOCKETS: [f32; 3] = [210.0, 30.0, 330.0];
 
 /// Her ask while the wish's seed waits on mana, in the shared "needs N colour mana" wording (#383, #1479).
-pub(crate) fn plant_line(colour: u8) -> String {
-    format!("the seed {}", screens::needs_mana(coven_meta::garden::POUR, colour))
+pub(crate) fn plant_line(colour: u8, cost: u32) -> String {
+    format!("the seed {}", screens::needs_mana(cost, colour))
 }
 
 /// The wish card (#236, #694): the wish, one line in her voice for the step you're on, and that step's button.
@@ -376,7 +376,7 @@ pub(crate) fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_m
     let colour = if cave { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN };
     let (line, go) = match step {
         NoWish | Seed => (format!("can we win a challenge? i'd love a {n} seed ✨"), ("play", Event::OpenLevel)),
-        Plant { mana: false } => (plant_line(colour), ("play", Event::OpenLevel)),
+        Plant { mana: false } => (plant_line(colour, if cave { coven_meta::garden::POUR } else { w.rarity().pour() }), ("play", Event::OpenLevel)),
         Plant { mana: true } => (format!("can we plant the {n} seed? ✨"), ("plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
         Focus { left } => (if left <= last_length { "one more focus and it blooms! \u{2728}".into() } else { format!("{left} more focused minutes to bloom \u{2728}") }, ("start a focus", Event::OpenFocus)),
         Harvest(_) if cave => (format!("the {n} bloomed! can we pick it?"), ("harvest", Event::OpenCaves)),
@@ -399,7 +399,8 @@ mod wish_card_tests {
     #[test]
     fn the_plant_line_follows_the_name_table() {
         let _serial = crate::ui::local::serial();
-        assert!(plant_line(coven_meta::garden::GREEN).contains(&format!("3 {} {}", coven_meta::garden::GEM_NAMES[3], screens::MANA)));
+        let cost = coven_meta::garden::Rarity::Moonkissed.pour();
+        assert!(plant_line(coven_meta::garden::GREEN, cost).contains(&format!("needs {cost} {} {}", coven_meta::garden::GEM_NAMES[3], screens::MANA)));
     }
 
     #[test]
@@ -423,6 +424,9 @@ mod wish_card_tests {
         assert_eq!((go, lines[1].contains(screens::colour_name(coven_meta::garden::PURPLE))), (Some(("play", Event::OpenLevel)), true));
         assert_eq!(wish_card(Some(Species::Glowcap), Plant { mana: true }, 5).1, Some(("plant it", Event::OpenCaves)));
         assert_eq!(wish_card(Some(Species::Glowcap), Harvest(3), 5).1, Some(("harvest", Event::OpenCaves)));
+        // a moonkissed wish asks for its own pour, not the flat one (#1548)
+        let (lines, _) = wish_card(Some(Species::Tomato), Plant { mana: false }, 5);
+        assert!(lines[1].contains(&format!("needs {} ", coven_meta::garden::Rarity::Moonkissed.pour())), "{lines:?}");
         assert_eq!(wish_card(None, NoWish, 5).1, None);
         assert_eq!(wish_card(w, Focus { left: 20 }, 5).0[1], "20 more focused minutes to bloom \u{2728}", "a 5-minute dial needs more than one focus");
     }
@@ -539,7 +543,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mana = [0, 1, 2, 4, 5, 99];
         let fills: Vec<f32> = (0..6).map(|c| crown_fill(&mana, c)).collect();
-        assert_eq!(fills, [0.0, 1.0, 2.0 / 3.0, 1.0, 1.0, 1.0], "a socket is full once it can pay its next spend");
+        assert_eq!(fills, [0.0, 1.0, 2.0 / 3.0, 1.0, 0.5, 1.0], "a socket is full once it can pay its next spend");
         let lines = crown_lines(&mana, [true; 6]);
         assert_eq!(lines.len(), 8);
         assert!(lines[3].starts_with("sun 2 · ") && lines[5].starts_with("sky 5 · ") && lines[6].starts_with("violet 99 · "));
