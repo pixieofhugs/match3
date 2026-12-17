@@ -79,7 +79,7 @@ fn bowl25_era_save_loads_and_round_trips() {
 }
 
 #[test]
-fn a_save_from_before_journeys_has_body_started_and_no_days() {
+fn a_save_from_before_journeys_has_body_active_and_no_days() {
     let s = load("v1_current");
     assert_eq!(s.body_charms.journeys, Default::default(), "from before #1085: Body active, nothing learned");
     assert!(s.body_charms.offer(1, 20_700).is_none(), "no logged days kept yet: no step is due");

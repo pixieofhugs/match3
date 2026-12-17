@@ -11,6 +11,7 @@ use ui::control::{BodyLocket, Lit};
 const RISE_SECS: f64 = 1.4;
 const SAID_SECS: f64 = 4.0;
 /// Why a hook won't take a charm while the active journey still needs it (#1465).
+const FULL: &str = "your garland is full! drag one off first";
 const SAVED: &str = "this hook is saved for your journey ✨";
 
 /// The "+1"s rising now: the gem, where it left the charm, when, and whether it paid (else a "♡").
@@ -185,8 +186,8 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
             if control::tap(Rect::new(at.x - 25.0 * m, at.y - 14.0 * m, 50.0 * m, 34.0 * m), None).tapped {
                 if save.relearn(&c.name) {
                     store.write(save);
-                } else if save.body_charms.saved_hook(c) {
-                    why_not(SAVED);
+                } else if let Some(why) = hook_blocker(&save.body_charms, c) {
+                    why_not(why);
                 }
             }
         }
@@ -248,12 +249,19 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
     ev
 }
 
+/// Why `c` can't take a hook now: the garland is full first, else the hook is saved for her journey.
+fn hook_blocker(b: &body_charm::BodyCharms, c: &BodyCharm) -> Option<&'static str> {
+    if b.garland.len() >= MAX {
+        Some(FULL)
+    } else {
+        b.saved_hook(c).then_some(SAVED)
+    }
+}
+
 /// Hangs `c` on the first open hook (and on the break list when `list`) and saves, or says why it can't.
 fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm, list: bool) -> bool {
-    let why = if save.body_charms.garland.len() >= MAX {
-        Some("your garland is full! drag one off first")
-    } else if save.body_charms.saved_hook(&c) {
-        Some(SAVED)
+    let why = if let Some(why) = hook_blocker(&save.body_charms, &c) {
+        Some(why)
     } else if c.name.trim().is_empty() {
         Some("name it first~")
     } else if save.body_charms.garland.iter().any(|g| g.name == c.name) {
@@ -276,6 +284,16 @@ fn hang(save: &mut Save, store: &crate::store::Store, c: BodyCharm, list: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_garland_says_full_before_saved() {
+        let _serial = crate::ui::local::serial();
+        let mut b = body_charm::BodyCharms::default();
+        let c = BodyCharm::new("x", Glyph::Initial, 0);
+        b.garland = body_charm::shelf(&[]).into_iter().take(MAX).collect();
+        assert!(b.saved_hook(&c), "the journey saves the hook too");
+        assert_eq!(hook_blocker(&b, &c), Some(FULL));
+    }
 
     #[test]
     fn her_line_names_the_mana_it_paid() {

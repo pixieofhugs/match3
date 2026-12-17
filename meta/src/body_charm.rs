@@ -1,5 +1,5 @@
 //! Body charms (#301): small real-life actions on a garland (water, stretch, breathe, walk...). A tap logs one for
-//! today (the day starts at 6am) and pays +1 of its mana colour into the garden's mana, the store the board pays.
+//! today (the day starts at 6am) and pays its mana colour into the garden's mana, the store the board pays.
 //! Plain "charm" is the satchel power-up, so this is always "body charm".
 use crate::bonus::day;
 use crate::garden;
@@ -406,7 +406,7 @@ impl Default for BodyCharms {
 }
 
 impl BodyCharms {
-    /// Logs `c` for today and, given `mana` and its first paid tap today, pays +1 of its colour into it. Returns whether it paid.
+    /// Logs `c` for today and, given `mana` and its first paid tap today, pays its colour into it (a glowing charm pays more). Returns whether it paid.
     pub fn log(&mut self, c: &BodyCharm, now: u64, off: i32, mana: Option<&mut [u32; 6]>) -> bool {
         let d = day(now, off);
         if self.day != Some(d) {
@@ -600,6 +600,15 @@ impl BodyCharms {
         self.garland.iter().chain(&self.journeys.learned).any(|g| g.name == c.name || g.glyph == c.glyph)
     }
 
+    /// The name of her charm that stands in for journey charm `c`: same icon, other name ("dishes" on the Plate).
+    pub fn stand_in(&self, c: &BodyCharm) -> Option<&str> {
+        let mut hers = self.garland.iter().chain(&self.journeys.learned);
+        if hers.clone().any(|g| g.name == c.name) {
+            return None;
+        }
+        hers.find(|g| g.glyph == c.glyph).map(|g| g.name.as_str())
+    }
+
     /// What the break's cue offers today, if anything (#1085): with no journey active, the open ones to begin; with one,
     /// its next charm after logs on 3 different days. None the day one was answered, or while "not now" rests. `moon` is
     /// the player level, `day` is `bonus::day`.
@@ -689,9 +698,10 @@ impl BodyCharms {
         }
     }
 
-    /// Makes paused `j` the active journey again; false when one is already active or `j` isn't paused.
+    /// Makes paused `j` the active journey again; false when one is already active, `j` isn't paused, or the garland
+    /// lacks room for the rest of its charms (she frees a hook first; resuming never graduates one).
     pub fn resume(&mut self, j: Journey) -> bool {
-        let at = self.journeys.paused.iter().position(|p| p.journey == j).filter(|_| self.journeys.active.is_none());
+        let at = self.journeys.paused.iter().position(|p| p.journey == j).filter(|_| self.journeys.active.is_none() && self.fits(j));
         if let Some(i) = at {
             self.journeys.active = Some(self.journeys.paused.remove(i));
         }
@@ -1286,5 +1296,27 @@ mod journey_tests {
         assert!(old.days.is_empty() && old.journeys == Journeys::default() && old.journeys.active.unwrap().journey == Journey::Body);
         let back: BodyCharms = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
         assert_eq!(back, c);
+    }
+
+    #[test]
+    fn resume_refuses_on_a_full_garland_and_graduates_nothing() {
+        let mut c = BodyCharms::default();
+        c.pause();
+        c.garland = shelf(&[]).into_iter().take(MAX).collect();
+        let (garland, learned) = (c.garland.clone(), c.journeys.learned.clone());
+        assert!(!c.resume(Journey::Body) && c.journeys.active.is_none());
+        assert_eq!((&c.garland, &c.journeys.learned), (&garland, &learned));
+        c.garland.truncate(2);
+        assert!(c.resume(Journey::Body));
+    }
+
+    #[test]
+    fn an_own_charm_on_a_journey_icon_is_named_as_its_stand_in() {
+        let mut c = BodyCharms { garland: vec![BodyCharm::new("dishes", Glyph::Plate, 0)], ..Default::default() };
+        let plate = Journey::Body.charms()[1].clone();
+        assert_eq!(c.stand_in(&plate), Some("dishes"));
+        c.garland.push(plate.clone());
+        assert_eq!(c.stand_in(&plate), None, "the real one is hung");
+        assert_eq!(c.stand_in(&Journey::Body.charms()[0]), None);
     }
 }
