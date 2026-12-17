@@ -10,7 +10,7 @@ use ui::control::{Link, Plate};
 use ui::local::Local;
 
 /// When this showing began, and when it last drew: a gap in drawing (the break ran out, she left) starts the next showing afresh.
-static START: Local<Option<(f64, f64)>> = Local::new(None);
+pub(super) static START: Local<Option<(f64, f64)>> = Local::new(None);
 
 /// When the showing began: `prev` is (start, last drawn); a gap over 0.5 s starts afresh at `now`.
 fn showing_start(prev: Option<(f64, f64)>, now: f64) -> f64 {
@@ -30,8 +30,21 @@ fn line(first: bool) -> [String; 2] {
     [if first { "we did it, together!" } else { "we walked it again!" }.to_string(), end]
 }
 
+/// A tap on the plate (`taken`) or "not now" (`close`): the ending is over and its clock cleared; "not now" also rests
+/// the offers; the plate opens the next journey's card.
+fn answer(save: &mut Save, taken: bool, close: bool, next: Option<Journey>, day: u64) -> Option<Event> {
+    save.body_charms.journeys.ending = None;
+    if close {
+        save.body_charms.rest_offers(day); // "not now" answers today's offer too, so the cue doesn't ask again
+    }
+    START.set(None);
+    let n = next.filter(|_| taken)?;
+    journeys::open_card(n);
+    Some(Event::OpenCharms)
+}
+
 /// Draws the ending of `j` over the break (`again`: it was walked before). Done when she taps; the plate offers the
-/// next open journey's card (`Event::OpenCharms`) once, "not now" closes and rests the offers for a week.
+/// next open journey's card (`Event::OpenCharms`) once, "not now" closes and rests the offers for a week (a break that runs out clears the clock, in focus_done).
 pub fn draw(kit: &Kit, save: &mut Save, j: Journey, again: bool, day: u64) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     let (k, now) = (Mock::new(), get_time());
@@ -89,16 +102,8 @@ pub fn draw(kit: &Kit, save: &mut Save, j: Journey, again: bool, day: u64) -> Op
         let taken = Plate::new(plate, label, 2).draw(jw).tapped;
         let close = next.is_some() && Link::new("not now", k.p(195.0, 810.0), 14.0 * m, 0.5).draw().tapped;
         if taken || close {
-            save.body_charms.journeys.ending = None;
-            if close {
-                save.body_charms.rest_offers(day); // "not now" answers today's offer too, so the cue doesn't ask again
-            }
-            START.set(None);
+            go = answer(save, taken, close, next, day);
             store.write(save);
-            if let (true, Some(n)) = (taken, next) {
-                journeys::open_card(n);
-                go = Some(Event::OpenCharms);
-            }
         }
     }
     go
@@ -114,5 +119,28 @@ mod tests {
         assert_eq!(showing_start(Some((10.0, 12.0)), 12.016), 10.0);
         assert_eq!(showing_start(Some((10.0, 12.0)), 12.6), 12.6);
         assert_eq!(showing_start(None, 5.0), 5.0);
+    }
+
+    #[test]
+    fn each_answer_ends_the_showing_once() {
+        let _serial = crate::ui::local::serial();
+        let j = Journey::Body;
+        let ending = || {
+            let mut save = Save::default();
+            save.body_charms.journeys.ending = Some(j);
+            START.set(Some((1.0, 2.0)));
+            save
+        };
+        let mut save = ending();
+        assert!(matches!(answer(&mut save, true, false, Some(j), 40), Some(Event::OpenCharms)), "pick our next stars");
+        assert!(save.body_charms.journeys.ending.is_none() && START.get().is_none());
+        assert!(!save.body_charms.resting(40), "the plate leaves the offers be");
+        let mut save = ending();
+        assert!(answer(&mut save, false, true, Some(j), 40).is_none(), "not now just closes");
+        assert!(save.body_charms.journeys.ending.is_none() && START.get().is_none());
+        assert!(save.body_charms.resting(40), "not now rests the offers");
+        let mut save = ending();
+        assert!(answer(&mut save, true, false, None, 40).is_none(), "lovely!");
+        assert!(save.body_charms.journeys.ending.is_none() && START.get().is_none());
     }
 }

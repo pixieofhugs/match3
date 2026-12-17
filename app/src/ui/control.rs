@@ -752,12 +752,21 @@ impl<'a> Locket<'a> {
             draw_circle(c.x, c.y, r + 3.0 * m, fade(NIGHT_FACE, 0.65));
         }
         // a labelled locket's glow, ring and label are tappable (#1455); unlabelled ones sit tight in pickers, so keep 10
-        let mut zone = round_hit(c, hit + (if label.is_empty() { 10.0 } else { 14.0 }) * m);
-        if !label.is_empty() {
-            zone.h = c.y + hit + 32.0 * m - zone.y;
-        }
+        let zone = if label.is_empty() {
+            round_hit(c, hit + 10.0 * m)
+        } else {
+            labelled_zone(c, hit, measure(Style::CharmLabel.px(if r > 50.0 * m { 16.0 } else { 14.0 } * m), label), m)
+        };
         tap_or_hold(zone, state.why(), card)
     }
+}
+
+/// A labelled locket's tap zone (#1552): as wide as its ring or its label (`label_w`) plus 4, so it stays clear of a
+/// neighbour such as Play; down to the label's foot.
+fn labelled_zone(c: Vec2, hit: f32, label_w: f32, m: f32) -> Rect {
+    let mut zone = round_hit(c, hit.max(label_w / 2.0) + 4.0 * m);
+    zone.h = c.y + hit + 32.0 * m - zone.y;
+    zone
 }
 
 /// A place's picker row of lockets (`screens/place.rs`): the centre of slot `i`, 74 mock px apart from x 46.
