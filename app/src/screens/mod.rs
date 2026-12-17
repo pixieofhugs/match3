@@ -120,7 +120,8 @@ pub fn written(k: &Mock, r: Rect, deg: f32, lines: &[(Style, &str, f32, Color, f
 pub fn wish(me: &coven_meta::copy::Bumbleina, lines: &coven_meta::journal::Lines, save: &coven_meta::Save) -> String {
     match save.wish() {
         Some(coven_meta::want::Want::Crop(w)) => me.fill(&lines.want(w)),
-        _ => String::new(), // a dish wish is the card's picture, with no words
+        Some(coven_meta::want::Want::Dish(d)) => me.fill(&lines.dish_want(d)),
+        None => String::new(),
     }
 }
 

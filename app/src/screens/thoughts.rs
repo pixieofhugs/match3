@@ -138,7 +138,7 @@ fn wrap_in(r: Rect, thought: &str, m: f32) -> Vec<String> {
 }
 
 /// `r` grown about its middle to fit `lines` lines of words.
-fn grow(r: Rect, lines: usize, m: f32) -> Rect {
+pub(crate) fn grow(r: Rect, lines: usize, m: f32) -> Rect {
     let h = r.h.max((19.0 * lines as f32 + 34.0) * m);
     Rect::new(r.x, r.center().y - h / 2.0, r.w, h)
 }

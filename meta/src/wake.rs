@@ -16,7 +16,7 @@ pub enum Wake {
     Feed,
     /// The journal, on a later day than the moon. Silent.
     Journal,
-    /// The House locket (#1303), at the first harvest, with only the kitchen table in it.
+    /// The House locket (#1303), at the first harvest, with the kitchen in it. Its wake rolls her wish again, for a dish chance (#1488).
     House,
     /// The Caves, once the caves map is learned and the Caves built (#1545).
     Caves,
@@ -142,6 +142,9 @@ fn mark(save: &mut Save, w: Wake, day: u64) {
     }
     if w == Wake::Moon {
         save.moon_day = Some(day);
+    }
+    if w == Wake::House && save.progress.level() >= crate::kitchen::wakes() {
+        save.roll_wish(); // the kitchen is open: the next wish may be a dish (#1488)
     }
     if w == Wake::Charms {
         save.sync_shelf(); // her items join the break list now
@@ -356,6 +359,15 @@ mod tests {
             order.extend(take(&mut s, Moment::Main, 5));
         }
         assert_eq!(order, [Wake::House, Wake::Study, Wake::Cart, Wake::Table, Wake::Records, Wake::Wardrobe]);
+    }
+
+    #[test]
+    fn waking_the_house_rolls_her_wish_so_a_dish_can_come() {
+        let mut s = Save::fresh();
+        s.progress.xp = crate::xp::xp_for(crate::kitchen::wakes());
+        s.garden.hay = 1;
+        let got = (0..60).filter(|_| { s.woke = vec![Wake::Moon, Wake::Garden]; s.dish_want = None; mark(&mut s, Wake::House, 5); s.dish_want.is_some() }).count();
+        assert!(got > 10, "{got} of 60 rolled a dish");
     }
 
     #[test]

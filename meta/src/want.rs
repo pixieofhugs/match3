@@ -156,20 +156,23 @@ impl Save {
         self.dish_want.and_then(|d| d.ingredients().iter().find_map(waiting)).or(self.want)
     }
 
-    /// The crop wish's step. Feeding happens at the tea table, so before `Wake::Table` held food leads to the kitchen instead.
+    /// The crop wish's step. Feeding happens at the tea table: before `Wake::Table` held food leads to the kitchen, and before
+    /// `Wake::House` there is no kitchen either, so the card says to play (#1538).
     pub fn crop_step(&self) -> WishStep {
+        use crate::wake::{woken, Wake};
         match self.garden.wish_step(&self.caves, self.want) {
-            WishStep::Feed if !crate::wake::woken(self, crate::wake::Wake::Table) => WishStep::Cook,
+            WishStep::Feed if !woken(self, Wake::House) => WishStep::Seed,
+            WishStep::Feed if !woken(self, Wake::Table) => WishStep::Cook,
             step => step,
         }
     }
 
     /// The step towards a wished dish: feed it, collect it, wait for its pot, cook it, or (the plant it lacks) grow it.
-    /// Before `Wake::Table` a held dish stays at Collect, so the card leads to the kitchen, not the table.
+    /// Before `Wake::Table` a held dish leads to play (the wins wake the Table), not to a kitchen with nothing to do (#1538).
     pub fn dish_step(&self, d: Dish) -> WishStep {
         let k = &self.kitchen;
         if k.dishes[d as usize] > 0 {
-            return if crate::wake::woken(self, crate::wake::Wake::Table) { WishStep::Feed } else { WishStep::Collect };
+            return if crate::wake::woken(self, crate::wake::Wake::Table) { WishStep::Feed } else { WishStep::Seed };
         }
         if let Some(b) = k.burners.iter().position(|b| b.dish == Some(d)) {
             return if k.ready(b) { WishStep::Collect } else { WishStep::Focus { left: k.left(b).unwrap_or(0) } };
@@ -418,7 +421,7 @@ mod tests {
         s.kitchen.dishes[d as usize] = 1;
         assert_eq!(s.dish_step(d), WishStep::Feed);
         s.ladder = true;
-        assert_eq!(s.dish_step(d), WishStep::Collect, "a ladder save before the table wakes is sent to the kitchen");
+        assert_eq!(s.dish_step(d), WishStep::Seed, "a ladder save before the table wakes is sent to play, which wakes it (#1538)");
     }
 
     #[test]
