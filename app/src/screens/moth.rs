@@ -383,8 +383,8 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
         HOME.set(0);
         reset(0); // she came in afresh
         back(); // a slip left open by another route shuts
-        if WANTED.get().is_some_and(|it| shop::SETS.iter().any(|s| s.outfit as usize == it)) {
-            reset(3); // a set's outfit is sold on the sets tab
+        if WANTED.get().is_some_and(|it| shop::SETS.iter().any(|s| s.outfit as usize == it)) && shop::tab_sleeps(save, 3).is_none() {
+            reset(3); // a set's outfit is sold on the sets tab; while it sleeps, the outfits tab sells it
         }
         if let Some(it) = WANTED.get().filter(|it| shop::outfit_stock(shop::visit_no(day)).contains(it)) {
             TRY.set(Some(it));
