@@ -239,7 +239,7 @@ fn cut_to(name: &str, width: impl Fn(&str) -> f32, w: f32) -> String {
 /// The session's task under the orb's minutes: its icon and name (cut short if she typed a long one).
 fn task_in_orb(t: &coven_meta::shelf::Item, c: Vec2, rad: f32) {
     let pen = Style::Body.px(0.09 * rad).tint(WHITE).drop(Drop::Mana(1.5));
-    let (ic, gap) = (0.11 * rad, 0.04 * rad);
+    let (ic, gap) = (TASK_IC * rad, TASK_GAP * rad);
     let name = cut_to(&t.name, |s| measure(pen, s), task_room(rad));
     let w = ic + gap + measure(pen, &name);
     let y = c.y + TASK_Y * rad;
@@ -249,13 +249,16 @@ fn task_in_orb(t: &coven_meta::shelf::Item, c: Vec2, rad: f32) {
 
 /// The task row's centre below the orb's centre, in circle radii (clock 0.02, "+N moves" 0.19, task here).
 const TASK_Y: f32 = 0.31;
+/// The task row's icon size and the gap after it, in circle radii.
+const TASK_IC: f32 = 0.11;
+const TASK_GAP: f32 = 0.04;
 /// Where the row's bottom edge sits below the orb's centre, in circle radii.
 const TASK_BOTTOM: f32 = TASK_Y + 0.055;
 
 /// Room for the name: the orb's chord at the row's bottom edge, less the icon, gap and a margin.
 fn task_room(rad: f32) -> f32 {
     let orb_r = parts::SPELL_ORB / 150.0 * rad;
-    2.0 * (orb_r.powi(2) - (TASK_BOTTOM * rad).powi(2)).sqrt() - 0.11 * rad - 0.04 * rad - 0.04 * rad
+    2.0 * (orb_r.powi(2) - (TASK_BOTTOM * rad).powi(2)).sqrt() - (TASK_IC + TASK_GAP + 0.04) * rad
 }
 
 fn clock_text(secs: u64) -> String {
@@ -400,7 +403,8 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
     let r = k.r(160.0, 478.0, 208.0, 70.0_f32.max(25.0 + 19.0 * lines.len() as f32));
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     // the weather nudge's one ask (#1473), where "go outside" hangs: a longer cloud and yes / not now
-    let ask = !paused && cheer.is_none() && s.spell.is_none() && !bubble_up() && crate::sky::ask_due(save, now, super::focus_done::local_offset(now));
+    let slip = s.spell.is_some() && save.body_charms.journeys.active.is_some(); // the slip takes the cloud's place only when it is drawn
+    let ask = !paused && cheer.is_none() && !slip && !bubble_up() && crate::sky::ask_due(save, now, super::focus_done::local_offset(now));
     let mut sky = None;
     if ask {
         let r = k.r(160.0, 436.0, 208.0, 108.0);
@@ -413,7 +417,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
                 sky = Some(yes);
             }
         }
-    } else if !bubble_up() && s.spell.is_none() {
+    } else if !bubble_up() && !slip {
         cloud(&k, r, &words, r.y + 15.0 * m, her_face().unwrap_or(k.p(80.0, 520.0)));
     }
 
@@ -436,7 +440,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
     if let Some(yes) = sky {
         crate::sky::answer(save, store, yes);
     }
-    spell_slip(jw, &k, save, c);
+    spell_slip(jw, &k, save);
     let Some(s) = save.focus.as_mut() else { return ev };
     // pause / resume and end early: round lockets like Main's
     let pause = Locket::new(k.p(118.0, 752.0), 30.0 * m, Gem::SKY).label(if paused { "resume" } else { "pause" });
@@ -461,8 +465,8 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
         ev = Some(Event::EndEarly);
     }
     if s.wandered_min > 0 {
-        // inside the mock, above the pause and end-early lockets, in the pill's moon-dim look
-        let at = k.p(195.0, 711.0);
+        // inside the mock, a clear gap under the charm labels and above the pause and end-early lockets, in the pill's moon-dim look
+        let at = k.p(195.0, 716.0);
         icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(at.x - 70.0 * m, at.y), 12.0 * m, MOON_GLOW.with_alpha(0.35));
         text(Style::Label.px(13.0 * m).tint(SILVER.with_alpha(0.7)), &wandered(s.wandered_min), vec2(at.x - 56.0 * m, at.y + 4.5 * m), 0.0);
     }
@@ -679,9 +683,8 @@ mod cloud_rows_tests {
         let rad = 150.0;
         let orb_r = parts::SPELL_ORB / 150.0 * rad;
         assert!(TASK_BOTTOM * rad <= orb_r - 0.04 * rad, "row bottom clears the glass");
-        // the widest row (icon + gap + name) fits the chord at the bottom edge with the margin
-        let chord = 2.0 * (orb_r.powi(2) - (TASK_BOTTOM * rad).powi(2)).sqrt();
-        assert!(0.11 * rad + 0.04 * rad + task_room(rad) <= chord - 0.04 * rad + 1e-3);
+        // a short name like "laundry" fits whole at the test's flat 7 px/char
+        assert!(task_room(rad) >= "laundry".len() as f32 * 7.0, "{}", task_room(rad));
     }
 }
 
@@ -724,12 +727,18 @@ static MOTES: Local<Vec<(Vec2, f64)>> = Local::new(Vec::new());
 const MOTE_SECS: f64 = 1.2;
 
 /// The setting-up spell's checklist (#1468): the active journey's setup jobs on a slip of paper under the circle. A tap
-/// ticks one and a star mote flies up to the circle's top star; unticked jobs are fine, the session's end lights star 2.
+/// ticks one and a star mote flies up to star 2 of the journey's figure; unticked jobs are fine, the session's end lights star 2.
 /// #1469 hook: the face-down job (the journey's last) is where "turn me over" would tick itself.
-fn spell_slip(jw: &Jewels, k: &Mock, save: &mut Save, orb: Vec2) {
+fn spell_slip(jw: &Jewels, k: &Mock, save: &mut Save) {
     let (m, t) = (k.m, get_time() as f32);
     let (Some(mask), Some(a)) = (save.focus.as_ref().and_then(|s| s.spell), save.body_charms.journeys.active) else { return };
     let jobs = a.journey.setup();
+    // the journey's figure in the sky above the slip; the mote flies to its star 2 (the spell's star)
+    let (fc, fsize) = (k.p(322.0, 128.0), 56.0 * m);
+    super::journeys::icon(jw, &save.body_charms, a.journey, fc, fsize, t);
+    let (w, h) = super::journeys::plan_size(a.journey);
+    let s = fsize / w.max(h);
+    let top = super::journeys::star_at(a.journey, Rect::new(fc.x - w * s / 2.0, fc.y - h * s / 2.0, w * s, h * s), 1);
     let r = k.r(152.0, 462.0, 224.0, 142.0);
     jw.glow(r.center(), 130.0 * m, fade(LAMP, 0.10 + 0.04 * (t * 1.3).sin()));
     rrect_fill(r, 10.0 * m, |_| mix(CREAM_PALE, DIM_VIOLET, 0.1));
@@ -767,7 +776,6 @@ fn spell_slip(jw: &Jewels, k: &Mock, save: &mut Save, orb: Vec2) {
             s.spell = Some(new_mask);
         }
     }
-    let top = orb + vec2(0.0, -150.0 * m);
     let secs = |at: f64| ((get_time() - at) / MOTE_SECS) as f32;
     MOTES.with_borrow_mut(|v| v.retain(|&(_, at)| secs(at) < 1.0));
     MOTES.with_borrow(|v| {

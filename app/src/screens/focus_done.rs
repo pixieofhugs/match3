@@ -89,9 +89,9 @@ pub fn level_up_words(all: &[Row], barn: bool, caves: bool) -> (String, Vec<Stri
 /// The level-up card (#856) in Bumbleina's cloud `r` (Speech, #827): what woke. Returns its button's label and event
 /// ("yay!" and none when no place woke); the caller draws the button and marks the news told. A woken place's light
 /// drawing (the House/Map art) sits at the end of the title row.
-pub fn level_up(news: &[Row], barn: bool, k: &Mock, r: Rect, toward: Vec2) -> (String, Option<Event>) {
+pub fn level_up(news: &[Row], barn: bool, caves: bool, k: &Mock, r: Rect, toward: Vec2) -> (String, Option<Event>) {
     let m = k.m;
-    let (title, rest, place) = level_up_words(news, barn, true); // shortcut: the journal's card has no Caves flag yet, so it still names mushrooms early
+    let (title, rest, place) = level_up_words(news, barn, caves);
     let mut lines = vec![title];
     if !rest.is_empty() {
         lines.extend(wrap(Style::Body.px(14.0 * m), &format!("& {}", rest.join(", ")), r.w - 40.0 * m).into_iter().take(2));

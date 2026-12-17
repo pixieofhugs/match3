@@ -310,7 +310,7 @@ mod tests {
 
     #[test]
     fn reunion_gift_line_follows_return_due() {
-        assert!(crate::reunion::reunion_gift_line(true).contains("next focus"));
+        assert!(crate::reunion::reunion_gift_line(true).contains("next full focus"));
         assert!(crate::reunion::reunion_gift_line(false).contains(crate::reunion::GIFT_PAID));
     }
 
