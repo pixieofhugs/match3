@@ -135,7 +135,8 @@ impl Clock {
             if focus::backgrounded(last, self.now) {
                 s.close_away(last); // no frame ran while backgrounded, so close the span where the last one did (#105)
                 // a break spent with the screen on in another app isn't rest (#301)
-                let log = crate::platform::screen_log(last * 1000, self.now * 1000);
+                let (a, b) = focus::screen_window(last, self.now);
+                let log = crate::platform::screen_log(a, b);
                 SCREEN_UNKNOWN.fetch_or(log.is_none(), std::sync::atomic::Ordering::Relaxed); // sticky until the next focus_start
                 if let Some(log) = log {
                     s.awake_away(&focus::screen_on(&log, last, self.now));

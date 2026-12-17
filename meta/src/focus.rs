@@ -25,9 +25,16 @@ pub fn backgrounded(last: u64, now: u64) -> bool {
     now.saturating_sub(last) > 2
 }
 
+/// The Unix ms to read the screen log over for a gap [from, to]: a minute early, since frames run on after the
+/// screen sleeps and `screen_on` needs the state at `from` (#1639).
+pub fn screen_window(from: u64, to: u64) -> (u64, u64) {
+    (from.saturating_sub(60) * 1000, to * 1000)
+}
+
 /// The screen-on spans, in seconds, within a background gap [from, to] (#301). `log` is the phone's screen log, one
 /// "<unix ms> +" (on) or "<unix ms> -" (off) per line (`platform::screen_log`). The game drew a frame at `from` and
-/// draws again at `to`, so the screen starts on, and a gap with no lines was screen-on throughout.
+/// draws again at `to`, so the screen starts on, and a gap with no lines was screen-on throughout; lines before `from`
+/// (`screen_window`) set the state it starts in.
 pub fn screen_on(log: &str, from: u64, to: u64) -> Vec<(u64, u64)> {
     let (mut on, mut out) = (Some(from), vec![]);
     for (ms, sign) in log.lines().filter_map(|l| l.split_once(' ')) {
@@ -680,13 +687,20 @@ mod tests {
     }
 
     #[test]
-    fn a_sleeping_screen_face_down_never_opens_an_awake_span() {
-        let mut s = Session::start(T0, P); // 25 + 5
+    fn a_screen_that_slept_before_the_last_frame_starts_the_gap_off() {
+        // her 12:49 flip (#1639): the screen slept 2 s before the last frame, then 11.5 min face down, then the pick-up
         let brk = T0 + 25 * 60;
-        assert!(!s.rest(brk + 10, false), "screen asleep, face down: not in hand");
-        assert!(!s.rest(brk + 600, false), "still asleep ten minutes on");
-        assert_eq!((s.awake.len(), s.awake_since), (0, None));
-        assert_eq!(s.active_secs(brk + 200), 25 * 60 + 200, "the break keeps counting");
+        let (last, pickup, to) = (brk + 10, brk + 700, brk + 710);
+        let (a, b) = screen_window(last, to);
+        let phone = [((last - 2) * 1000, '-'), (pickup * 1000, '+')];
+        let log: String = phone.iter().filter(|&&(ms, _)| a <= ms && ms <= b).map(|(ms, c)| format!("{ms} {c}\n")).collect();
+        assert_eq!(screen_on(&log, last, to), vec![(pickup, to)], "only the pick-up is in hand");
+        let mut s = Session::start(T0, P); // 25 + 5
+        s.close_away(last);
+        s.awake_away(&screen_on(&log, last, to));
+        assert_eq!((s.phase(to), s.awake_secs()), (Phase::Done, 0), "the face-down sleep ran the break out");
+        // on, off, on again before the last frame: it starts on
+        assert_eq!(screen_on(&format!("{} -\n{} +\n", (last - 5) * 1000, (last - 1) * 1000), last, to), vec![(last, to)]);
     }
 
     #[test]
