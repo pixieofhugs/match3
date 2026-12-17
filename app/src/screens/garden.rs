@@ -1377,6 +1377,20 @@ mod tests {
     }
 
     #[test]
+    fn charms_backs_to_whatever_opened_it_through_add_a_charm() {
+        let _serial = crate::ui::local::serial();
+        use Screen::*;
+        let mut st = vec![];
+        go(&mut st, Settings, Charms);
+        go(&mut st, Charms, BodyCharms);
+        assert_eq!(go(&mut st, BodyCharms, Settings), Charms);
+        assert_eq!(go(&mut st, Charms, Main), Settings);
+        let mut st = vec![];
+        go(&mut st, FocusDone, Charms);
+        assert_eq!(go(&mut st, Charms, Main), FocusDone);
+    }
+
+    #[test]
     fn feed_and_bloom_close_back_to_the_garden_too() {
         let _serial = crate::ui::local::serial();
         use Screen::*;
