@@ -28,7 +28,7 @@ pub const WATER_MIN: u32 = 5;
 /// Step-weighted gems of one colour that make one whole mana in the per-gem purse (#1247). Gems carry the pay: powers pay
 /// only through their popped gems. Measured over levels 1-60 of `level_pay`: purse + one spark per spare move averages
 /// 23.6 mana a win (the old flat 12 plus spares paid 23.5).
-pub const GEMS_PER_MANA: u32 = 17;
+pub const GEMS_PER_MANA: u32 = 28;
 /// A cascade step's gems count this much more per step after the first, up to `MAX_COMBO`.
 const COMBO_STEP: f32 = 0.25;
 const MAX_COMBO: f32 = 2.0;
