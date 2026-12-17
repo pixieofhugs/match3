@@ -455,16 +455,12 @@ mod tests {
         let mut s = coven_meta::Save::fresh();
         assert_eq!(crown_open(&s), [false; 6], "a fresh save shows no crown");
         let mut want = [false; 6];
-        let steps: [(usize, &dyn Fn(&mut coven_meta::Save)); 6] = [
-            (3, &|s| s.woke.push(Wake::Garden)),
-            (1, &|s| s.woke.push(Wake::House)),
-            (4, &|s| s.woke.push(Wake::Study)),
-            (2, &|s| s.research.grant(Study::BarnPlans)),
-            (5, &|s| s.research.grant(Study::CavesMap)),
-            (0, &|s| s.woke.push(Wake::Runes)),
-        ];
-        for (c, wake) in steps {
-            wake(&mut s);
+        for c in [3, 1, 4, 2, 5, 0] {
+            match c {
+                2 => s.research.grant(Study::BarnPlans),
+                5 => s.research.grant(Study::CavesMap),
+                _ => s.woke.push([Wake::Runes, Wake::House, Wake::Moon, Wake::Garden, Wake::Study][c]),
+            }
             want[c] = true;
             assert_eq!(crown_open(&s), want, "colour {c}'s socket appears with its place");
         }
