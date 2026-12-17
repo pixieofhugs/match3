@@ -16,13 +16,19 @@ fn bank(w: &mut [f32; 6], mut board: Vec<Cell>, steps: &[coven_core::Step]) {
     }
 }
 
-/// The win finale's settled run, near enough for the sims (the app's `Finale::finish`, #1513): each move left turns a
-/// random plain gem into a Row or Col clearer, then every clearer fires, the cascades capped at 8 waves in all.
+/// The win finale's settled run, near enough for the sims (the app's `Finale::finish`, #1513): each move left, up to 12,
+/// turns a plain gem into a Row or Col clearer, then every clearer fires in board order, the cascades capped at 8 waves in all.
+/// Sparks aim at the colour with the least mana (#1513 item 6); with no save here, that's the colour this game cleared least,
+/// never rose, then the next, then any plain gem.
 fn finale(g: &mut coven_core::Game, seed: u64, w: &mut [f32; 6]) {
     let mut rng = coven_core::Rng::new(seed);
-    for k in 0..g.moves_left {
-        let plain: Vec<usize> = (0..g.cells.len()).filter(|&i| matches!(g.cells[i], Cell::Gem(_))).collect();
-        let Some(&i) = plain.get(rng.below(plain.len().max(1) as u32) as usize) else { break };
+    let mut aim: Vec<u8> = (1..6).collect();
+    aim.sort_by_key(|&c| g.cleared[c as usize]);
+    for k in 0..g.moves_left.min(12) {
+        let cells = &g.cells;
+        let plain = |want: Option<u8>| -> Vec<usize> { (0..cells.len()).filter(|&i| matches!(cells[i], Cell::Gem(c) if want.is_none_or(|w| w == c))).collect() };
+        let Some(pool) = aim.iter().map(|&c| plain(Some(c))).chain([plain(None)]).find(|p| !p.is_empty()) else { break };
+        let i = pool[rng.below(pool.len() as u32) as usize];
         let Cell::Gem(c) = g.cells[i] else { break };
         g.cells[i] = Cell::Special(c, if k.is_multiple_of(2) { Power::Row } else { Power::Col });
     }

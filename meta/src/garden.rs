@@ -268,7 +268,7 @@ impl Purse {
         p
     }
 
-    /// The purse a level's mean win makes from `level_pay`: step-weighted gems per colour (the sims; they have no finale, #1513).
+    /// The purse a level's mean win makes from `level_pay`: step-weighted gems per colour, the finale's clears already in `weighted` (#1513).
     pub fn from_pay(weighted: [f32; 6]) -> Self {
         Self { gems: weighted, whole: [0; 6] }
     }
@@ -450,7 +450,7 @@ mod tests {
 
     #[test]
     fn purse_pay_stays_within_ten_percent_of_its_mean() {
-        const WIN_MANA: f32 = 17.6; // levels 1-60 since #1513: leftover moves pay what the finale clears, not a flat +1 (was 23.5)
+        const WIN_MANA: f32 = 17.4; // levels 1-60 since #1513: leftover moves (12 at most) pay what the aimed finale clears, not a flat +1 (was 23.5)
         let rows = &crate::level_pay::LEVEL_PAY[..60];
         let new = rows.iter().map(|r| Purse::from_pay(r.weighted).mana().iter().sum::<u32>() as f32).sum::<f32>() / 60.0;
         println!("mean win pay per level 1-60: {new:.1}");

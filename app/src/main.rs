@@ -207,6 +207,8 @@ struct Play {
     finale: Option<f32>,
     /// The finale's own copy of the board (#1138), Some once the finale has begun.
     fin: Option<Finale>,
+    /// The colours the finale's sparks aim at, set when the win is paid.
+    aim: Vec<u8>,
     sparked: bool,
     /// The finale's speed: 1.0, or the fast-forward a tap set once (#1454) instead of cutting it.
     fast: f32,
@@ -254,7 +256,8 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
         pl.bonus = coven_meta::par::beaten(idx + 1, pl.spare);
         let previously_found = save.records.found.len();
         let mut payout = pl.purse;
-        Finale::new(&pl.game).finish(pl.spare, &mut payout); // the finale's settled run: the animation replays it (#1513)
+        pl.aim = save.colours_by_need(); // read before the pay moves it, so the replay aims where the settled run did
+        Finale::new(&pl.game, &pl.aim).finish(pl.spare, &mut payout); // the finale's settled run: the animation replays it (#1513)
         let (s, mana) = save.level_won(idx, &payout, seed, pl.spare, pl.hard);
         pl.found_record = save.records.found.get(previously_found).copied();
         return Some((Some(s), mana));
@@ -415,6 +418,7 @@ impl Play {
             hard: level.hard,
             finale: None,
             fin: None,
+            aim: Vec::new(),
             sparked: false,
             fast: 1.0,
             dry: 0,
@@ -940,6 +944,8 @@ const FINALE_MOST: f32 = 6.0; // the finale's longest run before that cut (Molly
 #[derive(Clone)]
 struct Finale {
     game: Game,
+    /// Colours the sparks aim at, first choice first (`Save::colours_by_need` at the win); then any plain gem.
+    aim: Vec<u8>,
     /// Converted cells in the order they landed, followed through the falls: the clearers still to fire.
     order: Vec<usize>,
     /// Landing time, convertible cell (if any), and whether this spark carries the final burst.
@@ -960,35 +966,29 @@ struct Finale {
 
 impl Finale {
     /// Seeded from the run, so each win throws at its own cells, and pay_end's settled copy throws at the same ones.
-    fn new(game: &Game) -> Self {
+    fn new(game: &Game, aim: &[u8]) -> Self {
         let seed = game.cleared.iter().fold(u64::from(game.moves_left), |h, &n| h.wrapping_mul(31).wrapping_add(u64::from(n)));
-        Self { game: game.clone(), order: Vec::new(), landing: Vec::new(), launched: 0, next_at: 0.0, rng: Rng::new(seed), fire_at: 0.0, rested: false, waves: 0, cut: FINALE_MOST, faded: None }
+        Self { game: game.clone(), aim: aim.to_vec(), order: Vec::new(), landing: Vec::new(), launched: 0, next_at: 0.0, rng: Rng::new(seed), fire_at: 0.0, rested: false, waves: 0, cut: FINALE_MOST, faded: None }
     }
 
-    /// Sparks that fly: one per spare move up to CONVERT_MOST; the rest ride the last one as its burst.
+    /// Sparks that fly: one per spare move up to CONVERT_MOST. Spares past it only show in the last one's burst (#1513 item 7).
     fn sparks(spare: u32) -> u32 {
         spare.min(CONVERT_MOST as u32)
     }
 
-    /// One spark's target: a plain gem that becomes a Row or Col clearer, alternating. The last spark's burst turns one
-    /// more gem per spare past CONVERT_MOST, so every leftover move gets its piece.
-    fn launch(&mut self, spare: u32) -> Option<usize> {
+    /// One spark's target: a plain gem of the first `aim` colour the board has, else any plain gem (#1513 item 6),
+    /// which becomes a Row or Col clearer, alternating.
+    fn launch(&mut self) -> Option<usize> {
         self.launched += 1;
         self.next_at += spark_gap(self.launched - 1, self.rng.below(1000) as f32 / 1000.0);
-        let n = if self.converting(spare) { 1 } else { spare - Self::sparks(spare) + 1 };
-        let mut first = None;
-        for _ in 0..n {
-            let plain: Vec<usize> = (0..self.game.cells.len()).filter(|&i| matches!(self.game.cells[i], Cell::Gem(_))).collect();
-            if plain.is_empty() {
-                break;
-            }
-            let i = plain[self.rng.below(plain.len() as u32) as usize];
-            let Cell::Gem(c) = self.game.cells[i] else { break };
-            self.game.cells[i] = Cell::Special(c, if self.order.len().is_multiple_of(2) { Power::Row } else { Power::Col });
-            self.order.push(i);
-            first.get_or_insert(i);
-        }
-        first
+        let cells = &self.game.cells;
+        let plain = |want: Option<u8>| -> Vec<usize> { (0..cells.len()).filter(|&i| matches!(cells[i], Cell::Gem(c) if want.is_none_or(|w| w == c))).collect() };
+        let pool = self.aim.iter().map(|&c| plain(Some(c))).chain([plain(None)]).find(|p| !p.is_empty())?;
+        let i = pool[self.rng.below(pool.len() as u32) as usize];
+        let Cell::Gem(c) = self.game.cells[i] else { return None };
+        self.game.cells[i] = Cell::Special(c, if self.order.len().is_multiple_of(2) { Power::Row } else { Power::Col });
+        self.order.push(i);
+        Some(i)
     }
 
     /// Sparks may still be thrown, so the clearers wait.
@@ -1002,7 +1002,7 @@ impl Finale {
             return;
         }
         while self.converting(spare) {
-            self.launch(spare);
+            self.launch();
         }
         self.landing.clear();
         while let Some(i) = self.next() {
@@ -1064,7 +1064,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
     let t = pl.finale.map_or(0.0, |t| t + dt);
     pl.finale = Some(t);
     let base = pouch_base(pl);
-    let f = pl.fin.get_or_insert_with(|| Finale::new(&pl.game));
+    let f = pl.fin.get_or_insert_with(|| Finale::new(&pl.game, &pl.aim));
     if tap && pl.fast == 1.0 {
         // set once, so it cannot decay; the cut comes FINALE_TAP seconds on
         pl.fast = FINALE_FAST;
@@ -1092,7 +1092,7 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
         (f.rested, f.fire_at) = (true, t + FIRE_REST.max(FINALE_FADE * pl.fast)); // the settled board rests through the crossfade
     }
     while f.converting(pl.spare) && t >= f.next_at {
-        let cell = f.launch(pl.spare);
+        let cell = f.launch();
         f.landing.push((t + SPARK_FLY, cell, !f.converting(pl.spare)));
         if let Some(i) = cell {
             let burst = if f.converting(pl.spare) { 0 } else { pl.spare - Finale::sparks(pl.spare) };
@@ -2708,7 +2708,7 @@ mod tests {
         let mut pl = Play::new(&level, 1, 1);
         pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
         pl.game.moves_left = 5;
-        let mut settled = Finale::new(&pl.game);
+        let mut settled = Finale::new(&pl.game, &save.colours_by_need());
         settled.finish(5, &mut coven_meta::garden::Purse::default());
         let (_, shown) = pay_end(&mut pl, &mut save, 0, 1).unwrap();
         motion::set_reduced(true);
@@ -2733,11 +2733,11 @@ mod tests {
                 pl.purse.add_gems(4, coven_meta::garden::GEMS_PER_MANA + 1, 1);
                 pl.landed = pl.purse;
                 // the settled run by hand: each clearer's cleared gems at their cascade step, on top of the matched purse
-                let (matched, mut settled) = (pl.purse, Finale::new(&pl.game));
+                let (matched, mut settled) = (pl.purse, Finale::new(&pl.game, &save.colours_by_need()));
                 let mut want = matched;
                 if spare > 0 {
                     while settled.converting(spare) {
-                        settled.launch(spare);
+                        settled.launch();
                     }
                     while let Some(i) = settled.next() {
                         let board = settled.game.cells.clone();
@@ -2922,6 +2922,27 @@ mod tests {
     }
 
     #[test]
+    fn sparks_aim_at_the_lowest_colour_then_the_next_then_any_and_stop_at_the_cap() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::garden::{AMBER, GREEN, SKY};
+        let mut g = Play::new(&crate::dev::level(1), 1, 1).game;
+        let plain: Vec<usize> = (0..g.cells.len()).filter(|&i| matches!(g.cells[i], Cell::Gem(_))).collect();
+        for (k, &i) in plain.iter().enumerate() {
+            g.cells[i] = Cell::Gem(match k { 0 | 1 => SKY, 2 => AMBER, _ => GREEN });
+        }
+        let before = g.cells.iter().filter(|c| matches!(c, Cell::Special(..))).count();
+        let mut f = Finale::new(&g, &[SKY, AMBER]);
+        let mut hit = vec![];
+        while f.converting(30) {
+            let Some(Cell::Special(c, _)) = f.launch().map(|i| f.game.cells[i]) else { panic!("a plain gem is left") };
+            hit.push(c);
+        }
+        assert_eq!(hit[..4], [SKY, SKY, AMBER, GREEN], "the lowest colour, then the next, then any plain gem");
+        let after = f.game.cells.iter().filter(|c| matches!(c, Cell::Special(..))).count();
+        assert_eq!(after - before, CONVERT_MOST, "30 moves left turn only 12 gems: past the cap pays nothing extra");
+    }
+
+    #[test]
     fn a_finale_fires_every_clearer_then_rests_or_crossfades_at_the_cap() {
         let _serial = crate::ui::local::serial();
         // level 1 deals five colours; level 9 deals four, where cascades make more clearers
@@ -2930,7 +2951,7 @@ mod tests {
             let mut pl = Play::new(&level, no, 1);
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
             (pl.credited, pl.spare) = (true, spare);
-            pl.fin = Some(Finale { rng: Rng::new(seed), ..Finale::new(&pl.game) }); // each seed picks other cells
+            pl.fin = Some(Finale { rng: Rng::new(seed), ..Finale::new(&pl.game, &[]) }); // each seed picks other cells
             let (cells, goals) = (pl.game.cells.clone(), pl.game.goals.clone());
             let b = Board::play(390., 844., level.w, level.h).board;
             let (dt, mut t, mut busy) = (1.0 / 60.0, 0.0, 0.0);
