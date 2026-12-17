@@ -87,7 +87,6 @@ impl BlockedSwipe {
 /// One wave's pouch gain in a colour, shown when the first of its `motes` lands.
 #[derive(Clone)]
 struct Due {
-    whole: u32,
     gems: u32,
     step: u32,
     motes: u32,
@@ -119,7 +118,7 @@ struct Play {
     shown_fill: Vec<f32>,
     totals: Vec<f32>,
     pulse: Vec<f32>,
-    /// The level's mana purse (#1247), banked as each swap's waves are decided. After the win it also holds the shown spare sparks for display.
+    /// The level's mana purse (#1247), banked as each swap's waves are decided. After the win the finale's clears bank into it as they fire.
     purse: coven_meta::garden::Purse,
     /// The mana pouch (#1247): the purse as its dust is shown landing (each Pop credits its wave), and each orb's landing pulse.
     landed: coven_meta::garden::Purse,
@@ -194,7 +193,7 @@ struct Play {
     guide: Option<(usize, usize)>,
     /// The guide is the practice nudge's (#883): it points, but refuses no swap.
     soft: bool,
-    /// The leftover moves when the level was won (#869): the spare sparks the finale bursts and the Win card shows.
+    /// The leftover moves when the level was won (#869): the spare sparks the finale throws.
     spare: u32,
     /// Par beaten on this win (#1007): the seed came one tier rarer and Win says so.
     bonus: bool,
@@ -208,6 +207,8 @@ struct Play {
     finale: Option<f32>,
     /// The finale's own copy of the board (#1138), Some once the finale has begun.
     fin: Option<Finale>,
+    /// The colours the finale's sparks aim at, set when the win is paid.
+    aim: Vec<u8>,
     sparked: bool,
     /// The finale's speed: 1.0, or the fast-forward a tap set once (#1454) instead of cutting it.
     fast: f32,
@@ -255,7 +256,8 @@ fn pay_end(pl: &mut Play, save: &mut coven_meta::Save, idx: usize, seed: u64) ->
         pl.bonus = coven_meta::par::beaten(idx + 1, pl.spare);
         let previously_found = save.records.found.len();
         let mut payout = pl.purse;
-        payout.add_spare(pl.game.cleared, pl.spare);
+        pl.aim = save.colours_by_need(); // read before the pay moves it, so the replay aims where the settled run did
+        Finale::new(&pl.game, &pl.aim).finish(pl.spare, &mut payout); // the finale's settled run: the animation replays it (#1513)
         let (s, mana) = save.level_won(idx, &payout, seed, pl.spare, pl.hard);
         pl.found_record = save.records.found.get(previously_found).copied();
         return Some((Some(s), mana));
@@ -416,6 +418,7 @@ impl Play {
             hard: level.hard,
             finale: None,
             fin: None,
+            aim: Vec::new(),
             sparked: false,
             fast: 1.0,
             dry: 0,
@@ -710,16 +713,10 @@ fn crown_socket(hud: Vec2, m: f32, colour: usize) -> Vec2 {
     hud + (vec2(SPELL.0, SPELL.1) + Vec2::from_angle(crown_angle(colour)) * CROWN_RADIUS) * m
 }
 
-/// Ordinary clears send mana to the crown. A finale clearer only sparkles on the board;
-/// its spare reward is carried separately, in the colours that pay_end actually credited.
+/// A cleared gem's mana flies to the pouch, the finale's as any match's (#1513).
 fn pouch_dust(pl: &mut Play, at: Vec2, r: f32, c: usize) -> u32 {
-    let target = pl.fin.is_none().then(|| pouch_base(pl) + c);
-    let first = pl.dust.len();
+    let target = Some(pouch_base(pl) + c);
     jewel::burst(at, r, GEMS[c], target, &mut pl.dust);
-    if target.is_none() {
-        for mote in &mut pl.dust[first..] { mote.tally = false; }
-        return 0;
-    }
     jewel::MOTES_PER_GEM
 }
 /// A blocker break's own star dust: it flies to that blocker's goal chip, or just sparkles out when the level has no such goal (#761).
@@ -743,7 +740,7 @@ fn mana_burst(pl: &mut Play, b: &Board) {
         if goal.is_none() {
             let motes = pouch_dust(pl, at, b.cs * 0.34, c); // a bigger arc for the combo
             if motes > 0 {
-                pl.pouch_due[c].push_back(Due { whole: 0, gems: 0, step: 0, motes, shown: true }); // decorative combo motes carry no gain
+                pl.pouch_due[c].push_back(Due { gems: 0, step: 0, motes, shown: true }); // decorative combo motes carry no gain
             }
             continue;
         }
@@ -935,24 +932,25 @@ const SPARK_FLY: f32 = 0.45; // Fx::Spark's length: the gem turns when the spark
 const SPARK_HOLD: f32 = 0.35;
 const FIRE_EVERY: f32 = 0.22; // clearer to clearer: they overlap their own pops and falls
 const FIRE_REST: f32 = 0.5; // the settled board, before the Win card
-const FINALE_WAVES: usize = 8; // waves the whole finale may play (every clearer still fires its own): over 20 seeds the worst finale then ends at 10.3 s
+const FINALE_WAVES: usize = 8; // waves the whole finale may play (every clearer still fires its own)
 const CONVERT_MOST: usize = 12;
-const FINALE_FAST: f32 = 4.0; // a tapped finale's least speed-up
-const FINALE_FAST_SECS: f32 = 0.4; // and the longest the rest of it may take: under the issue's 0.5 s, with frames to spare
-const FINALE_MOST: f32 = 12.0; // 12 sparks, their fires and cascades at the normal pace (30 spares need 11.4 s)
+const FINALE_FAST: f32 = 8.0; // a tapped finale's speed (Molly, 2026-12-17)
+const FINALE_TAP: f32 = 0.2; // and the seconds it plays fast before the crossfade: 0.5 s from tap to Win (#1454)
+const FINALE_FADE: f32 = 0.3; // the cut to the settled board crossfades this long
+const FINALE_MOST: f32 = 6.0; // the finale's longest run before that cut (Molly, 2026-12-17)
 
 /// The finale's own copy of the won board (#1138): sparks turn its gems into clearers, which then go off on it.
-/// The real board and save never see its falls.
+/// The real board and save never see its falls; its clears are the leftover moves' pay (#1513).
 #[derive(Clone)]
 struct Finale {
     game: Game,
+    /// Colours the sparks aim at, first choice first (`Save::colours_by_need` at the win); then any plain gem.
+    aim: Vec<u8>,
     /// Converted cells in the order they landed, followed through the falls: the clearers still to fire.
     order: Vec<usize>,
     /// Landing time, convertible cell (if any), and whether this spark carries the final burst.
     landing: Vec<(f32, Option<usize>, bool)>,
     launched: u32,
-    /// Spare mana still to be assigned to flying sparks, split exactly as in pay_end.
-    remaining: [u32; 6],
     /// When the next spark leaves (finale second), and the jitter's seeded source.
     next_at: f32,
     rng: Rng,
@@ -960,46 +958,37 @@ struct Finale {
     rested: bool,
     /// Waves played so far, against FINALE_WAVES.
     waves: usize,
+    /// The finale second it cuts to its settled board: FINALE_MOST, or sooner after a tap.
+    cut: f32,
+    /// The board as the cut found it and when (wall clock), for the crossfade.
+    faded: Option<(Vec<Cell>, f32)>,
 }
 
 impl Finale {
-    fn new(game: &Game, spare: u32) -> Self {
-        let mut payout = coven_meta::garden::Purse::default();
-        payout.add_spare(game.cleared, spare);
-        Self { game: game.clone(), order: Vec::new(), landing: Vec::new(), launched: 0, remaining: payout.mana(), next_at: 0.0, rng: Rng::new(1246), fire_at: 0.0, rested: false, waves: 0 }
+    /// Seeded from the run, so each win throws at its own cells, and pay_end's settled copy throws at the same ones.
+    fn new(game: &Game, aim: &[u8]) -> Self {
+        let seed = game.cleared.iter().fold(u64::from(game.moves_left), |h, &n| h.wrapping_mul(31).wrapping_add(u64::from(n)));
+        Self { game: game.clone(), aim: aim.to_vec(), order: Vec::new(), landing: Vec::new(), launched: 0, next_at: 0.0, rng: Rng::new(seed), fire_at: 0.0, rested: false, waves: 0, cut: FINALE_MOST, faded: None }
     }
 
-    /// Sparks that fly: one per spare move up to CONVERT_MOST; the rest ride the last one as its burst.
+    /// Sparks that fly: one per spare move up to CONVERT_MOST. Spares past it only show in the last one's burst (#1513 item 7).
     fn sparks(spare: u32) -> u32 {
         spare.min(CONVERT_MOST as u32)
     }
 
-    /// One spark's target: a plain gem that becomes a Row or Col clearer, alternating.
+    /// One spark's target: a plain gem of the first `aim` colour the board has, else any plain gem (#1513 item 6),
+    /// which becomes a Row or Col clearer, alternating.
     fn launch(&mut self) -> Option<usize> {
         self.launched += 1;
         self.next_at += spark_gap(self.launched - 1, self.rng.below(1000) as f32 / 1000.0);
-        let plain: Vec<usize> = (0..self.game.cells.len()).filter(|&i| matches!(self.game.cells[i], Cell::Gem(_))).collect();
-        if plain.is_empty() {
-            return None;
-        }
-        let i = plain[self.rng.below(plain.len() as u32) as usize];
+        let cells = &self.game.cells;
+        let plain = |want: Option<u8>| -> Vec<usize> { (0..cells.len()).filter(|&i| matches!(cells[i], Cell::Gem(c) if want.is_none_or(|w| w == c))).collect() };
+        let pool = self.aim.iter().map(|&c| plain(Some(c))).chain([plain(None)]).find(|p| !p.is_empty())?;
+        let i = pool[self.rng.below(pool.len() as u32) as usize];
         let Cell::Gem(c) = self.game.cells[i] else { return None };
-        self.game.cells[i] = Cell::Special(c, if self.launched % 2 == 1 { Power::Row } else { Power::Col });
+        self.game.cells[i] = Cell::Special(c, if self.order.len().is_multiple_of(2) { Power::Row } else { Power::Col });
         self.order.push(i);
         Some(i)
-    }
-
-    /// The last flight carries all remaining shares, including moves above the animation cap.
-    fn take_share(&mut self, last: bool) -> [u32; 6] {
-        if last {
-            return std::mem::take(&mut self.remaining);
-        }
-        let mut share = [0; 6];
-        if let Some(c) = (0..6).filter(|&c| self.remaining[c] > 0).max_by_key(|&c| self.remaining[c]) {
-            self.remaining[c] -= 1;
-            share[c] = 1;
-        }
-        share
     }
 
     /// Sparks may still be thrown, so the clearers wait.
@@ -1007,18 +996,25 @@ impl Finale {
         self.launched < Self::sparks(spare)
     }
 
-    /// The skip: every spark thrown and every clearer fired at once.
-    fn finish(&mut self, spare: u32) {
-        while self.converting(spare) { self.launch(); }
+    /// The settled run: every spark thrown and every clearer fired at once, their clears banked in `purse`. No spare, no finale.
+    fn finish(&mut self, spare: u32, purse: &mut coven_meta::garden::Purse) {
+        if spare == 0 {
+            return;
+        }
+        while self.converting(spare) {
+            self.launch();
+        }
         self.landing.clear();
-        for _ in 0..200 {
-            let Some(i) = self.next() else { break };
-            self.fire(i);
+        while let Some(i) = self.next() {
+            self.fire(i, purse);
         }
     }
 
     /// The next clearer to set off: the landed ones in order, then whatever cascades made, in board order.
     fn next(&mut self) -> Option<usize> {
+        if self.waves >= 200 {
+            return None; // a backstop the settled run and the shown one share
+        }
         while !self.order.is_empty() {
             let i = self.order.remove(0);
             if matches!(self.game.cells[i], Cell::Special(..)) {
@@ -1028,8 +1024,11 @@ impl Finale {
         self.game.cells.iter().position(|c| matches!(c, Cell::Special(..)))
     }
 
-    fn fire(&mut self, i: usize) -> Vec<Step> {
+    /// Sets off the clearer at `i`, banking what it clears in `purse` at the normal gem rate.
+    fn fire(&mut self, i: usize, purse: &mut coven_meta::garden::Purse) -> Vec<Step> {
+        let board = self.game.cells.clone();
         let steps = self.game.finale_fire(i, FINALE_WAVES.saturating_sub(self.waves).max(1));
+        bank_steps(purse, board, &steps);
         self.waves += steps.len();
         for s in &steps {
             self.order.retain(|o| !s.cleared.contains(o));
@@ -1048,16 +1047,14 @@ fn finale_speed(pl: &Play) -> f32 {
 
 /// The spare sparks (#869, #1138): the level is won with moves left, so each move throws a spark from the moves orb at a
 /// plain gem of a copy of the board, which turns into a clearer. Then the clearers go off FIRE_EVERY apart, cascades and
-/// all, without waiting for the board to settle. A tap fast-forwards it (`finale_speed`); FINALE_MOST cuts to the settled board.
-/// The pay is already in the save; this only shows it. `orb` and `now` come from the caller, so a test can drive it.
-fn spare_sparks(pl: &mut Play, orb: Vec2, board: &Board, now: f32, dt: f32, tap: bool) {
+/// all, without waiting for the board to settle. A tap fast-forwards it (`finale_speed`); the cut (FINALE_MOST, or soon
+/// after a tap) crossfades to the settled board. pay_end paid the settled run; this replays it, banking each clear into
+/// `pl.purse` as it fires, so the purse ends at what was paid (#1513). `orb` and `now` come from the caller, so a test can drive it.
+fn spare_sparks(pl: &mut Play, orb: Vec2, now: f32, dt: f32, tap: bool) {
     if !pl.game.won() || !pl.credited || pl.sparked {
         return;
     }
-    if pl.spare == 0 || (pl.fin.is_none() && motion::reduced()) {
-        pl.purse.add_spare(pl.game.cleared, pl.spare);
-        pl.landed.add_spare(pl.game.cleared, pl.spare);
-        pl.game.moves_left = 0;
+    if pl.spare == 0 {
         pl.sparked = true;
         return;
     }
@@ -1067,33 +1064,40 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, board: &Board, now: f32, dt: f32, tap:
     let t = pl.finale.map_or(0.0, |t| t + dt);
     pl.finale = Some(t);
     let base = pouch_base(pl);
-    let f = pl.fin.get_or_insert_with(|| Finale::new(&pl.game, pl.spare));
+    let f = pl.fin.get_or_insert_with(|| Finale::new(&pl.game, &pl.aim));
     if tap && pl.fast == 1.0 {
-        // set once, so it cannot decay: 4x at least, and fast enough that the capped finale and its rest end in FINALE_FAST_SECS
-        pl.fast = ((FINALE_MOST + FIRE_REST - t).max(0.0) / FINALE_FAST_SECS).max(FINALE_FAST);
-    }
-    if motion::reduced() || (t >= FINALE_MOST && !f.rested) {
-        f.finish(pl.spare);
-        for (c, n) in std::mem::take(&mut f.remaining).into_iter().enumerate() {
-            pl.purse.add_mana(c as u8, n);
+        // set once, so it cannot decay; the cut comes FINALE_TAP seconds on
+        pl.fast = FINALE_FAST;
+        f.cut = f.cut.min(t + FINALE_TAP * FINALE_FAST);
+        for fx in pl.fx.iter_mut().filter(|fx| matches!(fx.0, effects::Fx::Spark { .. })) {
+            fx.2 = now - SPARK_FLY + (SPARK_FLY - (now - fx.2)) / FINALE_FAST; // a spark in flight lands on the new clock
         }
+    }
+    if motion::reduced() || (t >= f.cut && !f.rested) {
+        f.finish(pl.spare, &mut pl.purse);
         pl.landed = pl.purse;
-        for due in &mut pl.pouch_due { due.clear(); }
-        for mote in &mut pl.dust { mote.tally &= mote.goal.is_none_or(|g| g < base); }
-        (pl.shown, pl.t, pl.game.moves_left) = (f.game.cells.clone(), 0.0, 0);
+        for due in &mut pl.pouch_due {
+            due.clear();
+        }
+        for mote in &mut pl.dust {
+            mote.tally &= mote.goal.is_none_or(|g| g < base);
+        }
+        f.faded = Some((std::mem::replace(&mut pl.shown, f.game.cells.clone()), now));
+        (pl.t, pl.game.moves_left) = (0.0, 0);
         pl.queue.clear();
         if motion::reduced() {
             pl.sparked = true;
             return;
         }
-        (f.rested, f.fire_at) = (true, t + FIRE_REST); // the cap still rests on the settled board
+        (f.rested, f.fire_at) = (true, t + FIRE_REST.max(FINALE_FADE * pl.fast)); // the settled board rests through the crossfade
     }
     while f.converting(pl.spare) && t >= f.next_at {
         let cell = f.launch();
         f.landing.push((t + SPARK_FLY, cell, !f.converting(pl.spare)));
         if let Some(i) = cell {
             let burst = if f.converting(pl.spare) { 0 } else { pl.spare - Finale::sparks(pl.spare) };
-            pl.fx.push((effects::Fx::Spark { from: orb, burst }, i, now));
+            // a fast-forward's spark leaves part-flown, so it lands as its gem turns
+            pl.fx.push((effects::Fx::Spark { from: orb, burst }, i, now - SPARK_FLY * (1.0 - 1.0 / pl.fast)));
         }
         // the orb counts down per spark; the burst's spares leave with the last one
         pl.game.moves_left = if f.converting(pl.spare) { pl.spare - f.launched } else { 0 };
@@ -1102,28 +1106,165 @@ fn spare_sparks(pl: &mut Play, orb: Vec2, board: &Board, now: f32, dt: f32, tap:
     let (due, flying): (Vec<_>, Vec<_>) = f.landing.drain(..).partition(|l| l.0 <= t);
     f.landing = flying;
     for (_, cell, last) in due {
-        if let Some(i) = cell { pl.shown[i] = f.game.cells[i]; }
-        let at = cell.map_or(orb, |i| board.center(i));
-        for (c, whole) in f.take_share(last).into_iter().enumerate().filter(|&(_, n)| n > 0) {
-            pl.purse.add_mana(c as u8, whole);
-            jewel::burst(at, board.cs * 0.34, GEMS[c], Some(base + c), &mut pl.dust);
-            pl.pouch_due[c].push_back(Due { whole, gems: 0, step: 0, motes: jewel::MOTES_PER_GEM, shown: false });
+        match cell {
+            _ if last => pl.shown.clone_from(&f.game.cells), // the burst's clearers turn with the last spark
+            Some(i) => pl.shown[i] = f.game.cells[i],
+            None => {}
         }
     }
-    if f.converting(pl.spare) || t < f.fire_at {
+    if f.converting(pl.spare) {
         return;
     }
-    if let Some(i) = f.next() {
+    let mut fired = Vec::new();
+    while t >= f.fire_at {
+        // a fast frame fires every clearer that came due in it, keeping the beat
+        let Some(i) = f.next() else { break };
+        fired.push(f.fire(i, &mut pl.purse));
+        f.fire_at += FIRE_EVERY;
+    }
+    if fired.is_empty() && t >= f.fire_at && f.landing.is_empty() && pl.queue.is_empty() {
+        if !std::mem::replace(&mut f.rested, true) {
+            f.fire_at = t + FIRE_REST;
+        } else {
+            pl.sparked = true;
+        }
+    }
+    for steps in fired {
         pl.wave = 0;
-        let steps = f.fire(i);
-        f.fire_at = t + FIRE_EVERY;
         queue_steps(pl, steps);
-    } else if f.converting(pl.spare) || !f.landing.is_empty() || !pl.queue.is_empty() {
-        // the last fires are still popping and falling
-    } else if !std::mem::replace(&mut f.rested, true) {
-        f.fire_at = t + FIRE_REST;
-    } else {
-        pl.sparked = true;
+    }
+}
+
+/// Plays `left` seconds of the queue's front phase. Once it is done it is popped and returned, and a fast-forward
+/// carries the rest of the frame in `left` into the next phase (#1454); step_play and the finale tests share this.
+fn queue_tick(pl: &mut Play, left: &mut f32, speed: f32) -> Option<Phase> {
+    let secs = pl.queue.front()?.secs();
+    pl.t += std::mem::take(left);
+    if pl.t < secs {
+        return None;
+    }
+    if speed > 1.0 {
+        *left = pl.t - secs;
+    }
+    pl.t = 0.0;
+    pl.queue.pop_front()
+}
+
+/// A queue phase done: its pieces land, pop, fall or break on the shown board, and a settled queue picks up the truth.
+fn land_phase(pl: &mut Play, b: &Board, phase: Phase, now: f32, u: f32) {
+    match phase {
+        Phase::Swap(a, bb) => {
+            pl.wave = 0;
+            pl.shown.swap(a, bb);
+            pl.ids.swap(a, bb);
+            pl.land.swap(a, bb);
+            platform::buzz(pl.buzz, platform::Buzz::Swap); // as the pieces land
+        }
+        Phase::Pop(cleared, fired, created, step) => {
+            pop_sounds(pl.wave, &created);
+            pl.wave += 1;
+            let gain = wave_gain(pl, &cleared);
+            let mut sent = [0; 6]; // the pouch motes this wave sends, per colour
+            for &(i, _) in &fired {
+                let c = pl.shown[i].color().map_or(star_colour(&pl.rec.palette, i), usize::from); // a star has no colour
+                for _ in 0..3 {
+                    sent[c] += pouch_dust(pl, b.center(i), b.cs * 0.5, c); // a fountain
+                }
+            }
+            for &i in &cleared {
+                if let Some(c) = pl.shown[i].color() {
+                    // a goal colour's dust flies to its gauge (only as much as it still needs)
+                    let goal = pl.game.goals.iter().position(|g| g.0 == c).filter(|_| pl.fin.is_none()).filter(|&k| { // the finale's dust only shows
+                        let sent = pl.arrived_motes[k] + pl.dust.iter().filter(|d| d.goal == Some(k) && d.tally).count() as u32;
+                        sent < pl.totals[k] as u32 * jewel::MOTES_PER_GEM
+                    });
+                    if goal.is_none() {
+                        sent[c as usize] += pouch_dust(pl, b.center(i), b.cs * 0.34, c as usize); // not a goal's need: the pouch
+                    } else {
+                        let first = pl.dust.len();
+                        jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], goal, &mut pl.dust);
+                        pl.dust[first..].iter_mut().for_each(|d| d.tally &= pl.fin.is_none());
+                    }
+                }
+                pl.shown[i] = Cell::Empty;
+            }
+            land_wave(pl, gain, sent, step);
+            for (i, cell) in created {
+                pl.shown[i] = cell;
+                pl.land[i] = gravity::Landing::pop(0.0);
+            }
+        }
+        Phase::Fall(s, paths) => {
+            sfx::play("land"); // encoded quiet (-14 dB): it plays every wave
+            pl.ids = fall_ids(&pl.ids, &s, pl.next_id);
+            pl.next_id += s.spawned.len() as u32;
+            for i in s.falls.iter().map(|f| f.1).chain(s.spawned.iter().copied()) {
+                pl.land[i] = if paths.shuffle { gravity::Landing::pop(0.0) } else { gravity::Landing::on_contact(-paths.offsets[i].y, gravity::WAVE) };
+            }
+            pl.shown = s.after;
+        }
+        Phase::Bounce(..) => platform::buzz(pl.buzz, platform::Buzz::Invalid), // second tick, as it lands back
+        Phase::Hit(Step { cleared, clouds, frost, seeds, ribbons, jars, stones, brambles, towers, grew, .. }) => {
+            for (i, fx) in stones.into_iter().map(|i| (i, effects::Fx::Stone)).chain(brambles.into_iter().map(|i| (i, effects::Fx::Bramble))) {
+                pl.shown[i] = Cell::Empty;
+                pl.fx.push((fx, i, now));
+                break_dust(pl, b, if matches!(fx, effects::Fx::Stone) { "stones" } else { "brambles" }, b.center(i), blockers::HEX);
+            }
+            for (i, left) in towers {
+                for (k, j) in [i, i + 1, i + b.w, i + b.w + 1].into_iter().enumerate() {
+                    pl.shown[j] = if left > 0 { Cell::Tower(left, k as u8) } else { Cell::Empty };
+                }
+                pl.tower_hits.retain(|(at, _)| *at != i);
+                if left > 0 {
+                    let center = b.center(i) + Vec2::splat(b.cs * 0.5);
+                    let source = cleared.iter().map(|&j| (b.center(j) - center) / b.cs)
+                        .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared())).unwrap_or(Vec2::ZERO);
+                    pl.tower_hits.push((i, blockers::TowerHit { at: now, source }));
+                } else {
+                    break_dust(pl, b, "towers", (b.center(i) + b.center(i + b.w + 1)) / 2.0, blockers::HEX);
+                    pl.fx.push((effects::Fx::Tower { dir: if ((i % b.w) * 2 + 2) as f32 > b.w as f32 { -1.0 } else { 1.0 } }, i, now));
+                }
+            }
+            if let Some((from, to)) = grew {
+                pl.fx.push((effects::Fx::Grow { to: b.center(to) }, from, now));
+            }
+            for i in ribbons {
+                break_dust(pl, b, "ribbons", b.center(i), blockers::HEX);
+                pl.fx.push((effects::Fx::Ribbon, i, now));
+            }
+            for (i, n) in jars {
+                let Cell::Jar(ci, _) = pl.shown[i] else { continue };
+                pl.shown[i] = if n < 6 { Cell::Jar(ci, n) } else { Cell::Empty };
+                let ci = ci as usize;
+                if n >= 6 {
+                    break_dust(pl, b, "jars", b.center(i), GEMS[ci]);
+                }
+                pl.fx.push((if n < 6 { effects::Fx::Glug { ci } } else { effects::Fx::Jar { ci } }, i, now));
+            }
+            for i in seeds {
+                pl.shown[i] = Cell::Empty;
+                pl.seeds += pl.fin.is_none() as u32; // the finale's falls are not the level's
+                pl.fx.push((effects::Fx::Seed { to: seed_target(pl, u) }, i, now));
+            }
+            for (i, left) in clouds {
+                pl.shown[i] = if left > 0 { Cell::Cloud(left) } else { Cell::Empty };
+                break_dust(pl, b, "clouds", b.center(i), effects::CLOUD_DUST);
+                pl.fx.push((effects::Fx::Cloud { left }, i, now));
+            }
+            for (i, left) in frost {
+                pl.frost[i] = left;
+                break_dust(pl, b, "frost", b.center(i), blockers::ICE);
+                pl.fx.push((effects::Fx::Frost { left }, i, now));
+            }
+        }
+    }
+    if pl.queue.is_empty() {
+        mana_burst(pl, b);
+        let truth = pl.fin.as_ref().map_or(&pl.game.cells, |f| &f.game.cells).clone(); // the finale plays on its own copy
+        if pl.shown != truth {
+            sfx::play("reshuffle"); // the board settled into something new: core re-dealt a dead board
+        }
+        pl.shown = truth; // picks up a re-deal
     }
 }
 
@@ -1166,7 +1307,7 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
     let orb = Board::play(screen_width(), screen_height(), pl.game.w, pl.game.h).hud + vec2(SPELL.0, SPELL.1) * 540.0 / 390.0 * u;
     let speed = finale_speed(pl);
     let fdt = dt * speed; // the finale and the cascades it queues; the rest of the screen keeps real time
-    spare_sparks(pl, orb, b, now, fdt, is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get());
+    spare_sparks(pl, orb, now, fdt, is_mouse_button_pressed(MouseButton::Left) || FAKE.get().is_some() || TOUCHED.get());
     let (mut left, queued) = (fdt, !pl.queue.is_empty());
     while let Some(phase) = pl.queue.front() {
         // impact: the moment a Pop's beams reach full length (`reach` in screens::board::draw)
@@ -1192,128 +1333,8 @@ fn step_play(pl: &mut Play, b: &Board, h: usize, u: f32, satchel: &Satchel, teac
             screens::toast("reshuffle!", mid);
             sfx::play("reshuffle");
         }
-        pl.t += left;
-        left = 0.0;
-        if pl.t >= phase.secs() {
-            if speed > 1.0 {
-                left = pl.t - phase.secs(); // a fast-forward carries the rest of the frame into the next phase
-            }
-            pl.t = 0.0;
-            match pl.queue.pop_front().unwrap() {
-                Phase::Swap(a, bb) => {
-                    pl.wave = 0;
-                    pl.shown.swap(a, bb);
-                    pl.ids.swap(a, bb);
-                    pl.land.swap(a, bb);
-                    platform::buzz(pl.buzz, platform::Buzz::Swap); // as the pieces land
-                }
-                Phase::Pop(cleared, fired, created, step) => {
-                    pop_sounds(pl.wave, &created);
-                    pl.wave += 1;
-                    let live = pl.fin.is_none();
-                    let gain = if live { wave_gain(pl, &cleared) } else { Default::default() };
-                    let mut sent = [0; 6]; // the pouch motes this wave sends, per colour
-                    for &(i, _) in fired.iter().filter(|_| live) {
-                        let c = pl.shown[i].color().map_or(star_colour(&pl.rec.palette, i), usize::from); // a star has no colour
-                        for _ in 0..3 {
-                            sent[c] += pouch_dust(pl, b.center(i), b.cs * 0.5, c); // a fountain
-                        }
-                    }
-                    for &i in &cleared {
-                        if let Some(c) = pl.shown[i].color() {
-                            // a goal colour's dust flies to its gauge (only as much as it still needs)
-                            let goal = pl.game.goals.iter().position(|g| g.0 == c).filter(|_| pl.fin.is_none()).filter(|&k| { // the finale's dust only shows
-                                let sent = pl.arrived_motes[k] + pl.dust.iter().filter(|d| d.goal == Some(k) && d.tally).count() as u32;
-                                sent < pl.totals[k] as u32 * jewel::MOTES_PER_GEM
-                            });
-                            if goal.is_none() {
-                                sent[c as usize] += pouch_dust(pl, b.center(i), b.cs * 0.34, c as usize); // not a goal's need: the pouch
-                            } else {
-                                let first = pl.dust.len();
-                                jewel::burst(b.center(i), b.cs * 0.34, GEMS[c as usize], goal, &mut pl.dust);
-                                pl.dust[first..].iter_mut().for_each(|d| d.tally &= pl.fin.is_none());
-                            }
-                        }
-                        pl.shown[i] = Cell::Empty;
-                    }
-                    land_wave(pl, gain, sent, step);
-                    for (i, cell) in created {
-                        pl.shown[i] = cell;
-                        pl.land[i] = gravity::Landing::pop(0.0);
-                    }
-                }
-                Phase::Fall(s, paths) => {
-                    sfx::play("land"); // encoded quiet (-14 dB): it plays every wave
-                    pl.ids = fall_ids(&pl.ids, &s, pl.next_id);
-                    pl.next_id += s.spawned.len() as u32;
-                    for i in s.falls.iter().map(|f| f.1).chain(s.spawned.iter().copied()) {
-                        pl.land[i] = if paths.shuffle { gravity::Landing::pop(0.0) } else { gravity::Landing::on_contact(-paths.offsets[i].y, gravity::WAVE) };
-                    }
-                    pl.shown = s.after;
-                }
-                Phase::Bounce(..) => platform::buzz(pl.buzz, platform::Buzz::Invalid), // second tick, as it lands back
-                Phase::Hit(Step { cleared, clouds, frost, seeds, ribbons, jars, stones, brambles, towers, grew, .. }) => {
-                    for (i, fx) in stones.into_iter().map(|i| (i, effects::Fx::Stone)).chain(brambles.into_iter().map(|i| (i, effects::Fx::Bramble))) {
-                        pl.shown[i] = Cell::Empty;
-                        pl.fx.push((fx, i, now));
-                        break_dust(pl, b, if matches!(fx, effects::Fx::Stone) { "stones" } else { "brambles" }, b.center(i), blockers::HEX);
-                    }
-                    for (i, left) in towers {
-                        for (k, j) in [i, i + 1, i + b.w, i + b.w + 1].into_iter().enumerate() {
-                            pl.shown[j] = if left > 0 { Cell::Tower(left, k as u8) } else { Cell::Empty };
-                        }
-                        pl.tower_hits.retain(|(at, _)| *at != i);
-                        if left > 0 {
-                            let center = b.center(i) + Vec2::splat(b.cs * 0.5);
-                            let source = cleared.iter().map(|&j| (b.center(j) - center) / b.cs)
-                                .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared())).unwrap_or(Vec2::ZERO);
-                            pl.tower_hits.push((i, blockers::TowerHit { at: now, source }));
-                        } else {
-                            break_dust(pl, b, "towers", (b.center(i) + b.center(i + b.w + 1)) / 2.0, blockers::HEX);
-                            pl.fx.push((effects::Fx::Tower { dir: if ((i % b.w) * 2 + 2) as f32 > b.w as f32 { -1.0 } else { 1.0 } }, i, now));
-                        }
-                    }
-                    if let Some((from, to)) = grew {
-                        pl.fx.push((effects::Fx::Grow { to: b.center(to) }, from, now));
-                    }
-                    for i in ribbons {
-                        break_dust(pl, b, "ribbons", b.center(i), blockers::HEX);
-                        pl.fx.push((effects::Fx::Ribbon, i, now));
-                    }
-                    for (i, n) in jars {
-                        let Cell::Jar(ci, _) = pl.shown[i] else { continue };
-                        pl.shown[i] = if n < 6 { Cell::Jar(ci, n) } else { Cell::Empty };
-                        let ci = ci as usize;
-                        if n >= 6 {
-                            break_dust(pl, b, "jars", b.center(i), GEMS[ci]);
-                        }
-                        pl.fx.push((if n < 6 { effects::Fx::Glug { ci } } else { effects::Fx::Jar { ci } }, i, now));
-                    }
-                    for i in seeds {
-                        pl.shown[i] = Cell::Empty;
-                        pl.seeds += pl.fin.is_none() as u32; // the finale's falls are not the level's
-                        pl.fx.push((effects::Fx::Seed { to: seed_target(pl, u) }, i, now));
-                    }
-                    for (i, left) in clouds {
-                        pl.shown[i] = if left > 0 { Cell::Cloud(left) } else { Cell::Empty };
-                        break_dust(pl, b, "clouds", b.center(i), effects::CLOUD_DUST);
-                        pl.fx.push((effects::Fx::Cloud { left }, i, now));
-                    }
-                    for (i, left) in frost {
-                        pl.frost[i] = left;
-                        break_dust(pl, b, "frost", b.center(i), blockers::ICE);
-                        pl.fx.push((effects::Fx::Frost { left }, i, now));
-                    }
-                }
-            }
-            if pl.queue.is_empty() {
-                mana_burst(pl, b);
-                let truth = pl.fin.as_ref().map_or(&pl.game.cells, |f| &f.game.cells).clone(); // the finale plays on its own copy
-                if pl.shown != truth {
-                    sfx::play("reshuffle"); // the board settled into something new: core re-dealt a dead board
-                }
-                pl.shown = truth; // picks up a re-deal
-            }
+        if let Some(phase) = queue_tick(pl, &mut left, speed) {
+            land_phase(pl, b, phase, now, u);
         }
         if left <= 0.0 {
             break;
@@ -1463,7 +1484,7 @@ fn use_item(pl: &mut Play, k: usize, steps: Vec<Step>, fx: effects::Fx, at: usiz
 }
 
 /// Banks a move's waves in the purse as the core decides them (the win pays on that frame, #485): each cleared gem at its
-/// cascade step (a power's popped gems pay as any gems; the power itself pays nothing, #1247). `board` is the board the first wave cleared; never the finale's falls.
+/// cascade step (a power's popped gems pay as any gems; the power itself pays nothing, #1247). `board` is the board the first wave cleared.
 fn bank_steps(purse: &mut coven_meta::garden::Purse, mut board: Vec<Cell>, steps: &[Step]) {
     for (k, s) in steps.iter().enumerate() {
         s.cleared.iter().filter_map(|&i| board[i].color()).for_each(|c| purse.add_gems(c, 1, k as u32 + 1));
@@ -1488,14 +1509,14 @@ fn wave_gain(pl: &Play, cleared: &[usize]) -> [u32; 6] {
 fn land_wave(pl: &mut Play, gain: [u32; 6], sent: [u32; 6], step: u32) {
     for (c, &gems) in gain.iter().enumerate() {
         if sent[c] > 0 {
-            pl.pouch_due[c].push_back(Due { whole: 0, gems, step, motes: sent[c], shown: false });
+            pl.pouch_due[c].push_back(Due { gems, step, motes: sent[c], shown: false });
         } else {
             pl.landed.add_gems(c as u8, gems, step);
         }
     }
 }
 
-/// A whole mana landing lights the rune once, including mana from a finale spark.
+/// A whole mana landing lights the rune once.
 fn crown_pulses(pulses: &mut [f32; 6], before: [u32; 6], after: [u32; 6], dt: f32) {
     for (c, pulse) in pulses.iter_mut().enumerate() {
         *pulse = if after[c] > before[c] { 1.0 } else { (*pulse - dt * 3.0).max(0.0) };
@@ -1517,7 +1538,6 @@ fn pouch_mote(pl: &mut Play, c: usize) {
 /// Adds a wave's colour-`c` gain to the shown pouch, unless a mote already showed it.
 fn show_due(pl: &mut Play, c: usize, d: &Due) {
     if !d.shown {
-        pl.landed.add_mana(c as u8, d.whole);
         pl.landed.add_gems(c as u8, d.gems, d.step);
     }
 }
@@ -1918,6 +1938,7 @@ fn get_frame_time() -> f32 {
 }
 async fn next_frame() {
     FRAMES.set(FRAMES.get() + 1);
+    ui::text::lint_new_frame();
     miniquad::window::schedule_update(); // blocking_event_loop: keep frames flowing while visible
     macroquad::window::next_frame().await
 }
@@ -1940,6 +1961,7 @@ fn shot() {
         let mut img = get_screen_data();
         img.bytes.chunks_mut(4).for_each(|p| p[3] = 255); // translucent scrims leave alpha < 1, which viewers show grey (#26)
         img.export_png(path);
+        ui::text::lint_report(path);
         TAKEN.set(n + 1);
         // returning from main segfaults in macroquad's teardown; a ghost run exits once its taps are done
         if n + 1 == shots.len() && dev().ghost.is_none() {
@@ -2600,22 +2622,22 @@ mod tests {
         }
     }
 
-    /// One frame of the finale as step_play runs it: the speed, the sparks, then the queue with the fast-forward's carry.
+    /// One frame of the finale as step_play runs it: the speed, the sparks, then the queue through its own `queue_tick` and `land_phase`.
     fn finale_frame(pl: &mut Play, b: &Board, now: f32, dt: f32, tap: bool) {
+        crate::sfx::set_on(false);
         let speed = finale_speed(pl);
-        spare_sparks(pl, Vec2::ZERO, b, now, dt * speed, tap);
+        spare_sparks(pl, Vec2::ZERO, now, dt * speed, tap);
         let mut left = dt * speed;
-        while let Some(ph) = pl.queue.front() {
-            pl.t += std::mem::take(&mut left);
-            if pl.t < ph.secs() { break; }
-            left = if speed > 1.0 { pl.t - ph.secs() } else { 0.0 };
-            (pl.t, _) = (0.0, pl.queue.pop_front());
-            if left <= 0.0 { break; }
+        while let Some(phase) = queue_tick(pl, &mut left, speed) {
+            land_phase(pl, b, phase, now, 1.0);
+            if left <= 0.0 {
+                break;
+            }
         }
     }
 
     #[test]
-    fn a_finale_tapped_as_it_starts_ends_inside_half_a_second() {
+    fn a_finale_tapped_as_it_starts_ends_after_its_crossfade() {
         let _serial = crate::ui::local::serial();
         let level = crate::dev::level(1);
         let b = Board::play(390., 844., level.w, level.h).board;
@@ -2631,9 +2653,9 @@ mod tests {
                 finale_frame(&mut pl, &b, ticks as f32 * dt, dt, ticks == 0);
                 ticks += 1;
             }
-            assert!(pl.fast >= FINALE_FAST, "the tap set the speed once ({})", pl.fast);
-            assert!(pl.sparked && ticks as f32 * dt <= 0.5, "spare {spare}: {ticks} frames");
-            assert_eq!(pl.purse.mana(), shown, "the fast finale pays each spare once");
+            assert_eq!(pl.fast, FINALE_FAST, "the tap set the speed once");
+            assert!(pl.sparked && ticks as f32 * dt <= FINALE_TAP + FINALE_FADE + 2.0 * dt, "spare {spare}: {ticks} frames");
+            assert_eq!(pl.purse.mana(), shown, "the fast finale pays what pay_end paid");
         }
     }
 
@@ -2646,7 +2668,7 @@ mod tests {
         (pl.credited, pl.spare) = (true, 3);
         assert_eq!(end_due(&mut pl), None, "the finale has not run");
         motion::set_reduced(true);
-        spare_sparks(&mut pl, Vec2::ZERO, &Board::play(390., 844., 8, 8).board, 0.0, 0.0, false);
+        spare_sparks(&mut pl, Vec2::ZERO, 0.0, 0.0, false);
         motion::set_reduced(false);
         assert!(pl.game.moves_left == 0 && pl.sparked);
         assert_eq!(end_due(&mut pl), Some(true));
@@ -2681,48 +2703,26 @@ mod tests {
     }
 
     #[test]
-    fn the_finales_falls_pay_nothing_per_gem_only_its_sparks_pay() {
+    fn reduced_motion_pays_the_settled_finale_and_shows_its_board() {
         let _serial = crate::ui::local::serial();
         let level = crate::dev::level(1);
+        let mut save = coven_meta::Save::new();
         let mut pl = Play::new(&level, 1, 1);
         pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
-        (pl.credited, pl.spare) = (true, 14);
-        // the timed finale: its clearers fire and cascade through the queue, never into the purse
-        let (dt, mut t) = (1.0 / 60.0, 0.0);
-        while !pl.sparked && t < 12.0 {
-            spare_sparks(&mut pl, Vec2::ZERO, &Board::play(390., 844., 8, 8).board, 0.0, dt, false);
-            t += dt;
-            if let Some(ph) = pl.queue.front() {
-                pl.t += dt;
-                if pl.t >= ph.secs() {
-                    (pl.t, _) = (0.0, pl.queue.pop_front());
-                }
-            }
-        }
-        assert!(pl.sparked);
-        assert_eq!(pl.purse.mana().iter().sum::<u32>(), 14, "12 sparks and the burst's 2, and not a gem more");
-        land_motes(&mut pl, &[Vec2::ZERO; 16], 0.5, 1.0);
-        land_motes(&mut pl, &[Vec2::ZERO; 16], 3.0, 1.0);
-        assert_eq!(pl.landed, pl.purse);
-    }
-
-    #[test]
-    fn reduced_motion_shows_the_spares_split_by_cleared_share() {
-        let _serial = crate::ui::local::serial();
-        let level = crate::dev::level(1);
-        let mut pl = Play::new(&level, 1, 1);
-        pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
-        (pl.credited, pl.spare, pl.game.cleared) = (true, 5, [0, 0, 7, 0, 3, 0]);
+        pl.game.moves_left = 5;
+        let mut settled = Finale::new(&pl.game, &save.colours_by_need());
+        settled.finish(5, &mut coven_meta::garden::Purse::default());
+        let (_, shown) = pay_end(&mut pl, &mut save, 0, 1).unwrap();
         motion::set_reduced(true);
-        spare_sparks(&mut pl, Vec2::ZERO, &Board::play(390., 844., 8, 8).board, 0.0, 0.0, false);
+        spare_sparks(&mut pl, Vec2::ZERO, 0.0, 0.0, false);
         motion::set_reduced(false);
-        let mut want = [0; 6];
-        (want[2], want[4]) = (4, 1); // 5 * 7/10 = 3, 5 * 3/10 = 1, the remainder to the most cleared
-        assert_eq!((pl.purse.mana(), pl.landed.mana()), (want, want));
+        assert!(pl.sparked && pl.game.moves_left == 0);
+        assert_eq!((pl.purse.mana(), pl.landed.mana()), (shown, shown));
+        assert_eq!(pl.shown, settled.game.cells, "the board it paid for");
     }
 
     #[test]
-    fn the_spares_pay_at_the_win_so_the_finale_adds_nothing_and_leaving_loses_nothing() {
+    fn a_win_pays_its_matches_plus_the_settled_finales_clears_and_the_finale_replays_them() {
         let _serial = crate::ui::local::serial();
         let level = crate::dev::level(1);
         let b = Board::play(390., 844., level.w, level.h).board;
@@ -2734,10 +2734,23 @@ mod tests {
                 (pl.game.moves_left, pl.game.cleared) = (spare, [0, 0, 7, 0, 3, 0]);
                 pl.purse.add_gems(4, coven_meta::garden::GEMS_PER_MANA + 1, 1);
                 pl.landed = pl.purse;
+                // the settled run by hand: each clearer's cleared gems at their cascade step, on top of the matched purse
+                let (matched, mut settled) = (pl.purse, Finale::new(&pl.game, &save.colours_by_need()));
+                let mut want = matched;
+                if spare > 0 {
+                    while settled.converting(spare) {
+                        settled.launch();
+                    }
+                    while let Some(i) = settled.next() {
+                        let board = settled.game.cells.clone();
+                        bank_steps(&mut want, board, &settled.fire(i, &mut Default::default()));
+                    }
+                }
                 let (_, shown) = pay_end(&mut pl, &mut save, 0, 1).unwrap();
                 let wallet = save.garden.mana;
                 assert_eq!(wallet, shown);
-                assert_eq!(shown.iter().sum::<u32>(), 1 + spare);
+                assert_eq!(shown, want.mana(), "matched mana plus the finale board's settled clears, spare={spare}");
+                assert_eq!(spare > 0, want != matched, "the finale's pieces cleared gems, spare={spare}");
                 let targets = vec![Vec2::ZERO; pouch_base(&pl) + 6];
                 let mut saw_arrival = false;
                 for tick in 0..1100 {
@@ -2749,9 +2762,13 @@ mod tests {
                     if end_due(&mut pl).is_some() { break; }
                 }
                 assert!(pl.sparked);
-                assert!(skip || spare == 0 || saw_arrival, "the crown advances on a dust arrival");
+                let capped = pl.fin.as_ref().is_some_and(|f| f.faded.is_some());
+                assert!(skip || capped || shown == matched.mana() || saw_arrival, "a finale that adds whole mana adds it on a dust arrival (spare {spare})");
                 assert_eq!(pl.landed.mana(), shown, "spare={spare}, skip={skip}");
-                assert_eq!(pl.landed.fraction(4), pl.purse.fraction(4));
+                assert_eq!((pl.purse, pl.landed.fraction(4)), (want, want.fraction(4)), "the shown run banked the same clears");
+                if spare > 0 {
+                    assert_eq!(pl.shown, settled.game.cells, "the animation played the settled run");
+                }
                 assert!(pay_end(&mut pl, &mut save, 0, 1).is_none());
                 assert_eq!(save.garden.mana, wallet);
             }
@@ -2759,7 +2776,7 @@ mod tests {
     }
 
     #[test]
-    fn a_board_with_no_plain_gem_still_pays_its_spares() {
+    fn a_board_with_no_plain_gem_pays_no_spares_and_still_ends() {
         let _serial = crate::ui::local::serial();
         let level = crate::dev::level(1);
         let mut save = coven_meta::Save::new();
@@ -2768,13 +2785,12 @@ mod tests {
         pl.game.cells.iter_mut().for_each(|c| *c = Cell::Empty);
         (pl.game.moves_left, pl.game.cleared) = (6, [6, 0, 0, 0, 0, 0]);
         let (_, shown) = pay_end(&mut pl, &mut save, 0, 1).unwrap();
-        assert_eq!(shown, [6, 0, 0, 0, 0, 0]);
+        assert_eq!(shown, [0; 6], "no piece to place, nothing cleared");
         assert_eq!(save.garden.mana, shown);
-        let b = Board::play(390., 844., level.w, level.h).board;
         let targets = vec![Vec2::ZERO; pouch_base(&pl) + 6];
         for tick in 0..600 {
             let dt = 1.0 / 60.0;
-            spare_sparks(&mut pl, Vec2::ZERO, &b, tick as f32 * dt, dt, false);
+            spare_sparks(&mut pl, Vec2::ZERO, tick as f32 * dt, dt, false);
             land_motes(&mut pl, &targets, dt, 1.0);
             if end_due(&mut pl).is_some() { break; }
         }
@@ -2872,7 +2888,7 @@ mod tests {
             let (mut times, mut bursts, mut t) = (vec![], vec![], 0.0);
             while t < 4.0 {
                 let before = pl.fin.as_ref().map_or(0, |f| f.launched);
-                spare_sparks(&mut pl, Vec2::ZERO, &Board::play(390., 844., 8, 8).board, 0.0, 1.0 / 240.0, false);
+                spare_sparks(&mut pl, Vec2::ZERO, 0.0, 1.0 / 240.0, false);
                 t += 1.0 / 240.0;
                 times.extend((before..pl.fin.as_ref().map_or(0, |f| f.launched)).map(|_| t));
                 pl.queue.clear();
@@ -2908,33 +2924,53 @@ mod tests {
     }
 
     #[test]
-    fn spare_sparks_fire_every_clearer_inside_the_cap_then_rest() {
+    fn sparks_aim_at_the_lowest_colour_then_the_next_then_any_and_stop_at_the_cap() {
         let _serial = crate::ui::local::serial();
-        for (spare, seed) in [12, 30, 60].into_iter().flat_map(|sp| (1..=20).map(move |s| (sp, s))) { // above 12 the extras ride the last spark
-            let level = crate::dev::level(1);
-            let mut pl = Play::new(&level, 1, 1);
+        use coven_meta::garden::{AMBER, GREEN, SKY};
+        let mut g = Play::new(&crate::dev::level(1), 1, 1).game;
+        let plain: Vec<usize> = (0..g.cells.len()).filter(|&i| matches!(g.cells[i], Cell::Gem(_))).collect();
+        for (k, &i) in plain.iter().enumerate() {
+            g.cells[i] = Cell::Gem(match k { 0 | 1 => SKY, 2 => AMBER, _ => GREEN });
+        }
+        let before = g.cells.iter().filter(|c| matches!(c, Cell::Special(..))).count();
+        let mut f = Finale::new(&g, &[SKY, AMBER]);
+        let mut hit = vec![];
+        while f.converting(30) {
+            let Some(Cell::Special(c, _)) = f.launch().map(|i| f.game.cells[i]) else { panic!("a plain gem is left") };
+            hit.push(c);
+        }
+        assert_eq!(hit[..4], [SKY, SKY, AMBER, GREEN], "the lowest colour, then the next, then any plain gem");
+        let after = f.game.cells.iter().filter(|c| matches!(c, Cell::Special(..))).count();
+        assert_eq!(after - before, CONVERT_MOST, "30 moves left turn only 12 gems: past the cap pays nothing extra");
+    }
+
+    #[test]
+    fn a_finale_fires_every_clearer_then_rests_or_crossfades_at_the_cap() {
+        let _serial = crate::ui::local::serial();
+        // level 1 deals five colours; level 9 deals four, where cascades make more clearers
+        for (no, spare, seed) in [1, 9].into_iter().flat_map(|no| [2, 12, 30].into_iter().flat_map(move |sp| (1..=20).map(move |s| (no, sp, s)))) {
+            let level = crate::dev::level(no);
+            let mut pl = Play::new(&level, no, 1);
             pl.game.goals.iter_mut().for_each(|g| g.1 = 0);
             (pl.credited, pl.spare) = (true, spare);
-            pl.fin = Some(Finale { rng: Rng::new(seed), ..Finale::new(&pl.game, pl.spare) }); // each seed picks other cells
+            pl.fin = Some(Finale { rng: Rng::new(seed), ..Finale::new(&pl.game, &[]) }); // each seed picks other cells
             let (cells, goals) = (pl.game.cells.clone(), pl.game.goals.clone());
-            let (dt, mut t, mut fires, mut last_fire) = (1.0 / 60.0, 0.0, 0, 0.0);
+            let b = Board::play(390., 844., level.w, level.h).board;
+            let (dt, mut t, mut busy) = (1.0 / 60.0, 0.0, 0.0);
             while !pl.sparked && t < 14.0 {
-                spare_sparks(&mut pl, Vec2::ZERO, &Board::play(390., 844., 8, 8).board, 0.0, dt, false);
+                finale_frame(&mut pl, &b, 0.0, dt, false);
                 t += dt;
-                if let Some(ph) = pl.queue.front() {
-                    (fires, last_fire) = (fires + 1, t);
-                    pl.t += dt; // the board plays each phase for its own time
-                    if pl.t >= ph.secs() {
-                        (pl.t, _) = (0.0, pl.queue.pop_front());
-                    }
+                if !pl.queue.is_empty() {
+                    busy = t;
                 }
             }
             let f = pl.fin.as_ref().unwrap();
-            assert_eq!(f.launched, CONVERT_MOST as u32, "twelve sparks, the rest ride the last");
-            assert!(f.order.is_empty() && !f.game.cells.iter().any(|c| matches!(c, Cell::Special(..))), "all fired ({fires} fires, {t} s, spare {spare})");
-            assert!(last_fire < FINALE_MOST - 0.5, "every clearer fires well inside the cap ({last_fire}, spare {spare}, seed {seed})");
-            assert!(pl.sparked && t >= last_fire + FIRE_REST && t < FINALE_MOST, "then rests, without the cap ({t})");
-            assert!(pl.queue.is_empty(), "the queue empties before the cap ({t}, spare {spare}, seed {seed})");
+            let at = format!("level {no}, spare {spare}, seed {seed}, {t} s");
+            assert_eq!(f.launched, spare.min(CONVERT_MOST as u32), "{at}");
+            assert!(f.order.is_empty() && !f.game.cells.iter().any(|c| matches!(c, Cell::Special(..))), "every clearer fired: {at}");
+            assert!(pl.sparked && pl.queue.is_empty() && t <= FINALE_MOST + FIRE_REST + 2.0 * dt, "it ends by the cap and its rest: {at}");
+            assert!(t >= busy + FIRE_REST - dt, "the settled board rests: {at}");
+            assert!(f.faded.is_some() || busy < FINALE_MOST, "a finale still playing at the cap crossfades: {at}");
             assert_eq!((pl.game.cells.clone(), pl.game.goals.clone(), pl.game.moves_left), (cells, goals, 0), "the real board is untouched");
         }
     }

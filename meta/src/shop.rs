@@ -576,6 +576,16 @@ mod tests {
     }
 
     #[test]
+    fn a_bought_set_survives_a_save_round_trip() {
+        let mut s = Save::new();
+        s.buy_set(0).unwrap();
+        let back = Save::from_json(&s.to_json()).unwrap();
+        assert_eq!(back.shop.sets, [0]);
+        let mut back = back;
+        assert_eq!(back.buy_set(0), Err(Lack::Owned), "a reload does not re-sell the founder set");
+    }
+
+    #[test]
     fn every_piece_but_the_founders_outfit_sells_alone() {
         for set in SETS.iter().filter(|s| !s.once) {
             let mut s = Save::new();

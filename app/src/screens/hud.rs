@@ -97,23 +97,29 @@ fn socket_fill(p: Vec2, r: f32, fill: f32, tint: Color, phase: f32, m: f32) {
     }
 }
 
+/// One crown socket: its gem in a silver ring, filled to `fill` (0 to 1) in the colour, with a glow while `pulse` is up.
+/// The board crown feeds it the level's purse; Main's feeds it the balance.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn mana_socket(jw: &Jewels, p: Vec2, r: f32, c: usize, fill: f32, pulse: f32, m: f32, now: f32) {
+    if pulse > 0.0 && !motion::reduced() {
+        jw.glow(p, r * (2.2 + pulse), fade(GEMS[c], 0.6 * pulse));
+        ui::light::ring(p, r + (1.0 - pulse) * 7.0 * m, 1.4 * m, fade(GEMS[c], pulse));
+    }
+    ui::light::dot(p, r, OUTLINE);
+    let phase = if motion::reduced() { 0.0 } else { now * 1.7 };
+    socket_fill(p, r - 1.8 * m, fill, jewel::GEMS_DEEP[c], phase, m);
+    jw.draw(c as u8, p, r * 0.7, now, c as u32, Pose { idle: false, ..Pose::default() });
+    jewel::silver_ring(p, r, 1.35 * m);
+}
+
 fn mana_crown(pl: &Play, jw: &Jewels, hud: Vec2, centre: Vec2, m: f32, now: f32) {
     let radius = CROWN_RADIUS * m;
     ui::light::ring(centre, radius, 1.1 * m, fade(SILVER, 0.45));
     for (c, whole) in pl.landed.mana().into_iter().enumerate() {
         let p = crown_socket(hud, m, c);
-        let r = CROWN_SOCKET * m;
         let pulse = pl.pouch_pulse[c];
-        if pulse > 0.0 && !motion::reduced() {
-            jw.glow(p, r * (2.2 + pulse), fade(GEMS[c], 0.6 * pulse));
-            ui::light::ring(p, r + (1.0 - pulse) * 7.0 * m, 1.4 * m, fade(GEMS[c], pulse));
-        }
-        ui::light::dot(p, r, OUTLINE);
-        let phase = if motion::reduced() { 0.0 } else { now * 1.7 };
         let fill = if motion::reduced() { pl.landed.fraction(c) } else { pl.landed.fraction(c).max(pulse) };
-        socket_fill(p, r - 1.8 * m, fill, jewel::GEMS_DEEP[c], phase, m);
-        jw.draw(c as u8, p, r * 0.7, now, c as u32, Pose { idle: false, ..Pose::default() });
-        jewel::silver_ring(p, r, 1.35 * m);
+        mana_socket(jw, p, CROWN_SOCKET * m, c, fill, pulse, m, now);
         let stars = if whole > 7 { 1 } else { whole };
         for i in 0..stars {
             let angle = crown_angle(c) + (13.0 + i as f32 * 5.5).to_radians();
@@ -129,9 +135,12 @@ fn mana_crown(pl: &Play, jw: &Jewels, hud: Vec2, centre: Vec2, m: f32, now: f32)
     }
 }
 
-/// Returns true on the frame the pause button is tapped.
+/// Where "swaps left" sits under the moves count, in mock px below the orb's centre.
+const SWAPS_LEFT_DY: f32 = 20.5;
+
+/// Returns true on the frame the pause button is tapped. `count` is false under LevelStart, whose card says the moves itself (#1613).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel, live: bool) -> bool {
+pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel, live: bool, count: bool) -> bool {
     let now = get_time() as f32;
     let m = 540.0 / 390.0 * u;
     let PlayLayout { hud, tray, .. } = Board::play(screen_width(), screen_height(), b.w, pl.game.h);
@@ -242,8 +251,11 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     if let Some(at) = pl.par_lost.filter(|_| !motion::reduced()) {
         screens::par_fizz(jw, sc, 25.0 * m, frac, now - at, m);
     }
-    text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Body face: the moves count reads plainer than Display
-    text(Style::Caption.px(9.5 * m).tint(SILVER), "swaps left", vec2(sc.x, sc.y + 18.0 * m), 0.5);
+    if count {
+        // Body face: the moves count reads plainer than Display; the label sits clear of its descent (#1613)
+        text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5);
+        text(Style::Caption.px(9.5 * m).tint(SILVER), "swaps left", vec2(sc.x, sc.y + SWAPS_LEFT_DY * m), 0.5);
+    }
 
     // pause: the moon the board sleeps under (the Pause popup, #363)
     let pz = mk(40.0, 62.0);
@@ -399,6 +411,15 @@ mod tests {
     use crate::screens::level_start::GOAL_SPAN;
 
     #[test]
+    fn swaps_left_clears_the_count_above_it() {
+        let _serial = crate::ui::local::serial();
+        let (_, count_down) = crate::ui::text::extent_offscreen(Style::Body, 26.0);
+        let (label_up, _) = crate::ui::text::extent_offscreen(Style::Caption, 9.5);
+        let (count_bottom, label_top) = (6.0 + count_down, SWAPS_LEFT_DY - label_up);
+        assert!(count_bottom - label_top <= 1.0, "the count's box runs {} px into the label's", count_bottom - label_top);
+    }
+
+    #[test]
     fn the_crown_clears_goals_the_rail_and_the_top_on_each_board_shape() {
         let _serial = crate::ui::local::serial();
         for (w, h) in [(390.0_f32, 844.0_f32), (540.0, 960.0), (720.0, 960.0), (360.0, 640.0)] {
@@ -455,7 +476,7 @@ mod tests {
         // the finale's last cascade: motes short and a queue still running, the goal counts as arrived only while `fin` is up
         pl.arrived_motes[0] = 0;
         assert!(!goal_arrived(&pl, 0, goal, 0, 12));
-        pl.fin = Some(crate::Finale::new(&pl.game, pl.spare));
+        pl.fin = Some(crate::Finale::new(&pl.game, &[]));
         assert!(goal_arrived(&pl, 0, goal, 0, 12));
         pl.goal_finished_at = vec![Some(2.0), None];
         assert!(finishing_goal(&pl, 2.1));

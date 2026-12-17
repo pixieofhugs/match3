@@ -332,7 +332,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             }
             screens::board::draw(pl, &b, jw);
             screens::board::fx(pl, &b, jw);
-            if screens::hud::draw(pl, idx + 1, save.bank.moves, u, jw, &b, &save.satchel, live) {
+            if screens::hud::draw(pl, idx + 1, save.bank.moves, u, jw, &b, &save.satchel, live, mode != Screen::LevelStart) {
                 evs.push(Event::OpenPause);
             }
             // On the finishing move, give the last mark time to land before the end card covers the spell.
@@ -504,7 +504,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
         log::log("wish_card", &format!("go={go}"));
     }
-    if is_key_pressed(KeyCode::Back) && !(mode == Screen::FocusSetup && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && screens::jars::back()) && !(mode == Screen::MothCart && (screens::starlight::back() || screens::moth::back())) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
+    if is_key_pressed(KeyCode::Back) && !(matches!(mode, Screen::FocusSetup | Screen::BreakOver) && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && screens::jars::back()) && !(mode == Screen::MothCart && (screens::starlight::back() || screens::moth::back())) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
         evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
     }
     if let Some((to, effects)) = flow.step(mode, exit_dt(flow, get_frame_time()), evs, card, route) {
