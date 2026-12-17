@@ -128,17 +128,18 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
     // Her wish note overlaps her sprite and takes its own taps.
     let next = screens::thoughts::next_line(save, player, |p| super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(p), super::focus_done::Form::Sentence));
-    let wish = if woken(Wake::Garden) { wish } else { "" }; // her wish waits for the garden
     let (journal_up, ask) = (woken(Wake::Journal), ask && woken(Wake::Journal));
-    // a dish wish (#866) is a card of its own in the strip beside her, so her rotating thoughts give way to it;
+    // a dish wish (#866) is a card of its own in the strip beside her, so her thoughts drop the wish line and move under her;
     // a wake line (#1132) outranks both: it is the one new thing this moment. Dishes wait for the kitchen (House).
     let dish = dish_card(save, line);
+    let wish = her_wish(save, wish, dish);
     let card = dish.map(|d| screens::dish_wish::rect(screens::dish_wish::bubbles(save, d).len())).map(|r| k.r(r.x, r.y, r.w, r.h));
-    let thoughts = match (line, dish) {
-        (Some(line), _) => vec![line.to_string()],
-        (None, _) => screens::thoughts::list(wish, screens::thoughts::plant_soon(garden) && woken(Wake::Garden), ask, next),
+    let thoughts = match line {
+        Some(line) => vec![line.to_string()],
+        None => screens::thoughts::list(wish, screens::thoughts::plant_soon(garden) && woken(Wake::Garden), ask, next),
     };
-    let note = screens::thoughts::rect(&k, k.r(MAIN_NOTE.0, MAIN_NOTE.1, MAIN_NOTE.2, MAIN_NOTE.3), &thoughts);
+    let (x, y, w, h) = if dish.is_some() { MAIN_NOTE_DISH } else { MAIN_NOTE };
+    let note = screens::thoughts::rect(&k, k.r(x, y, w, h), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) && !card.is_some_and(|c| c.contains(pointer())) {
         let answer = her_tap(save);
         if ui::control::tap(glass, answer.err()).tapped {
@@ -306,6 +307,11 @@ fn crown_lines(mana: &[u32; 6], open: [bool; 6]) -> Vec<String> {
     lines
 }
 
+/// Her wish line among her thoughts: it waits for the garden, and a dish card says the dish wish itself (#1488).
+fn her_wish<'a>(save: &coven_meta::Save, wish: &'a str, dish: Option<coven_meta::kitchen::Dish>) -> &'a str {
+    if wake::woken(save, Wake::Garden) && dish.is_none() { wish } else { "" }
+}
+
 /// Her wish line was tapped (not while a wake line stands in for her thoughts).
 fn wish_tapped(tapped: Option<usize>, wish: &str, line: Option<&str>) -> bool {
     tapped == Some(0) && !wish.is_empty() && line.is_none()
@@ -325,6 +331,8 @@ pub(crate) fn road_circles(at: &[Vec2; 11], orb: Option<Vec2>, m: f32) -> Vec<(V
 pub(crate) const MAIN_HER: (f32, f32, f32, f32) = (80.0, 178.0, 200.0, 268.0);
 /// Her thoughts' note on Main (mock px x, y, w, h); it wins taps where it overlaps her.
 pub(crate) const MAIN_NOTE: (f32, f32, f32, f32) = (260.0, 300.0, 126.0, 72.0);
+/// Her thoughts' note while a dish card fills the strip right of her (#1488): under her, left of the card, over the shop.
+pub(crate) const MAIN_NOTE_DISH: (f32, f32, f32, f32) = (136.0, 378.0, 126.0, 72.0);
 /// The journal's centre on Main, mock px: right of her under her thoughts, clear of the road and the lockets.
 pub(crate) const MAIN_JOURNAL: (f32, f32) = (332.0, 448.0);
 /// Play's centre on Main, mock px, and the orbit round it that the small lockets sit on.
@@ -439,6 +447,38 @@ mod tests {
         assert!(dish_card(&s, None).is_some() && wish_tapped(Some(0), "corn", None));
         let line = Some("a new thing");
         assert!(dish_card(&s, line).is_none() && !wish_tapped(Some(0), "corn", line));
+    }
+
+    #[test]
+    fn a_dish_card_keeps_her_thoughts_but_not_the_wish_line() {
+        let _serial = crate::ui::local::serial();
+        let mut s = coven_meta::Save::new();
+        s.woke.extend([Wake::Garden, Wake::House]);
+        s.dish_want = Some(coven_meta::kitchen::Dish::BerryBowl);
+        let dish = dish_card(&s, None);
+        assert!(dish.is_some());
+        let wish = her_wish(&s, "can we make berry bowl?", dish);
+        assert!(!wish_tapped(Some(0), wish, None), "the card answers for the dish, not a crop popover");
+        assert_eq!(screens::thoughts::list(wish, true, false, None).len(), 1, "her other thoughts stay");
+        assert_eq!(her_wish(&s, "corn", None), "corn");
+    }
+
+    #[test]
+    fn the_note_clears_the_dish_card_the_journal_and_the_shop() {
+        let _serial = crate::ui::local::serial();
+        use macroquad::prelude::{vec2, Rect};
+        let (x, y, w, h) = MAIN_NOTE_DISH;
+        let journal = Rect::new(MAIN_JOURNAL.0 - 40.0, MAIN_JOURNAL.1 - 45.0, 80.0, 100.0);
+        let cart = MAIN_PLAY - vec2(0.0, MAIN_ORBIT);
+        let shop = Rect::new(cart.x - 40.0, cart.y - 40.0, 80.0, 80.0); // a labelled locket's tap square, r 26 + 14
+        for lines in 1..=4 { // "i have a question for you in the journal!" wraps to 4
+            let note = screens::thoughts::grow(Rect::new(x, y, w, h), lines, 1.0);
+            for n in 0..=4 {
+                assert!(!note.overlaps(&screens::dish_wish::rect(n)), "{lines}-line note under a {n}-bubble card");
+            }
+            assert!(!note.overlaps(&journal) && !note.overlaps(&shop), "{lines}-line note: {note:?}");
+            assert!(note.x >= 0.0 && note.right() <= 390.0);
+        }
     }
 
     #[test]
