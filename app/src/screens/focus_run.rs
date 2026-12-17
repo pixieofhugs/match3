@@ -221,13 +221,24 @@ fn cut_to(name: &str, width: impl Fn(&str) -> f32, w: f32) -> String {
 
 /// The session's task under the orb's minutes: its icon and name (cut short if she typed a long one).
 fn task_in_orb(t: &coven_meta::shelf::Item, c: Vec2, rad: f32) {
-    let pen = Style::Body.px(0.1 * rad).tint(WHITE).drop(Drop::Mana(1.5));
-    let (ic, gap) = (0.13 * rad, 0.04 * rad);
-    let name = cut_to(&t.name, |s| measure(pen, s), 0.62 * rad - ic - gap);
+    let pen = Style::Body.px(0.09 * rad).tint(WHITE).drop(Drop::Mana(1.5));
+    let (ic, gap) = (0.11 * rad, 0.04 * rad);
+    let name = cut_to(&t.name, |s| measure(pen, s), task_room(rad));
     let w = ic + gap + measure(pen, &name);
-    let y = c.y + 0.36 * rad;
+    let y = c.y + TASK_Y * rad;
     icon::body(t.glyph, &name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default(), vec2(c.x - w / 2.0 + ic / 2.0, y), ic, WHITE, true);
-    text(pen, &name, vec2(c.x - w / 2.0 + ic + gap, y + 0.035 * rad), 0.0);
+    text(pen, &name, vec2(c.x - w / 2.0 + ic + gap, y + 0.03 * rad), 0.0);
+}
+
+/// The task row's centre below the orb's centre, in circle radii (clock 0.02, "+N moves" 0.19, task here).
+const TASK_Y: f32 = 0.31;
+/// Where the row's bottom edge sits below the orb's centre, in circle radii.
+const TASK_BOTTOM: f32 = TASK_Y + 0.055;
+
+/// Room for the name: the orb's chord at the row's bottom edge, less the icon, gap and a margin.
+fn task_room(rad: f32) -> f32 {
+    let orb_r = parts::SPELL_ORB / 150.0 * rad;
+    2.0 * (orb_r.powi(2) - (TASK_BOTTOM * rad).powi(2)).sqrt() - 0.11 * rad - 0.04 * rad - 0.04 * rad
 }
 
 fn clock_text(secs: u64) -> String {
@@ -633,6 +644,12 @@ mod cloud_rows_tests {
             let cut = cut_to(name, width, 60.0);
             assert!(width(&cut) <= 60.0 && cut.ends_with("..."), "{cut:?}");
         }
+        let rad = 150.0;
+        let orb_r = parts::SPELL_ORB / 150.0 * rad;
+        assert!(TASK_BOTTOM * rad <= orb_r - 0.04 * rad, "row bottom clears the glass");
+        // the widest row (icon + gap + name) fits the chord at the bottom edge with the margin
+        let chord = 2.0 * (orb_r.powi(2) - (TASK_BOTTOM * rad).powi(2)).sqrt();
+        assert!(0.11 * rad + 0.04 * rad + task_room(rad) <= chord - 0.04 * rad + 1e-3);
     }
 }
 
