@@ -103,12 +103,13 @@ impl Save {
 
     /// Her next wish: always a fresh crop in `want`, which a dish wish points at its first plant so the garden still leads her there;
     /// once the Kitchen wakes, 2 times in 3 it is a dish she could make from what is open.
-    fn roll_wish(&mut self) {
+    pub(crate) fn roll_wish(&mut self) {
         let roll = self.rewards.next();
         self.roll_wish_with(roll);
     }
 
     fn roll_wish_with(&mut self, roll: u64) {
+        self.wish_day = None; // `open` stamps it. shortcut: the clock starts at the next open, not the roll
         self.want = Some(self.next_want(roll));
         let level = self.progress.level();
         let pool: Vec<Dish> = Dish::NAMED.into_iter().filter(|d| d.open(level, &self.barn) && Some(*d) != self.dish_want).collect();
@@ -194,6 +195,36 @@ mod tests {
     use crate::focus::DEFAULT_PRESET;
 
     const T0: u64 = 1_700_000_000;
+
+    #[test]
+    fn a_win_at_the_seed_step_is_the_wished_seed_with_or_without_the_par_bonus() {
+        let mut s = Save::new();
+        s.want = Some(Species::Kale);
+        s.garden.herbarium = Species::ALL.to_vec(); // kale is the least likely draw (#1488)
+        for (i, bonus) in [false, true].into_iter().cycle().take(40).enumerate() {
+            s.garden.seeds.clear();
+            let (seed, _) = s.level_won_par(0, &crate::garden::Purse::default(), i as u64 * 7919, i % 2 == 0, bonus);
+            assert_eq!(seed, Species::Kale);
+        }
+    }
+
+    #[test]
+    fn a_wish_unmet_for_two_bonus_days_rerolls_on_open_and_an_old_save_waits() {
+        let mut s = Save::new();
+        s.open(T0);
+        let wish = s.want;
+        s.open(T0 + 86_400);
+        assert_eq!(s.want, wish, "one day on is still within the wish's time");
+        s.open(T0 + 3 * 86_400);
+        assert_ne!(s.want, wish);
+        assert_eq!(s.wish_day, Some(crate::bonus::day(T0 + 3 * 86_400, 0)));
+        let mut old: serde_json::Value = serde_json::from_str(&s.to_json()).unwrap();
+        old.as_object_mut().unwrap().remove("wish_day");
+        let mut old = Save::from_json(&old.to_string()).unwrap();
+        let kept = old.want;
+        old.open(T0 + 30 * 86_400);
+        assert_eq!(old.want, kept, "no wish_day counts as today");
+    }
 
     #[test]
     fn a_new_save_wants_something_it_can_grow() {

@@ -169,6 +169,9 @@ pub struct Save {
     /// A dish she wishes for instead, once the Kitchen wakes (#866); `want` then holds that dish's first plant. Old files have none.
     #[serde(default)]
     pub dish_want: Option<kitchen::Dish>,
+    /// The bonus day the wish was first seen on open (#1488); one unmet past a bonus day rerolls. None counts as today, so old saves wait.
+    #[serde(default)]
+    pub wish_day: Option<u64>,
     /// The reunion waiting to show and the cloud-bunny's pot (#15). Old files have neither.
     #[serde(default)]
     pub reunion: reunion::Reunion,
@@ -297,7 +300,8 @@ impl Save {
 
     /// `level_won` with par-beaten given: the sims pay the bot's mean left, which is par itself, so they pass false (humans beat it about half the time).
     pub fn level_won_par(&mut self, idx: usize, purse: &garden::Purse, roll: u64, hard: bool, bonus: bool) -> (garden::Species, [u32; 6]) {
-        let paid = self.garden.win_purse(purse, roll, self.progress.level(), hard, bonus);
+        let wish = self.want.filter(|_| self.garden.wish_step(&self.caves, self.want) == want::WishStep::Seed);
+        let paid = self.garden.win_purse_for(purse, roll, self.progress.level(), hard, bonus, wish);
         self.find_record(drop_roll(roll));
         self.progress.won(idx); // one step up the road home
         self.progress.par(bonus);
@@ -326,7 +330,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), weather: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, starlight: Default::default(), mood: Default::default(), shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, wish_day: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), weather: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, starlight: Default::default(), mood: Default::default(), shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s.sync_shelf();
         s
@@ -498,7 +502,7 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, research, progress, luck, shelf, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, research, progress, luck, shelf, want, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -525,7 +529,8 @@ impl Save {
             }
             // a full session: 1 in 3 also rolls a seed, drawn as a hard win's is (#885)
             if min >= bonus::FULL_MIN && rewards.next() % 3 == 0 {
-                let seed = garden.seed_for(rewards.next(), progress.level(), true);
+                let wish = want.filter(|_| garden.wish_step(caves, *want) == want::WishStep::Seed);
+                let seed = garden.seed_for(rewards.next(), progress.level(), true, wish);
                 garden.seeds.push(seed);
                 s.bonus.iter_mut().for_each(|b| b.seed = Some(seed));
             }
@@ -880,7 +885,7 @@ mod tests {
     fn a_record_drop_roll_reaches_every_seed() {
         let g = garden::Garden::default();
         let open: std::collections::BTreeSet<_> = garden::Species::ALL.into_iter().filter(|&s| xp::seed_open(s, 1)).map(|s| s as u8).collect();
-        let hit: std::collections::BTreeSet<_> = (0..20_000u64).filter(|&r| drop_roll(r).is_multiple_of(32)).map(|r| g.seed_for(r, 1, false) as u8).collect();
+        let hit: std::collections::BTreeSet<_> = (0..20_000u64).filter(|&r| drop_roll(r).is_multiple_of(32)).map(|r| g.seed_for(r, 1, false, None) as u8).collect();
         assert_eq!(hit, open);
     }
 
