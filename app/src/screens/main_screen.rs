@@ -74,6 +74,14 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     if tapped(chip) {
         screens::popover(vec2(chip.center().x, below.y), &["your move bank".to_string(), "1 focused minute = 1 move".to_string()], Some(("start a focus", Event::OpenFocus)));
     }
+    let crown = k.p(205.0, 45.0); // her mana balance (#1505): fills, no numbers
+    for c in 0..6 {
+        let at = crown + Vec2::from_angle(crate::crown_angle(c)) * CROWN_R * m;
+        screens::hud::mana_socket(jw, at, CROWN_SOCKET_R * m, c, crown_fill(&save.garden.mana, c), 0.0, m, now);
+    }
+    if ui::control::tap(Rect::new(crown.x - 30.0 * m, crown.y - 26.0 * m, 60.0 * m, 52.0 * m), None).tapped {
+        screens::popover(vec2(crown.x, below.y), &crown_lines(&save.garden.mana), None);
+    }
     let gear = k.p(344.0, 45.0);
     icon::draw(Icon::Settings, gear, 40.0 * m, WHITE);
     if tapped(round_hit(gear, 26.0 * m)) {
@@ -266,6 +274,26 @@ fn her_tap(save: &coven_meta::Save) -> Result<Event, &'static str> {
     }
 }
 
+/// The top-bar crown's ring and socket sizes, mock px.
+const CROWN_R: f32 = 20.0;
+const CROWN_SOCKET_R: f32 = 8.0;
+
+/// How full colour `c`'s socket is: what she has toward its next spend (0 to 1).
+fn crown_fill(mana: &[u32; 6], c: usize) -> f32 {
+    use coven_meta::{barn::LIGHT_COST, garden::POUR, kitchen::FIRE_COST, research::COST};
+    let next = [POUR, FIRE_COST, LIGHT_COST, POUR, COST, POUR][c];
+    mana[c].min(next) as f32 / next as f32
+}
+
+/// The crown's popover: the balance per colour with what it spends on today (sun: the lantern, until #1532 lands).
+fn crown_lines(mana: &[u32; 6]) -> Vec<String> {
+    let job = ["luck for gifts", "lights the kitchen fire", "lights a lantern", "waters and pours", "studies new places", "wakes the caves' nooks"];
+    let mut lines = vec![format!("your {}", screens::MANA)];
+    lines.extend((0..6).map(|c| format!("{} {} · {}", screens::colour_name(c as u8), mana[c], job[c])));
+    lines.push("a challenge or a focus seal makes more ✨".to_string());
+    lines
+}
+
 /// Her wish line was tapped (not while a wake line stands in for her thoughts).
 fn wish_tapped(tapped: Option<usize>, wish: &str, line: Option<&str>) -> bool {
     tapped == Some(0) && !wish.is_empty() && line.is_none()
@@ -397,6 +425,17 @@ mod tests {
         assert!(dish_card(&s, None).is_some() && wish_tapped(Some(0), "corn", None));
         let line = Some("a new thing");
         assert!(dish_card(&s, line).is_none() && !wish_tapped(Some(0), "corn", line));
+    }
+
+    #[test]
+    fn the_crown_shows_the_balance_per_colour() {
+        let _serial = crate::ui::local::serial();
+        let mana = [0, 1, 2, 4, 5, 99];
+        let fills: Vec<f32> = (0..6).map(|c| crown_fill(&mana, c)).collect();
+        assert_eq!(fills, [0.0, 1.0, 2.0 / 3.0, 1.0, 1.0, 1.0], "a socket is full once it can pay its next spend");
+        let lines = crown_lines(&mana);
+        assert_eq!(lines.len(), 8);
+        assert!(lines[3].starts_with("sun 2 · ") && lines[5].starts_with("sky 5 · ") && lines[6].starts_with("violet 99 · "));
     }
 
     #[test]
