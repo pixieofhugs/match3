@@ -89,7 +89,7 @@ Each one keeps its question and gains a newcomer's aside.
 | Where | Before | After |
 |---|---|---|
 | Main poke | psst... the garden missed you | psst... the sprouts grew a smidge! |
-| FocusSetup pokes | Main's garden pokes | let's grow some star magic ✨ · I'll sit right here with you · every minute is a spark ✨ · any length is a good spell! · deep breath in... and out · you've got this, star-friend · I'll keep the time safe ✨ · even a short spell counts! |
+| FocusSetup pokes | Main's garden pokes | let's grow some star magic ✨ · I'll sit right here with you · every minute becomes magic ✨ · any length is a good spell! · deep breath in... and out · you've got this, star-friend · I'll keep the time safe ✨ · even a short spell counts! |
 
 ## Starling
 

@@ -20,7 +20,7 @@ pub const ENTRIES: [(&str, &str); 6] = [
 /// The screen's other words, kept here so the copy test sees them.
 pub const HEADING: &str = "You're back!";
 pub const FROM: &str = "from {name}'s diary";
-pub const GIFT_WAITS: &str = "comes with your next focus";
+pub const GIFT_WAITS: &str = "comes with your next full focus";
 pub const GIFT_PAID: &str = "in your bank";
 pub const GO: &str = "To the Garden";
 pub const TRINKET_LINE: &str = "{they} saved it just for you ✨";

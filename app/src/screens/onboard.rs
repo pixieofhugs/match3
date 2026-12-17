@@ -331,7 +331,6 @@ fn who(kit: &Kit, k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save,
     if let Some(i) = control::tags(jw, k, 446.0, &say::TITLES, on) {
         (me.title, me.pronouns) = (TITLES[i], TITLES[i].pronouns());
     }
-    text(Style::Small.px(11.0 * m).tint(LABEL), say::CLOTHES, k.p(195.0, 700.0), 0.5);
     if Locket::new(k.p(195.0, 760.0), 30.0 * m, Gem::ROSE).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 24.0 * m, WHITE)).tapped {
         *me = me.cleaned();
         save.meet(me.clone());
