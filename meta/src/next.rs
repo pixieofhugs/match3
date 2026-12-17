@@ -61,6 +61,11 @@ impl Save {
         self.research.built(Study::BarnPlans) && self.barn.first_ready(self.progress.level().max(Animal::Hen.arrives())).is_some()
     }
 
+    /// The Barn once it is built (#1545), else None: its hen lives only in a built Barn (#1131), so her eggs wait for it.
+    pub fn built_barn(&self) -> Option<&crate::barn::Barn> {
+        self.research.built(Study::BarnPlans).then_some(&self.barn)
+    }
+
     /// The most useful place to go next: a ready dish, a bloom or a seed to plant, food to feed, something to collect; else Play.
     /// shortcut: no `now` parameter, nothing here is on a clock (every timer is focus minutes).
     pub fn next_step(&self) -> Step {

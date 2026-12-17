@@ -520,7 +520,7 @@ impl Save {
             reunion.mess = None; // the cloud-bunny hops off
             brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
             let was = barn.stages;
-            barn.idle_min = barn.credit(min, progress.level());
+            barn.idle_min = barn.credit(min, if research.built(crate::research::Study::BarnPlans) { progress.level() } else { 0 }); // no hen in an unbuilt Barn
             barn.roll_arrivals(was, || rewards.next());
             caves.credit(min);
             kitchen.credit(min);

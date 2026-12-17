@@ -301,7 +301,7 @@ fn status(name: &str, s: &coven_meta::Save, lit: bool) -> String {
 /// The arrived animals whose lantern is dark: they earn nothing until it is lit (#1026).
 fn dark_lanterns(s: &coven_meta::Save) -> Vec<coven_meta::barn::Animal> {
     let lv = s.progress.level().max(coven_meta::barn::Animal::Hen.arrives());
-    s.barn.living(lv).filter(|&a| s.barn.stall(a).lit == 0).collect()
+    s.built_barn().map_or(vec![], |b| b.living(lv).filter(|&a| b.stall(a).lit == 0).collect())
 }
 
 /// Some empty Caves nook could be planted right now with what she holds.
@@ -617,6 +617,10 @@ mod tests {
         use coven_meta::barn::{Animal, LIGHT_COST, SUN};
         let mut s = coven_meta::Save::new();
         s.progress.xp = coven_meta::xp::xp_for(Animal::Cow.arrives());
+        s.barn.stages[Animal::Cow as usize] = coven_meta::barn::Stage::Home;
+        assert!(dark_lanterns(&s).is_empty(), "no lantern is dark in an unbuilt Barn (#1131)");
+        s.barn.stages[Animal::Cow as usize] = coven_meta::barn::Stage::Empty;
+        s.research.grant(coven_meta::research::Study::BarnPlans);
         s.barn.stalls[Animal::Hen as usize].lit = 3;
         assert_eq!(status("barn", &s, false), "all quiet", "the cow's level alone doesn't bring her (#448)");
         s.barn.stages[Animal::Cow as usize] = coven_meta::barn::Stage::Home;

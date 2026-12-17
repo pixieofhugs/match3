@@ -53,7 +53,7 @@ pub fn unlock_name(u: Unlock, form: Form) -> String {
         Unlock::Place(Place::Caves) if long => "the caves wake".into(),
         Unlock::Place(p) if long => format!("the {} wakes", p.name()),
         Unlock::Place(p) => format!("the {}", p.name()),
-        Unlock::Animal(coven_meta::barn::Animal::Hen) if long => "the hen comes to the barn".into(),
+        Unlock::Animal(coven_meta::barn::Animal::Hen) if long => "the hen comes with the barn".into(),
         Unlock::Animal(a) if long => format!("the {} blueprint opens", a.name()),
         Unlock::Animal(a) => format!("the {}", a.name()),
         Unlock::Burner if long => "a 3rd burner in the kitchen".into(),

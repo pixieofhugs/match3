@@ -245,7 +245,7 @@ impl Save {
             ODDS.iter().find(|o| left < o.1 || { left -= o.1; false }).map_or(Tier::Record, |o| o.0)
         };
         // decor only for an animal living in the barn (#1131); with none, the wish pays a record
-        let living: Vec<Animal> = self.barn.living(self.progress.level()).collect();
+        let living: Vec<Animal> = self.built_barn().map_or(vec![], |b| b.living(self.progress.level()).collect());
         let tier = if tier == Tier::Decor && living.is_empty() { Tier::Record } else { tier };
         let prize = match tier {
             Tier::Record => Prize::Record(RECORDS[pick % RECORDS.len()]),
@@ -309,6 +309,7 @@ mod tests {
         assert_eq!(ODDS.iter().map(|o| o.1).sum::<u32>(), 100);
         let mut save = Save::new();
         save.barn.stages[Animal::Bees as usize] = crate::barn::Stage::Home;
+        save.research.grant(crate::research::Study::BarnPlans);
         save.credit_starshine(WISH_PRICE * 1000);
         let mut seen = [0u32; 4];
         for roll in 0..1000 {
@@ -328,6 +329,8 @@ mod tests {
             assert!(!matches!(save.well_wish(roll).unwrap().prize, Prize::Decor(..)));
         }
         save.barn.stages[Animal::Bees as usize] = crate::barn::Stage::Home;
+        assert!(!matches!(save.well_wish(199).unwrap().prize, Prize::Decor(..)), "an unbuilt Barn houses no one");
+        save.research.grant(crate::research::Study::BarnPlans);
         let won = (200..400).find_map(|roll| match save.well_wish(roll).unwrap() {
             Wished { prize: Prize::Decor(a, d), melted: false, .. } => Some((a, d)),
             _ => None,

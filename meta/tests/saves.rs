@@ -320,7 +320,7 @@ fn no_homes_era_save_keeps_the_animals_its_level_had_and_grants_no_more() {
     assert_eq!(s.progress.level(), 5);
     assert_eq!(s.barn.stages, [Stage::Empty, Stage::Home, Stage::Home, Stage::Empty], "from before #448: the cow and the bees came with levels 4 and 5, the sheep (6) is yet to be built");
     assert_eq!((s.barn.names.clone(), s.garden.hay), (Default::default(), 0));
-    assert!(Dish::PumpkinSoup.open(s.progress.level(), &s.barn) && Dish::HoneyCornbread.open(s.progress.level(), &s.barn), "her recipes stay open");
+    assert!(Dish::PumpkinSoup.open(s.progress.level(), s.built_barn()) && Dish::HoneyCornbread.open(s.progress.level(), s.built_barn()), "her recipes stay open");
     let mut later = s.clone();
     later.progress.xp = xp::xp_for(6);
     assert!(!later.barn.here(coven_meta::barn::Animal::Sheep, later.progress.level()), "a level never grants one");

@@ -257,7 +257,7 @@ fn pick_lantern(k: &Mock, x: f32) -> bool {
 fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64) {
     use coven_meta::barn::{Animal, Barn, Decor, DECOR_PRICE};
     let Kit { jw, store, .. } = *kit;
-    let homes: Vec<_> = save.barn.living(save.progress.level()).collect();
+    let homes: Vec<_> = save.built_barn().map_or(vec![], |b| b.living(save.progress.level()).collect());
     let home = homes.get(HOME.get()).copied();
     let m = k.m;
     for i in 0..Decor::ALL.len() {

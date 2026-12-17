@@ -111,7 +111,7 @@ impl Save {
     fn roll_wish_with(&mut self, roll: u64) {
         self.want = Some(self.next_want(roll));
         let level = self.progress.level();
-        let pool: Vec<Dish> = Dish::NAMED.into_iter().filter(|d| d.open(level, &self.barn) && Some(*d) != self.dish_want).collect();
+        let pool: Vec<Dish> = Dish::NAMED.into_iter().filter(|d| d.open(level, self.built_barn()) && Some(*d) != self.dish_want).collect();
         let dish = pool.get(roll.rotate_left(29) as usize % pool.len().max(1)).copied();
         self.dish_want = dish.filter(|_| level >= crate::kitchen::wakes() && roll.rotate_left(13) % 3 < 2);
         let first_plant = self.dish_want.and_then(|d| d.ingredients().iter().find_map(|i| if let Ingredient::Plant(s) = i { Some(*s) } else { None }));
@@ -121,7 +121,7 @@ impl Save {
     /// The first harvest of `s` (#866): the recipe it reveals, now saved as taught. None once `s` has taught one, or when nothing fits yet.
     pub fn reveal_harvest(&mut self, s: Species) -> Option<Dish> {
         let held = |i: Ingredient| i.held(&self.garden, &self.barn) > 0;
-        let d = self.kitchen.reveal_for(s, self.progress.level(), &self.barn, held)?;
+        let d = self.kitchen.reveal_for(s, self.progress.level(), self.built_barn(), held)?;
         self.kitchen.revealed_crops.push(s);
         self.kitchen.revealed.push(d);
         Some(d)
@@ -291,7 +291,23 @@ mod tests {
         let rolls = |s: &mut Save| (0..2_000u64).filter_map(|roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want }).collect::<Vec<_>>();
         assert!(!rolls(&mut s).into_iter().any(honey), "no hive, no honey wish");
         s.barn.stages[Animal::Bees as usize] = Stage::Home;
+        s.research.grant(crate::research::Study::BarnPlans);
         assert!(rolls(&mut s).into_iter().any(honey), "the bees moved in: honey dishes come back");
+    }
+
+    #[test]
+    fn a_level_3_save_without_the_barn_built_has_no_hen_and_no_egg_wish() {
+        use crate::barn::Animal;
+        let egg = |d: Dish| d.ingredients().contains(&Ingredient::Barn(Animal::Hen));
+        let mut s = Save::new();
+        s.progress.xp = crate::xp::xp_for(Animal::Hen.arrives());
+        let rolls = |s: &mut Save| (0..2_000u64).filter_map(|roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want }).collect::<Vec<_>>();
+        assert!(s.built_barn().is_none() && !Dish::Omelette.open(s.progress.level(), s.built_barn()), "no Barn, no hen");
+        assert!(!rolls(&mut s).into_iter().any(egg), "no Barn, no egg-dish wish (#1131)");
+        s.research.learned.push(crate::research::Study::BarnPlans);
+        assert!(!rolls(&mut s).into_iter().any(egg), "studied is not built");
+        s.research.grant(crate::research::Study::BarnPlans);
+        assert!(rolls(&mut s).into_iter().any(egg), "the Barn is built: the hen lays and egg dishes are wished");
     }
 
     #[test]
@@ -306,7 +322,7 @@ mod tests {
             assert_eq!(s.dish_want, None, "no dish wish before the Kitchen wakes");
         }
         s.progress.xp = crate::xp::xp_for(crate::kitchen::wakes());
-        let dishes = (0..3_000u64).filter(|&roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want.is_some_and(|d| d.open(s.progress.level(), &s.barn)) }).count();
+        let dishes = (0..3_000u64).filter(|&roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want.is_some_and(|d| d.open(s.progress.level(), s.built_barn())) }).count();
         assert!((1_800..2_200).contains(&dishes), "{dishes} of 3000");
         assert!(s.want.is_some_and(|w| crate::xp::seed_open(w, s.progress.level())));
     }
