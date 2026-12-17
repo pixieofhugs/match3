@@ -554,6 +554,9 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         if mode == Screen::Journal && to != mode {
             screens::journal::leave();
         }
+        if is_apps(&mode) && !is_apps(&to) {
+            screens::apps::leave();
+        }
         if mode == Screen::Charms && to != mode {
             screens::charms::leave(to);
         }
