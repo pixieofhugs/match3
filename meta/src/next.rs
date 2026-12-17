@@ -1,11 +1,13 @@
 //! The big button's next step (#904): the most useful place to go, or Play, so the meta loop (kitchen, garden, feed,
 //! barn, caves) is the easy tap instead of a small locket.
-use crate::{barn::Animal, caves, garden::Bud, energy, garden, kitchen, research::Study, wake::{self, Wake}, Save};
+use crate::{barn::{self, Animal}, caves, garden::Bud, energy, garden, kitchen::{self, Dish, Kitchen}, research::{self, Study}, wake::{self, Wake}, Save};
 
 /// Where the big button leads.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Step {
     Play,
+    /// A place that woke and has not been visited (#1615): the Isle, with the guide hand on its room.
+    See(Wake),
     Kitchen,
     /// The bloom in this pot.
     Harvest(usize),
@@ -13,6 +15,11 @@ pub enum Step {
     Feed,
     Barn,
     Caves,
+    /// A start step (#1614): each is offered only when it can be paid in full, so the place never answers "not enough".
+    Cook,
+    Light,
+    Sow,
+    Study,
 }
 
 /// What Bumbleina is busy with on Main (#579).
@@ -85,11 +92,38 @@ impl Save {
         self.colours_by_need()[0]
     }
 
-    /// The most useful place to go next: a ready dish, a bloom or a seed to plant, food to feed, something to collect; else Play.
+    /// A free burner and a recipe the pantry and the amber can pay for (#1614).
+    fn can_cook(&self) -> bool {
+        let level = self.progress.level();
+        wake::woken(self, Wake::House) && level >= kitchen::wakes() && self.kitchen.free(level).is_some()
+            && Dish::NAMED.into_iter().any(|d| Kitchen::can_pay(d, &self.garden, &self.barn))
+    }
+
+    /// An animal living in the built Barn has a dark lantern and there is sun to light it (#1614).
+    fn can_light(&self) -> bool {
+        self.built_barn().is_some_and(|b| b.first_dark(self.progress.level()).is_some()) && self.garden.mana[garden::SUN as usize] >= barn::LIGHT_COST
+    }
+
+    /// An awake empty nook can be planted now (#1614).
+    fn can_sow(&self) -> bool {
+        wake::woken(self, Wake::Caves) && self.caves_built()
+            && (0..caves::NOOKS).any(|i| self.caves.can_plant(i, &self.garden, self.progress.level(), &self.satchel.unlocked))
+    }
+
+    /// A tube is idle and some study can start in it now (#1614).
+    fn can_study(&self) -> bool {
+        let level = self.progress.level();
+        wake::woken(self, Wake::Study)
+            && (0..research::TUBES).any(|i| Study::ALL.into_iter().any(|s| self.research.why_not(i, s, &self.garden, level).is_none()))
+    }
+
+    /// The most useful place to go next: a place just woken to see, a ready dish, a bloom or a seed to plant, food to feed, something to collect; else Play.
     /// shortcut: no `now` parameter, nothing here is on a clock (every timer is focus minutes).
     pub fn next_step(&self) -> Step {
         let g = &self.garden;
-        if self.kitchen_ready() {
+        if let Some(w) = wake::to_meet(self) {
+            Step::See(w)
+        } else if self.kitchen_ready() {
             Step::Kitchen
         } else if let Some(pot) = g.ready_pot().filter(|_| wake::woken(self, Wake::Garden)) {
             Step::Harvest(pot)
@@ -101,6 +135,14 @@ impl Save {
             Step::Barn
         } else if self.caves_ready() {
             Step::Caves
+        } else if self.can_cook() {
+            Step::Cook
+        } else if self.can_light() {
+            Step::Light
+        } else if self.can_sow() {
+            Step::Sow
+        } else if self.can_study() {
+            Step::Study
         } else {
             Step::Play
         }
@@ -115,9 +157,13 @@ impl Save {
         [plant, dish].into_iter().flatten().min_by_key(|&(m, _)| m).map_or(Activity::Idle, |(_, a)| a)
     }
 
-    /// Win's big plate: `next_step`, but only once `WINS_BEFORE_PLACE` wins have passed since she visited a place.
+    /// Win's big plate: `next_step`, but only once `WINS_BEFORE_PLACE` wins have passed since she visited a place (a new place to see waits for none).
     pub fn win_step(&self) -> Step {
-        if self.wins_since_place >= WINS_BEFORE_PLACE { self.next_step() } else { Step::Play }
+        match self.next_step() {
+            s @ Step::See(_) => s, // a new place is shown at once
+            s if self.wins_since_place >= WINS_BEFORE_PLACE => s,
+            _ => Step::Play,
+        }
     }
 }
 
@@ -125,6 +171,73 @@ impl Save {
 mod tests {
     use super::*;
     use crate::garden::{Species, BLOOM_MIN};
+
+    /// A ladder save past the House wake, level 8 (the kitchen at its level, a study desk), nothing else due.
+    fn ladder() -> Save {
+        let mut s = Save::fresh();
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House, Wake::Study];
+        s.met = s.woke.clone();
+        s.progress.xp = crate::xp::xp_for(8);
+        s
+    }
+
+    #[test]
+    fn a_cook_step_needs_a_free_burner_a_dish_she_can_pay_for_and_amber() {
+        let mut s = ladder();
+        assert_eq!(s.next_step(), Step::Play, "nothing in the pantry");
+        s.garden.food.push(Species::Kale);
+        assert_eq!(s.next_step(), Step::Play, "no amber for the fire");
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
+        assert_eq!(s.next_step(), Step::Cook);
+        s.kitchen.burners.iter_mut().for_each(|b| b.dish = Some(Dish::ALL[0]));
+        assert_eq!(s.next_step(), Step::Play, "every burner is busy");
+    }
+
+    #[test]
+    fn the_start_steps_wait_until_they_can_be_paid_and_come_after_the_finishing_ones() {
+        let mut s = ladder();
+        s.research.grant(Study::BarnPlans);
+        s.research.grant(Study::CavesMap);
+        s.woke.push(Wake::Caves);
+        s.met.push(Wake::Caves);
+        s.garden.mana[garden::SKY as usize] = research::COST;
+        assert_eq!(s.next_step(), Step::Study);
+        s.garden.mana[garden::SUN as usize] = barn::LIGHT_COST;
+        s.research.built.push(Study::BarnPlans);
+        s.progress.xp = crate::xp::xp_for(Animal::Hen.arrives());
+        assert_eq!(s.next_step(), Step::Light, "the hen's lantern is dark");
+        s.satchel.unlocked = [true; crate::satchel::ITEMS];
+        s.research.built.push(Study::CavesMap);
+        s.garden.mana[garden::PURPLE as usize] = garden::POUR;
+        s.barn.stalls[Animal::Hen as usize].lit = 1;
+        assert_eq!(s.next_step(), Step::Sow, "the lantern is lit; sowing comes before studying");
+        s.garden.mana[garden::PURPLE as usize] = 0;
+        assert_eq!(s.next_step(), Step::Study, "violet short");
+        s.barn.stalls[Animal::Hen as usize].basket = 1;
+        assert_eq!(s.next_step(), Step::Barn, "a finishing step first");
+    }
+
+    #[test]
+    fn a_place_that_just_woke_is_seen_once_first_of_all() {
+        let mut s = ladder();
+        s.met = vec![Wake::Study];
+        s.garden.pots = vec![Some(Bud::Plant(Species::Daisy))];
+        s.garden.blooms.push(crate::bloom::Bloom { pot: 0, shimmer: false, new: false, seen: false });
+        assert_eq!(s.next_step(), Step::See(Wake::House), "above a ready harvest");
+        s.wins_since_place = 0;
+        assert_eq!(s.win_step(), Step::See(Wake::House), "Win doesn't wait for three wins");
+        wake::meet_all(&mut s);
+        assert_eq!(s.next_step(), Step::Harvest(0));
+        assert!(Save::new().met.is_empty() && wake::to_meet(&Save::new()).is_none(), "an old save has nothing to meet");
+    }
+
+    #[test]
+    fn met_places_are_stored_and_an_old_save_loads_without_them() {
+        let mut s = ladder();
+        s.met = vec![Wake::House];
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().met, vec![Wake::House]);
+        assert!(!Save::fresh().to_json().contains("\"met\""));
+    }
 
     #[test]
     fn the_lowest_colour_is_the_emptiest_working_one_and_never_rose() {
@@ -218,8 +331,11 @@ mod tests {
         s.garden.blooms.clear();
         assert_eq!(s.next_step(), Step::Play, "food waits for the House wake");
         s.woke.push(Wake::House);
+        assert_eq!(s.next_step(), Step::See(Wake::House), "the new room is seen first");
+        s.met.push(Wake::House);
         assert_eq!(s.next_step(), Step::Play, "the tea table waits for its own wake (the first dish)");
         s.woke.push(Wake::Table);
+        s.met.push(Wake::Table);
         assert_eq!(s.next_step(), Step::Feed);
     }
 

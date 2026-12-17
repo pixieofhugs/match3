@@ -2167,7 +2167,7 @@ fn wake_ward_from_settings(save: &mut coven_meta::Save, to: Screen) -> bool {
 
 /// Screens that reset the Win plate's place counter: the places, and Win's harvest/feed plates (#904).
 fn visits_place(to: Screen) -> bool {
-    matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace | Screen::Feed)
+    matches!(to, Screen::GardenPlace | Screen::KitchenPlace | Screen::BarnPlace | Screen::CavesPlace | Screen::Feed | Screen::Isle | Screen::Research)
 }
 
 

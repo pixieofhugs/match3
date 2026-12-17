@@ -236,6 +236,12 @@ pub mod wake {
     pub const CAVES: &str = "the caves are glowing!";
     pub const WARD: &str = "want me to guard you from other apps?";
     pub const CHARMS: &str = "your charms live here now ✨";
+    /// A silent place's one line on its first Isle visit (#1615, #1633).
+    pub const STUDY: &str = "ooh, a study! we can learn new places here ✨";
+    pub const CART: &str = "a moth with a cart! she sells pretty things";
+    pub const TABLE: &str = "a tea table, for feeding me ✨";
+    pub const RECORDS: &str = "our records live here ✨";
+    pub const WARDROBE: &str = "my wardrobe!! dress me?";
 }
 
 /// The shelf sheet's lines (#1304).

@@ -43,6 +43,8 @@ pub enum Wake {
 pub enum Moment {
     Main,
     FocusDone,
+    /// A won level (#1615): a place wake reached mid-play gets its Isle visit without a relaunch.
+    Win,
 }
 
 pub const ORDER: [Wake; 13] = [
@@ -63,13 +65,49 @@ impl Wake {
             _ => None,
         }
     }
+    /// Her line on the place's first Isle visit (`Step::See`): its wake line, or one of its own for a silent place.
+    pub fn meet_line(self) -> Option<&'static str> {
+        self.line().or(match self {
+            Wake::Study => Some(copy::wake::STUDY),
+            Wake::Cart => Some(copy::wake::CART),
+            Wake::Table => Some(copy::wake::TABLE),
+            Wake::Records => Some(copy::wake::RECORDS),
+            Wake::Wardrobe => Some(copy::wake::WARDROBE),
+            _ => None,
+        })
+    }
     /// A place wake: it waits for the spacing since the last one (#1441).
     fn spaced(self) -> bool {
         matches!(self, Wake::House | Wake::Cart | Wake::Table | Wake::Study | Wake::Records | Wake::Wardrobe | Wake::Caves | Wake::Runes)
     }
-    fn moment(self) -> Moment {
-        if self == Wake::Ward { Moment::FocusDone } else { Moment::Main }
+    /// A place with a spot on the Isle after the Garden (#1615).
+    pub fn is_place(self) -> bool {
+        matches!(self, Wake::House | Wake::Cart | Wake::Table | Wake::Study | Wake::Records | Wake::Wardrobe | Wake::Caves)
     }
+    /// Whether it may come out at `moment`: the Ward on FocusDone only, a place on any, the rest on Main.
+    fn at(self, moment: Moment) -> bool {
+        match self {
+            Wake::Ward => moment == Moment::FocusDone,
+            _ if self.is_place() => true,
+            _ => moment == Moment::Main,
+        }
+    }
+}
+
+/// The places that have woken and not been met (#1615), in wake order. None on an old save (`ladder` false).
+pub fn unmet(save: &Save) -> impl Iterator<Item = Wake> + '_ {
+    ORDER.into_iter().filter(|&w| save.ladder && w.is_place() && woken(save, w) && !save.met.contains(&w))
+}
+
+/// The first of them: `Step::See`.
+pub fn to_meet(save: &Save) -> Option<Wake> {
+    unmet(save).next()
+}
+
+/// A visit to the Isle meets every place woken so far.
+pub fn meet_all(save: &mut Save) {
+    let all: Vec<_> = unmet(save).collect();
+    save.met.extend(all);
 }
 
 /// Has `w` woken for this save? Always true on an old save (`ladder` false).
@@ -111,7 +149,9 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
 /// a visit meets one new thing. `day` is `bonus::day(now, offset)`. The caller writes the save. A wake not allowed at this
 /// moment waits for its own screen. On FocusDone, call it only while `save.news()` is empty (the level-up card goes first).
 pub fn take(save: &mut Save, moment: Moment, day: u64) -> Option<Wake> {
-    let w = ORDER.into_iter().find(|&w| w.moment() == moment && !woken(save, w) && due(save, w, day) && (!w.spaced() || spaced(save)))?;
+    // a place off Main only after the Garden, so a first Win never sends a new player to an Isle with one cart on it
+    let early = moment != Moment::Main && !woken(save, Wake::Garden);
+    let w = ORDER.into_iter().find(|&w| w.at(moment) && !(early && w.is_place()) && !woken(save, w) && due(save, w, day) && (!w.spaced() || spaced(save)))?;
     mark(save, w, day);
     Some(w)
 }
@@ -194,6 +234,26 @@ mod tests {
         assert_eq!(take(&mut s, Moment::Main, 5), None);
         assert_eq!(take(&mut s, Moment::Main, 6), Some(Wake::Journal), "a later day");
         assert_eq!(s.moon_day, Some(5));
+    }
+
+    #[test]
+    fn every_place_has_a_line_for_its_isle_visit() {
+        for w in ORDER.into_iter().filter(|w| w.is_place()) {
+            assert!(w.meet_line().is_some_and(|l| l.len() < 50), "{w:?}");
+        }
+    }
+
+    #[test]
+    fn a_place_waits_for_the_garden_before_waking_off_main() {
+        let mut s = after_one_session();
+        mark(&mut s, Wake::Moon, 5);
+        s.progress.wins = WINS_PER_WAKE;
+        assert!(due(&s, Wake::Cart, 5));
+        assert_eq!(take(&mut s, Moment::Win, 5), None, "no Isle visit for a lone cart before the Garden");
+        assert_eq!(take(&mut s, Moment::FocusDone, 5), None);
+        assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Garden));
+        s.progress.wins += WINS_PER_WAKE;
+        assert_eq!(take(&mut s, Moment::Win, 5), Some(Wake::Cart));
     }
 
     #[test]

@@ -232,7 +232,10 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Win, OpenFocus, _) => (FocusSetup, vec![Effect::NewLevel]),
         (OutOfMoves, OpenFocus, _) => (FocusSetup, vec![NewPlay]), // the stop nudge's focus plate
         (Main | Isle | FocusDone | BreakOver | GardenPlace | CavesPlace | KitchenPlace, OpenFeed, _) => (Feed, vec![]), // the kitchen table (#1303) is in the Isle
-        (Main, OpenIsle, _) => (Isle, vec![]),
+        (Main | FocusDone | BreakOver, OpenIsle, _) => (Isle, vec![]),
+        // the next-step plate (#1615, #1614) leads Win to the Isle and the study the same way
+        (Win, OpenIsle, _) => (Isle, vec![Effect::NewLevel]),
+        (Win, OpenResearch, _) => (Research, vec![Effect::NewLevel]),
         (Isle | Feed | KitchenPlace, OpenGarden, _) => (GardenPlace, vec![]),
         (Main | FocusDone | BreakOver | Isle | Journal | Research, OpenBarn, _) => (BarnPlace, vec![]),
         (Main | FocusDone | BreakOver | Isle | Journal, OpenCaves, _) => (CavesPlace, vec![]),
@@ -240,7 +243,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Main | Isle, OpenWardrobe, _) => (Wardrobe, vec![]),
         (Main | Isle | Wardrobe, OpenMoth, _) => (MothCart, vec![]),
         (Isle, OpenRecords, _) => (Records, vec![]),
-        (Isle | FocusDone, OpenResearch, _) => (Research, vec![]),
+        (Isle | FocusDone | BreakOver, OpenResearch, _) => (Research, vec![]),
         (GardenPlace, OpenHerbarium, _) => (Herbarium, vec![]),
         (Main, OpenJournal, _) => (Journal, vec![]),
         (Main | Settings | FocusDone, OpenCharms, _) => (Charms, vec![]),

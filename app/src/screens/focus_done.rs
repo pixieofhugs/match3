@@ -516,7 +516,7 @@ fn centre(garden_woke: bool, place: Option<Place>, next: Step) -> Option<(Event,
         _ if !garden_woke => None,
         (Some(p), _) => Some((p.event(), p.name(), p == Place::Kitchen, false)),
         (None, Step::Play) => None,
-        (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, s == Step::Kitchen, s == Step::Feed)),
+        (None, s) => Some((house_map::step_plate(s).1, house_map::step_plate(s).0, matches!(s, Step::Kitchen | Step::Cook), s == Step::Feed)),
     }
 }
 
