@@ -3,7 +3,29 @@
 //! from the usage log when the screen opens).
 use super::*;
 use coven_meta::{wander::App, Save};
+use crate::ui::local::Local;
 use std::collections::HashMap;
+
+/// How far the lists are scrolled, in mockup px, and the pointer's last y while dragging them.
+static SCROLL: Local<(f32, Option<f32>)> = Local::new((0.0, None));
+/// The scrolling area, in mockup px: under the pill and above the pinned footer line.
+const TOP: f32 = 120.0;
+const BOT: f32 = 760.0;
+
+/// Start the next visit at the top.
+pub fn leave() {
+    SCROLL.set((0.0, None));
+}
+
+/// The page's colour over `[y0, y1]` mock px, going from opacity `a0` to `a1`.
+fn veil(k: &Mock, y0: f32, y1: f32, a0: f32, a1: f32) {
+    const N: usize = 8;
+    let (top, h) = (k.p(0.0, y0).y, (k.p(0.0, y1).y - k.p(0.0, y0).y) / N as f32);
+    for i in 0..N {
+        let a = a0 + (a1 - a0) * (i as f32 + 0.5) / N as f32;
+        draw_rectangle(0.0, top + i as f32 * h, screen_width(), h + 1.0, fade(NIGHT, a));
+    }
+}
 
 /// True when the list changed, so the save needs writing.
 pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>, jw: &Jewels) -> (Option<Event>, bool) {
@@ -18,6 +40,38 @@ pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>
     }
     let apps = if save.deep { &mut save.allow } else { &mut save.apps };
 
+    // everything under the pill is one column, scrolled by wheel or drag
+    let add: Vec<&String> = recent.iter().filter(|p| !apps.iter().any(|a| &a.pkg == *p)).collect();
+    let mut bottom = 150.0 + apps.len() as f32 * 46.0 + 22.0;
+    if !add.is_empty() {
+        bottom += 25.0 + add.len() as f32 * 46.0;
+    }
+    let max = (bottom + 20.0 - BOT).max(0.0);
+    let (mut scroll, mut drag) = SCROLL.get();
+    scroll -= mouse_wheel().1.clamp(-1.0, 1.0) * 40.0;
+    let pointer = mouse_position().1;
+    if is_mouse_button_pressed(MouseButton::Left) && (k.p(0.0, TOP).y..k.p(0.0, BOT).y).contains(&pointer) {
+        drag = Some(pointer);
+    }
+    if let (Some(last), true) = (drag, is_mouse_button_down(MouseButton::Left)) {
+        scroll += (last - pointer) / m;
+        drag = Some(pointer);
+    } else {
+        drag = None;
+    }
+    scroll = scroll.clamp(0.0, max);
+    SCROLL.set((scroll, drag));
+    // a panel as far as it shows
+    let panel = |y: f32, h: f32, calm: bool| {
+        let (t, b) = (y.max(TOP - 9.0), (y + h).min(BOT + 46.0));
+        if b > t {
+            let r = k.r(16.0, t, 358.0, b - t);
+            if calm { sv_calm(r, 18.0 * m, m) } else { sv(r, 18.0 * m, m) }
+        }
+    };
+    // a press acts on lift and only within the list, so a drag never flips a switch
+    let tap = |r: Rect, ry: f32| (TOP..BOT).contains(&(ry + 23.0)) && control::hold_or_tap(r).tapped;
+
     let row = |i: usize, y0: f32| (y0 + i as f32 * 46.0, k.p(0.0, y0 + i as f32 * 46.0 + 28.0).y);
     // long names shrink to fit beside the switch; the package name when the phone gave no label
     let label = |p: &str, y: f32| {
@@ -29,14 +83,17 @@ pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>
         jw.draw(gem, k.p(28.0, y + 8.0), 5.0 * m, now, 4800 + gem as u32, Pose::default());
         text(Style::SectionLabel.px(13.0 * m).tint(SILVER), title, vec2(k.p(38.0, 0.0).x, k.p(0.0, y + 13.0).y), 0.0);
     };
-    let mut y0 = 150.0;
+    let mut y0 = 150.0 - scroll;
     if !apps.is_empty() {
         head(4, if deep { "Only these keep you paid" } else { "While you focus" }, y0 - 25.0);
-        sv(k.r(16.0, y0, 358.0, apps.len() as f32 * 46.0), 18.0 * m, m);
+        panel(y0, apps.len() as f32 * 46.0, false);
     }
     let mut gone = None;
     for (i, a) in apps.iter_mut().enumerate() {
         let (ry, ty) = row(i, y0);
+        if ry + 46.0 < TOP || ry > BOT {
+            continue;
+        }
         if i > 0 {
             dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SILVER, 0.3));
         }
@@ -50,10 +107,10 @@ pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>
         draw_circle_lines(gc.x, gc.y, 14.0 * m, 1.6 * m, fade(SILVER, if a.on { 1.0 } else { 0.45 }));
         jw.draw(4, gc, 7.0 * m, now, 4900 + i as u32, Pose { alpha: if a.on { 1.0 } else { 0.3 }, ..Default::default() });
         icon::draw(Icon::Close, k.p(344.0, ry + 23.0), 16.0 * m, LABEL);
-        if tapped(grow(sw, 8.0 * m)) && !changed {
+        if tap(grow(sw, 8.0 * m), ry) && !changed {
             a.on = !a.on;
             changed = true;
-        } else if tapped(k.r(322.0, ry, 52.0, 46.0)) {
+        } else if tap(k.r(322.0, ry, 52.0, 46.0), ry) {
             gone = Some(i);
         }
     }
@@ -62,27 +119,32 @@ pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>
         changed = true;
     }
 
-    // shortcut: no scrolling, so only as many recent apps as fit; add one when the list grows past that
     y0 += apps.len() as f32 * 46.0 + 22.0;
-    let add: Vec<&String> = recent.iter().filter(|p| !apps.iter().any(|a| &a.pkg == *p)).take(((780.0 - y0 - 25.0) / 46.0).max(0.0) as usize).collect();
     if !add.is_empty() {
         head(5, "Recently used", y0);
         y0 += 25.0;
-        let panel = (k.r(16.0, y0, 358.0, add.len() as f32 * 46.0), 18.0 * m, m);
-        if apps.is_empty() { sv(panel.0, panel.1, panel.2) } else { sv_calm(panel.0, panel.1, panel.2) }
+        panel(y0, add.len() as f32 * 46.0, !apps.is_empty());
     }
     for (i, p) in add.into_iter().enumerate() {
         let (ry, ty) = row(i, y0);
+        if ry + 46.0 < TOP || ry > BOT {
+            continue;
+        }
         if i > 0 {
             dotted(&[k.p(20.0, ry), k.p(370.0, ry)], 4.0 * m, 0.6 * m, fade(SILVER, 0.3));
         }
         label(p, ty);
         text(Style::Body.px(14.0 * m).tint(BLUSH), "+ add", vec2(k.p(360.0, 0.0).x, ty), 1.0);
-        if tapped(k.r(16.0, ry, 358.0, 46.0)) && !changed {
+        if tap(k.r(16.0, ry, 358.0, 46.0), ry) && !changed {
             apps.push(App { pkg: p.clone(), on: true });
             changed = true;
         }
     }
+    // the page's colour over the list's ends, so no row text sits under the pill or the footer line
+    veil(&k, 111.0, TOP, 1.0, 1.0);
+    veil(&k, TOP, TOP + 20.0, (scroll / 20.0).min(1.0), 0.0);
+    veil(&k, BOT - 40.0, BOT, 0.0, ((max - scroll) / 20.0).clamp(0.0, 1.0));
+    veil(&k, BOT, BOT + 46.0, 1.0, 1.0);
     text(Style::Body.px(15.0 * m).tint(BLUSH), if deep { "everything else waits till you're done" } else { "every other minute is still yours to keep" }, vec2(k.p(195.0, 0.0).x, k.p(0.0, 790.0).y), 0.5);
     (ev, changed)
 }
