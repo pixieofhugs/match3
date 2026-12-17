@@ -20,7 +20,7 @@ screens/kitchen.rs 10
 screens/last_cast.rs 5
 screens/level_start.rs 1
 screens/onboard.rs 6
-screens/parts.rs 10
+screens/parts.rs 11
 screens/pause.rs 1
 screens/place.rs 3
 screens/poke.rs 1
