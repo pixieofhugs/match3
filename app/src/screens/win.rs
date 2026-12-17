@@ -119,8 +119,8 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
     let next = k.r(36.0, 566.0, 318.0, 62.0);
     // an empty bank can't cast the next level, so focus is the main plate and "next challenge" a link under it (#981);
     // so is a place worth a visit (#904), though Win's own plant locket already offers planting
-    let step = Some(screens::house_map::held(save, true)).filter(|&s| s != Step::Plant).unwrap_or(Step::Play);
     let need = coven_meta::par::cost((pl.rec.level + 1) % levels + 1); // the next board's likely cost (#1325)
+    let step = plate_step(save, need);
     let (plate, plate_ev) = main_plate(save, save.bank.moves, need, step);
     let displaced = plate_ev != Event::NextLevel;
     let next = Plate::new(next, &plate, Gem::VIOLET).draw(jw);
@@ -178,6 +178,14 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
 
 /// Win's main plate: "next challenge", or with a bank under what the next level likely costs (`need`; Cast would only say
 /// "out of moves", #981, #1325) BankEmpty's "focus together", or the place `step` leads to (#904).
+/// The step Win's big plate shows, held as the one leaving releases (#1633): Plant goes to Win's own plant locket, and a bank
+/// under `need` shows focus, so both show Play and leaving counts no skip.
+pub(crate) fn plate_step(save: &coven_meta::Save, need: u32) -> Step {
+    let step = Some(screens::house_map::held(save, true)).filter(|&s| s != Step::Plant && save.bank.moves >= need.max(1)).unwrap_or(Step::Play);
+    screens::house_map::show(step);
+    step
+}
+
 pub(crate) fn main_plate(save: &coven_meta::Save, bank: u32, need: u32, step: Step) -> (String, Event) {
     match (bank, step) {
         (b, _) if b == 0 || b < need => ("focus together".to_string(), Event::OpenFocus),

@@ -679,7 +679,11 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     let big_label = |name: &str| text(Style::CharmLabel.px(18.0 * m).tint(WHITE), name, vec2(big.x, big.y + br + 24.0 * m), 0.5);
     // a place that just woke, else wherever next_step leads (#904), else Play
     let from_cloud = ev;
-    let go = centre(garden_woke, big_place(leveled), next, next_plate);
+    let place = big_place(leveled);
+    if place.is_some() || !garden_woke {
+        house_map::show(Step::Play); // the centre shows a woken place or Play, not the held step (#1633)
+    }
+    let go = centre(garden_woke, place, next, next_plate);
     if let Some((go, name, house, feed)) = go {
         if !waiting {
             jw.glow(big, (120.0 + 8.0 * (now * 1.4).sin()) * m, fade(LAMP, 0.28));

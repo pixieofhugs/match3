@@ -81,6 +81,12 @@ pub fn held(save: &coven_meta::Save, win: bool) -> coven_meta::next::Step {
     HELD.with_borrow_mut(|h| *h.get_or_insert_with(|| if win { save.win_step() } else { save.next_step(None) }))
 }
 
+/// The plate shows something else in place of the held step (Win's next challenge or focus, FocusDone's woken place):
+/// hold what it shows, so leaving never counts a step she didn't see.
+pub fn show(step: coven_meta::next::Step) {
+    HELD.set(Some(step));
+}
+
 /// Leaving a screen: the step it held, if it took one, and forget it.
 pub fn release() -> Option<coven_meta::next::Step> {
     HELD.take()
