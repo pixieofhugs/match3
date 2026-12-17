@@ -693,13 +693,13 @@ pub fn plant_preview(show_plants: usize, u: f32, jw: &crate::Jewels, art: [&crat
     use crate::*;
     let [plants, mushrooms, crystals] = art;
     if show_plants == 4 {
-        use coven_meta::garden::{Bud, Crystal, Species, GREEN, PURPLE};
+        use coven_meta::garden::{Bud, Species, GREEN};
         use plants::Stage::*;
         use screens::cup::Cup;
         let k = Mock::new();
-        let (mint, violet) = (GEMS[GREEN as usize], GEMS[PURPLE as usize]);
-        let rows = [Bud::Plant(Species::Pumpkin), Bud::Plant(Species::BokChoy), Bud::Plant(Species::Strawberry), Bud::Crystal(Crystal::Amethyst)];
-        let ends = [(mint, Cup::Empty, "empty"), (mint, Cup::Seeded, "seeded"), (SILVER, Cup::Locked, "locked"), (violet, Cup::Seeded, "seeded")];
+        let mint = GEMS[GREEN as usize];
+        let rows = [Bud::Plant(Species::Pumpkin), Bud::Plant(Species::BokChoy), Bud::Plant(Species::Strawberry)];
+        let ends = [(mint, Cup::Empty, "empty"), (mint, Cup::Seeded, "seeded"), (SILVER, Cup::Locked, "locked")];
         for (r, (bud, (glow, end, word))) in rows.into_iter().zip(ends).enumerate() {
             let y = 230.0 + r as f32 * 170.0;
             let cups = [(Cup::Plant(bud, Sprout), "sprout"), (Cup::Plant(bud, Bud), "bud"), (Cup::Plant(bud, Bloom), "bloom"), (end, word)];
