@@ -597,12 +597,21 @@ fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: V
     cloud(k, say, &[line], say.y + 20.0 * m, her_face().unwrap_or(her.center()));
     let (sw, sh) = (screen_width(), screen_height());
     let outside = control::tap(Rect::new(0.0, 0.0, sw, panel.y), None).tapped || control::tap(Rect::new(0.0, panel.bottom(), sw, sh - panel.bottom()), None).tapped;
-    if !made && (Link::new("not yet", k.p(195.0, 782.0), 14.0 * m, 0.5).draw().tapped || outside) {
-        VOW.set(None);
+    let not_yet = Link::new("not yet", k.p(195.0, 782.0), 14.0 * m, 0.5).draw().tapped;
+    if leaves_vow(made, not_yet, outside) {
         return false;
     }
     VOW.set((!done).then_some(v));
     false
+}
+
+/// "not yet" or a tap off the panel drops a vow that is not made; a made one stays to finish its flight.
+fn leaves_vow(made: bool, not_yet: bool, outside: bool) -> bool {
+    let left = !made && (not_yet || outside);
+    if left {
+        VOW.set(None);
+    }
+    left
 }
 
 #[cfg(test)]
@@ -720,5 +729,24 @@ mod tests {
             assert!(s.windows(2).all(|w| w[0].0 < w[1].0), "{j:?} stars run in order");
             assert!(s.iter().all(|x| (-0.05..=1.05).contains(&shape(j, x.0).x) && (-0.05..=1.05).contains(&shape(j, x.0).y)), "{j:?} stays in its box");
         }
+    }
+
+    #[test]
+    fn an_outside_tap_drops_an_unmade_vow_and_keeps_a_made_one() {
+        let _serial = crate::ui::local::serial();
+        // the tap geometry needs a window (control::tap reads the screen size), so this is the decision after it
+        let vow = |joined| Vow { fill: 0.0, grad: None, joined };
+        CARD.set(Some(Journey::Move));
+        VOW.set(Some(vow(None)));
+        assert!(!leaves_vow(false, false, false), "no tap, no leave");
+        assert!(VOW.with_borrow(|v| v.is_some()));
+        assert!(leaves_vow(false, false, true));
+        assert!(VOW.with_borrow(|v| v.is_none()), "the unmade vow is dropped");
+        assert_eq!(CARD.get(), Some(Journey::Move), "the card stays");
+        VOW.set(Some(vow(Some((0.0, BodyCharm::new("x", coven_meta::body_charm::Glyph::Star, 0))))));
+        assert!(!leaves_vow(true, true, true));
+        assert!(VOW.with_borrow(|v| v.is_some()), "a made vow is kept");
+        CARD.set(None);
+        VOW.set(None);
     }
 }

@@ -522,6 +522,26 @@ fn open_card(id: Option<u32>, save: &Save) {
     SHEET.with_borrow_mut(|s| s.card = Some(d));
 }
 
+/// "keep it": saves the draft; true once it took. A new item in log mode is the one she logged (it pays like the rest) and the sheet closes.
+fn keep_card(save: &mut Save, d: &Draft, name: &str) -> bool {
+    let ok = match d.id {
+        Some(id) => {
+            let named = save.shelf.item(id).is_some_and(|i| i.name == name) || save.rename_item(id, name);
+            named && save.shelf.set_glyph(id, d.glyph) && save.shelf.set_moving(id, d.moving)
+        }
+        None => save.shelf.add(name, d.glyph, (save.shelf.items.len() % 6) as u8, d.moving),
+    };
+    if ok {
+        save.sync_shelf();
+        if d.id.is_none() && LOG.with_borrow(|l| l.0) {
+            LOG.with_borrow_mut(|l| l.1 = Some(name.to_string()));
+            close(save);
+        }
+        SHEET.with_borrow_mut(|s| (s.dirty, s.card) = (true, None));
+    }
+    ok
+}
+
 /// The edit card: a name, an icon, "moving", and hide / delete; "save" keeps it.
 fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
     let (m, now) = (k.m, get_time() as f32);
@@ -604,20 +624,7 @@ fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
     let outside = outside_tap(k, 150.0, false, Rect::default());
     if keep.tapped {
         let name = d.name.trim().to_string();
-        let ok = match d.id {
-            Some(id) => {
-                let named = save.shelf.item(id).is_some_and(|i| i.name == name) || save.rename_item(id, &name);
-                named && save.shelf.set_glyph(id, d.glyph) && save.shelf.set_moving(id, d.moving)
-            }
-            None => save.shelf.add(&name, d.glyph, (save.shelf.items.len() % 6) as u8, d.moving),
-        };
-        if ok {
-            save.sync_shelf();
-            if d.id.is_none() && LOG.with_borrow(|l| l.0) {
-                LOG.with_borrow_mut(|l| l.1 = Some(name.clone())); // a new one pays like the rest
-                close(save);
-            }
-            SHEET.with_borrow_mut(|s| (s.dirty, s.card) = (true, None));
+        if keep_card(save, &d, &name) {
             return stop_typing();
         }
         why_not(if name.is_empty() { "name it first~" } else if d.id.is_none() && save.shelf.shown().count() >= CAP { "the shelf is full! hide one first" } else { "another one has that name!" });
@@ -786,6 +793,28 @@ mod tests {
         open_log(&mut save);
         press(&mut save, &mut FocusPick::default(), Tile::Item(id, false), Vec2::ZERO, HoldTap { tapped: true, ..Default::default() }, false, 1.0);
         assert_eq!(take_logged(&save).map(|c| c.name), Some("juggle".into()), "not in pool(): made from the item");
+        reset();
+    }
+
+    #[test]
+    fn a_new_item_kept_in_log_mode_is_handed_over_by_name() {
+        let _serial = crate::ui::local::serial();
+        std::env::set_var("SIGILS_STEP", "0.016");
+        let mut save = Save::new();
+        let draft = Draft { id: None, name: "hop".into(), glyph: body_charm::Glyph::Star, moving: false, hidden: false, typing: false };
+        open_log(&mut save);
+        assert!(keep_card(&mut save, &draft, "hop"));
+        assert!(SHEET.with_borrow(|s| s.shut.is_some()), "the sheet closes over BreakOver");
+        let c = take_logged(&save).expect("the new item is waiting");
+        assert_eq!(c.name, "hop");
+        assert!(take_logged(&save).is_none(), "handed over once");
+        reset();
+        // the normal sheet adds it without logging anything
+        open(&mut save);
+        let plain = Draft { name: "skip".into(), ..draft };
+        assert!(keep_card(&mut save, &plain, "skip"));
+        assert!(take_logged(&save).is_none());
+        assert!(!keep_card(&mut save, &plain, "skip"), "a repeat name is refused");
         reset();
     }
 
