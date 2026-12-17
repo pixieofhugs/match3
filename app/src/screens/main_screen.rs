@@ -288,13 +288,13 @@ fn crown_fill(mana: &[u32; 6], c: usize) -> f32 {
 
 /// Which colours show (#1131: hidden until woken), GEMS order: a colour shows once she can earn or spend it. Its place has
 /// woken (amber the kitchen, sun the Barn, mint the garden, sky the study, violet the Caves), a learned blueprint's build
-/// costs it, she holds some, or the runes have woken (attune pours any colour).
+/// costs it, or the runes have woken (attune pours any colour).
 fn crown_open(save: &coven_meta::Save) -> [bool; 6] {
     use coven_meta::research::Study;
     let woken = |w: Wake| wake::woken(save, w);
     let place = [false, woken(Wake::House), save.built_barn().is_some(), woken(Wake::Garden), woken(Wake::Study), save.caves_built()];
     let builds = |c: usize| Study::ALL.iter().any(|&s| save.research.learned(s) && s.cost().iter().any(|&(k, _)| k as usize == c));
-    std::array::from_fn(|c| place[c] || woken(Wake::Runes) || save.garden.mana[c] > 0 || builds(c))
+    std::array::from_fn(|c| place[c] || woken(Wake::Runes) || builds(c))
 }
 
 /// The crown's popover: the balance per open colour with what it spends on today.
@@ -458,6 +458,8 @@ mod tests {
         use coven_meta::research::Study;
         let mut s = coven_meta::Save::fresh();
         assert_eq!(crown_open(&s), [false; 6], "a fresh save shows no crown");
+        s.garden.mana = [5; 6];
+        assert_eq!(crown_open(&s), [false; 6], "a first win's mana opens nothing before its place wakes");
         let mut want = [false; 6];
         for c in [3, 1, 4, 2, 5] {
             match c {
@@ -476,8 +478,6 @@ mod tests {
         assert!(crown_open(&s)[5], "violet shows before the Caves build spends it");
         s.research.learned.push(Study::PatternBook);
         assert!(crown_open(&s)[0], "rose shows once a learned build costs it");
-        s.garden.mana[1] = 1;
-        assert!(crown_open(&s)[1], "mana she holds always shows");
         s.woke.push(Wake::Runes);
         assert_eq!(crown_open(&s), [true; 6], "attune pours any colour once the runes wake");
     }
