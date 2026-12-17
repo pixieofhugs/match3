@@ -127,7 +127,7 @@ impl Save {
             Step::Kitchen
         } else if let Some(pot) = g.ready_pot().filter(|_| wake::woken(self, Wake::Garden)) {
             Step::Harvest(pot)
-        } else if wake::woken(self, Wake::Garden) && g.free_pot().is_some() && g.mana[garden::GREEN as usize] >= garden::POUR && g.seeds.iter().any(|s| !s.grows_in_caves()) {
+        } else if wake::woken(self, Wake::Garden) && g.free_pot().is_some() && g.seeds.iter().any(|s| !s.grows_in_caves() && g.mana[garden::GREEN as usize] >= s.rarity().pour()) {
             Step::Plant
         } else if wake::woken(self, Wake::Table) && (!g.food.is_empty() || self.kitchen.dishes.iter().any(|&n| n > 0)) && g.energy < energy::FULL {
             Step::Feed
@@ -187,7 +187,7 @@ mod tests {
         assert_eq!(s.next_step(), Step::Play, "nothing in the pantry");
         s.garden.food.push(Species::Kale);
         assert_eq!(s.next_step(), Step::Play, "no amber for the fire");
-        s.garden.mana[garden::AMBER as usize] = kitchen::FIRE_COST;
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
         assert_eq!(s.next_step(), Step::Cook);
         s.kitchen.burners.iter_mut().for_each(|b| b.dish = Some(Dish::ALL[0]));
         assert_eq!(s.next_step(), Step::Play, "every burner is busy");

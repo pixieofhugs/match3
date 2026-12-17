@@ -74,3 +74,14 @@ want: i keep dreaming of {plants}
 granted: my wish came true! we grew it together!
 granted: {plant}! i grew it, just like i dreamed!
 granted: you remembered! i'm so happy
+
+# dish_want:    how she asks for a dish she wants made (#1488). Must hold {dish} (its name). Short, like want:.
+# dish_granted: what she says when the dish she wished for is fed to her. May hold {dish}.
+dish_want: can we make {dish}?
+dish_want: i keep dreaming of {dish} ✨
+dish_want: i'd love some {dish}!
+dish_want: ooh, {dish} please?
+
+dish_granted: my wish came true! {dish}!
+dish_granted: you made {dish} just for me!
+dish_granted: {dish}! it's even better than i dreamed

@@ -285,6 +285,13 @@ pub fn cloud(k: &Mock, r: Rect, lines: &[&str], text_top: f32, toward: Vec2) {
     }
 }
 
+/// `cloud` for one line of hers, wrapped to fit: `w` mock px wide from mock point (`x`, `y`), as tall as its lines.
+pub fn cloud_line(k: &Mock, x: f32, y: f32, w: f32, line: &str, toward: Vec2) {
+    let lines = wrap(Style::Speech.px(14.0 * k.m), line, (w - 36.0) * k.m);
+    let r = k.r(x, y, w, 30.0 + 19.0 * lines.len() as f32);
+    cloud(k, r, &lines.iter().map(String::as_str).collect::<Vec<_>>(), r.y + 10.0 * k.m, toward);
+}
+
 /// The core and scalloped outline shared by a thought and the puffs it releases.
 pub(crate) fn cloud_rim(r: Rect) -> (Rect, impl Iterator<Item = (Vec2, f32)>) {
     let c = r.center();

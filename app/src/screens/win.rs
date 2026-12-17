@@ -129,7 +129,7 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
     // plant: the won seed's sprout, mint; garden: the castle the way home leads to, rose
     let plant = paid.0.map_or("plant".to_string(), |s| format!("plant {}", s.name()));
     let sow = if paid.0.is_some_and(|s| s.grows_in_caves()) { Event::OpenCaves } else { Event::OpenPot };
-    let gate = if paid.0.is_some_and(|s| s.grows_in_caves()) { None } else { plant_gate(&save.garden) };
+    let gate = if paid.0.is_some_and(|s| s.grows_in_caves()) { None } else { plant_gate(&save.garden, paid.0) };
     let lockets: Vec<_> = [(66.0, plant, sow), (326.0, "home".to_string(), Event::Back)].into_iter().filter(|l| garden || l.0 > 100.0).map(|(x, label, ev)| {
         let c = k.p(x, 700.0);
         let dead = gate.as_ref().filter(|_| x < 100.0);
@@ -187,13 +187,13 @@ pub(crate) fn main_plate(bank: u32, need: u32, step: Step) -> (&'static str, Eve
 }
 
 /// What the won seed's locket says when the Garden couldn't plant it: its label and the line a tap answers, as
-/// `garden::plant_in` words them. None when mint and an empty plot are both there (#963).
-pub(crate) fn plant_gate(g: &coven_meta::garden::Garden) -> Option<(String, String)> {
+/// `garden::plant_in` words them. None when the seed's mint (by its rarity, #1548) and an empty plot are both there (#963).
+pub(crate) fn plant_gate(g: &coven_meta::garden::Garden, seed: Option<coven_meta::garden::Species>) -> Option<(String, String)> {
     use coven_meta::garden::{GREEN, POUR};
     let mint = colour_name(GREEN);
-    let have = g.mana[GREEN as usize];
-    if have < POUR {
-        return Some((format!("{} more {mint}", POUR - have), format!("we need more {mint} {MANA}! matching {mint} gems in a challenge makes it \u{2728}")));
+    let (have, cost) = (g.mana[GREEN as usize], seed.map_or(POUR, |s| s.rarity().pour()));
+    if have < cost {
+        return Some((format!("{} more {mint}", cost - have), screens::needs_mana(cost, GREEN)));
     }
     g.free_pot().is_none().then(|| ("plots full".to_string(), "this plot is growing already \u{2728}".to_string()))
 }
@@ -318,12 +318,14 @@ mod loot_tests {
         let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![None], ..Garden::default() };
         g.mana[GREEN as usize] = POUR;
-        assert!(plant_gate(&g).is_none());
+        assert!(plant_gate(&g, None).is_none());
+        let moon = *coven_meta::garden::Species::ALL.iter().find(|s| s.rarity() == coven_meta::garden::Rarity::Moonkissed).unwrap();
+        assert_eq!(plant_gate(&g, Some(moon)).unwrap().0, "2 more mint", "a moonkissed seed costs 5 (#1548)");
         g.mana[GREEN as usize] = POUR - 1;
-        assert_eq!(plant_gate(&g).unwrap().0, "1 more mint");
+        assert_eq!(plant_gate(&g, None).unwrap().0, "1 more mint");
         g.mana[GREEN as usize] = POUR;
         g.pots = vec![Some(coven_meta::garden::Bud::Plant(coven_meta::garden::Species::Daisy))];
-        assert_eq!(plant_gate(&g).unwrap().0, "plots full");
+        assert_eq!(plant_gate(&g, None).unwrap().0, "plots full");
     }
 }
 

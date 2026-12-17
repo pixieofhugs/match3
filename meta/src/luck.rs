@@ -195,6 +195,9 @@ impl Save {
         let d = self.kitchen.collect(i)?;
         let perfect = self.luck.roll_perfect(self.rewards.next());
         self.luck.perfect_held += perfect as u32;
+        if !std::mem::replace(&mut self.kitchen.collected, true) && self.dish_want.is_none() {
+            self.roll_wish(); // her first dish: the next wish may be one (#1488)
+        }
         Some((d, perfect))
     }
 
@@ -337,6 +340,26 @@ mod tests {
         assert_eq!(s.collect_dish(0), Some((Dish::FruitCup, true)), "pity makes it perfect");
         assert_eq!(s.collect_dish(0), None);
         assert_eq!(s.luck.perfect_held, 1);
+    }
+
+    #[test]
+    fn her_first_collected_dish_rolls_her_wish() {
+        let level = crate::kitchen::wakes();
+        let ready = crate::kitchen::Burner { dish: Some(Dish::FruitCup), done_min: Dish::FruitCup.minutes(), ..Default::default() };
+        let dished = (0..20u64).any(|rng| {
+            let mut s = Save::new();
+            s.progress.xp = crate::xp::xp_for(level);
+            s.rewards.rng = rng;
+            s.kitchen.burners[0] = ready;
+            s.collect_dish(0);
+            assert!(s.kitchen.collected);
+            let wish = (s.want, s.dish_want);
+            s.kitchen.burners[0] = ready;
+            s.collect_dish(0);
+            assert_eq!((s.want, s.dish_want), wish, "only the first dish rolls");
+            wish.1.is_some()
+        });
+        assert!(dished, "the first dish's roll can bring a dish wish");
     }
 
     #[test]

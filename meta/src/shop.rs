@@ -63,6 +63,21 @@ pub fn cart_open(save: &Save) -> bool {
     !save.ladder || crate::wake::woken(save, crate::wake::Wake::Cart)
 }
 
+/// Why a cart tab sleeps (#1601): its room isn't learned yet, so she has nowhere to use what it sells. None when it sells.
+/// Tabs are outfits, records, decor, sets (a set bundles all three, so it waits for all three studies). Legacy saves keep every tab.
+pub fn tab_sleeps(save: &Save, tab: usize) -> Option<&'static str> {
+    use crate::research::Study::{BarnPlans, PatternBook, RecordRoom};
+    let (study, line) = match tab {
+        0 => (PatternBook, "once we've found the wardrobe ✨"),
+        1 => (RecordRoom, "once we've found the record room ✨"),
+        2 => (BarnPlans, "once we've found the barn plans ✨"),
+        3 => return (save.ladder && ![PatternBook, RecordRoom, BarnPlans].iter().all(|&st| save.research.learned(st)))
+            .then_some("once we've found all three rooms ✨"),
+        _ => return None,
+    };
+    (save.ladder && !save.research.learned(study)).then_some(line)
+}
+
 /// The outfits on his lanterns this visit: all three he has, each visit starting one along.
 pub fn outfit_stock(visit_no: u64) -> [usize; OUTFITS] {
     std::array::from_fn(|i| (i + (visit_no % OUTFITS as u64) as usize) % OUTFITS)
@@ -412,6 +427,24 @@ mod tests {
             w.tier == Tier::Decor && save.shop.dry == 4
         });
         assert!(decor, "a real decor wish also adds one");
+    }
+
+    #[test]
+    fn the_cart_wakes_at_the_first_paid_focus_and_its_tabs_wait_for_their_studies() {
+        use crate::{research::Study, wake::{due, Wake}};
+        let mut s = Save::fresh();
+        assert!(!cart_open(&s) && !due(&s, Wake::Cart, 5), "no cart, so no starshine price, before the first focus");
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
+        assert!(!due(&s, Wake::Cart, 5), "the House alone no longer wakes it");
+        s.progress.xp = 1; // settle grants xp for paid minutes
+        assert!(due(&s, Wake::Cart, 5));
+        assert_eq!([0, 1, 2, 3].map(|t| tab_sleeps(&s, t).is_some()), [true, true, true, true]);
+        s.research.grant(Study::PatternBook);
+        s.research.grant(Study::RecordRoom);
+        assert_eq!([0, 1, 2, 3].map(|t| tab_sleeps(&s, t).is_some()), [false, false, true, true], "sets wait for every study");
+        s.research.grant(Study::BarnPlans);
+        assert_eq!([0, 1, 2, 3].map(|t| tab_sleeps(&s, t)), [None; 4]);
+        assert_eq!(tab_sleeps(&Save::new(), 0), None, "a legacy save keeps every tab");
     }
 
     #[test]

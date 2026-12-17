@@ -23,6 +23,9 @@ pub struct Lines {
     /// Wants (#14), each holding `{plant}`.
     pub wants: Vec<String>,
     pub granted: Vec<String>,
+    /// Dish wishes (#1488), each holding `{dish}`.
+    pub dish_wants: Vec<String>,
+    pub dish_granted: Vec<String>,
 }
 
 impl Lines {
@@ -48,11 +51,14 @@ impl Lines {
                 "want" if words.contains("{plant}") || words.contains("{plants}") => &mut l.wants,
                 "want" => return Err(err("a want line needs {plant}")),
                 "granted" => &mut l.granted,
-                _ => return Err(err("the kind must be ask, thanks, recall, want or granted")),
+                "dish_want" if words.contains("{dish}") => &mut l.dish_wants,
+                "dish_want" => return Err(err("a dish_want line needs {dish}")),
+                "dish_granted" => &mut l.dish_granted,
+                _ => return Err(err("the kind must be ask, thanks, recall, want, granted, dish_want or dish_granted")),
             };
             list.push(words.to_string());
         }
-        for (kind, list) in [("ask", &l.asks), ("thanks", &l.thanks), ("recall", &l.recalls), ("want", &l.wants), ("granted", &l.granted)] {
+        for (kind, list) in [("ask", &l.asks), ("thanks", &l.thanks), ("recall", &l.recalls), ("want", &l.wants), ("granted", &l.granted), ("dish_want", &l.dish_wants), ("dish_granted", &l.dish_granted)] {
             if list.is_empty() {
                 return Err(format!("no {kind}: lines"));
             }
@@ -76,6 +82,14 @@ impl Lines {
     /// What she says when `want` is granted, still to be filled.
     pub fn granted(&self, want: Species) -> String {
         self.granted[want as usize % self.granted.len()].replace("{plants}", want.many()).replace("{plant}", want.name())
+    }
+    /// How she asks for the dish `d`, still to be filled.
+    pub fn dish_want(&self, d: crate::kitchen::Dish) -> String {
+        self.dish_wants[d as usize % self.dish_wants.len()].replace("{dish}", d.name())
+    }
+    /// What she says when the dish `d` is granted, still to be filled.
+    pub fn dish_granted(&self, d: crate::kitchen::Dish) -> String {
+        self.dish_granted[d as usize % self.dish_granted.len()].replace("{dish}", d.name())
     }
 }
 
@@ -159,31 +173,32 @@ mod tests {
         for s in crate::garden::Species::ALL.into_iter().filter(|s| s.many() != s.name()) {
             assert!(l.want(s).contains(s.many()), "{}", l.want(s)); // a want reads the plural, never "grow strawberry"
         }
-        let wants: Vec<String> = crate::garden::Species::ALL.iter().flat_map(|&s| [l.want(s), l.granted(s)]).collect();
+        let dishes = crate::kitchen::Dish::ALL.into_iter().flat_map(|d| [l.dish_want(d), l.dish_granted(d)]);
+        let wants: Vec<String> = crate::garden::Species::ALL.iter().flat_map(|&s| [l.want(s), l.granted(s)]).chain(dishes).collect();
         for s in l.asks.iter().chain(&l.thanks).chain(&l.recalls).chain(&wants) {
             assert!(!me.fill(s).replace("{answer}", "").contains('{'), "{s}");
         }
         // the voice pass (#338): no gender or age except through templating
-        for s in l.asks.iter().chain(&l.thanks).chain(&l.recalls).chain(&l.wants).chain(&l.granted) {
+        for s in l.asks.iter().chain(&l.thanks).chain(&l.recalls).chain(&l.wants).chain(&l.granted).chain(&l.dish_wants).chain(&l.dish_granted) {
             assert!(crate::copy::fixed_words(s).is_empty(), "{s}");
         }
         // Main's wish note wraps a want to three short lines; the shipped wants were all this long or less
-        for s in &l.wants {
-            assert!(s.replace("{plants}", "").replace("{plant}", "").chars().count() <= 22, "too long for the wish note: {s}");
+        for s in l.wants.iter().chain(&l.dish_wants) {
+            assert!(s.replace("{plants}", "").replace("{plant}", "").replace("{dish}", "").chars().count() <= 22, "too long for the wish note: {s}");
         }
     }
 
     #[test]
     fn a_bad_line_names_its_line_number() {
-        let ok = "ask: a\nthanks: b\nrecall: c {answer}\nwant: d {plant}\ngranted: e\n";
+        let ok = "ask: a\nthanks: b\nrecall: c {answer}\nwant: d {plant}\ngranted: e\ndish_want: f {dish}\ndish_granted: g\n";
         assert!(Lines::parse(ok).is_ok());
-        assert!(Lines::parse(&format!("# hi\n\n{ok}what is this\n")).unwrap_err().starts_with("line 8: expected"));
-        assert!(Lines::parse(&format!("{ok}wish: a moonbell\n")).unwrap_err().starts_with("line 6: the kind"));
-        assert!(Lines::parse(&format!("{ok}ask:   \n")).unwrap_err().starts_with("line 6: nothing"));
+        assert!(Lines::parse(&format!("# hi\n\n{ok}what is this\n")).unwrap_err().starts_with("line 10: expected"));
+        assert!(Lines::parse(&format!("{ok}wish: a moonbell\n")).unwrap_err().starts_with("line 8: the kind"));
+        assert!(Lines::parse(&format!("{ok}ask:   \n")).unwrap_err().starts_with("line 8: nothing"));
         assert!(Lines::parse(&format!("recall: no answer here\n{ok}")).unwrap_err().starts_with("line 1: a recall"));
         assert_eq!(Lines::parse("ask: a\nthanks: b\n").unwrap_err(), "no recall: lines");
-        assert!(Lines::parse(&format!("{ok}want: no plant\n")).unwrap_err().starts_with("line 6: a want"));
-        assert_eq!(Lines::parse("ask: a\nthanks: b\nrecall: {answer}\nwant: {plant}\n").unwrap_err(), "no granted: lines");
+        assert!(Lines::parse(&format!("{ok}want: no plant\n")).unwrap_err().starts_with("line 8: a want"));
+        assert_eq!(Lines::parse("ask: a\nthanks: b\nrecall: {answer}\nwant: {plant}\ndish_want: {dish}\ndish_granted: x\n").unwrap_err(), "no granted: lines");
     }
 
     #[test]

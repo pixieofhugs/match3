@@ -1011,7 +1011,7 @@ fn toss(over: Option<usize>, empty: &[bool]) -> Toss {
 fn plant_in(save: &mut Save, pot: usize, seed: Species) -> bool {
     let level = save.progress.level();
     if save.garden.pour_at(pot, Some(seed), GREEN, 0, level).is_none() {
-        why_not(&if save.garden.pots.get(pot).is_some_and(Option::is_some) { "this plot is growing already \u{2728}".to_string() } else { format!("we need more {0} {MANA}! matching {0} gems in a challenge makes it \u{2728}", colour_name(GREEN)) });
+        why_not(&if save.garden.pots.get(pot).is_some_and(Option::is_some) { "this plot is growing already \u{2728}".to_string() } else { needs_mana(seed.rarity().pour(), GREEN) });
         return false;
     }
     LEAD.set(None);
@@ -1097,18 +1097,21 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
         jw.glow(spots[i].0 - vec2(0.0, 20.0 * spots[i].1 * m), 40.0 * spots[i].1 * m, fade(BUTTER, if held.and_then(near) == Some(i) { 0.6 } else { 0.22 }));
     }
     // the shelf stops short of the herbarium locket, which always shows (#931)
-    let used = super::swish::tray_at(jw, k, 7, seeds.len(), k.r(9.0, 708.0, 232.0, 120.0), target, true, &|_| true, &|i, c, a, floating| {
+    // a packet she can't afford sleeps (#1548): dimmed, unliftable, and a tap says what it needs
+    let mint = save.garden.mana[GREEN as usize];
+    let short = |i: usize| mint < seeds[i].0.rarity().pour();
+    let used = super::swish::tray_at(jw, k, 7, seeds.len(), k.r(9.0, 708.0, 232.0, 120.0), target, true, &|i| !short(i), &|i, c, a, floating| {
         let (s, count, wish, recipe) = seeds[i];
         let g = if floating { 1.0 } else { pop(e, 0.55 + 0.08 * i.min(4) as f32, 0.35) };
         if g <= 0.0 {
             return;
         }
         tray_packet(kit, c, s, count, wish, recipe, (0.51 * a.max(1.0)).min(0.62) * m * g, m);
-        if a == 0.0 {
-            draw_rectangle(c.x - 21.0 * m, c.y - 24.0 * m, 42.0 * m, 52.0 * m, fade(NIGHT_FACE, 0.6)); // a ghost where the lifted one sat
+        if a == 0.0 || short(i) {
+            draw_rectangle(c.x - 21.0 * m, c.y - 24.0 * m, 42.0 * m, 52.0 * m, fade(NIGHT_FACE, 0.6)); // a ghost where the lifted one sat, or a sleeping packet
         }
         if !floating {
-            place::caption_fit(c + vec2(0.0, 7.0 * m), 22.0 * m, s.name(), false, 1.0, m, 72.0 * m); // the 78 px pitch less a gap
+            place::caption_fit(c + vec2(0.0, 7.0 * m), 22.0 * m, &packet_caption(s, mint), false, 1.0, m, 72.0 * m); // the 78 px pitch less a gap
         }
     });
     let Some((i, from, lifted)) = used else { return };
@@ -1126,6 +1129,12 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
         }
         Toss::Plant(_) => super::swish::float_home(i, from), // plant_in said why not
     }
+}
+
+/// A packet's caption: its name and mint price, or what it needs when `mint` is short of that (#1548).
+fn packet_caption(s: Species, mint: u32) -> String {
+    let cost = s.rarity().pour();
+    if mint < cost { format!("needs {cost} {}", colour_name(GREEN)) } else { format!("{} · {cost}", s.name()) }
 }
 
 /// The step id for the first-visit intro (#1431), kept in `Save::hints` so it shows once.
@@ -1569,6 +1578,14 @@ mod tests {
             g.harvest(i);
         }
         assert_eq!((g.pots[0], g.pots[2], g.blooms.len()), (None, None, 1), "only the shimmer is left");
+    }
+
+    #[test]
+    fn a_packet_shows_its_price_or_what_it_needs() {
+        let _serial = crate::ui::local::serial();
+        let moon = *Species::ALL.iter().find(|s| s.rarity() == coven_meta::garden::Rarity::Moonkissed).unwrap();
+        assert_eq!(packet_caption(moon, 5), format!("{} · 5", moon.name()));
+        assert_eq!(packet_caption(moon, 4), "needs 5 mint");
     }
 
     #[test]

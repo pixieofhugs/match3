@@ -561,6 +561,15 @@ fn cottage(k: &Mock, t: f32, s: &coven_meta::Save) {
     path(&[(243., 471.), (265., 471.)], GEMS[Gem::SUN], 0.75);
 }
 
+/// Where a woken place's drawing sits on screen, if it is drawn.
+fn spot_of(w: Wake, s: &coven_meta::Save, k: &Mock) -> Option<Vec2> {
+    let name = match w {
+        Wake::House => "kitchen", Wake::Cart => MOTH, Wake::Table => "table", Wake::Study => "research",
+        Wake::Records => "record player", Wake::Wardrobe => "wardrobe", _ => "caves",
+    };
+    OUTDOORS.iter().chain(&ROOMS).find(|sp| sp.0 == name && shown(sp.0, s)).map(|&(_, x, y, _)| k.p(x, y))
+}
+
 pub fn draw(s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let t = since_open();
@@ -574,17 +583,16 @@ pub fn draw(s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
     }
     // a place that woke since her last visit glows, and the hand points at the first (#1615)
     for (i, w) in coven_meta::wake::unmet(s).enumerate() {
-        let name = match w {
-            Wake::House => "kitchen", Wake::Cart => MOTH, Wake::Table => "table", Wake::Study => "research",
-            Wake::Records => "record player", Wake::Wardrobe => "wardrobe", _ => "caves",
-        };
-        if let Some(&(_, x, y, _)) = OUTDOORS.iter().chain(&ROOMS).find(|sp| sp.0 == name).filter(|sp| shown(sp.0, s)) {
-            let c = k.p(x, y);
+        if let Some(c) = spot_of(w, s, &k) {
             jw.glow(c, 62.0 * k.m, fade(LAMP, 0.55));
             if i == 0 && s.tutorial {
                 crate::ui::control::hand(c + vec2(18.0, 26.0) * k.m, 34.0 * k.m);
             }
         }
+    }
+    // and she says its one line in the sky, clear of the places, dots toward it (#1615)
+    if let Some((w, c)) = coven_meta::wake::to_meet(s).and_then(|w| Some((w, spot_of(w, s, &k)?))) {
+        cloud_line(&k, 28.0, 88.0, 232.0, w.meet_line().unwrap_or_default(), c);
     }
     let now = if motion::reduced() { 0.0 } else { get_time() as f32 };
     for (i, (x, y)) in [(277., 745.), (365., 724.), (288., 708.), (351., 756.)].into_iter().enumerate() {

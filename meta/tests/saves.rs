@@ -439,3 +439,9 @@ fn a_save_from_before_wish_day_loads_with_none_so_its_wish_waits() {
     let s = load("v1_no_wish_day");
     assert_eq!(s.wish_day, None, "from before #1488: counts as today on the next open");
 }
+
+#[test]
+fn a_save_from_before_collected_has_not_collected_a_dish() {
+    let s = load("v1_no_collected");
+    assert!(!s.kitchen.collected, "from before #1488: her next collected dish rolls her wish");
+}

@@ -68,13 +68,16 @@ pub(crate) fn draw(k: &Mock, save: &Save, d: Dish, art: [&Plants; 3], face: Vec2
             ev = Some(go(i, spot));
         }
     }
-    let first_away = list.iter().find(|b| b.1 != Spot::Pantry);
-    let cloud_ev = match save.dish_step(d) {
-        WishStep::Feed => Event::OpenFeed,
-        _ => first_away.map_or(Event::OpenKitchen, |&(i, s)| go(i, s)),
-    };
     // a bubble's tap wins over the cloud's
-    ev.or_else(|| control::tap(cloud_r, None).tapped.then_some(cloud_ev))
+    ev.or_else(|| control::tap(cloud_r, None).tapped.then(|| cloud_event(save, d)))
+}
+
+/// What a tap on the cloud (or her line for the dish) opens: the feed, else the first ingredient still away, else the Kitchen.
+pub(crate) fn cloud_event(save: &Save, d: Dish) -> Event {
+    match save.dish_step(d) {
+        WishStep::Feed => Event::OpenFeed,
+        _ => bubbles(save, d).into_iter().find(|b| b.1 != Spot::Pantry).map_or(Event::OpenKitchen, |(i, s)| go(i, s)),
+    }
 }
 
 /// One ingredient's bubble centred on `c`.

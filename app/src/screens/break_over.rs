@@ -139,7 +139,11 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bo
         }
     }
     if let Some(c) = super::shelf_sheet::take_logged(save) {
-        super::body_charms::log(save, store, &c, k.p(195.0, 440.0), now); // a shelf item pays like any charm
+        if log_learned(save, &c, now) {
+            store.write(save);
+        } else {
+            super::body_charms::log(save, store, &c, k.p(195.0, 440.0), now); // a shelf item pays like any charm
+        }
         ANSWERS.with_borrow_mut(|a| a.1.push(as_said(&c.name)));
     }
     super::body_charms::rises(jw, m);
@@ -239,11 +243,32 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, gift: &mut bool) -> Option<Eve
     None
 }
 
+/// A learned habit ticked from the shelf logs but stays unpaid, as the sheet's own tap does (#1607). False if `c` isn't one.
+fn log_learned(save: &mut Save, c: &body_charm::BodyCharm, now: u64) -> bool {
+    let learned = save.body_charms.journeys.learned.iter().any(|l| l.name == c.name);
+    if learned {
+        save.log_charm(c, now, super::focus_done::local_offset(now), false);
+    }
+    learned
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use coven_meta::bonus::Bonus;
     use coven_meta::focus::{Preset, Session};
+
+    #[test]
+    fn a_learned_habit_logs_unpaid_and_a_plain_one_is_left_to_the_payer() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        let walk = body_charm::BodyCharm::new("walk", body_charm::Glyph::Star, 0);
+        save.body_charms.journeys.learned.push(walk.clone());
+        let mana = save.garden.mana;
+        assert!(log_learned(&mut save, &walk, 1000));
+        assert_eq!((save.body_charms.count("walk", 1000, super::focus_done::local_offset(1000)), save.garden.mana), (1, mana));
+        assert!(!log_learned(&mut save, &body_charm::BodyCharm::new("tidy", body_charm::Glyph::Star, 0), 1000));
+    }
 
     #[test]
     fn her_cloud_names_up_to_two_answers() {

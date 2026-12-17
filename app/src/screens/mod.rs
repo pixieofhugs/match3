@@ -66,9 +66,9 @@ pub mod win;
 pub use coven_meta::garden::{name as colour_name, MANA, STARSHINE_NAME};
 pub use crate::ui::voice::*;
 
-/// A short mana balance, including where the player can earn the colour.
+/// A short mana balance, including where the player can earn the colour: a challenge, or a focus long enough to light its sigil.
 pub(crate) fn needs_mana(amount: u32, colour: u8) -> String {
-    format!("needs {amount} {} {MANA}! a challenge makes more ✨", colour_name(colour))
+    format!("needs {amount} {} {MANA}! a challenge or a {}-min focus makes more ✨", colour_name(colour), coven_meta::bonus::sigil_min(colour))
 }
 
 /// A filled quad whose near edge `a`–`b` is `ca` and far edge `c`–`d` is `cd` (corners in order a, b, c, d).
@@ -120,7 +120,8 @@ pub fn written(k: &Mock, r: Rect, deg: f32, lines: &[(Style, &str, f32, Color, f
 pub fn wish(me: &coven_meta::copy::Bumbleina, lines: &coven_meta::journal::Lines, save: &coven_meta::Save) -> String {
     match save.wish() {
         Some(coven_meta::want::Want::Crop(w)) => me.fill(&lines.want(w)),
-        _ => String::new(), // a dish wish is the card's picture, with no words
+        Some(coven_meta::want::Want::Dish(d)) => me.fill(&lines.dish_want(d)),
+        None => String::new(),
     }
 }
 
