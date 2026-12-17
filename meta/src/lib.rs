@@ -420,14 +420,12 @@ impl Save {
     }
     /// Logs a tap on charm `c` (#301) and puts one minute of it on its item's history. `paid` false is a tick outside a
     /// focus (the Charms page, #1300): it counts for the day and the journeys but pays no mana.
-    /// A charm pays only its first tap per focus session (#1498). Returns whether this tap paid.
+    /// A charm pays only its first paid tap each 6am-to-6am day (#1498). Returns whether this tap paid.
     pub fn log_charm(&mut self, c: &body_charm::BodyCharm, now: u64, off: i32, paid: bool) -> bool {
-        let mut none = [0; 6];
-        let first = paid && self.focus.as_mut().is_none_or(|s| !s.paid_charms.contains(&c.name) && { s.paid_charms.push(c.name.clone()); true });
-        self.body_charms.log(c, now, off, if first { &mut self.garden.mana } else { &mut none });
+        let pays = self.body_charms.log(c, now, off, paid.then_some(&mut self.garden.mana));
         self.sync_shelf();
         self.shelf.record_tick(&c.name, bonus::day(now, off));
-        first
+        pays
     }
     /// Starts a focus session. The old session's unbroken seal is broken first, so replacing it never loses the roll.
     /// Returns the seal's paid amount, if there was one to break.
@@ -658,7 +656,7 @@ mod tests {
         assert_eq!(s.focus.as_ref().unwrap().charms, ["stretch", "laundry"]);
         // what the break asks about and pays is the session's list: tapping each one pays only those two colours
         for c in s.session_charms(1_000_100, 0) {
-            s.body_charms.log(&c, 1_000_100, 0, &mut s.garden.mana);
+            s.body_charms.log(&c, 1_000_100, 0, Some(&mut s.garden.mana));
         }
         assert_eq!(s.garden.mana, [1, 0, 1, 0, 0, 0], "laundry rose, stretch sun; no water, breathe or walk");
     }

@@ -479,13 +479,14 @@ mod tests {
     }
 
     #[test]
-    fn a_charm_pays_once_per_focus_session() {
+    fn a_charm_pays_once_a_day() {
         let mut s = crate::Save::new();
-        s.begin(T0, crate::focus::PRESETS[1]);
+        s.body_charms.journeys.active = None;
         let water = s.body_charms.garland[0].clone();
-        let paid: Vec<bool> = (0..5).map(|i| s.log_charm(&water, T0 + i, 0, true)).collect();
-        assert_eq!((paid, s.garden.mana[4], s.body_charms.count("water", T0, 0)), (vec![true, false, false, false, false], 2, 5));
-        s.begin(T0 + 9, crate::focus::PRESETS[1]);
-        assert!(s.log_charm(&water, T0 + 9, 0, true), "a new session pays again");
+        let paid = (0..30).filter(|&i| s.log_charm(&water, T0 + i, 0, true)).count();
+        assert_eq!((paid, s.garden.mana[4], s.body_charms.count("water", T0 + 29, 0)), (1, 1, 30), "30 taps give 1 sky");
+        assert!(s.log_charm(&water, T0 + 86_400, 0, true), "the next day pays again");
+        let six_am = (T0 / 86_400 + 3) * 86_400 + 6 * 3600; // two days after the T0 + 1 day tap
+        assert!(s.log_charm(&water, six_am - 60, 0, true) && s.log_charm(&water, six_am + 60, 0, true), "05:59 and 06:01 are different days");
     }
 }

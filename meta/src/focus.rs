@@ -115,9 +115,6 @@ pub struct Session {
     /// This session's break list (#898), by body charm name, at most 4; empty on a save from before it (the last picks then).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub charms: Vec<String>,
-    /// Body charms that already paid their +1 this session (#1498); later taps count but pay 0.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub paid_charms: Vec<String>,
     /// The shelf item this session is for (#1302); None is "just focus".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<u32>,
@@ -168,7 +165,6 @@ impl Session {
             awake_since: None,
             welcomed: false,
             charms: vec![],
-            paid_charms: vec![],
             task: None,
             spell: None,
             deep: false,
