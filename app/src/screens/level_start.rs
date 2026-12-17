@@ -32,7 +32,7 @@ pub(crate) fn a_replayed_level_says_so() {
 
 /// The orb's caption: with an empty bank the level's limit isn't what gates play (#981).
 pub(crate) fn moves_caption(bank: u32) -> &'static str {
-    if bank == 0 { "bank 0" } else { "swaps" }
+    if bank == 0 { "bank 0" } else { "swaps left" }
 }
 
 /// The bank the orb is told: the gift level is free, so it never reads as an empty bank (#1009).
@@ -43,14 +43,14 @@ pub(crate) fn bank_shown(gift: bool, bank: u32) -> u32 {
 #[test]
 pub(crate) fn the_gift_level_never_captions_bank_0() {
     let _serial = crate::ui::local::serial();
-    assert_eq!(moves_caption(bank_shown(true, 0)), "swaps");
+    assert_eq!(moves_caption(bank_shown(true, 0)), "swaps left");
     assert_eq!(moves_caption(bank_shown(false, 0)), "bank 0");
 }
 
 #[test]
 pub(crate) fn an_empty_bank_captions_the_orb_bank_0() {
     let _serial = crate::ui::local::serial();
-    assert_eq!((moves_caption(0), moves_caption(5)), ("bank 0", "swaps"));
+    assert_eq!((moves_caption(0), moves_caption(5)), ("bank 0", "swaps left"));
 }
 
 /// What the empty orb writes: the count and caption, unless the gold glass over it writes them (par, #1007), so they aren't drawn twice (#1613).
@@ -62,7 +62,7 @@ pub(crate) fn orb_words(par: Option<f32>, moves: u32, bank: u32) -> Option<(Stri
 pub(crate) fn the_gold_orb_is_not_written_twice() {
     let _serial = crate::ui::local::serial();
     assert_eq!(orb_words(Some(0.5), 20, 5), None);
-    assert_eq!(orb_words(None, 20, 5), Some(("20".into(), "swaps")));
+    assert_eq!(orb_words(None, 20, 5), Some(("20".into(), "swaps left")));
 }
 
 #[test]
