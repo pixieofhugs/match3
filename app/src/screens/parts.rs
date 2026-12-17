@@ -495,7 +495,7 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
         jewel::sparkle(h, 15.0 * m * pulse, t * 30.0, WHITE);
     }
     jw.glow(c, rad * (0.6 + 0.47 * f + 0.2 * surge), ORB_HALO.with_alpha(0.3));
-    mana_orb(c, 74.0 * u, f, t, surge, None, if let Spell::Charging { tint, .. } = state { tint } else { None }, u);
+    mana_orb(c, SPELL_ORB * u, f, t, surge, None, if let Spell::Charging { tint, .. } = state { tint } else { None }, u);
     // what the orb says: white with a mana drop over light mana, cream over the empty glass
     let mins = minutes.to_string();
     let dark = |big: &str, small: &str| {
@@ -506,8 +506,8 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
         Spell::Dial { .. } => dark(&mins, "min"),
         Spell::Unlit(Some((big, small))) => dark(big, small),
         Spell::Charging { orb: Some((big, small)), .. } => {
-            text(Style::BigNumber.px(0.253 * rad).tint(WHITE).drop(Drop::Mana(2.0)), big, vec2(c.x, c.y + 0.04 * rad), 0.5);
-            text(Style::Body.px(0.113 * rad).tint(WHITE).drop(Drop::Mana(1.5)), small, vec2(c.x, c.y + 0.227 * rad), 0.5);
+            text(Style::BigNumber.px(0.253 * rad).tint(WHITE).drop(Drop::Mana(2.0)), big, vec2(c.x, c.y + 0.02 * rad), 0.5);
+            text(Style::Body.px(0.113 * rad).tint(WHITE).drop(Drop::Mana(1.5)), small, vec2(c.x, c.y + 0.19 * rad), 0.5);
         }
         Spell::Door => {
             jw.glow(c, 46.0 * u, GLOW_STAR.with_alpha(0.35));
@@ -516,6 +516,9 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
         _ => {}
     }
 }
+
+/// The spell's mana orb radius at a 150-radius circle; FocusRun's in-orb task row is sized from it.
+pub const SPELL_ORB: f32 = 74.0;
 
 /// Desktop preview (SIGILS_GALLERY=spell, #600): the spell in every state, at one size.
 pub fn spell_sheet(jw: &Jewels) {
