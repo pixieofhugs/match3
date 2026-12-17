@@ -102,7 +102,7 @@ knobs! {
     fx_t = "SIGILS_FX_T",
     /// `SIGILS_GALLERY=1|fx|controls|controls2|icons|spell|runes` opens a preview gallery.
     gallery = "SIGILS_GALLERY",
-    /// `SIGILS_GARDEN=n` pays n made-up wins, then pours a plant and a crystal.
+    /// `SIGILS_GARDEN=n` pays n made-up wins, then pours a plant.
     garden = "SIGILS_GARDEN",
     /// `SIGILS_GEMS=n` adds n mana of every colour.
     gems = "SIGILS_GEMS",
@@ -306,11 +306,10 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
         save.research.tubes[0] = coven_meta::research::Tube { study: of.or(Some(coven_meta::research::Study::Coop)), done_min: 0 };
         save.research.credit(n);
     }
-    // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant and a crystal
+    // desktop testing (with SIGILS_BANK, so no real save changes): SIGILS_GARDEN=n pays n made-up wins, then pours a plant
     if let Some(n) = dev().garden.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
         (0..n).for_each(|r| _ = save.garden.win_purse(&coven_meta::garden::Purse::from_level([4, 2, 3, 6, 1, 4]), r, save.progress.level(), save.caves_built(), false, false));
         save.garden.pour(save.garden.seeds.first().copied(), coven_meta::garden::GREEN, 0, save.progress.level());
-        save.garden.pour(None, coven_meta::garden::PURPLE, 0, save.progress.level());
     }
     // desktop testing (with SIGILS_BANK): SIGILS_POTS=pumpkin,bok_choy plants those species in the open pots, in order
     if let Some(v) = dev().pots.clone().filter(|_| test_run) {

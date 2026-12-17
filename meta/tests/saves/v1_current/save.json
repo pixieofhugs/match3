@@ -38,7 +38,6 @@
   "satchel": { "uses": [0, 0, 0, 0, 0, 0, 0], "unlocked": [false, false, false, false, false, false, false] },
   "hints": ["welcome"],
   "tutorial": true,
-  "brews": { "running": [], "basket": [] },
   "calm": true,
   "facedown": false,
   "swiped": false,
