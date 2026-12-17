@@ -308,6 +308,18 @@ const CLOUD: (f32, f32, f32, f32) = (160.0, 440.0, 214.0, 68.0);
 const SPELL: (f32, f32, f32) = (195.0, 206.0, 92.0);
 const LOCKETS: ([f32; 3], f32) = ([57.0, 195.0, 333.0], 686.0);
 const LOCKET_R: (f32, f32) = (35.0, 56.0);
+/// The breakdown line's top and the moon label's middle (mock y); the stamp row sits between them (#1638).
+const BREAKDOWN_Y: f32 = 353.0;
+const MOON_Y: f32 = 389.0;
+/// The stamp row: gem radius, "+2" size and the row's middle (mock px), clear of both lines' ink.
+const STAMP_R: f32 = 5.0;
+const STAMP_PX: f32 = 11.0;
+const STAMP_Y: f32 = 376.5;
+
+/// Where stamp `i` of `len` sits (mock offset from the centre x, mock y): the gem's centre. The flights leave from here.
+fn stamp_at(i: usize, len: usize) -> (f32, f32) {
+    ((i as f32 - (len as f32 - 1.0) / 2.0) * 40.0 - 7.0, STAMP_Y)
+}
 
 /// When a tap on a dimmed locket asked for the seal (#1135): the seal breathes and the hand points at it for a moment.
 static NUDGED: Local<Option<f32>> = Local::new(None);
@@ -592,9 +604,11 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
             }
             if let Some(s) = focus.as_mut() {
                 rewards.reveal(s, bank, &mut garden.mana); // rolls once and credits; the cast carries the amount down
-                // each lit sigil's gem flies from under the number into Main's crown (#1505)
-                for (i, (g, n)) in super::win::mana_stamps(coven_meta::bonus::sigil_mana(s.paid_min)).into_iter().enumerate() {
-                    super::body_charms::fly(g as usize, vec2(cx + (i as f32 * 36.0 - 90.0) * m, y(342.0)), format!("+{n}"), 0.6 + 0.12 * i as f64, true);
+                // each lit sigil's gem flies from its stamp into Main's crown (#1505, #1638)
+                let stamps = super::win::mana_stamps(coven_meta::bonus::sigil_mana(s.paid_min));
+                for (i, (g, n)) in stamps.iter().enumerate() {
+                    let (dx, dy) = stamp_at(i, stamps.len());
+                    super::body_charms::fly(*g as usize, vec2(cx + dx * m, y(dy)), format!("+{n}"), 0.6 + 0.12 * i as f64, true);
                 }
             }
         }
@@ -619,28 +633,28 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
         // the full session's rolled seed (#885), a packet stamp beside the number (#1070)
         screens::garden::packet(jw, art, vec2(cx + 112.0 * m, y(336.0)), 0.3 * m * super::place::ease(land), seed, 0.0);
     }
-    if land >= 1.0 {
-        // the stamps stay put once the cast lands: one gem per lit colour with its "+2" (#1638)
+    if !waiting || fresh {
+        // the stamps stay put from the tap: one gem per lit colour with its "+2", where the flights leave from (#1638)
         let stamps = super::win::mana_stamps(sigils);
-        let t = get_time() as f32;
         for (i, (g, n)) in stamps.iter().enumerate() {
-            let at = vec2(cx + ((i as f32 - (stamps.len() as f32 - 1.0) / 2.0) * 40.0) * m, y(372.0));
-            jw.draw(*g, at - vec2(9.0 * m, 0.0), 8.0 * m, t, 4700 + *g as u32, Default::default());
-            text(Style::Label.tint(CREAM), &format!("+{n}"), at + vec2(9.0 * m, 4.0 * m), 0.5);
+            let (dx, dy) = stamp_at(i, stamps.len());
+            let at = vec2(cx + dx * m, y(dy));
+            jw.draw(*g, at, STAMP_R * m, now, 4700 + *g as u32, Default::default());
+            text_mid(Style::Label.px(STAMP_PX * m).tint(CREAM), &format!("+{n}"), at + vec2(16.0 * m, 0.0), 0.5);
         }
     }
     if !say.is_empty() {
         let (pen, w) = (Style::Label.fit(&say, 358.0 * m), 358.0 * m);
         if measure(Style::Label, &say) <= w {
-            text_box(Style::Label, &say, Rect::new(cx - w / 2.0, y(353.0), w, 13.0 * m * 1.2), 0.5);
+            text_box(Style::Label, &say, Rect::new(cx - w / 2.0, y(BREAKDOWN_Y), w, 13.0 * m * 1.2), 0.5);
         } else {
-            text(pen, &say, vec2(cx, y(353.0) + pen.size), 0.5); // one line: shrinks past the ladder (text_box would wrap) (#1176)
+            text(pen, &say, vec2(cx, y(BREAKDOWN_Y) + pen.size), 0.5); // one line: shrinks past the ladder (text_box would wrap) (#1176)
         }
     }
     if !waiting && (b.roll.is_none() || land >= 1.0) { // not over the seal's knot while it waits (#1319); `waiting` holds `pinned`
         level_indicator(jw, &save.progress, !leveled.is_empty(), landed_ago, sc, SPELL.2 * m, m);
     }
-    text_mid(Style::Label, &moon_label(&save.progress, !leveled.is_empty()), k.p(195.0, 389.0), 0.5);
+    text_mid(Style::Label, &moon_label(&save.progress, !leveled.is_empty()), k.p(195.0, MOON_Y), 0.5);
 
     // Bumbleina cheering, and one message in her cloud; it takes a tap only when its message leads somewhere
     let her = k.r(HER.0, HER.1, HER.2, HER.3);
@@ -724,6 +738,27 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
 mod tests {
     use super::*;
     use crate::screen::{next, Screen};
+
+    #[test]
+    fn the_flights_leave_from_the_stamps() {
+        let _serial = crate::ui::local::serial();
+        // the draw and the tap both place stamp i through stamp_at; the row is centred and 40 apart
+        let row: Vec<_> = (0..3).map(|i| stamp_at(i, 3)).collect();
+        assert_eq!(row, [(-47.0, STAMP_Y), (-7.0, STAMP_Y), (33.0, STAMP_Y)]);
+        assert_eq!(stamp_at(0, 1), (-7.0, STAMP_Y), "one stamp sits under the number");
+    }
+
+    #[test]
+    fn the_stamp_row_clears_the_breakdown_and_the_moon_label() {
+        let _serial = crate::ui::local::serial();
+        let (label, cap, desc) = (13.0, 0.75, 0.25); // Style::Label px; the lint box's cap height up, a quarter down
+        let breakdown_ink = BREAKDOWN_Y + label + desc * label; // text_box's first baseline is one size below the top
+        let moon_cap_top = MOON_Y - cap * label / 2.0; // text_mid centres the caps
+        let row_top = (STAMP_Y - STAMP_R).min(STAMP_Y - cap * STAMP_PX / 2.0);
+        let row_bottom = (STAMP_Y + STAMP_R).max(STAMP_Y + cap * STAMP_PX / 2.0);
+        assert!(row_top - breakdown_ink >= 2.0, "{row_top} under the breakdown's descenders at {breakdown_ink}");
+        assert!(moon_cap_top - row_bottom >= 2.0, "{row_bottom} over the moon label's caps at {moon_cap_top}");
+    }
 
     #[test]
     fn an_unlock_has_a_short_form_and_a_sentence() {
