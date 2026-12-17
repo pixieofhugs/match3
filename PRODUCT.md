@@ -102,14 +102,14 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   | violet | grows crystals in the Caves | shimmer crystals, which return triple mana at the moon forge |
   | amber | the stove's fire, a pinch per pot | perfect dishes |
   | sun | lights an animal's lantern | golden produce |
-  | rose | her heart: a feed with rose fills a little more | heart-gift tiers (two charms, rare items, the handmade-outfit jackpot, #447) |
+  | rose | her heart: a feed with rose fills a little more. Rose comes from charms, gifts and starter mana, not from the board (#1610) | heart-gift tiers (two charms, rare items, the handmade-outfit jackpot, #447) |
   | sky | research: a study costs sky (#577) | a bright idea: a finished study also brings a bonus blueprint or recipe ("let's focus for a bright idea!") |
 
   - Attunement raises odds and speeds that moment's pity. It never guarantees anything, and the odds sheet shows the attuned odds. Numbers (strength) are tracked on #453.
   - One colour per session, picked on Focus setup; skipping is fine.
   - Match the colour for the job you want to do. Body charms (§6) also earn mana of their colour.
 - **Level rewards:**
-  - Each cleared gem fills its colour in the HUD mana pouch (#1247), including gems cleared by powers. Every 17 gems of one colour earn 1 mana. The first cascade step counts at 1×, the second at 1.25×, the third at 1.5×, up to a cap of 2×.
+  - Each cleared gem fills its colour in the HUD mana pouch (#1247), including gems cleared by powers, except rose, which is wild and fills the lowest working colour (`Save::lowest_colour`, #1610). Every 17 gems of one colour earn 1 mana. The first cascade step counts at 1×, the second at 1.25×, the third at 1.5×, up to a cap of 2×.
   - At level end she keeps every whole mana in the pouch, rounded down per colour, even on a loss. On a win she also gets one seed. Each move left at the win stays in the bank (#853) and throws a spare spark that turns a gem into a clearer; the finale's clears pay into the pouch at the normal gem rate, and nothing else (#1513).
   - Seeds are drawn from unlocked species, weighted toward ones missing from the herbarium.
 - **Seed rarity:** 4 tiers, **common · dewy · starlit · moonkissed** (placeholder names, kept separate from the praise ladder). Rarity belongs to the species.

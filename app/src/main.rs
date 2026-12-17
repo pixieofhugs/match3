@@ -723,7 +723,10 @@ fn crown_socket(hud: Vec2, m: f32, colour: usize) -> Vec2 {
 /// A cleared gem's mana flies to the pouch, the finale's as any match's (#1513).
 fn pouch_dust(pl: &mut Play, at: Vec2, r: f32, c: usize) -> u32 {
     let (to, from) = (wild(c, pl.low), c); // rose's heart flies in rose, to the colour that needs it (#1610)
-    pl.wilded |= to != from;
+    if to != from {
+        pl.wilded = true;
+        pl.fx.push((effects::Fx::Heart { at }, 0, get_time() as f32));
+    }
     let target = Some(pouch_base(pl) + to);
     jewel::burst(at, r, GEMS[from], target, &mut pl.dust);
     jewel::MOTES_PER_GEM

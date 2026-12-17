@@ -20,6 +20,7 @@ pub(crate) fn fx(jw: &Jewels, u: f32) {
         ("star seed", Fx::Seed { to: hud }), ("hex chain", Fx::Ribbon), ("jar glug", Fx::Glug { ci: 3 }), ("jar burst", Fx::Jar { ci: 3 }),
         ("hex stone", Fx::Stone), ("bramble snip", Fx::Bramble), ("bramble grows", Fx::Grow { to: Vec2::ZERO }), ("tower", Fx::Tower { dir: 1.0 }),
         ("comet charm", Fx::Charm { k: 0, from: hud }), ("bomb charm", Fx::Charm { k: 1, from: hud }), ("star charm", Fx::Charm { k: 2, from: hud }), ("moon pin", Fx::Pin),
+        ("wild heart", Fx::Heart { at: Vec2::ZERO }),
     ];
     let n = fxs.len();
     fxs.push(("fairy swap", Fx::Fairy { other: Vec2::ZERO }));
@@ -28,6 +29,7 @@ pub(crate) fn fx(jw: &Jewels, u: f32) {
         let fx = match *fx {
             Fx::Grow { .. } => Fx::Grow { to: c + vec2(cs, 0.0) },
             Fx::Fairy { .. } => Fx::Fairy { other: c + vec2(cs, 0.0) },
+            Fx::Heart { .. } => Fx::Heart { at: c },
             f => f,
         };
         let period = fx.secs() + 0.6;
