@@ -947,12 +947,12 @@ fn magic_moment(jw: &Jewels, k: &Mock, r: Rect, save: &Save, charm: usize, t: f3
     }
 }
 
-/// A crystal pours its mana into the header counter. Calm pages shows the receipt without flying motes.
 /// A mote `u` (0 to 1) along the pour's arc from `from` to `to`: the moon forge's melt, and the jars' thank-you (#1378).
 pub(super) fn pour_arc(from: Vec2, to: Vec2, u: f32, m: f32) -> Vec2 {
     from.lerp(to, ease(u)) - vec2(0.0, 20.0 * m * (u * std::f32::consts::PI).sin())
 }
 
+/// A crystal pours its mana into the header counter. Calm pages shows the receipt without flying motes.
 fn melt_moment(jw: &Jewels, k: &Mock, r: Rect, t: f32, melt: Melt, now: f32) {
     let m = k.m;
     let calm = ui::motion::reduced();
