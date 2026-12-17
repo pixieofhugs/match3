@@ -1141,15 +1141,15 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
     None
 }
 
-/// Whether the tray has packets and `mint` pays for none of them.
 /// The seed tray's area in mock units; asleep it rides up so its captions and beads clear `PLAY_PLATE`.
 fn tray_area(asleep: bool) -> (f32, f32, f32, f32) {
     if asleep { (9.0, 680.0, 232.0, 104.0) } else { (9.0, 708.0, 232.0, 120.0) }
 }
 
-/// The "play" plate under a sleeping seed tray, in mock units; it ends at the stage part's bottom (826).
-const PLAY_PLATE: (f32, f32, f32, f32) = (20.0, 792.0, 206.0, 34.0);
+/// The "play" plate under a sleeping seed tray, in mock units; it runs 44 tall, to y 836.
+const PLAY_PLATE: (f32, f32, f32, f32) = (20.0, 792.0, 206.0, 44.0);
 
+/// Whether the tray has packets and `mint` pays for none of them.
 fn all_asleep(seeds: &[(Species, usize, bool, bool)], mint: u32) -> bool {
     !seeds.is_empty() && seeds.iter().all(|e| mint < e.0.rarity().pour())
 }
@@ -1166,6 +1166,7 @@ const INTRO: &str = "garden:intro";
 /// Whether the first-visit intro is on: not yet seen, a seed in the tray and an empty plot to put it in.
 fn intro_shows(save: &Save) -> bool {
     coven_meta::tutorial::due(save, INTRO) && !tray_seeds(save).is_empty() && save.garden.pots.iter().any(Option::is_none)
+        && !all_asleep(&tray_seeds(save), save.garden.mana[GREEN as usize])
 }
 
 /// The first-visit intro (#1431): a ghost hand swishes the first seed up from the tray into the first empty plot, under one
@@ -1308,7 +1309,7 @@ mod tests {
         assert!(baseline + 3.0 < plate, "caption baseline {baseline} runs into the plate at {plate}");
         assert!(y + h + 2.0 + 3.0 < plate, "page beads run into the plate");
         assert!(baseline < y + h - 6.0, "the rail stays under the captions");
-        assert!(PLAY_PLATE.1 + PLAY_PLATE.3 <= 826.0, "the plate stays inside the stage part");
+        assert!(PLAY_PLATE.3 >= 44.0, "the plate is a full-height tap target");
     }
 
     #[test]
@@ -1318,6 +1319,8 @@ mod tests {
         save.garden.pots = vec![None, None];
         assert!(!intro_shows(&save), "no seed in the tray, nothing to swish");
         save.garden.seeds.push(Species::Kale);
+        assert!(!intro_shows(&save), "every packet asleep: the plate is the only lesson");
+        save.garden.mana[GREEN as usize] = 10;
         assert!(intro_shows(&save));
         coven_meta::tutorial::seen(&mut save, INTRO);
         assert!(!intro_shows(&save), "seen once, never again");

@@ -4,7 +4,7 @@
 //! (#1380) reuse it: hold the plate for a second, the item is granted and `pretend_spend` is logged (nothing real moves).
 use super::*;
 use crate::frame::Kit;
-use crate::ui::frame::{dotted, rrect_fill, sv};
+use crate::ui::frame::{dotted, rrect_fill, rrect_points, sv};
 use crate::ui::light::{arc, ease, light};
 use crate::ui::local::Local;
 use coven_meta::Save;
@@ -192,12 +192,7 @@ pub(super) fn slip(kit: &Kit, k: &Mock, item: &Item, title: &str, art: &dyn Fn(V
     let paper = k.r(40.0, 250.0, 310.0, 380.0);
     let (c, r, tilt) = (paper.center(), 8.0 * m, Vec2::from_angle(-1.5_f32.to_radians()));
     let turn = |p: Vec2| c + tilt.rotate(p - c);
-    let (x0, y0, x1, y1) = (paper.x + r, paper.y + r, paper.right() - r, paper.bottom() - r);
-    let outline: Vec<Vec2> = [(x1, y1, 0.0), (x0, y1, PI / 2.0), (x0, y0, PI), (x1, y0, 1.5 * PI)]
-        .into_iter()
-        .flat_map(|(x, y, a)| arc(vec2(x, y), r, r, a, a + PI / 2.0, 4))
-        .map(turn)
-        .collect();
+    let outline: Vec<Vec2> = rrect_points(paper, r).into_iter().map(turn).collect();
     for i in 0..outline.len() {
         draw_triangle(c, outline[i], outline[(i + 1) % outline.len()], CREAM_PALE);
     }
@@ -262,6 +257,10 @@ fn thanks(kit: &Kit, k: &Mock, save: &Save, i: usize, t: f32, chip: Vec2) {
     if (0.0..1.0).contains(&bu) {
         text(Style::Number.px(20.0 * m).tint(fade(LAMP, (1.0 - bu) * ease(bu * 5.0))), &format!("+{}", item.starshine), vec2(tip.x, tip.y + (34.0 + 10.0 * bu) * m), 0.5);
     }
+    // his cart may still sleep (a barn route opened the jars): then the thank-you is neutral
+    if !coven_meta::shop::cart_open(save) {
+        return;
+    }
     super::barn::tailor(k.p(320.0, 613.0), 150.0 * m, 1.0);
     if t > 0.3 {
         cloud(k, k.r(214.0, 420.0, 160.0, 50.0), &["thank you kindly!"], k.p(0.0, 431.0).y, k.p(330.0, 490.0));
@@ -284,20 +283,24 @@ pub fn draw(kit: &Kit, save: &mut Save, chip: Vec2) {
     let Some(i) = PICK.get() else { return shelves(kit, &k) };
     let item = &JARS[i];
     let (h, n) = SIZE[i];
-    match slip(kit, &k, item, &format!("{} of {STARSHINE_NAME}", item.name), &|base, hh| jar(kit.jw, base, hh * (0.8 + 0.2 * h / 135.0), n, 1.0, Vec2::ZERO, k.m)) {
-        Slip::Open => {}
-        Slip::Closed => {
-            PICK.set(None);
-            HOLD.set(None);
-        }
-        Slip::Bought => {
-            grant(save, item);
-            kit.store.write(save);
-            PICK.set(None);
-            HOLD.set(None);
-            THANKS.set(Some((now, i)));
-        }
+    let slip = slip(kit, &k, item, &format!("{} of {STARSHINE_NAME}", item.name), &|base, hh| jar(kit.jw, base, hh * (0.8 + 0.2 * h / 135.0), n, 1.0, Vec2::ZERO, k.m));
+    if settle(save, slip, i, now) {
+        kit.store.write(save);
     }
+}
+
+/// What a slip frame does to the jars: Closed shuts the slip; Bought grants once and starts the thank-you. True when the save changed.
+fn settle(save: &mut Save, slip: Slip, i: usize, now: f64) -> bool {
+    if slip == Slip::Open {
+        return false;
+    }
+    PICK.set(None);
+    HOLD.set(None);
+    if slip == Slip::Bought {
+        grant(save, &JARS[i]);
+        THANKS.set(Some((now, i)));
+    }
+    slip == Slip::Bought
 }
 
 #[cfg(test)]
@@ -317,6 +320,19 @@ mod tests {
             }
         }
         bought
+    }
+
+    #[test]
+    fn one_bought_slip_grants_once_and_the_next_frame_grants_nothing() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        open("test");
+        PICK.set(Some(0));
+        assert!(settle(&mut save, Slip::Bought, 0, 1.0));
+        assert_eq!((save.starshine, PICK.get(), THANKS.get()), (JARS[0].starshine, None, Some((1.0, 0))));
+        assert!(!settle(&mut save, Slip::Open, 0, 1.1), "the thank-you frames draw no slip");
+        assert_eq!(save.starshine, JARS[0].starshine);
+        close();
     }
 
     #[test]
