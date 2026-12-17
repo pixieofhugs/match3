@@ -81,6 +81,9 @@ pub fn study_step(save: &coven_meta::Save, w: Study) -> String {
 pub fn next_line(save: &coven_meta::Save, level: u32, name: impl Fn(coven_meta::xp::Place) -> String) -> Option<String> {
     use coven_meta::wake::{woken, Wake};
     next_hint(save, level).map(|(at, p)| format!("at level {at}: {}!", name(p))).or_else(|| {
+        // the Caves open before any board charm: every nook still sleeps (#1601)
+        (save.caves_built() && !save.satchel.unlocked.contains(&true)).then(|| format!("the first charm wakes at Challenge {} \u{2728}", coven_meta::caves::charms_wake()))
+    }).or_else(|| {
         let w = PLACES.into_iter().find(|&w| !save.research.built(w)).filter(|_| woken(save, Wake::Study))?;
         Some(format!("we could {} \u{2728}", study_step(save, w)))
     })
@@ -306,6 +309,8 @@ mod tests {
         s.research.learned.push(Study::CavesMap);
         assert_eq!(line(&s).as_deref(), Some("we could build the caves \u{2728}"), "the map deals violet, the Caves wait to be built");
         s.research.built.push(Study::CavesMap);
+        assert_eq!(line(&s).as_deref(), Some(format!("the first charm wakes at Challenge {} \u{2728}", coven_meta::caves::charms_wake()).as_str()), "built Caves, no charm yet");
+        s.satchel.unlocked[0] = true;
         assert_eq!(line(&s).as_deref(), Some("we could study a pattern book \u{2728}"));
         assert_eq!(next_line(&s, 1, |p| p.name().to_string()).as_deref(), Some("at level 2: kitchen!"), "a level's place comes first");
     }
