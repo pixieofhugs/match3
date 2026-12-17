@@ -10,6 +10,9 @@ use coven_meta::focus::Phase;
 use coven_meta::Save;
 use ui::control::Lit;
 
+/// The chip after "rested" (#1452): opens the shelf to log something that is not on the garland.
+const ELSE: &str = "something else";
+
 /// What she answered on this welcome back, by name, and the session it was for (its start).
 static ANSWERS: Local<(u64, Vec<String>)> = Local::new((0, Vec::new()));
 
@@ -74,6 +77,9 @@ fn ask(name: &str) -> String {
 /// The house back button and system back on both pages (#1031): ends the session so `due` goes quiet and `screen::card`
 /// can't bounce her back; the welcome-back spell, a gift, is forgone. Runs in the draw, before main reads `card`.
 fn leave(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels) -> Option<Event> {
+    if super::shelf_sheet::is_open() {
+        return None; // the sheet owns back (frame.rs) and the screen under it answers nothing
+    }
     let tapped = RoundButton::back(Mock::new().p(40.0, 45.0)).draw(jw).tapped;
     if !tapped && !is_key_pressed(KeyCode::Back) {
         return None;
@@ -84,6 +90,7 @@ fn leave(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels) ->
 }
 
 fn end(save: &mut Save, now: u64) {
+    super::shelf_sheet::reset(); // a static: not open on the next visit
     if let Some(s) = save.focus.as_mut() {
         s.stop(now);
     }
@@ -106,6 +113,7 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bo
     let mut charms = save.session_charms(now, super::focus_done::local_offset(now));
     let suggested = charms.get(save.rewards.sessions as usize % charms.len().max(1)).map_or("water".into(), |c| c.name.clone());
     charms.push(body_charm::rest());
+    charms.push(body_charm::BodyCharm::new(ELSE, body_charm::Glyph::Star, coven_meta::garden::PURPLE)); // #1452: always one, last
     chibi::draw(bee, chibi::Act::Reunion, k.r(3.0, 100.0, 230.0, 230.0));
     let say = k.r(190.0, 66.0, 186.0, 108.0);
     let lines = if said.is_empty() { ["welcome back!".to_string(), ask(&suggested)] } else { yay(&said) };
@@ -114,14 +122,25 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bo
     cloud(&k, say, &words, say.y + 20.0 * m, her_face().unwrap_or(k.p(150.0, 160.0)));
     let done = |i: usize| said.iter().any(|n| as_said(&charms[i].name) == *n);
     let look = |i: usize| if done(i) { Lit::Done } else { Lit::Idle };
-    let past = |i: usize| if i + 1 == charms.len() { "rested".to_string() } else { charms[i].past().to_string() };
-    if let Some((i, c)) = super::body_charms::row(jw, &k, 398.0, &charms, &look, &past, &|_| 0) {
-        if !done(i) {
-            if i + 1 < charms.len() {
+    let past = |i: usize| match charms[i].name.as_str() {
+        ELSE => ELSE.to_string(),
+        "just rest" => "rested".to_string(),
+        _ => charms[i].past().to_string(),
+    };
+    let hit = ui::control::asleep(super::shelf_sheet::is_open(), || super::body_charms::row(jw, &k, 398.0, &charms, &look, &past, &|_| 0));
+    if let Some((i, c)) = hit {
+        if charms[i].name == ELSE {
+            super::shelf_sheet::open_log(save);
+        } else if !done(i) {
+            if charms[i].name != "just rest" {
                 super::body_charms::log(save, store, &charms[i], c, now); // "just rest" pays nothing
             }
             ANSWERS.with_borrow_mut(|a| a.1.push(as_said(&charms[i].name)));
         }
+    }
+    if let Some(c) = super::shelf_sheet::take_logged(save) {
+        super::body_charms::log(save, store, &c, k.p(195.0, 440.0), now); // a shelf item pays like any charm
+        ANSWERS.with_borrow_mut(|a| a.1.push(as_said(&c.name)));
     }
     super::body_charms::rises(jw, m);
     // the welcome-back spell: a gift, not from the bank; gold once she has answered
@@ -135,9 +154,13 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bo
         icon::draw(Icon::Play, c, 64.0 * m, WHITE);
     };
     face(pc);
-    let tap = control::tap(Rect::new(pc.x - r, pc.y - r, 2.0 * r, 2.0 * r), None).tapped;
+    let tap = !super::shelf_sheet::is_open() && control::tap(Rect::new(pc.x - r, pc.y - r, 2.0 * r, 2.0 * r), None).tapped;
     text(Style::Label.px(15.0 * m).tint(if answered { STAR_GOLD } else { SILVER }), "welcome-back spell", k.p(195.0, 716.0), 0.5);
     text(Style::Small.px(11.5 * m).tint(LABEL), "a gift · no moves spent", k.p(195.0, 738.0), 0.5);
+    super::shelf_sheet::draw(jw, save, &mut Default::default());
+    if super::shelf_sheet::take_dirty() {
+        store.write(save);
+    }
     if tap {
         end(save, now); // the spell is her play choice: stop the session so `due()` stays quiet for the gift level (#1329)
         store.write(save);

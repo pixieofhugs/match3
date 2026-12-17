@@ -64,6 +64,10 @@ struct Sheet {
 
 static SHEET: Local<Sheet> = Local::new(Sheet { at: None, shut: None, edit: false, card: None, shake: None, sparks: Vec::new(), tut: None, captions: false, dirty: false, scroll: 0, kept: vec![] });
 
+/// Log mode (#1452), BreakOver's "something else": a tick logs the item as a charm instead of picking it. Whether it is
+/// on, and the name ticked (or newly written) that `take_logged` has yet to hand over.
+static LOG: Local<(bool, Option<String>)> = Local::new((false, None));
+
 /// Whether the sheet is up (FocusSetup answers nothing under it).
 pub fn is_open() -> bool {
     SHEET.with_borrow(|s| s.at.is_some())
@@ -87,6 +91,21 @@ pub fn open(save: &mut Save) {
     SHEET.set(Sheet { at: Some(now), shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: show.then_some(now + RISE + 0.3), captions: opens < OPENS.len(), dirty: false, scroll: 0, kept: vec![] });
 }
 
+/// Raises the sheet in log mode: no focus, no ghost hand, no captions. The first tick or new item closes it.
+pub fn open_log(save: &mut Save) {
+    control::swallow_press();
+    save.sync_shelf();
+    SHEET.set(Sheet { at: Some(get_time() as f32), shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: None, captions: false, dirty: false, scroll: 0, kept: vec![] });
+    LOG.set((true, None));
+}
+
+/// The charm she logged from the sheet in log mode, once: a shelf item's own charm, else one made from the item.
+pub fn take_logged(save: &Save) -> Option<body_charm::BodyCharm> {
+    let name = LOG.with_borrow_mut(|l| l.1.take())?;
+    let item = save.shelf.by_name(&name)?;
+    Some(save.body_charms.pool().into_iter().find(|c| c.name == name).unwrap_or_else(|| body_charm::BodyCharm::new(&name, item.glyph, item.gem)))
+}
+
 /// Android's back: the edit card first, then the sheet. False when the sheet isn't up, so back goes on to the screen.
 pub fn back(save: &mut Save) -> bool {
     if !is_open() {
@@ -104,6 +123,7 @@ pub fn back(save: &mut Save) -> bool {
 /// Puts the sheet away at once: FocusSetup was left (a face-down Begin) with it up.
 pub fn reset() {
     SHEET.with_borrow_mut(|s| (s.at, s.shut, s.card) = (None, None, None));
+    LOG.set((false, None));
     stop_typing();
 }
 
@@ -250,7 +270,9 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
         Some(s0) => 1.0 - ((now - s0) / FALL).min(1.0),
         None => ((now - at) / RISE).clamp(0.0, 1.0),
     };
+    let log = LOG.with_borrow(|l| l.0);
     if shut.is_some() && u <= 0.0 {
+        LOG.with_borrow_mut(|l| l.0 = false);
         return SHEET.set(Sheet { at: None, shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: None, captions: false, dirty: SHEET.with_borrow(|s| s.dirty), scroll: 0, kept: vec![] });
     }
     let e = motion::out(u);
@@ -262,7 +284,10 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
             }
         }
     });
-    let all = tiles(save, edit, &SHEET.with_borrow(|s| s.kept.clone()));
+    let mut all = tiles(save, edit, &SHEET.with_borrow(|s| s.kept.clone()));
+    if log {
+        all.retain(|t| *t != Tile::Plain); // no "just focus" here: it is a place to log, not to pick
+    }
     let scroll = SHEET.with_borrow_mut(|s| { s.scroll = s.scroll.min(max_scroll(all.len())); s.scroll });
     let h = height(all.len());
     let slide = (1.0 - e) * (h + 24.0) * m;
@@ -274,7 +299,7 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
     sv(panel, 24.0 * m, m);
     let mid = panel.x + panel.w / 2.0;
     draw_rectangle(mid - 20.0 * m, panel.y + 9.0 * m, 40.0 * m, 4.0 * m, fade(SILVER, 0.5)); // the pull handle
-    text(Style::Heading.px(22.0 * m).tint(SILVER), if edit { "which one?" } else { "what are we doing?" }, vec2(mid, panel.y + 48.0 * m), 0.5);
+    text(Style::Heading.px(22.0 * m).tint(SILVER), if edit { "which one?" } else if log { "what else did you do?" } else { "what are we doing?" }, vec2(mid, panel.y + 48.0 * m), 0.5);
 
     // the ghost hand's show, or the live sheet
     let tut = tut0.map(|t0| now - t0).filter(|t| *t < SHOW);
@@ -329,11 +354,14 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
                 if *hid && !edit {
                     (fill, caption) = (0.0, Some("hidden")); // it can't be the focus: no ring, only the tick to undo
                 }
+                if log {
+                    fill = 0.0; // a hold makes no focus here
+                }
                 let it = save.shelf.item(*id);
                 name = it.map_or("", |i| i.name.as_str());
                 glyph = it.map(|i| i.glyph);
-                focus = task == Some(*id);
-                charm = !focus && picks.iter().any(|p| p == name); // the focus is no charm in the break row (#1356)
+                focus = !log && task == Some(*id);
+                charm = !log && !focus && picks.iter().any(|p| p == name); // the focus is no charm in the break row (#1356)
             }
             Tile::Add => (name, glyph) = ("add", None),
         }
@@ -443,7 +471,12 @@ fn press(save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, res: HoldTap, 
             }
         }
         Tile::Item(id, _) if edit && res.tapped => open_card(Some(id), save),
-        Tile::Item(id, _) if res.held && !edit => {
+        Tile::Item(id, _) if res.tapped && !edit && LOG.with_borrow(|l| l.0) => {
+            let name = save.shelf.item(id).map(|i| i.name.clone());
+            LOG.with_borrow_mut(|l| l.1 = name);
+            close(save);
+        }
+        Tile::Item(id, _) if res.held && !edit && !LOG.with_borrow(|l| l.0) => {
             if save.shelf.set_task(Some(id)) {
                 let name = save.shelf.item(id).map(|i| i.name.clone()).unwrap_or_default();
                 save.body_charms.make_task(&name); // the task is no charm in the break row (#1356)
@@ -580,6 +613,10 @@ fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
         };
         if ok {
             save.sync_shelf();
+            if d.id.is_none() && LOG.with_borrow(|l| l.0) {
+                LOG.with_borrow_mut(|l| l.1 = Some(name.clone())); // a new one pays like the rest
+                close(save);
+            }
             SHEET.with_borrow_mut(|s| (s.dirty, s.card) = (true, None));
             return stop_typing();
         }
@@ -718,6 +755,25 @@ mod tests {
         assert!(SHEET.with_borrow(|s| s.card.as_ref().is_some_and(|c| c.id == Some(id) && c.hidden)));
         reset();
         ui::voice::hush();
+    }
+
+    #[test]
+    fn a_ticked_shelf_item_logs_once_and_the_sheet_closes_over_break_over() {
+        let _serial = crate::ui::local::serial();
+        std::env::set_var("SIGILS_STEP", "0.016");
+        let mut save = Save::new();
+        open_log(&mut save);
+        assert!(is_open());
+        let id = save.shelf.by_name("tidy").unwrap().id;
+        press(&mut save, &mut FocusPick::default(), Tile::Item(id, false), Vec2::ZERO, HoldTap { tapped: true, ..Default::default() }, false, 1.0);
+        assert!(SHEET.with_borrow(|s| s.shut.is_some()), "the sheet closes and BreakOver is what shows");
+        assert!(save.body_charms.picked().iter().all(|c| c.name != "tidy"), "nothing is picked: it is only logged");
+        let c = take_logged(&save).expect("the tick is waiting");
+        assert_eq!(c.name, "tidy");
+        assert!(take_logged(&save).is_none(), "handed over once");
+        save.log_charm(&c, 1000, 0, true);
+        assert_eq!(save.body_charms.count("tidy", 1000, 0), 1);
+        reset();
     }
 
     #[test]
