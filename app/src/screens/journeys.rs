@@ -597,7 +597,7 @@ fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: V
     cloud(k, say, &[line], say.y + 20.0 * m, her_face().unwrap_or(her.center()));
     let (sw, sh) = (screen_width(), screen_height());
     let outside = control::tap(Rect::new(0.0, 0.0, sw, panel.y), None).tapped || control::tap(Rect::new(0.0, panel.bottom(), sw, sh - panel.bottom()), None).tapped;
-    let not_yet = Link::new("not yet", k.p(195.0, 782.0), 14.0 * m, 0.5).draw().tapped;
+    let not_yet = !made && Link::new("not yet", k.p(195.0, 782.0), 14.0 * m, 0.5).draw().tapped; // gone once the vow is made
     if leaves_vow(made, not_yet, outside) {
         return false;
     }
