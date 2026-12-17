@@ -268,10 +268,9 @@ pub fn run(sc: &Scenario) -> Report {
                 let hard = HARD.contains(&(at + 1));
                 let placed: Vec<usize> = (0..if hard { sc.pre_hard } else { 0 }).filter_map(|_| take_best(&mut save.satchel, &CHARMS)).collect();
                 let pay = &LEVEL_PAY[at];
-                let (mut cleared, mut weighted) = (pay.cleared, pay.weighted);
+                let mut weighted = pay.weighted;
                 // five colours = sky seen, violet not; sky-goal levels aren't in the table, so the sim swaps a few too many
-                if crate::caves::swaps_sky(at, if cleared[4] > 0 && cleared[5] == 0 { 5 } else { 0 }, false, save.caves_awake()) {
-                    (cleared[4], cleared[5]) = (0, cleared[4]);
+                if crate::caves::swaps_sky(at, if pay.cleared[4] > 0 && pay.cleared[5] == 0 { 5 } else { 0 }, false, save.caves_awake()) {
                     (weighted[4], weighted[5]) = (0.0, weighted[4]);
                 }
                 play ^= play << 13;
@@ -296,7 +295,7 @@ pub fn run(sc: &Scenario) -> Report {
                 }
                 if win {
                     day.wins += 1;
-                    let (seed, _) = save.level_won_par(save.progress.reached as usize, &crate::garden::Purse::from_pay(weighted, cleared, pay.left), play, HARD.contains(&(at + 1)), false);
+                    let (seed, _) = save.level_won_par(save.progress.reached as usize, &crate::garden::Purse::from_pay(weighted), play, HARD.contains(&(at + 1)), false);
                     save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }

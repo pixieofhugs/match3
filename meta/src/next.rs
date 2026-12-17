@@ -71,6 +71,20 @@ impl Save {
         self.research.built(Study::BarnPlans).then_some(&self.barn)
     }
 
+    /// The working colours, least mana first (ties in this order): mint always, sky once the study wakes, amber once the
+    /// kitchen does, sun once the Barn is built, violet once the Caves are. Never rose. Finale sparks aim down it (#1513).
+    pub fn colours_by_need(&self) -> Vec<u8> {
+        let on = [(garden::GREEN, true), (garden::SKY, wake::woken(self, Wake::Study)), (garden::AMBER, wake::woken(self, Wake::House)), (garden::SUN, self.built_barn().is_some()), (garden::PURPLE, self.caves_built())];
+        let mut by: Vec<u8> = on.into_iter().filter(|c| c.1).map(|c| c.0).collect();
+        by.sort_by_key(|&c| self.garden.mana[c as usize]);
+        by
+    }
+
+    /// The working colour with the least mana (`colours_by_need`): where finale sparks and rose's heart go (#1513, #1610).
+    pub fn lowest_colour(&self) -> u8 {
+        self.colours_by_need()[0]
+    }
+
     /// The most useful place to go next: a ready dish, a bloom or a seed to plant, food to feed, something to collect; else Play.
     /// shortcut: no `now` parameter, nothing here is on a clock (every timer is focus minutes).
     pub fn next_step(&self) -> Step {
@@ -111,6 +125,27 @@ impl Save {
 mod tests {
     use super::*;
     use crate::garden::{Species, BLOOM_MIN};
+
+    #[test]
+    fn the_lowest_colour_is_the_emptiest_working_one_and_never_rose() {
+        use crate::garden::{AMBER, GREEN, PURPLE, ROSE, SKY, SUN};
+        let mut s = Save::new();
+        (s.ladder, s.woke) = (true, vec![]);
+        s.garden.mana = [0, 0, 0, 50, 0, 0];
+        assert_eq!(s.colours_by_need(), vec![GREEN], "a new player works mint alone, however full");
+        s.woke.push(Wake::House);
+        assert_eq!(s.colours_by_need(), vec![AMBER, GREEN], "the kitchen wakes amber");
+        s.woke.push(Wake::Study);
+        s.garden.mana = [0, 9, 0, 50, 3, 0];
+        assert_eq!(s.colours_by_need(), vec![SKY, AMBER, GREEN]);
+        s.research.built.extend([Study::BarnPlans, Study::CavesMap]);
+        s.garden.mana = [0, 9, 4, 50, 3, 7];
+        assert_eq!(s.colours_by_need(), vec![SKY, SUN, PURPLE, AMBER, GREEN]);
+        assert_eq!(s.lowest_colour(), SKY);
+        s.garden.mana[SKY as usize] = 80;
+        assert_eq!(s.lowest_colour(), SUN);
+        assert!(!s.colours_by_need().contains(&ROSE), "rose, at 0, is never aimed at");
+    }
 
     #[test]
     fn a_fresh_save_plays() {
