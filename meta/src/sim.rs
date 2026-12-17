@@ -393,11 +393,11 @@ mod tests {
 
     #[test]
     fn every_places_fuel_is_earnable_within_two_days_of_waking_at_three_sessions_a_day() {
-        use crate::{barn::LIGHT_COST, garden::POUR, kitchen::FIRE_COST, xp::Unlock::*};
+        use crate::{barn::LIGHT_COST, garden::POUR, kitchen::fire_cost, xp::Unlock::*};
         let r = run(&Scenario { days: 30, away: 0..0, ..Default::default() });
         for &(level, u) in &crate::xp::UNLOCKS {
             let (colour, need) = match u {
-                Place(crate::xp::Place::Kitchen) => (crate::kitchen::AMBER, FIRE_COST),
+                Place(crate::xp::Place::Kitchen) => (crate::kitchen::AMBER, fire_cost(1)),
                 Animal(crate::barn::Animal::Hen) => (crate::barn::SUN, LIGHT_COST),
                 Colour(c) => (c, POUR),
                 _ => continue,

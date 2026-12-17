@@ -1,5 +1,5 @@
 //! The Kitchen (#434): ingredients become dishes on paid focus minutes, the one clock (#443). A pot takes a recipe's
-//! ingredients from the pantry (the garden's food and the Barn's goods) and one amber rune for the fire; a mix of 2 or
+//! ingredients from the pantry (the garden's food and the Barn's goods) and amber runes for the fire (by dish size); a mix of 2 or
 //! more that matches no recipe still cooks, as a fallback dish (#866). The first time a named recipe is set it is logged
 //! in the recipe book. A finished pot waits
 //! with nothing lost; collecting it puts one dish in the dish store. Golden ingredients, the special dish and perfect
@@ -10,8 +10,15 @@ use crate::xp::{unlocked, Unlock};
 use serde::{Deserialize, Serialize};
 
 pub use crate::garden::AMBER;
-/// Amber runes one pot costs.
-pub const FIRE_COST: u32 = 1;
+/// Amber runes a pot of `n` ingredients costs to light (#1548): a simple dish 2, a pair 3, a big one (3+) 4.
+/// A perfect dish's +2 waits for #447.
+pub fn fire_cost(n: usize) -> u32 {
+    match n {
+        0 | 1 => 2,
+        2 => 3,
+        _ => 4,
+    }
+}
 /// Focus minutes by how many ingredients go in (#453's defaults sheet): a snack is ready at once.
 pub const SNACK_MIN: u32 = 0;
 pub const DISH2_MIN: u32 = 10;
@@ -53,7 +60,8 @@ impl Ingredient {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lack {
     Ingredient(Ingredient),
-    Amber,
+    /// The amber the pot costs.
+    Amber(u32),
 }
 
 /// A dish's flavour; it leans which charm the heart gift is (#436).
@@ -393,7 +401,7 @@ impl Kitchen {
     pub fn lacking_mix(mix: &[Ingredient], g: &Garden, b: &Barn) -> Option<Lack> {
         match mix.iter().find(|&&i| i.held(g, b) < mix.iter().filter(|&&x| x == i).count() as u32) {
             Some(&i) => Some(Lack::Ingredient(i)),
-            None => (g.mana[AMBER as usize] < FIRE_COST).then_some(Lack::Amber),
+            None => (g.mana[AMBER as usize] < fire_cost(mix.len())).then_some(Lack::Amber(fire_cost(mix.len()))),
         }
     }
 
@@ -407,7 +415,7 @@ impl Kitchen {
         Dish::NAMED.into_iter().filter(|d| self.book.contains(d) && Kitchen::can_pay(*d, g, b)).collect()
     }
 
-    /// Sets `d` on burner `i`, spending its ingredients and `FIRE_COST` amber. Some(true) when it is a new recipe,
+    /// Sets `d` on burner `i`, spending its ingredients and its `fire_cost` in amber. Some(true) when it is a new recipe,
     /// logged in the book now. None (nothing spent) before the Kitchen wakes, on a burner not lit at `level` or already
     /// cooking, or without the ingredients or the amber.
     pub fn set(&mut self, i: usize, d: Dish, g: &mut Garden, b: &mut Barn, level: u32) -> Option<bool> {
@@ -418,10 +426,10 @@ impl Kitchen {
     /// A fallback is never logged in the book.
     pub fn set_mix(&mut self, i: usize, d: Dish, mix: &[Ingredient], g: &mut Garden, b: &mut Barn, level: u32) -> Option<bool> {
         let lit = level >= wakes() && i < burners(level) && self.burners[i].dish.is_none();
-        if !lit || Dish::of(mix) != Some(d) || Kitchen::lacking_mix(mix, g, b).is_some() || g.mana[AMBER as usize] < FIRE_COST {
+        if !lit || Dish::of(mix) != Some(d) || Kitchen::lacking_mix(mix, g, b).is_some() {
             return None;
         }
-        g.mana[AMBER as usize] -= FIRE_COST;
+        g.mana[AMBER as usize] -= fire_cost(mix.len());
         mix.iter().for_each(|x| x.spend(g, b));
         let mut kept = [None; 3];
         if d.is_fallback() {
@@ -466,7 +474,7 @@ mod tests {
     }
 
     fn stocked() -> (Kitchen, Garden, Barn) {
-        let g = Garden { food: vec![Pumpkin, Strawberry, Kale], mana: [0, 2, 0, 0, 0, 0], ..Default::default() };
+        let g = Garden { food: vec![Pumpkin, Strawberry, Kale], mana: [0, 10, 0, 0, 0, 0], ..Default::default() };
         let b = Barn { pantry: [1, 2, 0, 0], ..Default::default() };
         (Kitchen::default(), g, b)
     }
@@ -549,14 +557,14 @@ mod tests {
     #[test]
     fn a_fallback_pot_spends_the_mix_and_stays_out_of_the_book() {
         let mut k = Kitchen::default();
-        let mut g = Garden { food: vec![Strawberry, Cherry, Kale], mana: [0, 2, 0, 0, 0, 0], ..Default::default() };
+        let mut g = Garden { food: vec![Strawberry, Cherry, Kale], mana: [0, 3, 0, 0, 0, 0], ..Default::default() };
         let mut b = Barn::default();
         let mix = [Plant(Strawberry), Plant(Cherry)];
         assert_eq!(k.set(0, Dish::FruitCup, &mut g, &mut b, 99), None, "no mix, no pot: it can't be set for free");
         assert_eq!(k.set_mix(0, Dish::CozyMess, &mix, &mut g, &mut b, 99), None, "the mix is a fruit cup");
         assert_eq!(k.set_mix(0, Dish::FruitCup, &[Plant(Cherry), Plant(Cherry)], &mut g, &mut b, 99), None, "only one cherry");
         assert_eq!(k.set_mix(0, Dish::FruitCup, &mix, &mut g, &mut b, 99), Some(false));
-        assert_eq!((g.food.clone(), g.mana[AMBER as usize], k.book.is_empty()), (vec![Kale], 1, true));
+        assert_eq!((g.food.clone(), g.mana[AMBER as usize], k.book.is_empty()), (vec![Kale], 0, true));
         assert_eq!(k.left(0), Some(DISH2_MIN));
         k.credit(DISH2_MIN);
         assert_eq!(k.collect(0), Some(Dish::FruitCup));
@@ -589,7 +597,7 @@ mod tests {
         let lv = wakes();
         assert_eq!(k.set(0, Dish::PumpkinSoup, &mut g, &mut b, lv - 1), None, "asleep");
         assert_eq!(k.set(0, Dish::PumpkinSoup, &mut g, &mut b, lv), Some(true));
-        assert_eq!((g.food.clone(), b.pantry, g.mana[AMBER as usize]), (vec![Strawberry, Kale], [1, 1, 0, 0], 1));
+        assert_eq!((g.food.clone(), b.pantry, g.mana[AMBER as usize]), (vec![Strawberry, Kale], [1, 1, 0, 0], 7));
         assert_eq!(k.set(0, Dish::Shortcake, &mut g, &mut b, lv), None, "already cooking");
         assert_eq!(k.left(0), Some(DISH2_MIN));
         k.credit(DISH2_MIN - 1);
@@ -607,8 +615,8 @@ mod tests {
         let dry = Barn::default();
         assert_eq!(Kitchen::lacking(Dish::PumpkinSoup, &g, &dry), Some(Lack::Ingredient(MILK)));
         g.mana[AMBER as usize] = 0;
-        assert_eq!(Kitchen::lacking(Dish::PumpkinSoup, &g, &b), Some(Lack::Amber));
-        g.mana[AMBER as usize] = 2;
+        assert_eq!(Kitchen::lacking(Dish::PumpkinSoup, &g, &b), Some(Lack::Amber(3)));
+        g.mana[AMBER as usize] = 4;
         assert!(k.cookable(&g, &b).is_empty(), "unfound recipes aren't offered");
         k.book = vec![Dish::Omelette, Dish::Shortcake, Dish::PumpkinSoup];
         assert_eq!(k.cookable(&g, &b), [Dish::PumpkinSoup, Dish::Shortcake], "book order, and only what she can pay");
@@ -623,7 +631,7 @@ mod tests {
         assert_eq!(k.set(2, Dish::PumpkinSoup, &mut g, &mut b, lv), None, "the 3rd burner sleeps");
         g.mana[AMBER as usize] = 0;
         assert_eq!(k.set(0, Dish::PumpkinSoup, &mut g, &mut b, lv), None, "no amber");
-        g.mana[AMBER as usize] = 2;
+        g.mana[AMBER as usize] = 10;
         assert_eq!((g, b), before, "nothing spent");
         assert_eq!(burners(lv), START_BURNERS);
         assert_eq!(burners(crate::xp::level_of(Unlock::Burner).unwrap()), MAX_BURNERS);
@@ -656,7 +664,7 @@ mod tests {
     #[test]
     fn a_snack_is_ready_the_moment_it_is_set() {
         let mut k = Kitchen::default();
-        let (mut g, mut b) = (Garden { food: vec![Watermelon], mana: [0, 1, 0, 0, 0, 0], ..Default::default() }, Barn::default());
+        let (mut g, mut b) = (Garden { food: vec![Watermelon], mana: [0, 2, 0, 0, 0, 0], ..Default::default() }, Barn::default());
         assert_eq!(k.set(0, Dish::Punch, &mut g, &mut b, 99), Some(true));
         assert_eq!(k.collect(0), Some(Dish::Punch));
     }
@@ -676,7 +684,7 @@ mod tests {
     #[test]
     fn the_book_and_the_pots_survive_a_restart() {
         let mut s = crate::Save::new();
-        (s.garden.food, s.barn.pantry[1], s.garden.mana[AMBER as usize]) = (vec![Pumpkin], 1, 1);
+        (s.garden.food, s.barn.pantry[1], s.garden.mana[AMBER as usize]) = (vec![Pumpkin], 1, 3);
         assert_eq!(s.kitchen.set(0, Dish::PumpkinSoup, &mut s.garden, &mut s.barn, wakes()), Some(true));
         let back = crate::Save::from_json(&s.to_json()).unwrap();
         assert_eq!((back.kitchen.book.clone(), back.kitchen.left(0)), (vec![Dish::PumpkinSoup], Some(DISH2_MIN)));
