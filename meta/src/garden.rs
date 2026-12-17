@@ -266,9 +266,10 @@ impl Purse {
     }
 
     /// The purse a level of `cleared` gems all matched singly makes (the sims; they have no finale, #1513).
-    pub fn from_level(cleared: [u32; 6]) -> Self {
+    /// Rose is wild: its gems pay `low`, the save's lowest working colour (#1610).
+    pub fn from_level(cleared: [u32; 6], low: u8) -> Self {
         let mut p = Self::default();
-        cleared.iter().enumerate().for_each(|(c, &n)| p.add_gems(c as u8, n, 1));
+        cleared.iter().enumerate().for_each(|(c, &n)| p.add_gems(if c as u8 == ROSE { low } else { c as u8 }, n, 1));
         p
     }
 

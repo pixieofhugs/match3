@@ -350,6 +350,10 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 }
             }
             jewel::draw_dust(&pl.dust, u);
+            // #1610: the first time a rose gem pays another colour, Bumbleina says so, once
+            if pl.wilded && screens::hint_once(save, "rosewild", "my heart goes where you need it ♡", vec2(screen_width() / 2.0, screen_height() * 0.3)) {
+                store.write(save);
+            }
             if let Some(g) = pl.guide.filter(|_| live) {
                 screens::intro::guide(&b, g);
             }
