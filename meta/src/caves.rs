@@ -50,10 +50,10 @@ pub fn charm_of(c: Crystal) -> usize {
     CHARM_OF[Crystal::ALL.iter().position(|&x| x == c).unwrap_or(0)]
 }
 
-/// The player level mushroom seeds start to drop at (`xp::UNLOCKS`), never before the Caves wake.
+/// The player level mushroom seeds start to drop at (`xp::UNLOCKS`).
 pub fn mushrooms_wake() -> u32 {
     let row = crate::xp::UNLOCKS.iter().find(|r| matches!(r.1, crate::xp::Unlock::Seeds(_, l) if l.iter().any(|s| s.grows_in_caves())));
-    row.map_or(0, |r| r.0).max(wakes())
+    row.map_or(0, |r| r.0)
 }
 
 /// The board level the first charm wakes at.
@@ -67,20 +67,15 @@ pub fn charm_for(c: Crystal, unlocked: &[bool; ITEMS]) -> Option<usize> {
     Some(charm_of(c)).filter(|&k| unlocked[k]).or_else(|| (0..ITEMS).find(|&k| unlocked[k]))
 }
 
-/// The level the Caves wake at, from `xp::UNLOCKS`.
-pub fn wakes() -> u32 {
-    crate::xp::level_of(crate::xp::Unlock::Place(crate::xp::Place::Caves)).expect("the caves have an unlock row")
-}
-
 /// Whether level `idx` (0-based) deals violet in place of sky (#561): a five-colour level, every second, once the Caves
-/// wake. By level number, so a replay deals the same colours. `needs_sky`: the level's goals or jars name sky.
-pub fn swaps_sky(idx: usize, colors: u8, needs_sky: bool, player_level: u32) -> bool {
-    player_level >= wakes() && colors == 5 && idx.is_multiple_of(2) && !needs_sky
+/// are woken (`Save::caves_awake`, #1512). By level number, so a replay deals the same colours. `needs_sky`: the level's goals or jars name sky.
+pub fn swaps_sky(idx: usize, colors: u8, needs_sky: bool, caves: bool) -> bool {
+    caves && colors == 5 && idx.is_multiple_of(2) && !needs_sky
 }
 
-/// The gem colours level `idx` deals at `player_level`, for `Game::with_palette`.
-pub fn palette(idx: usize, colors: u8, needs_sky: bool, player_level: u32) -> Vec<u8> {
-    let swap = swaps_sky(idx, colors, needs_sky, player_level);
+/// The gem colours level `idx` deals, with the Caves woken or not, for `Game::with_palette`.
+pub fn palette(idx: usize, colors: u8, needs_sky: bool, caves: bool) -> Vec<u8> {
+    let swap = swaps_sky(idx, colors, needs_sky, caves);
     (0..colors).map(|c| if swap && c == crate::garden::SKY { crate::garden::PURPLE } else { c }).collect()
 }
 
@@ -134,15 +129,15 @@ impl Caves {
     }
 
     /// Starts empty nook `i` with `POUR` violet from `g`: a crystal nook grows a crystal picked by `roll` among those
-    /// whose charm is unlocked, a mushroom nook the first mushroom seed held. None (nothing spent) before the Caves
-    /// wake at `level`, when the nook is full, or without the violet, an unlocked charm or a mushroom seed.
+    /// whose charm is unlocked, a mushroom nook the first mushroom seed held. None (nothing spent) while the nook sleeps
+    /// at `level` (`sleeps_till`), when it is full, or without the violet, an unlocked charm or a mushroom seed.
     pub fn plant(&mut self, i: usize, g: &mut Garden, roll: u64, level: u32, unlocked: &[bool; ITEMS]) -> Option<Bud> {
         self.plant_with(i, None, g, roll, level, unlocked)
     }
 
     /// Starts a nook with the selected packet. With no packet the legacy callers use the first mushroom seed held.
     pub fn plant_with(&mut self, i: usize, spore: Option<Species>, g: &mut Garden, roll: u64, level: u32, unlocked: &[bool; ITEMS]) -> Option<Bud> {
-        if level < wakes() || self.nooks.get(i)?.bud.is_some() || g.mana[PURPLE as usize] < POUR || (i < CRYSTAL_NOOKS && spore.is_some()) {
+        if self.nooks.get(i)?.bud.is_some() || self.sleeps_till(i, level, unlocked).is_some() || g.mana[PURPLE as usize] < POUR || (i < CRYSTAL_NOOKS && spore.is_some()) {
             return None;
         }
         let bud = if i < CRYSTAL_NOOKS {
@@ -256,12 +251,12 @@ mod tests {
     use crate::garden::Category;
 
     /// Every board of every level, dealt over a few seeds: which gem colours show up, per level.
-    fn dealt(player_level: u32) -> Vec<(coven_core::Level, [bool; 6])> {
+    fn dealt(caves: bool) -> Vec<(coven_core::Level, [bool; 6])> {
         (0..).map_while(|n| std::fs::read_to_string(format!("{}/../levels/{:04}.txt", env!("CARGO_MANIFEST_DIR"), n + 1)).ok()).enumerate().map(|(idx, text)| {
             let level = coven_core::parse(&text).unwrap();
             let mut seen = [false; 6];
             for seed in 0..5 {
-                let g = coven_core::Game::with_palette(&level, seed, palette(idx, level.colors, level.needs(4), player_level));
+                let g = coven_core::Game::with_palette(&level, seed, palette(idx, level.colors, level.needs(4), caves));
                 g.cells.iter().filter_map(|c| c.color()).for_each(|c| seen[c as usize] = true);
             }
             (level, seen)
@@ -270,8 +265,8 @@ mod tests {
 
     #[test]
     fn a_level_deals_violet_only_once_the_caves_wake() {
-        let before = dealt(wakes() - 1);
-        let after = dealt(wakes());
+        let before = dealt(false);
+        let after = dealt(true);
         let (mut swapped, mut six) = (0, 0);
         for (idx, ((lv, was), (_, now))) in before.iter().zip(&after).enumerate() {
             assert_eq!(was[5], lv.colors == 6, "level {}: before the Caves wake only six-colour levels deal violet", idx + 1);
@@ -309,11 +304,11 @@ mod tests {
     #[test]
     fn violet_starts_a_crystal_and_a_mushroom_that_grow_on_paid_minutes() {
         let (mut c, mut g) = awake();
-        assert_eq!(c.plant(0, &mut g, 7, wakes() - 1, &ALL), None, "asleep");
-        assert!(matches!(c.plant(0, &mut g, 7, wakes(), &ALL), Some(Bud::Crystal(_))));
-        assert_eq!(c.plant(0, &mut g, 7, wakes(), &ALL), None, "already growing");
-        assert_eq!(c.plant(3, &mut g, 7, wakes(), &ALL), Some(Bud::Plant(Species::Glowcap)), "the mushroom seed, not the kale");
-        assert_eq!(c.plant(4, &mut g, 7, wakes(), &ALL), None, "no mushroom seed left");
+        assert_eq!(c.plant(0, &mut g, 7, 1, &[false; ITEMS]), None, "asleep: no charm yet");
+        assert!(matches!(c.plant(0, &mut g, 7, mushrooms_wake(), &ALL), Some(Bud::Crystal(_))));
+        assert_eq!(c.plant(0, &mut g, 7, mushrooms_wake(), &ALL), None, "already growing");
+        assert_eq!(c.plant(3, &mut g, 7, mushrooms_wake(), &ALL), Some(Bud::Plant(Species::Glowcap)), "the mushroom seed, not the kale");
+        assert_eq!(c.plant(4, &mut g, 7, mushrooms_wake(), &ALL), None, "no mushroom seed left");
         assert_eq!((g.mana[PURPLE as usize], g.seeds.clone()), (POUR * 2, vec![Species::Kale]));
         c.credit(MUSHROOM_MIN - 1);
         assert_eq!((c.left(0), c.left(3), c.left(1)), (Some(CRYSTAL_MIN - MUSHROOM_MIN + 1), Some(1), None));
@@ -325,7 +320,7 @@ mod tests {
     #[test]
     fn helping_spends_violet_once_a_growth_and_never_finishes_it() {
         let (mut c, mut g) = awake();
-        c.plant(3, &mut g, 0, wakes(), &ALL);
+        c.plant(3, &mut g, 0, mushrooms_wake(), &ALL);
         c.credit(MUSHROOM_MIN - 2);
         assert!(c.help(3, &mut g));
         assert_eq!((c.left(3), g.mana[PURPLE as usize]), (Some(1), POUR * 3 - WATER_COST));
@@ -336,7 +331,7 @@ mod tests {
     #[test]
     fn a_picked_mushroom_lands_in_the_pantry_and_regrows() {
         let (mut c, mut g) = awake();
-        c.plant(3, &mut g, 0, wakes(), &ALL);
+        c.plant(3, &mut g, 0, mushrooms_wake(), &ALL);
         assert_eq!(c.pick(3, &mut g), None, "not grown yet");
         c.credit(MUSHROOM_MIN);
         assert_eq!(c.pick(3, &mut g), Some(Species::Glowcap));
@@ -387,13 +382,13 @@ mod tests {
         only0[0] = true;
         for roll in 0..200 {
             let (mut c, mut g) = awake();
-            let Some(Bud::Crystal(x)) = c.plant(0, &mut g, roll, wakes(), &only0) else { panic!("a crystal") };
+            let Some(Bud::Crystal(x)) = c.plant(0, &mut g, roll, mushrooms_wake(), &only0) else { panic!("a crystal") };
             assert_eq!(charm_of(x), 0);
         }
         let (mut c, mut g) = awake();
-        assert_eq!((c.plant(0, &mut g, 1, wakes(), &[false; ITEMS]), g.mana[PURPLE as usize]), (None, POUR * 4), "no charm, nothing spent");
-        assert_eq!(c.sleeps_till(0, wakes(), &[false; ITEMS]), Some(10));
-        assert_eq!(c.sleeps_till(0, wakes(), &only0), None);
+        assert_eq!((c.plant(0, &mut g, 1, mushrooms_wake(), &[false; ITEMS]), g.mana[PURPLE as usize]), (None, POUR * 4), "no charm, nothing spent");
+        assert_eq!(c.sleeps_till(0, mushrooms_wake(), &[false; ITEMS]), Some(10));
+        assert_eq!(c.sleeps_till(0, mushrooms_wake(), &only0), None);
     }
 
     #[test]
@@ -409,7 +404,7 @@ mod tests {
     fn mushroom_nooks_sleep_until_mushroom_seeds_can_drop() {
         let c = Caves::default();
         let w = mushrooms_wake();
-        assert!(w > wakes() && !crate::xp::seed_open(Species::Button, w - 1) && crate::xp::seed_open(Species::Button, w));
+        assert!(!crate::xp::seed_open(Species::Button, w - 1, true) && crate::xp::seed_open(Species::Button, w, true));
         assert_eq!((c.sleeps_till(3, w - 1, &ALL), c.sleeps_till(3, w, &ALL)), (Some(w), None));
     }
 

@@ -11,8 +11,16 @@ pub(super) struct Paper {
     pub pulse: f32,
 }
 
-pub(super) fn portrait(who: Animal, c: Vec2, h: f32, alpha: f32) {
-    super::super::barn::portrait(who, c, h, alpha);
+/// The study's face: its animal, or a place's sigil (the barn has Pip, who comes with it).
+pub(super) fn portrait(who: rs::Study, c: Vec2, h: f32, alpha: f32) {
+    let sigil = |i| icon::draw(i, c, h * 0.62, fade(SILVER, alpha));
+    match who {
+        rs::Study::BarnPlans => super::super::barn::portrait(Animal::Hen, c, h, alpha),
+        rs::Study::CavesMap => sigil(Icon::Moon(crate::ui::icon::Phase::CRESCENT)),
+        rs::Study::PatternBook => sigil(Icon::Wardrobe),
+        rs::Study::RecordRoom => sigil(Icon::Music),
+        w => super::super::barn::portrait(w.animal().unwrap_or(Animal::Hen), c, h, alpha),
+    }
 }
 
 /// A blueprint as strokes in the paper's 0..1 box. The first `walls` strokes are the walls, the first `roof` the walls and roof;
@@ -24,7 +32,7 @@ pub(super) struct Plan {
 }
 
 pub(super) fn plan(s: rs::Study) -> &'static Plan {
-    static PLANS: std::sync::OnceLock<[Plan; 4]> = std::sync::OnceLock::new();
+    static PLANS: std::sync::OnceLock<[Plan; 8]> = std::sync::OnceLock::new();
     &PLANS.get_or_init(|| rs::Study::ALL.map(build))[s as usize]
 }
 
@@ -88,6 +96,47 @@ fn build(s: rs::Study) -> Plan {
             let roof = p.len();
             p.extend([(v(0.40, 0.54), v(0.40, 0.86)), (v(0.60, 0.54), v(0.60, 0.86)), (v(0.20, 0.68), v(0.80, 0.68))]);
             p.extend(dimension(0.20, 0.80));
+            (p, 4, roof)
+        }
+        rs::Study::BarnPlans => {
+            let mut p = rect(0.14, 0.44, 0.86, 0.86);
+            // a tall gable, the big cross-braced door and a loft hatch
+            p.extend(gable(0.14, 0.86, 0.44, 0.20, 0.05));
+            p.extend(rect(0.36, 0.56, 0.64, 0.86));
+            p.extend([(v(0.36, 0.56), v(0.64, 0.86)), (v(0.64, 0.56), v(0.36, 0.86))]);
+            p.extend(rect(0.45, 0.30, 0.55, 0.40));
+            p.extend(dimension(0.14, 0.86));
+            (p, 4, 6)
+        }
+        rs::Study::CavesMap => {
+            // the map's edges, the cave mouth as an arch, a dotted path to it and a crystal
+            let mut p = rect(0.12, 0.20, 0.88, 0.86);
+            p.extend(arc(v(0.62, 0.62), 0.16, TAU / 2.0, TAU, 8));
+            let roof = p.len();
+            p.push((v(0.46, 0.62), v(0.78, 0.62)));
+            p.extend([(v(0.20, 0.78), v(0.28, 0.72)), (v(0.32, 0.70), v(0.40, 0.66))]);
+            p.extend([(v(0.26, 0.30), v(0.30, 0.38)), (v(0.30, 0.38), v(0.26, 0.46)), (v(0.26, 0.46), v(0.22, 0.38)), (v(0.22, 0.38), v(0.26, 0.30))]);
+            p.extend(dimension(0.12, 0.88));
+            (p, 4, roof)
+        }
+        rs::Study::PatternBook => {
+            // a tall cabinet, a scrolled crown, its two doors and their knobs
+            let mut p = rect(0.30, 0.30, 0.70, 0.86);
+            p.extend(arc(v(0.50, 0.30), 0.20, TAU / 2.0, TAU, 8));
+            let roof = p.len();
+            p.push((v(0.50, 0.30), v(0.50, 0.86)));
+            p.extend([(v(0.46, 0.58), v(0.46, 0.62)), (v(0.54, 0.58), v(0.54, 0.62))]);
+            p.extend(dimension(0.30, 0.70));
+            (p, 4, roof)
+        }
+        rs::Study::RecordRoom => {
+            // the plinth, the record on it, its label and the tonearm
+            let mut p = rect(0.16, 0.40, 0.84, 0.86);
+            p.extend(arc(v(0.44, 0.63), 0.19, 0.0, TAU, 12));
+            let roof = p.len();
+            p.extend(arc(v(0.44, 0.63), 0.06, 0.0, TAU, 6));
+            p.extend([(v(0.76, 0.46), v(0.76, 0.66)), (v(0.76, 0.66), v(0.58, 0.70))]);
+            p.extend(dimension(0.16, 0.84));
             (p, 4, roof)
         }
     };

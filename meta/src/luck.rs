@@ -410,6 +410,7 @@ mod tests {
         const T0: u64 = 1_000_000;
         let mut s = Save::new();
         s.garden.mana[SKY as usize] = 3;
+        s.research.learned.push(Study::BarnPlans);
         s.research.tubes[0] = Tube { study: Some(Study::Coop), done_min: STUDY_MIN - 25 };
         s.begin(T0, crate::focus::DEFAULT_PRESET);
         assert!(s.attune(SKY));
@@ -417,10 +418,10 @@ mod tests {
         f.recalc(T0 + 25 * 60, &mut s.bank, &[]);
         assert!(s.settle(T0 + 25 * 60, 0));
         assert_eq!(s.luck.attuned, Some(SKY));
-        assert_eq!(s.research.learned, vec![Study::Coop, Study::Stall]);
+        assert_eq!(s.research.learned, vec![Study::BarnPlans, Study::Coop, Study::Stall]);
         assert_eq!(s.focus.as_ref().unwrap().found, Some(crate::focus::Find::Study));
         // none left to give: the other tube's study gets half a study's minutes
-        let mut r = crate::research::Research { learned: vec![Study::Coop, Study::Stall, Study::Hive], ..Default::default() };
+        let mut r = crate::research::Research { learned: Study::ALL.into_iter().filter(|&st| st != Study::CloudPen).collect(), ..Default::default() };
         r.tubes[1] = Tube { study: Some(Study::CloudPen), done_min: 0 };
         assert!(r.bonus() && r.tubes[1].done_min == STUDY_MIN / 2);
         r.tubes = Default::default();

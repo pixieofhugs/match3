@@ -1,5 +1,6 @@
 //! Bumbleina's thought bubble on Main (#661): one thought at a time. Trail puffs pop in, the cloud grows and its words
 //! fade up; after a few seconds it bursts into drifting puffs, rests a moment, and the next thought comes. Only the bubble moves.
+use coven_meta::research::Study;
 use crate::ui::{light, motion};
 use super::*;
 use crate::ui::local::Local;
@@ -51,14 +52,38 @@ fn next_index(cur: usize, n: usize) -> usize {
     (cur + 1) % n.max(1)
 }
 
-/// What is true now, in her words: the wish first, then a plant close to blooming, today's question, and the next thing to wake.
-pub fn list(wish: &str, soon: bool, ask: bool, next: Option<(u32, String)>) -> Vec<String> {
+/// What is true now, in her words: the wish first, then a plant close to blooming, today's question, and the next thing to
+/// wake (`next_line`).
+pub fn list(wish: &str, soon: bool, ask: bool, next: Option<String>) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
     v.extend((!wish.is_empty()).then(|| wish.to_string()));
     v.extend(soon.then(|| "my plant is almost ready to bloom!".to_string()));
     v.extend(ask.then(|| "i have a question for you in the journal!".to_string()));
-    v.extend(next.map(|(at, what)| format!("at level {at}: {what}!")));
+    v.extend(next);
     v
+}
+
+/// The places research wakes (#1545), in the order she meets them.
+const PLACES: [Study; 4] = [Study::BarnPlans, Study::CavesMap, Study::PatternBook, Study::RecordRoom];
+
+/// What wakes the place `w` draws: study its plan, then build it.
+pub fn study_step(save: &coven_meta::Save, w: Study) -> String {
+    let i = PLACES.iter().position(|&p| p == w).unwrap_or(0);
+    if save.research.learned(w) {
+        format!("build the {}", ["barn", "caves", "wardrobe", "record room"][i])
+    } else {
+        format!("study {}", ["the barn plans", "a map to the caves", "a pattern book", "the record room"][i])
+    }
+}
+
+/// Her next-thing thought: the next place a level wakes, else, once the lab is awake, the first place still to study or build
+/// ("we could study a map to the caves ✨").
+pub fn next_line(save: &coven_meta::Save, level: u32, name: impl Fn(coven_meta::xp::Place) -> String) -> Option<String> {
+    use coven_meta::wake::{woken, Wake};
+    next_hint(save, level).map(|(at, p)| format!("at level {at}: {}!", name(p))).or_else(|| {
+        let w = PLACES.into_iter().find(|&w| !save.research.built(w)).filter(|_| woken(save, Wake::Study))?;
+        Some(format!("we could {} \u{2728}", study_step(save, w)))
+    })
 }
 
 /// Whether a growing plant (a crystal doesn't bloom) is within half a growth of blooming.
@@ -235,8 +260,8 @@ mod tests {
     #[test]
     fn the_wish_comes_first_then_what_is_true_now() {
         let _serial = crate::ui::local::serial();
-        let v = list("i want a bok choy", true, true, Some((4, "the caves wake".into())));
-        assert_eq!(v, ["i want a bok choy", "my plant is almost ready to bloom!", "i have a question for you in the journal!", "at level 4: the caves wake!"]);
+        let v = list("i want a bok choy", true, true, Some("at level 2: the kitchen wakes!".into()));
+        assert_eq!(v, ["i want a bok choy", "my plant is almost ready to bloom!", "i have a question for you in the journal!", "at level 2: the kitchen wakes!"]);
         assert_eq!(list("wish", false, false, None), ["wish"]);
     }
 
@@ -251,7 +276,7 @@ mod tests {
         let mut ripe = g(Bud::Plant(Species::Kale));
         ripe.grown = vec![coven_meta::garden::BLOOM_MIN - coven_meta::garden::BLOOM_MIN / 2];
         assert!(plant_soon(&ripe));
-        assert_eq!([next_place(1), next_place(2), next_place(4)], [Some((2, coven_meta::xp::Place::Kitchen)), Some((3, coven_meta::xp::Place::Barn)), None]);
+        assert_eq!([next_place(1), next_place(2)], [Some((2, coven_meta::xp::Place::Kitchen)), None], "the barn and the caves are studied");
     }
 
     #[test]
@@ -261,11 +286,28 @@ mod tests {
         let mut s = coven_meta::Save::fresh();
         assert_eq!(next_hint(&s, 1), None);
         s.woke.extend([Wake::Moon, Wake::Garden]);
-        assert_eq!(next_hint(&s, 2), Some((3, coven_meta::xp::Place::Barn)));
         assert_eq!(next_hint(&s, 1), None, "the kitchen waits for the House");
         s.woke.push(Wake::House);
         assert_eq!(next_hint(&s, 1).map(|n| n.1), Some(coven_meta::xp::Place::Kitchen));
         assert!(next_hint(&coven_meta::Save::new(), 1).is_some());
+    }
+
+    #[test]
+    fn past_the_kitchen_she_thinks_of_the_next_place_to_study_then_build() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::wake::Wake;
+        let mut s = coven_meta::Save::fresh();
+        s.woke.extend([Wake::Moon, Wake::Garden, Wake::House]);
+        let line = |s: &coven_meta::Save| next_line(s, 2, |p| p.name().to_string());
+        assert_eq!(line(&s), None, "the lab isn't awake yet");
+        s.woke.push(Wake::Study);
+        assert_eq!(line(&s).as_deref(), Some("we could study the barn plans \u{2728}"));
+        s.research.grant(Study::BarnPlans);
+        s.research.learned.push(Study::CavesMap);
+        assert_eq!(line(&s).as_deref(), Some("we could build the caves \u{2728}"), "the map deals violet, the Caves wait to be built");
+        s.research.built.push(Study::CavesMap);
+        assert_eq!(line(&s).as_deref(), Some("we could study a pattern book \u{2728}"));
+        assert_eq!(next_line(&s, 1, |p| p.name().to_string()).as_deref(), Some("at level 2: kitchen!"), "a level's place comes first");
     }
 
     #[test]

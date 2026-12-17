@@ -126,7 +126,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let jc = k.p(MAIN_JOURNAL.0, MAIN_JOURNAL.1);
     let journal = Rect::new(jc.x - 40.0 * m, jc.y - 45.0 * m, 80.0 * m, 100.0 * m);
     // Her wish note overlaps her sprite and takes its own taps.
-    let next = screens::thoughts::next_hint(save, player).map(|(at, name)| (at, super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(name), super::focus_done::Form::Sentence)));
+    let next = screens::thoughts::next_line(save, player, |p| super::focus_done::unlock_name(coven_meta::xp::Unlock::Place(p), super::focus_done::Form::Sentence));
     let wish = if woken(Wake::Garden) { wish } else { "" }; // her wish waits for the garden
     let (journal_up, ask) = (woken(Wake::Journal), ask && woken(Wake::Journal));
     // a dish wish (#866) is a card of its own in the strip beside her, so her rotating thoughts give way to it;
@@ -447,6 +447,7 @@ mod tests {
         assert_eq!(her_tap(&s), Err("hehe, that tickles ✨"), "the House is still hidden");
         s.woke.push(Wake::House);
         assert_eq!(her_tap(&s), Err("hehe, that tickles ✨"), "the wardrobe is the last room");
+        s.research.grant(coven_meta::research::Study::PatternBook); // studied and built (#1545), then its wake
         s.woke.push(Wake::Wardrobe);
         assert_eq!(her_tap(&s), Ok(Event::OpenWardrobe));
     }

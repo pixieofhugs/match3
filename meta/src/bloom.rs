@@ -13,7 +13,7 @@ pub const LONG_MIN: u32 = 50;
 pub const PITY: u32 = 40;
 /// Collectibles a player can win today (#1032): every species a win can pay, normal and shimmer.
 pub fn collectibles() -> usize {
-    2 * crate::garden::Species::ALL.iter().filter(|&&s| crate::xp::seed_open(s, u32::MAX)).count()
+    2 * crate::garden::Species::ALL.iter().filter(|&&s| crate::xp::seed_open(s, u32::MAX, true)).count()
 }
 
 /// A pot that has bloomed. It stays in its pot until it is harvested or kept (#11).
@@ -363,9 +363,9 @@ mod tests {
     #[test]
     fn seeds_favour_species_the_herbarium_is_still_missing() {
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Tomato))], ..Default::default() };
-        let before = (0..1000).filter(|&r| g.clone().win_purse(&crate::garden::Purse::default(), r, 99, false, false).0 == Species::Tomato).count();
+        let before = (0..1000).filter(|&r| g.clone().win_purse(&crate::garden::Purse::default(), r, 99, true, false, false).0 == Species::Tomato).count();
         g.bloom(BLOOM_MIN, || 1);
-        let after = (0..1000).filter(|&r| g.clone().win_purse(&crate::garden::Purse::default(), r, 99, false, false).0 == Species::Tomato).count();
+        let after = (0..1000).filter(|&r| g.clone().win_purse(&crate::garden::Purse::default(), r, 99, true, false, false).0 == Species::Tomato).count();
         assert!(after * 2 < before, "{before} -> {after}");
     }
 

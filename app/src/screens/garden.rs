@@ -694,7 +694,8 @@ fn pantry_arrivals(crops: &[PickedCrop], since_landing: impl Fn(&PickedCrop) -> 
 pub(super) fn draw_harvests(crops: &mut Vec<PickedCrop>, jw: &Jewels, art: [&Plants; 3], pantry: Vec2, food: Option<usize>, pinned: Option<f32>, m: f32) -> bool {
     let time = get_time();
     let age = |c: &PickedCrop| pinned.unwrap_or((time - c.time) as f32);
-    let calm = motion::reduced();
+    // no pantry yet (no Table): the crops settle where they were picked, as under reduced motion, with no landing sound
+    let calm = motion::reduced() || food.is_none();
     let duration = if calm { 0.0 } else { PICK_FLIGHT };
     crops.retain(|c| age(c) < duration + RECEIPT);
     // one quiet landing closes a handful; a late frame after leaving the Garden stays silent
@@ -1139,7 +1140,7 @@ fn intro_shows(save: &Save) -> bool {
 /// caption. It is done for good once she plants anything, or after it has played a few times.
 fn intro(kit: &Kit, k: &Mock, save: &mut Save, spots: &[(Vec2, f32)], e: f32) {
     let m = k.m;
-    if e > 14.0 || PLANTED.with_borrow(|p| !p.is_empty()) {
+    if e > 14.0 {
         coven_meta::tutorial::seen(save, INTRO);
         kit.store.write(save);
         return;
@@ -1374,6 +1375,20 @@ mod tests {
         let mut st = vec![];
         go(&mut st, Settings, BodyCharms);
         assert_eq!(go(&mut st, BodyCharms, Settings), Settings);
+    }
+
+    #[test]
+    fn charms_backs_to_whatever_opened_it_through_add_a_charm() {
+        let _serial = crate::ui::local::serial();
+        use Screen::*;
+        let mut st = vec![];
+        go(&mut st, Settings, Charms);
+        go(&mut st, Charms, BodyCharms);
+        assert_eq!(go(&mut st, BodyCharms, Settings), Charms);
+        assert_eq!(go(&mut st, Charms, Main), Settings);
+        let mut st = vec![];
+        go(&mut st, FocusDone, Charms);
+        assert_eq!(go(&mut st, Charms, Main), FocusDone);
     }
 
     #[test]

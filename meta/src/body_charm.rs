@@ -756,6 +756,7 @@ impl BodyCharms {
         self.garland.iter_mut().chain(&mut self.journeys.learned).for_each(|c| swap(&mut c.name));
         self.picks.iter_mut().chain(&mut self.recent).for_each(swap);
         self.today.iter_mut().for_each(|(n, _)| swap(n));
+        self.logs.iter_mut().for_each(|(n, _)| swap(n));
         self.drop_name(old);
     }
     /// Follows a shelf delete: off the garland, the learned list and the break list.
@@ -798,12 +799,23 @@ mod tests {
     fn journey_charms_hang_a_short_label() {
         let label = |n: &str| BodyCharm::new(n, Glyph::Drop, 0).label().to_string();
         assert_eq!((label("after I wake: water"), label("before bed: phone down"), label("walk")), ("water".into(), "phone down".into(), "walk".into()));
+        assert_eq!(label("a: b: c"), "b: c", "only the first \": \" splits");
+    }
+
+    #[test]
+    fn rename_follows_the_log_history() {
+        let mut c = BodyCharms::default();
+        let water = c.garland[0].clone();
+        c.log(&water, T0, 0, Some(&mut [0; 6]));
+        c.rename("water", "sip");
+        assert!(c.logs.iter().all(|(n, _)| n == "sip") && !c.logs.is_empty());
     }
 
     #[test]
     fn past_tense_for_defaults_only() {
         let past = |n: &str| BodyCharm::new(n, Glyph::Drop, 0).past().to_string();
         assert_eq!((past("water"), past("breathe"), past("laundry")), ("drank water".into(), "breathed".into(), "laundry".into()));
+        assert_eq!(past("after I wake: water"), "water", "a journey charm is its label");
     }
 
     #[test]
@@ -1023,6 +1035,12 @@ mod journey_tests {
         let names = |v: Vec<BodyCharm>| v.into_iter().map(|c| c.name).collect::<Vec<_>>();
         assert_eq!(names(c.order(list.clone(), am, 0)), ["water", "eat something", "stretch", "coffee"], "07:00 hides the night charm");
         assert_eq!(names(c.order(list.clone(), pm, 0)), ["water", "eat something", "stretch", "teeth"], "21:00 hides the morning one");
+        // window edges: night is 19-01, morning 05-10; a negative offset crosses UTC midnight
+        let at = |h: u64, m: u64, off| names(c.order(list.clone(), day + h * 3600 + m * 60, off));
+        assert_eq!((at(1, 59, 0).contains(&"teeth".into()), at(2, 0, 0).contains(&"teeth".into())), (true, false));
+        assert_eq!((at(10, 59, 0).contains(&"coffee".into()), at(11, 0, 0).contains(&"coffee".into())), (true, false));
+        assert!(!at(4, 59, 0).contains(&"coffee".into()));
+        assert!(at(3, 0, -5 * 3600).contains(&"teeth".into()) && !at(3, 0, -5 * 3600).contains(&"coffee".into()), "03:00 UTC is 22:00 local");
         // the most logged this week first; hunger needs a log 4+ hours old
         c.log(&list[1], am, 0, Some(&mut [0; 6]));
         for i in 0..2 {

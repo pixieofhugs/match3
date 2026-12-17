@@ -112,7 +112,7 @@ impl Save {
         self.wish_day = None; // `open` stamps it. shortcut: the clock starts at the next open, not the roll
         self.want = Some(self.next_want(roll));
         let level = self.progress.level();
-        let pool: Vec<Dish> = Dish::NAMED.into_iter().filter(|d| d.open(level, &self.barn) && Some(*d) != self.dish_want).collect();
+        let pool: Vec<Dish> = Dish::NAMED.into_iter().filter(|d| d.open(level, self.built_barn(), self.caves_built()) && Some(*d) != self.dish_want).collect();
         let dish = pool.get(roll.rotate_left(29) as usize % pool.len().max(1)).copied();
         self.dish_want = dish.filter(|_| level >= crate::kitchen::wakes() && roll.rotate_left(13) % 3 < 2);
         let first_plant = self.dish_want.and_then(|d| d.ingredients().iter().find_map(|i| if let Ingredient::Plant(s) = i { Some(*s) } else { None }));
@@ -122,7 +122,7 @@ impl Save {
     /// The first harvest of `s` (#866): the recipe it reveals, now saved as taught. None once `s` has taught one, or when nothing fits yet.
     pub fn reveal_harvest(&mut self, s: Species) -> Option<Dish> {
         let held = |i: Ingredient| i.held(&self.garden, &self.barn) > 0;
-        let d = self.kitchen.reveal_for(s, self.progress.level(), &self.barn, held)?;
+        let d = self.kitchen.reveal_for(s, self.progress.level(), self.built_barn(), self.caves_built(), held)?;
         self.kitchen.revealed_crops.push(s);
         self.kitchen.revealed.push(d);
         Some(d)
@@ -184,7 +184,7 @@ impl Save {
     /// A new want, drawn by `roll`: any species open at the player level (a mushroom weighs a third of a garden species, #561), never the one just wished for while another is.
     pub(crate) fn next_want(&self, roll: u64) -> Species {
         let level = self.progress.level();
-        let pool: Vec<(Species, u64)> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level) && Some(s) != self.want).map(|s| (s, if s.grows_in_caves() { 1 } else { 3 })).collect();
+        let pool: Vec<(Species, u64)> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level, self.caves_built()) && Some(s) != self.want).map(|s| (s, if s.grows_in_caves() { 1 } else { 3 })).collect();
         pick(roll, &pool).or(self.want).unwrap_or(Species::Kale)
     }
 }
@@ -229,7 +229,7 @@ mod tests {
     #[test]
     fn a_new_save_wants_something_it_can_grow() {
         let s = Save::new();
-        assert!(s.want.is_some_and(|w| crate::xp::seed_open(w, 1)));
+        assert!(s.want.is_some_and(|w| crate::xp::seed_open(w, 1, true)));
     }
 
     #[test]
@@ -322,7 +322,44 @@ mod tests {
         let rolls = |s: &mut Save| (0..2_000u64).filter_map(|roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want }).collect::<Vec<_>>();
         assert!(!rolls(&mut s).into_iter().any(honey), "no hive, no honey wish");
         s.barn.stages[Animal::Bees as usize] = Stage::Home;
+        s.research.grant(crate::research::Study::BarnPlans);
         assert!(rolls(&mut s).into_iter().any(honey), "the bees moved in: honey dishes come back");
+    }
+
+    #[test]
+    fn a_level_6_save_without_the_caves_built_gets_no_mushroom_seed_gift_wish_or_dish() {
+        use crate::garden::Purse;
+        let mush = |d: Dish| d.ingredients().iter().any(|i| matches!(i, Ingredient::Plant(s) if s.grows_in_caves()));
+        let mut s = Save::new();
+        s.progress.xp = crate::xp::xp_for(crate::caves::mushrooms_wake());
+        let seeds = |s: &Save| (0..2_000u64).map(|r| s.garden.clone().win_purse(&Purse::default(), r, s.progress.level(), s.caves_built(), r % 2 == 0, r % 3 == 0).0).collect::<Vec<_>>();
+        let gifts = |s: &Save| (0..2_000u64).map(|r| crate::energy::gift(r, s.progress.level(), s.caves_built())).collect::<Vec<_>>();
+        let wants = |s: &Save| (0..2_000u64).map(|r| s.next_want(r * 7_919)).collect::<Vec<_>>();
+        let dishes = |s: &mut Save| (0..2_000u64).filter_map(|roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want }).collect::<Vec<_>>();
+        assert!(!seeds(&s).iter().chain(&gifts(&s)).chain(&wants(&s)).any(|m| m.grows_in_caves()), "no Caves, no mushroom seed, gift or crop wish (#1131)");
+        assert!(!dishes(&mut s).into_iter().any(mush), "no Caves, no mushroom dish wish");
+        s.research.learned.push(crate::research::Study::CavesMap);
+        assert!(!wants(&s).iter().any(|m| m.grows_in_caves()), "learned is not built");
+        s.research.grant(crate::research::Study::CavesMap);
+        for (what, got) in [("seed", seeds(&s)), ("gift", gifts(&s)), ("crop wish", wants(&s))] {
+            assert!(got.iter().any(|m| m.grows_in_caves()), "the Caves are built: a mushroom {what} comes");
+        }
+        assert!(dishes(&mut s).into_iter().any(mush), "and a mushroom dish wish");
+    }
+
+    #[test]
+    fn a_level_3_save_without_the_barn_built_has_no_hen_and_no_egg_wish() {
+        use crate::barn::Animal;
+        let egg = |d: Dish| d.ingredients().contains(&Ingredient::Barn(Animal::Hen));
+        let mut s = Save::new();
+        s.progress.xp = crate::xp::xp_for(Animal::Hen.arrives());
+        let rolls = |s: &mut Save| (0..2_000u64).filter_map(|roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want }).collect::<Vec<_>>();
+        assert!(s.built_barn().is_none() && !Dish::Omelette.open(s.progress.level(), s.built_barn(), s.caves_built()), "no Barn, no hen");
+        assert!(!rolls(&mut s).into_iter().any(egg), "no Barn, no egg-dish wish (#1131)");
+        s.research.learned.push(crate::research::Study::BarnPlans);
+        assert!(!rolls(&mut s).into_iter().any(egg), "studied is not built");
+        s.research.grant(crate::research::Study::BarnPlans);
+        assert!(rolls(&mut s).into_iter().any(egg), "the Barn is built: the hen lays and egg dishes are wished");
     }
 
     #[test]
@@ -337,9 +374,9 @@ mod tests {
             assert_eq!(s.dish_want, None, "no dish wish before the Kitchen wakes");
         }
         s.progress.xp = crate::xp::xp_for(crate::kitchen::wakes());
-        let dishes = (0..3_000u64).filter(|&roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want.is_some_and(|d| d.open(s.progress.level(), &s.barn)) }).count();
+        let dishes = (0..3_000u64).filter(|&roll| { s.dish_want = None; s.roll_wish_with(roll * 7_919); s.dish_want.is_some_and(|d| d.open(s.progress.level(), s.built_barn(), s.caves_built())) }).count();
         assert!((1_800..2_200).contains(&dishes), "{dishes} of 3000");
-        assert!(s.want.is_some_and(|w| crate::xp::seed_open(w, s.progress.level())));
+        assert!(s.want.is_some_and(|w| crate::xp::seed_open(w, s.progress.level(), s.caves_built())));
     }
 
     #[test]
@@ -412,7 +449,7 @@ mod tests {
             let level = s.progress.level();
             for roll in 0..300 {
                 let w = s.next_want(roll);
-                assert!(crate::xp::seed_open(w, level), "{w:?} at level {level}");
+                assert!(crate::xp::seed_open(w, level, true), "{w:?} at level {level}");
                 s.want = Some(w);
             }
         }

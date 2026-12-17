@@ -27,11 +27,10 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, paid: [u32; 6], garden_visited: bool) -
     stage::goal(3, k.r(45.0, 365.0, 300.0, 36.0));
     gem_run(jw, k.p(195.0, 384.0), "", &goal_items(pl, false), Style::Number.px(17.0 * m), 300.0 * m);
     stage::part(4, k.r(45.0, 398.0, 300.0, 46.0));
-    let g = (0..6).find(|&g| paid[g] > 0).unwrap_or(0);
-    let kept = format!("×{} kept", paid[g]);
-    let kw = measure(Style::Label.px(13.0 * m), &kept);
-    jw.draw(g as u8, k.p(195.0, 412.0) - vec2(kw / 2.0 + 6.0 * m, 0.0), 6.0 * m, now, 4300, Pose::default());
-    text(Style::Label.px(13.0 * m).tint(LABEL), &kept, vec2(k.p(201.0, 0.0).x, k.p(0.0, 417.0).y), 0.5);
+    let kept = kept_items(paid);
+    if !kept.is_empty() {
+        gem_run(jw, k.p(195.0, 417.0), "", &kept, Style::Label.px(13.0 * m).tint(LABEL), 300.0 * m);
+    }
     if pl.returned {
         text(Style::Label.px(13.0 * m).tint(LABEL), "your charms are back in the satchel ✨", vec2(k.p(195.0, 0.0).x, k.p(0.0, 436.0).y), 0.5);
     }
@@ -53,6 +52,11 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, paid: [u32; 6], garden_visited: bool) -
     [(plate, primary), (charm, secondary), (home, Event::Back)].into_iter().find(|(r, _)| r.tapped).map(|(_, e)| e)
 }
 
+/// Every colour the loss kept as a gem and "×n", biggest first; empty when nothing was kept.
+fn kept_items(paid: [u32; 6]) -> Vec<(GoalIcon, String)> {
+    win::mana_stamps(paid).into_iter().map(|(g, n)| (GoalIcon::Gem(g), format!("×{n}"))).collect()
+}
+
 /// The plate and charm a loss offers: try again leads once the Garden has been visited, the Garden leads before that.
 fn loss_layout(garden_visited: bool) -> (Event, &'static str, usize, Event, &'static str, CharmKind) {
     if garden_visited {
@@ -65,6 +69,14 @@ fn loss_layout(garden_visited: bool) -> (Event, &'static str, usize, Event, &'st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kept_row_lists_each_colour_and_vanishes_when_empty() {
+        let _serial = crate::ui::local::serial();
+        let row = kept_items([2, 0, 3, 0, 0, 0]);
+        assert_eq!(row, [(GoalIcon::Gem(2), "×3".to_string()), (GoalIcon::Gem(0), "×2".to_string())]);
+        assert!(kept_items([0; 6]).is_empty());
+    }
 
     #[test]
     fn the_leading_plate_follows_the_first_garden_visit() {

@@ -9,7 +9,7 @@ use crate::satchel::{Satchel, CHARMS, IN_LEVEL};
 
 /// The levels (1-based) whose file says `hard` (levels/*.txt), which pay a rarer seed (#885).
 const HARD: [usize; 13] = [20, 29, 36, 45, 54, 60, 69, 77, 84, 88, 93, 97, 100];
-use crate::{copy::Bumbleina, Save};
+use crate::{copy::Bumbleina, research::Study, Save};
 use std::ops::Range;
 
 const DAY: u64 = 86_400;
@@ -148,11 +148,20 @@ fn take_best(s: &mut Satchel, from: &[usize]) -> Option<usize> {
     Some(k)
 }
 
-/// What the player does with the barn, Caves, kitchen and heart after a session: the real calls, in the order the app offers them.
+/// What the player does with the study, barn, Caves, kitchen and heart after a session: the real calls, in the order the app offers them.
+/// She studies the barn plans, then the caves map, building each once she can pay (#1545).
 /// Left out: animal homes past the hen (they need research and materials) and mushrooms (no seed reaches the Caves here).
 fn tend(save: &mut Save, sc: &Scenario, c: &mut Circle) {
     let level = save.progress.level();
-    for a in save.barn.living(level).collect::<Vec<_>>() {
+    for st in [Study::BarnPlans, Study::CavesMap] {
+        _ = save.research.build(st, &mut save.garden);
+        if !save.research.learned(st) {
+            _ = save.research.start(0, st, &mut save.garden, level);
+            break;
+        }
+    }
+    let barn = save.research.built(Study::BarnPlans);
+    for a in save.barn.living(level).filter(|_| barn).collect::<Vec<_>>() {
         save.barn.light(a, &mut save.garden.mana, level);
         if save.barn.stall(a).basket > 0 {
             save.collect_barn(a, 0);
@@ -162,7 +171,7 @@ fn tend(save: &mut Save, sc: &Scenario, c: &mut Circle) {
             }
         }
     }
-    if level >= crate::caves::wakes() {
+    if save.research.built(Study::CavesMap) {
         for i in 0..crate::caves::CRYSTAL_NOOKS {
             if save.caves.ready(i) {
                 if i < sc.melt_nooks {
@@ -187,7 +196,7 @@ fn tend(save: &mut Save, sc: &Scenario, c: &mut Circle) {
                 c.perfect += perfect as u32;
             }
         }
-        let best = crate::kitchen::Dish::NAMED.into_iter().filter(|d| d.ingredients().len() > 1 && d.open(level, &save.barn) && crate::kitchen::Kitchen::can_pay(*d, &save.garden, &save.barn)).max_by_key(|d| d.ingredients().len());
+        let best = crate::kitchen::Dish::NAMED.into_iter().filter(|d| d.ingredients().len() > 1 && d.open(level, save.built_barn(), save.caves_built()) && crate::kitchen::Kitchen::can_pay(*d, &save.garden, &save.barn)).max_by_key(|d| d.ingredients().len());
         if let Some(d) = best {
             save.kitchen.set(i, d, &mut save.garden, &mut save.barn, level);
         }
@@ -261,7 +270,7 @@ pub fn run(sc: &Scenario) -> Report {
                 let pay = &LEVEL_PAY[at];
                 let (mut cleared, mut weighted) = (pay.cleared, pay.weighted);
                 // five colours = sky seen, violet not; sky-goal levels aren't in the table, so the sim swaps a few too many
-                if crate::caves::swaps_sky(at, if cleared[4] > 0 && cleared[5] == 0 { 5 } else { 0 }, false, save.progress.level()) {
+                if crate::caves::swaps_sky(at, if cleared[4] > 0 && cleared[5] == 0 { 5 } else { 0 }, false, save.caves_awake()) {
                     (cleared[4], cleared[5]) = (0, cleared[4]);
                     (weighted[4], weighted[5]) = (0.0, weighted[4]);
                 }
@@ -308,7 +317,7 @@ pub fn run(sc: &Scenario) -> Report {
     Report { days, totals, circle, spent: spent_all }
 }
 
-/// The 1-based day each place and animal wakes for a player who never misses a day, at `per_day` sessions a day.
+/// The 1-based day each level-woken place (the Kitchen), animal and burner wakes for a player who never misses a day, at `per_day` sessions a day.
 pub fn days_to_unlock(per_day: u32) -> Vec<(crate::xp::Unlock, Option<u32>)> {
     let r = run(&Scenario { days: 90, per_day, away: 0..0, ..Default::default() });
     crate::xp::UNLOCKS
@@ -357,7 +366,7 @@ mod tests {
     #[test]
     fn places_and_animals_wake_by_453s_pacing_days_at_three_sessions_a_day() {
         use crate::{barn::Animal::*, xp::Unlock::*};
-        let want = [(Place(crate::xp::Place::Kitchen), 2), (Place(crate::xp::Place::Barn), 4), (Animal(Hen), 4), (Place(crate::xp::Place::Caves), 7), (Animal(Cow), 9), (Burner, 12), (Animal(Bees), 14), (Animal(Sheep), 18)];
+        let want = [(Place(crate::xp::Place::Kitchen), 2), (Animal(Hen), 4), (Animal(Cow), 9), (Burner, 12), (Animal(Bees), 14), (Animal(Sheep), 18)];
         let got = days_to_unlock(3);
         for (u, day) in want {
             let at = got.iter().find(|g| g.0 == u).and_then(|g| g.1);
@@ -390,8 +399,7 @@ mod tests {
         for &(level, u) in &crate::xp::UNLOCKS {
             let (colour, need) = match u {
                 Place(crate::xp::Place::Kitchen) => (crate::kitchen::AMBER, FIRE_COST),
-                Place(crate::xp::Place::Barn) => (crate::barn::SUN, LIGHT_COST),
-                Place(crate::xp::Place::Caves) => (crate::garden::PURPLE, POUR),
+                Animal(crate::barn::Animal::Hen) => (crate::barn::SUN, LIGHT_COST),
                 Colour(c) => (c, POUR),
                 _ => continue,
             };
@@ -417,7 +425,7 @@ mod tests {
     fn the_default_month_of_the_circle_is_pinned() {
         let c = run(&Scenario::default()).circle;
         // seeded: any change to gifts, luck, the Caves, the kitchen or the charm policy moves these, so look at `--example month` before re-pinning (#441)
-        let want = Circle { gifts: 21, gift_charms: 27, bench: 3, free: 21, spent_pre: 23, spent_in: 18, held: 10, dishes: 23, perfect: 2, golden: 2, forged_mana: 93 };
+        let want = Circle { gifts: 21, gift_charms: 33, bench: 0, free: 21, spent_pre: 26, spent_in: 18, held: 10, dishes: 23, perfect: 3, golden: 4, forged_mana: 90 };
         assert_eq!(c, want);
         // every charm held or used came from a gift, the bench or an item's free uses
         assert_eq!(c.held, c.gift_charms + c.bench + c.free - c.spent_pre - c.spent_in);

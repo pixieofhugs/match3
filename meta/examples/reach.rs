@@ -11,11 +11,11 @@ fn main() {
     let recipes: Vec<Dish> = Dish::ALL.into_iter().filter(|d| !d.ingredients().is_empty()).collect();
     println!("{} recipes", recipes.len());
     for level in 1..=10 {
-        println!("level {level:>2}: {:>2} cookable", recipes.iter().filter(|d| d.open(level, &grown(level))).count());
+        println!("level {level:>2}: {:>2} cookable", recipes.iter().filter(|d| d.open(level, Some(&grown(level)), true)).count());
     }
     let level = wakes();
-    let pool: Vec<Species> = Species::ALL.into_iter().filter(|&s| seed_open(s, level)).collect();
-    let open: Vec<&Dish> = recipes.iter().filter(|d| d.open(level, &grown(level))).collect();
+    let pool: Vec<Species> = Species::ALL.into_iter().filter(|&s| seed_open(s, level, true)).collect();
+    let open: Vec<&Dish> = recipes.iter().filter(|d| d.open(level, Some(&grown(level)), true)).collect();
     let n = pool.len();
     let hits = (0..n * n * n)
         .filter(|&k| {
