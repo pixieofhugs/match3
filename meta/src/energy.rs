@@ -124,6 +124,12 @@ impl Save {
     /// save's RNG, then charms leaning toward the last flavour fed (#436, tiers #447).
     fn gifted(&mut self) -> Fed {
         self.garden.energy -= FULL;
+        // no charm unlocked yet: a seed, without spending a pending wish/perfect lift or the pity count on a tier
+        if !self.satchel.unlocked.iter().any(|&u| u) {
+            let seed = gift(self.rewards.next(), self.progress.level());
+            self.garden.seeds.push(seed);
+            return Fed::Gift(Pack::Seed(seed));
+        }
         let tier = self.luck.roll_tier(self.rewards.next());
         // shortcut: handmade gives the rare crystal until cosmetics exist (#445); give it its own when they do
         if tier >= Tier::Rare && self.progress.level() >= crate::caves::wakes() {
