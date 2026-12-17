@@ -562,6 +562,9 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         }
         if mode == Screen::BodyCharms && to != mode {
             screens::body_charms::stop_typing();
+            if to != Screen::Charms {
+                screens::charms::show_journeys_tab(); // only Charms' own "add a charm" comes back to the tab it left (#1530)
+            }
         }
         if let Some(wakes) = garden_arrival(save, mode, to, clock.now) {
             if !wakes.is_empty() {

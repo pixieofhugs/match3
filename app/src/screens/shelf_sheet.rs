@@ -777,6 +777,19 @@ mod tests {
     }
 
     #[test]
+    fn a_learned_habit_ticked_in_log_mode_is_handed_over_by_name() {
+        let _serial = crate::ui::local::serial();
+        std::env::set_var("SIGILS_STEP", "0.016");
+        let mut save = Save::new();
+        let id = save.shelf.add("juggle", body_charm::Glyph::Star, 0, false).then(|| save.shelf.by_name("juggle").unwrap().id).unwrap();
+        save.body_charms.journeys.learned.push(body_charm::BodyCharm::new("juggle", body_charm::Glyph::Star, 0));
+        open_log(&mut save);
+        press(&mut save, &mut FocusPick::default(), Tile::Item(id, false), Vec2::ZERO, HoldTap { tapped: true, ..Default::default() }, false, 1.0);
+        assert_eq!(take_logged(&save).map(|c| c.name), Some("juggle".into()), "not in pool(): made from the item");
+        reset();
+    }
+
+    #[test]
     fn the_ring_arc_runs_clockwise_from_the_top() {
         let _serial = crate::ui::local::serial();
         let a = arc(Vec2::ZERO, 10.0, 0.25);

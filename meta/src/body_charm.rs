@@ -750,13 +750,14 @@ impl BodyCharms {
         ok
     }
 
-    /// Follows a shelf rename: every place a charm is kept by name (the garland, learned, picks, today's taps).
+    /// Follows a shelf rename: every place a charm is kept by name (the garland, learned, picks, today's taps, logs, paid).
     pub fn rename(&mut self, old: &str, new: &str) {
         let swap = |n: &mut String| if n == old { *n = new.into() };
         self.garland.iter_mut().chain(&mut self.journeys.learned).for_each(|c| swap(&mut c.name));
         self.picks.iter_mut().chain(&mut self.recent).for_each(swap);
         self.today.iter_mut().for_each(|(n, _)| swap(n));
         self.logs.iter_mut().for_each(|(n, _)| swap(n));
+        self.paid.iter_mut().for_each(|(n, _)| swap(n));
         self.drop_name(old);
     }
     /// Follows a shelf delete: off the garland, the learned list and the break list.
@@ -809,6 +810,8 @@ mod tests {
         c.log(&water, T0, 0, Some(&mut [0; 6]));
         c.rename("water", "sip");
         assert!(c.logs.iter().all(|(n, _)| n == "sip") && !c.logs.is_empty());
+        let sip = BodyCharm::new("sip", Glyph::Drop, 0);
+        assert!(!c.log(&sip, T0, 0, Some(&mut [0; 6])), "rename keeps today's pay");
     }
 
     #[test]
