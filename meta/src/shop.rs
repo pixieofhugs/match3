@@ -97,7 +97,8 @@ pub struct Shop {
     /// Wishes made since the last outfit or better: the well's hidden pity (#1381, #453).
     #[serde(default)]
     pub dry: u32,
-    /// The charms room: the week number and which hooks (bits) were bought in it. An older week's bits mean nothing.
+    /// The charms room: the week number and which satchel items (bit `1 << item`) were bought in it. An older week's bits
+    /// mean nothing. Keyed by item, since a mid-week unlock re-slots the hooks.
     #[serde(default)]
     pub hooks: (u64, u8),
     /// Sets bought (#1379), by `SETS` index: each only once.
@@ -226,6 +227,17 @@ impl Save {
         Ok(())
     }
 
+    /// `ODDS` as they really are: with no animal living in the barn (#1131) a decor wish pays a record, so its weight
+    /// folds into Record's. Shown before every wish, so it must be the true rate.
+    pub fn well_odds(&self) -> [(Tier, u32); 4] {
+        let mut odds = ODDS;
+        if self.barn.living(self.progress.level()).next().is_none() {
+            odds[0].1 += odds[1].1;
+            odds[1].1 = 0;
+        }
+        odds
+    }
+
     /// A wish on the save's own RNG.
     pub fn make_wish(&mut self) -> Result<Wished, Lack> {
         let roll = self.rewards.next();
@@ -242,7 +254,7 @@ impl Save {
             if r % 8 == 0 { Tier::Rarest } else { Tier::Outfit }
         } else {
             let mut left = r as u32;
-            ODDS.iter().find(|o| left < o.1 || { left -= o.1; false }).map_or(Tier::Record, |o| o.0)
+            self.well_odds().iter().find(|o| left < o.1 || { left -= o.1; false }).map_or(Tier::Record, |o| o.0)
         };
         // decor only for an animal living in the barn (#1131); with none, the wish pays a record
         let living: Vec<Animal> = self.barn.living(self.progress.level()).collect();
@@ -273,9 +285,19 @@ impl Save {
         Ok(Wished { tier, prize, melted })
     }
 
-    /// Whether hook `hook` of the week holding `day` is bought: it stays empty until Monday.
+    /// Whether hook `hook` of the week holding `day` is bought: it stays empty until Monday. A clock set back to an
+    /// earlier week than the last purchase counts as bought, so the weekly cap cannot be dodged. Once three are bought
+    /// every hook reads bought, even one a newly unlocked charm moved onto.
     pub fn hook_bought(&self, day: u64, hook: usize) -> bool {
-        self.shop.hooks.0 == week_no(day) && self.shop.hooks.1 >> hook & 1 == 1
+        let week = week_no(day);
+        week < self.shop.hooks.0
+            || self.hook_bits(day).count_ones() as usize >= HOOKS
+            || week_stock(week, &self.satchel.unlocked).get(hook).is_some_and(|&item| self.hook_bits(day) >> item & 1 == 1)
+    }
+
+    /// The items bought this week.
+    fn hook_bits(&self, day: u64) -> u8 {
+        if self.shop.hooks.0 == week_no(day) { self.shop.hooks.1 } else { 0 }
     }
 
     /// Buys hook `hook`'s bundle with starshine and adds its charms to the satchel; gives the item bought.
@@ -283,13 +305,13 @@ impl Save {
         let Some(&item) = week_stock(week_no(day), &self.satchel.unlocked).get(hook) else {
             return Err(Lack::NotSold);
         };
+        let bits = self.hook_bits(day);
         if self.hook_bought(day, hook) {
             return Err(Lack::Owned);
         }
         let (count, price) = BUNDLES[item];
         self.pay(price)?;
-        let bits = if self.shop.hooks.0 == week_no(day) { self.shop.hooks.1 } else { 0 };
-        self.shop.hooks = (week_no(day), bits | 1 << hook);
+        self.shop.hooks = (week_no(day), bits | 1 << item);
         self.satchel.uses[item] += count;
         Ok(item)
     }
@@ -354,6 +376,36 @@ mod tests {
         save.shop.dry = PITY - 1;
         let w = save.well_wish(0).unwrap();
         assert!(matches!(w.tier, Tier::Outfit | Tier::Rarest) && save.shop.dry == 0);
+    }
+
+    #[test]
+    fn the_shown_odds_are_the_real_ones_and_decor_folds_into_record_with_no_barn_animal() {
+        let mut save = Save::new();
+        assert_eq!(save.well_odds().map(|o| o.1), [92, 0, 7, 1]);
+        save.barn.stages[Animal::Bees as usize] = crate::barn::Stage::Home;
+        assert_eq!(save.well_odds(), ODDS);
+    }
+
+    #[test]
+    fn a_record_or_decor_wish_adds_to_the_dry_count_and_a_natural_outfit_resets_it() {
+        let mut save = Save::new();
+        save.credit_starshine(WISH_PRICE * 1000);
+        let mut seen = [false; 2]; // [a record wish (decor downgraded, the barn is empty), an outfit]
+        for roll in 0..300 {
+            save.shop.dry = 3; // well short of pity, so the tier is the natural roll
+            let tier = save.well_wish(roll).unwrap().tier;
+            let outfit = matches!(tier, Tier::Outfit | Tier::Rarest);
+            assert_eq!(save.shop.dry, if outfit { 0 } else { 4 }, "roll {roll}: {tier:?}");
+            seen[outfit as usize] = true;
+        }
+        assert_eq!(seen, [true, true]);
+        save.barn.stages[Animal::Bees as usize] = crate::barn::Stage::Home;
+        let decor = (300..2000).any(|r| {
+            save.shop.dry = 3;
+            let w = save.well_wish(r).unwrap();
+            w.tier == Tier::Decor && save.shop.dry == 4
+        });
+        assert!(decor, "a real decor wish also adds one");
     }
 
     #[test]
@@ -537,7 +589,53 @@ mod tests {
         assert_eq!(s.buy_hook(10, 0), Err(Lack::Owned));
         assert!(!s.hook_bought(11, 0), "Monday refills it");
         assert!(s.buy_hook(11, 0).is_ok());
-        assert_eq!(Save::from_json(&s.to_json()).unwrap().shop.hooks, (2, 1));
+        assert_eq!(Save::from_json(&s.to_json()).unwrap().shop.hooks, (2, 1 << week_stock(2, &all)[0]));
+    }
+
+    #[test]
+    fn a_charm_unlocking_mid_week_does_not_reopen_a_bought_hook_or_let_the_cap_slip() {
+        let mut s = Save::new();
+        s.credit_starshine(1000);
+        s.satchel.unlocked[0] = true;
+        assert_eq!(week_stock(1, &s.satchel.unlocked), [0]);
+        assert_eq!(s.buy_hook(5, 0), Ok(0));
+        s.satchel.unlocked[1] = true; // the stock becomes [1, 0]
+        assert_eq!(week_stock(1, &s.satchel.unlocked), [1, 0]);
+        assert!(!s.hook_bought(5, 0) && s.hook_bought(5, 1), "the bought bit follows item 0 to hook 1");
+        assert_eq!(s.buy_hook(5, 1), Err(Lack::Owned), "item 0 is not sold twice");
+        assert_eq!(s.buy_hook(5, 0), Ok(1));
+        s.satchel.unlocked[2] = true;
+        let left: Vec<_> = (0..HOOKS).filter_map(|h| s.buy_hook(5, h).ok()).collect();
+        assert_eq!(s.shop.hooks.1.count_ones() as usize, HOOKS.min(2 + left.len()));
+        assert!(s.shop.hooks.1.count_ones() as usize <= HOOKS, "never more than three a week");
+    }
+
+    #[test]
+    fn after_three_buys_a_newly_unlocked_charm_leaves_no_hook_open() {
+        let mut s = Save::new();
+        s.credit_starshine(1000);
+        s.satchel.unlocked[..3].copy_from_slice(&[true; 3]);
+        for h in 0..HOOKS {
+            s.buy_hook(5, h).unwrap();
+        }
+        s.satchel.unlocked[3] = true;
+        assert_eq!(week_stock(1, &s.satchel.unlocked), [3, 0, 1]);
+        assert!((0..HOOKS).all(|h| s.hook_bought(5, h)), "item 3's hook reads bought, no plate to light");
+        let before = s.starshine;
+        assert_eq!(s.buy_hook(5, 0), Err(Lack::Owned));
+        assert_eq!((s.starshine, s.satchel.uses[3]), (before, 0));
+    }
+
+    #[test]
+    fn setting_the_clock_back_a_week_does_not_refill_the_hooks() {
+        let mut s = Save::new();
+        s.credit_starshine(500);
+        s.satchel.unlocked = [true; crate::satchel::ITEMS];
+        s.buy_hook(11, 0).unwrap(); // week 2
+        assert!(s.hook_bought(5, 0) && s.hook_bought(5, 1), "week 1 reads as bought");
+        let before = s.starshine;
+        assert_eq!(s.buy_hook(5, 1), Err(Lack::Owned));
+        assert_eq!(s.starshine, before);
     }
 
     #[test]
