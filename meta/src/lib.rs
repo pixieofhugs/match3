@@ -925,7 +925,8 @@ mod tests {
         let mut s = Save::new();
         s.bank.credit(20);
         (0..12).for_each(|_| assert!(s.bank.draw())); // a 20-move level, won with 8 left
-        let cleared = [18, 18, 18, 54, 18, 18];
+        let g = garden::GEMS_PER_MANA + 1; // one mana's worth and a few over
+        let cleared = [g, g, g, g * 3, g, g];
         let (_, mana) = s.level_won(4, &garden::Purse::from_level(cleared, s.lowest_colour()), 7, 8, false);
         assert_eq!((s.bank.moves, s.progress.wins, s.progress.reached), (8, 1, 5), "the bank is down 12, no second credit (#853)");
         let total = cleared.iter().map(|n| n / garden::GEMS_PER_MANA).sum::<u32>();
