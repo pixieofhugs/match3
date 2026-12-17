@@ -92,8 +92,9 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
             woken(save, Wake::Feed) || g.hay > 0 || !g.food.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0) || save.progress.level() >= crate::kitchen::wakes()
         }
         Wake::Caves => save.research.built(Study::CavesMap),
-        // the first finished focus that paid a minute (#1516), so starshine is buyable from then on; replaces the House rule
-        Wake::Cart => save.rewards.sessions > 0 || save.progress.xp > 0,
+        // the first finished focus that paid a minute (#1516), so starshine is buyable from then on; replaces the House rule.
+        // Journal answers pay xp with no focus, so their share doesn't count (as on the Home stats).
+        Wake::Cart => save.rewards.sessions > 0 || save.progress.xp > save.journal.len() as u32 * crate::journal::DAILY_XP,
         // the book remembers the first dish even if it was fed before a spaced Main visit; a fallback dish never enters it
         Wake::Table => woken(save, Wake::House) && (!save.kitchen.book.is_empty() || save.kitchen.dishes.iter().any(|&n| n > 0)),
         Wake::Study => woken(save, Wake::House),
@@ -157,6 +158,16 @@ mod tests {
         let mut s = Save::fresh();
         s.rewards.sessions = 1;
         s
+    }
+
+    #[test]
+    fn a_journal_answer_alone_leaves_the_cart_asleep() {
+        let l = crate::journal::Lines::parse(include_str!("../../assets/bumbleina.txt")).unwrap();
+        let mut s = Save::fresh();
+        s.answer(&l, 5, "rain");
+        assert!(s.progress.xp > 0 && !due(&s, Wake::Cart, 6));
+        s.progress.xp += 1;
+        assert!(due(&s, Wake::Cart, 6), "a paid focus minute on top wakes it");
     }
 
     #[test]

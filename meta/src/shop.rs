@@ -64,13 +64,15 @@ pub fn cart_open(save: &Save) -> bool {
 }
 
 /// Why a cart tab sleeps (#1601): its room isn't learned yet, so she has nowhere to use what it sells. None when it sells.
-/// Tabs are outfits, records, decor, sets (the sets tab always sells). Legacy saves keep every tab.
+/// Tabs are outfits, records, decor, sets (a set bundles all three, so it waits for all three studies). Legacy saves keep every tab.
 pub fn tab_sleeps(save: &Save, tab: usize) -> Option<&'static str> {
     use crate::research::Study::{BarnPlans, PatternBook, RecordRoom};
     let (study, line) = match tab {
         0 => (PatternBook, "once we've found the wardrobe ✨"),
         1 => (RecordRoom, "once we've found the record room ✨"),
         2 => (BarnPlans, "once we've found the barn plans ✨"),
+        3 => return (save.ladder && ![PatternBook, RecordRoom, BarnPlans].iter().all(|&st| save.research.learned(st)))
+            .then_some("once we've found all three rooms ✨"),
         _ => return None,
     };
     (save.ladder && !save.research.learned(study)).then_some(line)
@@ -436,10 +438,11 @@ mod tests {
         assert!(!due(&s, Wake::Cart, 5), "the House alone no longer wakes it");
         s.progress.xp = 1; // settle grants xp for paid minutes
         assert!(due(&s, Wake::Cart, 5));
-        assert_eq!([0, 1, 2, 3].map(|t| tab_sleeps(&s, t).is_some()), [true, true, true, false]);
-        for st in [Study::PatternBook, Study::RecordRoom, Study::BarnPlans] {
-            s.research.grant(st);
-        }
+        assert_eq!([0, 1, 2, 3].map(|t| tab_sleeps(&s, t).is_some()), [true, true, true, true]);
+        s.research.grant(Study::PatternBook);
+        s.research.grant(Study::RecordRoom);
+        assert_eq!([0, 1, 2, 3].map(|t| tab_sleeps(&s, t).is_some()), [false, false, true, true], "sets wait for every study");
+        s.research.grant(Study::BarnPlans);
         assert_eq!([0, 1, 2, 3].map(|t| tab_sleeps(&s, t)), [None; 4]);
         assert_eq!(tab_sleeps(&Save::new(), 0), None, "a legacy save keeps every tab");
     }
