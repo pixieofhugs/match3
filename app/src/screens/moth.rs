@@ -739,9 +739,11 @@ mod tests {
     #[test]
     fn no_barn_means_no_decor_homes() {
         let _serial = crate::ui::local::serial();
-        let s = Save { ladder: true, ..Save::default() };
-        assert!(s.built_barn().is_none());
-        assert!(decor_homes(&s).is_empty());
+        let mut s = Save { ladder: true, ..Save::default() };
+        s.progress.xp = coven_meta::xp::xp_for(coven_meta::barn::Animal::Hen.arrives());
+        assert!(decor_homes(&s).is_empty(), "the hen has come but the Barn is unbuilt");
+        s.research.grant(coven_meta::research::Study::BarnPlans);
+        assert!(!decor_homes(&s).is_empty(), "a built Barn offers the hen's home");
     }
     use coven_meta::copy::Pronouns;
 
