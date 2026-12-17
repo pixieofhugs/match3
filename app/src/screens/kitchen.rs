@@ -212,10 +212,10 @@ fn cooking(save: &Save) -> Option<(f32, Cooking)> {
     Some((t, cook))
 }
 
-/// Where the cook plate goes for `d`: a level when a burner is free and only the amber is short (#1345), else None
-/// (cook, or say why: a busy stove is a dinner to collect or a focus, not a level).
-fn amber_plate(save: &Save, d: Dish, level: u32) -> Option<(String, Event)> {
-    let Some(Lack::Amber(n)) = kitchen::Kitchen::lacking(d, &save.garden, &save.barn) else { return None };
+/// Where the cook plate goes for a pot of `mix`: a level when a burner is free and only the amber is short (#1345), else
+/// None (cook, or say why: a busy stove is a dinner to collect or a focus, not a level).
+fn amber_plate(save: &Save, mix: &[Ingredient], level: u32) -> Option<(String, Event)> {
+    let Some(Lack::Amber(n)) = kitchen::Kitchen::lacking_mix(mix, &save.garden, &save.barn) else { return None };
     save.kitchen.free(level).map(|_| (format!("the fire needs {n} {}! play", colour_name(AMBER)), Event::OpenLevel))
 }
 
@@ -246,8 +246,8 @@ fn needs(l: Lack) -> String {
     }
 }
 
-/// Why `d` can't be set at `level`, in her words.
-fn why_not_cook(save: &Save, d: Dish, level: u32) -> String {
+/// Why `d`, from a pot of `mix`, can't be set at `level`, in her words.
+fn why_not_cook(save: &Save, d: Dish, mix: &[Ingredient], level: u32) -> String {
     if save.kitchen.free(level).is_none() {
         if (0..kitchen::burners(level)).any(|i| save.kitchen.ready(i)) {
             return "collect a dinner to free a burner \u{2728}".into();
@@ -255,10 +255,10 @@ fn why_not_cook(save: &Save, d: Dish, level: u32) -> String {
         let soonest = (0..kitchen::burners(level)).filter_map(|i| save.kitchen.left(i)).min().unwrap_or(0);
         return if soonest <= super::focus_setup::last_length(save) { "every burner's cooking! one more focus frees one \u{2728}".into() } else { format!("every burner's cooking! {soonest} more focused minutes frees one \u{2728}") };
     }
-    if let Some(i) = d.ingredients().iter().find(|i| i.held(&save.garden, &save.barn) == 0) {
+    if let Some(i) = mix.iter().find(|i| i.held(&save.garden, &save.barn) == 0) {
         return format!("we need {} for {}! the garden and the barn grow more \u{2728}", i.name(), d.name());
     }
-    format!("the fire {}", needs_mana(kitchen::fire_cost(d.ingredients().len()), AMBER))
+    format!("the fire {}", needs_mana(kitchen::fire_cost(mix.len()), AMBER))
 }
 
 /// The ingredients the pantry holds that some recipe uses, and any in the slots: plants first, then the Barn's goods.
@@ -307,7 +307,7 @@ fn cook(save: &mut Save, store: &Store, i: usize, d: Dish, level: u32, via: &str
             MODE.set(Mode::Burners);
             COOK.set(Some((get_time(), Cooking { pot: i, picks, dish: d, new })));
         }
-        None => why_not(&why_not_cook(save, d, level)),
+        None => why_not(&why_not_cook(save, d, &mix, level)),
     }
 }
 
@@ -638,7 +638,7 @@ fn burner_gestures(
         if delta.length() < 16.0 * m || delta.y > 0.0 && delta.y > delta.x.abs() {
             let mix = mix_of(DRAFTS.get()[i]);
             if let Some(d) = Dish::of(&mix) {
-                if let Some((_, go)) = amber_plate(save, d, level) {
+                if let Some((_, go)) = amber_plate(save, &mix, level) {
                     return Some(go);
                 } else {
                     cook(save, store, i, d, level, "lid");
@@ -675,7 +675,8 @@ fn stove(kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Eve
     }
     ev = burner_gestures(save, store, jw, k, e, level, &pots).or(ev);
     let drafts = DRAFTS.get();
-    let recipe = Dish::of(&mix_of(drafts[PICK.get()]));
+    let picked = mix_of(drafts[PICK.get()]);
+    let recipe = Dish::of(&picked);
     if let Some(d) = recipe {
         let line = if !d.is_fallback() && !save.kitchen.book.contains(&d) {
             "? ? ? · something new".into()
@@ -714,7 +715,7 @@ fn stove(kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Eve
         ev = Some(Event::OpenFeed);
     }
     stage::part(3, k.r(4.0, 710.0, 382.0, 115.0));
-    let plate = if let Some(play) = recipe.and_then(|d| amber_plate(save, d, level)) {
+    let plate = if let Some(play) = recipe.and_then(|_| amber_plate(save, &picked, level)) {
         Some((play.0, Gem::AMBER, play.1))
     } else if save.kitchen.free(level).is_none() && !(0..lit).any(|i| save.kitchen.ready(i)) {
         Some(("focus".into(), Gem::SKY, Event::OpenFocus))
@@ -891,7 +892,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
                         } else {
                             why_not("check the ingredients in the other pots");
                         }
-                    } else if let Some((_, go)) = amber_plate(save, d, level) {
+                    } else if let Some((_, go)) = amber_plate(save, d.ingredients(), level) {
                         shelf.unclip();
                         return Some(go);
                     } else {
@@ -1516,19 +1517,19 @@ mod tests {
         save.garden.food.push(Pumpkin);
         save.barn.pantry[coven_meta::barn::Animal::Cow as usize] = 1; // MILK
         save.garden.mana[AMBER_GEM] = 0;
-        let (label, go) = amber_plate(&save, soup, 1).expect("no amber: the plate points at a level");
+        let (label, go) = amber_plate(&save, soup.ingredients(), 1).expect("no amber: the plate points at a level");
         assert_eq!(go, Event::OpenLevel);
         assert!(label.starts_with("the fire needs"), "{label}");
         save.garden.mana[AMBER_GEM] = kitchen::fire_cost(soup.ingredients().len());
-        assert_eq!(amber_plate(&save, soup, 1), None, "amber enough: the plate cooks");
+        assert_eq!(amber_plate(&save, soup.ingredients(), 1), None, "amber enough: the plate cooks");
         save.garden.mana[AMBER_GEM] = 0;
         save.garden.food.clear();
-        assert_eq!(amber_plate(&save, soup, 1), None, "an ingredient short is the Garden's job, not a level's");
+        assert_eq!(amber_plate(&save, soup.ingredients(), 1), None, "an ingredient short is the Garden's job, not a level's");
         save.garden.food.push(Pumpkin);
         for b in save.kitchen.burners.iter_mut() {
             b.dish = Some(soup);
         }
-        assert_eq!(amber_plate(&save, soup, 1), None, "every burner busy: why_not_cook's burner line, not a level");
+        assert_eq!(amber_plate(&save, soup.ingredients(), 1), None, "every burner busy: why_not_cook's burner line, not a level");
     }
     #[test]
     fn a_full_stove_names_the_nearest_burners_real_wait() {
@@ -1541,8 +1542,23 @@ mod tests {
         let level = save.progress.level().max(kitchen::wakes());
         let cap = focus_setup::last_length(&save);
         assert!(cap < 20, "a fresh save's first dial is short");
-        assert_eq!(why_not_cook(&save, d, level), "every burner's cooking! 20 more focused minutes frees one \u{2728}");
+        assert_eq!(why_not_cook(&save, d, d.ingredients(), level), "every burner's cooking! 20 more focused minutes frees one \u{2728}");
         save.kitchen.burners[0].done_min = d.minutes() - cap;
-        assert_eq!(why_not_cook(&save, d, level), "every burner's cooking! one more focus frees one \u{2728}");
+        assert_eq!(why_not_cook(&save, d, d.ingredients(), level), "every burner's cooking! one more focus frees one \u{2728}");
+    }
+
+    #[test]
+    fn a_fallback_pot_is_priced_by_its_mix() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::default();
+        let mix = [Ingredient::Plant(Pumpkin); 3];
+        let d = Dish::of(&mix).expect("three pumpkins cook");
+        assert!(d.is_fallback(), "three pumpkins are no recipe");
+        save.garden.food.extend([Pumpkin; 3]);
+        save.garden.mana[AMBER_GEM] = 2;
+        let (label, _) = amber_plate(&save, &mix, 1).expect("2 amber is short for a pot of 3");
+        assert!(label.contains("needs 4"), "{label}");
+        let why = why_not_cook(&save, d, &mix, 1);
+        assert!(why.contains("needs 4"), "{why}");
     }
 }
