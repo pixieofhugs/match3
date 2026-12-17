@@ -445,7 +445,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mana = [0, 1, 2, 4, 5, 99];
         let fills: Vec<f32> = (0..6).map(|c| crown_fill(&mana, c)).collect();
-        assert_eq!(fills, [0.0, 1.0, 2.0 / 3.0, 1.0, 1.0, 1.0], "a socket is full once it can pay its next spend");
+        assert_eq!(fills, [0.0, 1.0, 2.0 / 3.0, 1.0, 0.5, 1.0], "a socket is full once it can pay its next spend");
         let lines = crown_lines(&mana, [true; 6]);
         assert_eq!(lines.len(), 8);
         assert!(lines[3].starts_with("sun 2 · ") && lines[5].starts_with("sky 5 · ") && lines[6].starts_with("violet 99 · "));

@@ -406,6 +406,11 @@ mod tests {
             let held = r.days[(wake + 2) as usize].mana[colour as usize];
             assert!(held >= need, "{u:?} wakes on day {wake} but {} mana is {held} two days on, want {need}", crate::garden::name(colour));
         }
+        // the garden and the coop are open from the start: the dearest seed and a study are paid for by day 3 (#1548)
+        for (colour, need) in [(crate::garden::GREEN, crate::garden::Rarity::Moonkissed.pour()), (crate::garden::SKY, crate::research::COST)] {
+            let held = r.days[2].mana[colour as usize];
+            assert!(held >= need, "{} mana is {held} on day 2, want {need}", crate::garden::name(colour));
+        }
     }
 
     #[test]
@@ -424,7 +429,7 @@ mod tests {
     fn the_default_month_of_the_circle_is_pinned() {
         let c = run(&Scenario::default()).circle;
         // seeded: any change to gifts, luck, the Caves, the kitchen or the charm policy moves these, so look at `--example month` before re-pinning (#441)
-        let want = Circle { gifts: 21, gift_charms: 33, bench: 0, free: 21, spent_pre: 26, spent_in: 18, held: 10, dishes: 23, perfect: 3, golden: 4, forged_mana: 90 };
+        let want = Circle { gifts: 21, gift_charms: 34, bench: 0, free: 21, spent_pre: 26, spent_in: 18, held: 11, dishes: 23, perfect: 3, golden: 4, forged_mana: 90 };
         assert_eq!(c, want);
         // every charm held or used came from a gift, the bench or an item's free uses
         assert_eq!(c.held, c.gift_charms + c.bench + c.free - c.spent_pre - c.spent_in);

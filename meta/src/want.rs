@@ -33,7 +33,7 @@ pub enum WishStep {
     NoWish,
     /// No seed of the species: win a level.
     Seed,
-    /// Holds the seed; `mana` is whether POUR mana of the wish's colour is ready (green, or violet for a mushroom).
+    /// Holds the seed; `mana` is whether its pour of the wish's colour is ready (its rarity's green, or `POUR` violet for a mushroom).
     Plant { mana: bool },
     /// Planted (or cooking), waiting for `left` more focused minutes.
     Focus { left: u32 },
@@ -68,7 +68,7 @@ impl crate::garden::Garden {
         match (0..self.pots.len()).filter(|&i| self.pots[i] == Some(crate::garden::Bud::Plant(w))).max_by_key(|&i| self.bloom_in(i).is_some()) {
             Some(i) if self.bloom_in(i).is_some() => WishStep::Harvest(i),
             Some(_) => WishStep::Focus { left: (0..self.pots.len()).filter(|&i| self.pots[i] == Some(crate::garden::Bud::Plant(w))).filter_map(|i| self.minutes_left(i)).min().unwrap_or(0) },
-            None if self.seeds.contains(&w) => WishStep::Plant { mana: self.mana[crate::garden::GREEN as usize] >= crate::garden::POUR },
+            None if self.seeds.contains(&w) => WishStep::Plant { mana: self.mana[crate::garden::GREEN as usize] >= w.rarity().pour() },
             None => WishStep::Seed,
         }
     }

@@ -5,8 +5,8 @@ use crate::barn::Animal;
 use crate::garden::{Category, Garden, AMBER, GREEN, PURPLE, ROSE, SKY, SUN};
 use serde::{Deserialize, Serialize};
 
-/// Sky mana a study costs to start, and the focus minutes a blueprint takes.
-pub const COST: u32 = 5;
+/// Sky mana a study costs to start (#1548), and the focus minutes a blueprint takes.
+pub const COST: u32 = 10;
 pub const STUDY_MIN: u32 = 50;
 /// Tubes: one at first, the second at this player level.
 pub const TUBES: usize = 2;
