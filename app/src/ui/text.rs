@@ -377,6 +377,16 @@ pub(crate) fn measure_offscreen(st: Style, size: f32, s: &str) -> f32 {
     cased(p, s).chars().map(|c| font.metrics(c, p.size).advance_width).sum()
 }
 
+/// The box `st` at `size` px (1.0 mock) fills about its baseline, as the text lint draws it: (cap height above, a quarter of the size below).
+#[cfg(test)]
+pub(crate) fn extent_offscreen(st: Style, size: f32) -> (f32, f32) {
+    let sp = st.spec();
+    let (face, size, lower) = rule(sp.face, size, false, 1.0);
+    let p = Pen { face, size, col: sp.col, drop: sp.drop, drop_col: None, lower, hand: None };
+    let font = fontdue::Font::from_bytes(FAMILY[p.slot()], fontdue::FontSettings::default()).unwrap();
+    (font.metrics('H', p.size).height as f32, p.size * 0.25)
+}
+
 /// One line with its baseline at `at.y`, and its left edge (`align` 0), centre (0.5) or right edge (1) at `at.x`.
 pub fn text(p: impl Into<Pen>, s: &str, at: Vec2, align: f32) {
     let p = p.into();
