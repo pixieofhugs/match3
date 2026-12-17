@@ -477,4 +477,15 @@ mod tests {
         s.log_charm(&water, T0, 0, true);
         assert_eq!(s.garden.mana[4], 2, "a paid tap still pays (water glows 2x on Body)");
     }
+
+    #[test]
+    fn a_charm_pays_once_per_focus_session() {
+        let mut s = crate::Save::new();
+        s.begin(T0, crate::focus::PRESETS[1]);
+        let water = s.body_charms.garland[0].clone();
+        let paid: Vec<bool> = (0..5).map(|i| s.log_charm(&water, T0 + i, 0, true)).collect();
+        assert_eq!((paid, s.garden.mana[4], s.body_charms.count("water", T0, 0)), (vec![true, false, false, false, false], 2, 5));
+        s.begin(T0 + 9, crate::focus::PRESETS[1]);
+        assert!(s.log_charm(&water, T0 + 9, 0, true), "a new session pays again");
+    }
 }

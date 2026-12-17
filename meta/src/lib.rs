@@ -420,11 +420,14 @@ impl Save {
     }
     /// Logs a tap on charm `c` (#301) and puts one minute of it on its item's history. `paid` false is a tick outside a
     /// focus (the Charms page, #1300): it counts for the day and the journeys but pays no mana.
-    pub fn log_charm(&mut self, c: &body_charm::BodyCharm, now: u64, off: i32, paid: bool) {
+    /// A charm pays only its first tap per focus session (#1498). Returns whether this tap paid.
+    pub fn log_charm(&mut self, c: &body_charm::BodyCharm, now: u64, off: i32, paid: bool) -> bool {
         let mut none = [0; 6];
-        self.body_charms.log(c, now, off, if paid { &mut self.garden.mana } else { &mut none });
+        let first = paid && self.focus.as_mut().is_none_or(|s| !s.paid_charms.contains(&c.name) && { s.paid_charms.push(c.name.clone()); true });
+        self.body_charms.log(c, now, off, if first { &mut self.garden.mana } else { &mut none });
         self.sync_shelf();
         self.shelf.record_tick(&c.name, bonus::day(now, off));
+        first
     }
     /// Starts a focus session. The old session's unbroken seal is broken first, so replacing it never loses the roll.
     /// Returns the seal's paid amount, if there was one to break.
