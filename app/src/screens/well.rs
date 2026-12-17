@@ -11,7 +11,7 @@ use crate::ui::icon::CartRoom;
 use crate::ui::light::{arc, ease, light, ring};
 use crate::ui::local::Local;
 use coven_meta::garden::STARSHINE_NAME;
-use coven_meta::shop::{Prize, Tier, Wished, MELT, ODDS, WISH_PRICE};
+use coven_meta::shop::{Prize, Tier, Wished, MELT, WISH_PRICE};
 use coven_meta::Save;
 use std::f32::consts::{PI, TAU};
 
@@ -77,7 +77,7 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save) {
     let sag = |x: f32| 170.0 + 20.0 * (PI * (x - 24.0) / 342.0).sin();
     let swag: Vec<Vec2> = (0..=24).map(|i| k.p(24.0 + i as f32 * 342.0 / 24.0, sag(24.0 + i as f32 * 342.0 / 24.0))).collect();
     light(&swag, 1.0, SILVER, 0.7, m);
-    for (i, (tier, pct)) in ODDS.into_iter().enumerate() {
+    for (i, (tier, pct)) in save.well_odds().into_iter().enumerate() {
         let x = 63.0 + i as f32 * 88.0;
         let c = k.p(x, sag(x) + 27.0);
         light(&[k.p(x, sag(x)), c - vec2(0.0, 21.0 * m)], 1.0, SILVER, 0.5, m);
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn every_odds_row_has_a_caption_and_every_prize_a_name() {
         let _serial = crate::ui::local::serial();
-        assert!(ODDS.iter().all(|o| !caption(o.0).is_empty()));
+        assert!(coven_meta::shop::ODDS.iter().all(|o| !caption(o.0).is_empty()));
         for p in [Prize::Record(10), Prize::Outfit(2), Prize::Decor(coven_meta::barn::Animal::Hen, coven_meta::barn::Decor::Rug)] {
             assert!(!name_of(p).is_empty());
         }
