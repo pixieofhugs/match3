@@ -304,7 +304,7 @@ impl Save {
     /// `level_won` with par-beaten given: the sims pay the bot's mean left, which is par itself, so they pass false (humans beat it about half the time).
     pub fn level_won_par(&mut self, idx: usize, purse: &garden::Purse, roll: u64, hard: bool, bonus: bool) -> (garden::Species, [u32; 6]) {
         let wish = self.want.filter(|_| self.garden.wish_step(&self.caves, self.want) == want::WishStep::Seed);
-        let paid = self.garden.win_purse_for(purse, roll, self.progress.level(), hard, bonus, wish);
+        let paid = self.garden.win_purse_for(purse, roll, self.progress.level(), self.caves_built(), hard, bonus, wish);
         self.find_record(drop_roll(roll));
         self.progress.won(idx); // one step up the road home
         self.progress.par(bonus);
@@ -526,7 +526,9 @@ impl Save {
             let was = barn.stages;
             barn.idle_min = barn.credit(min, if research.built(crate::research::Study::BarnPlans) { progress.level() } else { 0 }); // no hen in an unbuilt Barn
             barn.roll_arrivals(was, || rewards.next());
-            caves.credit(min);
+            if research.built(crate::research::Study::CavesMap) {
+                caves.credit(min); // an unbuilt Caves grows nothing (#1131)
+            }
             kitchen.credit(min);
             if research.credit(min) > 0 && s.attune == Some(garden::SKY) && research.bonus() {
                 s.found = Some(focus::Find::Study);
@@ -534,7 +536,7 @@ impl Save {
             // a full session: 1 in 3 also rolls a seed, drawn as a hard win's is (#885)
             if min >= bonus::FULL_MIN && rewards.next() % 3 == 0 {
                 let wish = want.filter(|_| garden.wish_step(caves, *want) == want::WishStep::Seed);
-                let seed = garden.seed_for(rewards.next(), progress.level(), true, wish);
+                let seed = garden.seed_for(rewards.next(), progress.level(), research.built(crate::research::Study::CavesMap), true, wish);
                 garden.seeds.push(seed);
                 s.bonus.iter_mut().for_each(|b| b.seed = Some(seed));
             }
@@ -881,6 +883,7 @@ mod tests {
         s.brews.start(brew::Brew::new(20, brew::Output(7)));
         s.barn.stalls[0].lit = 1; // a lit hen
         s.caves.nooks[0].bud = Some(garden::Bud::Crystal(garden::Crystal::Ruby));
+        s.research.grant(research::Study::CavesMap); // an unbuilt Caves grows nothing
         s.kitchen.burners[0].dish = Some(kitchen::Dish::Shortcake);
         s.focus = Some(focus::Session::start(T0, focus::DEFAULT_PRESET));
         // YouTube covers minutes 2 and 3 of the first five: those wander
@@ -900,8 +903,8 @@ mod tests {
     #[test]
     fn a_record_drop_roll_reaches_every_seed() {
         let g = garden::Garden::default();
-        let open: std::collections::BTreeSet<_> = garden::Species::ALL.into_iter().filter(|&s| xp::seed_open(s, 1)).map(|s| s as u8).collect();
-        let hit: std::collections::BTreeSet<_> = (0..20_000u64).filter(|&r| drop_roll(r).is_multiple_of(32)).map(|r| g.seed_for(r, 1, false, None) as u8).collect();
+        let open: std::collections::BTreeSet<_> = garden::Species::ALL.into_iter().filter(|&s| xp::seed_open(s, 1, true)).map(|s| s as u8).collect();
+        let hit: std::collections::BTreeSet<_> = (0..20_000u64).filter(|&r| drop_roll(r).is_multiple_of(32)).map(|r| g.seed_for(r, 1, true, false, None) as u8).collect();
         assert_eq!(hit, open);
     }
 

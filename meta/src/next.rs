@@ -61,6 +61,11 @@ impl Save {
         self.research.built(Study::BarnPlans) && self.barn.first_ready(self.progress.level().max(Animal::Hen.arrives())).is_some()
     }
 
+    /// The Caves are built (#1545): mushroom seeds, gifts, wishes and dishes wait for them (#1131).
+    pub fn caves_built(&self) -> bool {
+        self.research.built(Study::CavesMap)
+    }
+
     /// The Barn once it is built (#1545), else None: its hen lives only in a built Barn (#1131), so her eggs wait for it.
     pub fn built_barn(&self) -> Option<&crate::barn::Barn> {
         self.research.built(Study::BarnPlans).then_some(&self.barn)

@@ -404,7 +404,7 @@ mod tests {
     fn mushroom_nooks_sleep_until_mushroom_seeds_can_drop() {
         let c = Caves::default();
         let w = mushrooms_wake();
-        assert!(!crate::xp::seed_open(Species::Button, w - 1) && crate::xp::seed_open(Species::Button, w));
+        assert!(!crate::xp::seed_open(Species::Button, w - 1, true) && crate::xp::seed_open(Species::Button, w, true));
         assert_eq!((c.sleeps_till(3, w - 1, &ALL), c.sleeps_till(3, w, &ALL)), (Some(w), None));
     }
 

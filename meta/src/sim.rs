@@ -196,7 +196,7 @@ fn tend(save: &mut Save, sc: &Scenario, c: &mut Circle) {
                 c.perfect += perfect as u32;
             }
         }
-        let best = crate::kitchen::Dish::NAMED.into_iter().filter(|d| d.ingredients().len() > 1 && d.open(level, save.built_barn()) && crate::kitchen::Kitchen::can_pay(*d, &save.garden, &save.barn)).max_by_key(|d| d.ingredients().len());
+        let best = crate::kitchen::Dish::NAMED.into_iter().filter(|d| d.ingredients().len() > 1 && d.open(level, save.built_barn(), save.caves_built()) && crate::kitchen::Kitchen::can_pay(*d, &save.garden, &save.barn)).max_by_key(|d| d.ingredients().len());
         if let Some(d) = best {
             save.kitchen.set(i, d, &mut save.garden, &mut save.barn, level);
         }

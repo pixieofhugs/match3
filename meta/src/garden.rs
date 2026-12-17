@@ -47,7 +47,7 @@ pub enum Category {
 impl Category {
     /// Whether wins can pay any of this category's seeds at player `level` (`xp::UNLOCKS`).
     pub fn unlocked(self, level: u32) -> bool {
-        Species::ALL.iter().any(|&s| s.info().1 == self && crate::xp::seed_open(s, level))
+        Species::ALL.iter().any(|&s| s.info().1 == self && crate::xp::seed_open(s, level, true))
     }
 }
 
@@ -312,11 +312,11 @@ impl Garden {
     /// One seed from a species open at `level`, missing ones weighted up. A `hard` draw also weights the rarer ones up
     /// (dewy x2, starlit and moonkissed x5, #885), unless none is open yet, which draws as an easy one does.
     /// A `wish` (the crop she is waiting on, #1488) is the seed outright.
-    pub fn seed_for(&self, roll: u64, level: u32, hard: bool, wish: Option<Species>) -> Species {
+    pub fn seed_for(&self, roll: u64, level: u32, caves: bool, hard: bool, wish: Option<Species>) -> Species {
         if let Some(w) = wish {
             return w;
         }
-        let open: Vec<Species> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level)).collect();
+        let open: Vec<Species> = Species::ALL.into_iter().filter(|&s| crate::xp::seed_open(s, level, caves)).collect();
         let boost = hard && open.iter().any(|s| s.rarity() != Rarity::Common);
         let pool: Vec<(Species, u64)> = open
             .into_iter()
@@ -329,12 +329,12 @@ impl Garden {
     }
 
     /// Draws the win's seed (see `win_purse`) and adds it to the seeds.
-    fn draw_seed(&mut self, roll: u64, level: u32, hard: bool, bonus: bool, wish: Option<Species>) -> Species {
-        let mut seed = self.seed_for(roll, level, hard, wish);
+    fn draw_seed(&mut self, roll: u64, level: u32, caves: bool, hard: bool, bonus: bool, wish: Option<Species>) -> Species {
+        let mut seed = self.seed_for(roll, level, caves, hard, wish);
         if bonus && wish.is_none() {
             let up: Vec<(Species, u64)> = Species::ALL
                 .into_iter()
-                .filter(|&s| crate::xp::seed_open(s, level) && s.rarity() == seed.rarity().up())
+                .filter(|&s| crate::xp::seed_open(s, level, caves) && s.rarity() == seed.rarity().up())
                 .map(|s| (s, if self.herbarium.contains(&s) { 1 } else { NEW_WEIGHT }))
                 .collect();
             seed = pick(roll, &up).unwrap_or(seed);
@@ -344,13 +344,14 @@ impl Garden {
     }
 
     /// A win under the purse model (#1247): the seed `draw_seed` draws, one rarity tier up with `bonus` (par beaten, #1007), and the purse's whole mana. Returns what it paid.
-    pub fn win_purse(&mut self, purse: &Purse, roll: u64, level: u32, hard: bool, bonus: bool) -> (Species, [u32; 6]) {
-        self.win_purse_for(purse, roll, level, hard, bonus, None)
+    pub fn win_purse(&mut self, purse: &Purse, roll: u64, level: u32, caves: bool, hard: bool, bonus: bool) -> (Species, [u32; 6]) {
+        self.win_purse_for(purse, roll, level, caves, hard, bonus, None)
     }
 
     /// `win_purse` for a player whose `wish` crop is at its Seed step: that crop is the seed, and the par bonus doesn't tier it up (#1488).
-    pub fn win_purse_for(&mut self, purse: &Purse, roll: u64, level: u32, hard: bool, bonus: bool, wish: Option<Species>) -> (Species, [u32; 6]) {
-        let seed = self.draw_seed(roll, level, hard, bonus, wish);
+    #[allow(clippy::too_many_arguments)]
+    pub fn win_purse_for(&mut self, purse: &Purse, roll: u64, level: u32, caves: bool, hard: bool, bonus: bool, wish: Option<Species>) -> (Species, [u32; 6]) {
+        let seed = self.draw_seed(roll, level, caves, hard, bonus, wish);
         let pay = purse.mana();
         self.credit(pay);
         (seed, pay)
@@ -444,7 +445,7 @@ mod tests {
         assert_eq!(p.mana(), [1, 0, 0, 0, 2, 0]);
         let mut g = Garden::default();
         assert_eq!(g.lose_purse(&p), [1, 0, 0, 0, 2, 0], "a loss keeps what she matched");
-        let (_, pay) = g.win_purse(&p, 7, 1, false, false);
+        let (_, pay) = g.win_purse(&p, 7, 1, true, false, false);
         assert_eq!(pay, [1, 0, 0, 0, 2, 0]);
         assert_eq!(g.mana, [2, 0, 0, 0, 4, 0]);
         assert_eq!(g.seeds.len(), 1);
@@ -506,19 +507,19 @@ mod tests {
     #[test]
     fn beating_par_rolls_the_seed_one_tier_rarer() {
         for roll in 0..200 {
-            let (plain, _) = Garden::default().win_purse(&Purse::default(), roll, 99, false, false);
-            let (bonus, _) = Garden::default().win_purse(&Purse::default(), roll, 99, false, true);
+            let (plain, _) = Garden::default().win_purse(&Purse::default(), roll, 99, true, false, false);
+            let (bonus, _) = Garden::default().win_purse(&Purse::default(), roll, 99, true, false, true);
             assert_eq!(bonus.rarity(), plain.rarity().up(), "roll {roll}");
         }
         // none open of the next tier at level 1: the seed stays what it was
-        let (plain, _) = Garden::default().win_purse(&Purse::default(), 3, 1, false, false);
-        assert_eq!(Garden::default().win_purse(&Purse::default(), 3, 1, false, true).0, plain);
+        let (plain, _) = Garden::default().win_purse(&Purse::default(), 3, 1, true, false, false);
+        assert_eq!(Garden::default().win_purse(&Purse::default(), 3, 1, true, false, true).0, plain);
     }
 
     #[test]
     fn seeds_favour_species_missing_from_the_herbarium() {
         let mut g = Garden { herbarium: Species::ALL.into_iter().filter(|s| *s != Species::Tomato).collect(), ..Default::default() };
-        let tomatoes = (0..1000).filter(|&r| g.win_purse(&Purse::default(), r, 99, false, false).0 == Species::Tomato).count();
+        let tomatoes = (0..1000).filter(|&r| g.win_purse(&Purse::default(), r, 99, true, false, false).0 == Species::Tomato).count();
         // 18 unlocked species, 17 of them logged at weight 1 and tomato at 3: 3/20 of draws
         assert!((110..190).contains(&tomatoes), "{tomatoes}");
         assert!(g.seeds.iter().all(|s| s.info().1.unlocked(99)));
@@ -577,16 +578,16 @@ mod tests {
 
     #[test]
     fn hard_wins_pay_rarer_seeds_at_level_six() {
-        let plain = rare_share((0..1000).map(|r| seen().win_purse(&Purse::default(), r, 6, false, false).0));
-        let hard = rare_share((0..1000).map(|r| seen().win_purse(&Purse::default(), r, 6, true, false).0));
+        let plain = rare_share((0..1000).map(|r| seen().win_purse(&Purse::default(), r, 6, true, false, false).0));
+        let hard = rare_share((0..1000).map(|r| seen().win_purse(&Purse::default(), r, 6, true, true, false).0));
         assert!(plain > 0.0 && hard >= 2.0 * plain, "plain {plain}, hard {hard}");
     }
 
     #[test]
     fn a_full_session_seed_draws_like_a_hard_win() {
         use crate::focus::DEFAULT_PRESET;
-        let plain = rare_share((0..1000).map(|r| seen().seed_for(r, 6, false, None)));
-        let hard = rare_share((0..1000).map(|r| seen().seed_for(r, 6, true, None)));
+        let plain = rare_share((0..1000).map(|r| seen().seed_for(r, 6, true, false, None)));
+        let hard = rare_share((0..1000).map(|r| seen().seed_for(r, 6, true, true, None)));
         assert!(plain > 0.0 && hard >= 2.0 * plain, "plain {plain}, hard {hard}");
         let session = (0..1000u64).filter_map(|i| {
             let mut s = crate::Save { progress: crate::xp::Progress { xp: crate::xp::xp_for(6), ..Default::default() }, ..crate::Save::new() };

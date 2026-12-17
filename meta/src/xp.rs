@@ -182,9 +182,10 @@ pub fn category_open(cat: Category, level: u32, g: &Garden) -> bool {
     cat.unlocked(level) || g.seeds.iter().chain(&g.herbarium).copied().chain(potted).any(|s| s.info().1 == cat)
 }
 
-/// Whether a win can pay `s` at `level`.
-pub fn seed_open(s: Species, level: u32) -> bool {
-    START_SEEDS.contains(&s) || unlocked(level).iter().any(|r| matches!(r.1, Unlock::Seeds(_, l) if l.contains(&s)))
+/// Whether a win can pay `s` at `level`; a mushroom also waits for the Caves to be built (`caves`, `Save::caves_built`, #1131).
+pub fn seed_open(s: Species, level: u32, caves: bool) -> bool {
+    let row = START_SEEDS.contains(&s) || unlocked(level).iter().any(|r| matches!(r.1, Unlock::Seeds(_, l) if l.contains(&s)));
+    row && (caves || !s.grows_in_caves())
 }
 
 /// Whether mana `colour` has a job yet at `level`. Green always does; the rest need an `Unlock::Colour`.
@@ -292,10 +293,10 @@ mod tests {
         assert!(Category::Veggies.unlocked(1) && Category::Fruits.unlocked(1));
         assert!(!Category::Mushrooms.unlocked(5) && Category::Mushrooms.unlocked(6));
         assert!(!Category::Flowers.unlocked(99) && !Category::Carnivorous.unlocked(99));
-        assert!(!seed_open(Tomato, 2) && seed_open(Tomato, 3));
+        assert!(!seed_open(Tomato, 2, true) && seed_open(Tomato, 3, true));
         let mut g = crate::garden::Garden::default();
         for r in 0..300 {
-            assert!(START_SEEDS.contains(&g.win_purse(&crate::garden::Purse::default(), r, 1, false, false).0));
+            assert!(START_SEEDS.contains(&g.win_purse(&crate::garden::Purse::default(), r, 1, true, false, false).0));
         }
         g.mana[PURPLE as usize] = 10;
         assert_eq!(g.pour(None, PURPLE, 0, 99), None, "crystals grow in the Caves, never in a pot (#1545)");
