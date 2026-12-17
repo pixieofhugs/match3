@@ -248,6 +248,7 @@ pub struct Life {
     el: u64,
     settled: bool,
     down: bool,
+    slept: bool,
     ended: bool,
     brk: bool,
     backed: bool,
@@ -291,10 +292,16 @@ impl Life {
         let Some(s) = s else { return out };
         self.el = s.active_secs(now);
         let was_down = self.down;
+        let awake = crate::platform::screen_interactive();
         if down != self.down {
-            out.push(("face_down", format!("{} s={}", if down { "on" } else { "off" }, self.el)));
+            // a sleeping screen is not a pick-up: `sleep` lets readouts tell the two apart (#1639)
+            out.push(("face_down", format!("{} s={}", if down { "on" } else if awake { "off" } else { "sleep" }, self.el)));
             self.down = down;
+        } else if down && !awake && !self.slept {
+            out.push(("face_down", format!("sleep s={}", self.el)));
+            self.slept = true;
         }
+        self.slept &= !awake;
         let phase = s.phase(now);
         if !self.ended && s.bonus.is_some() {
             out.push(("focus_end", format!("paid={} wandered={} early={} rate={}", s.paid_min, s.wandered_min, s.ended.is_some() as u8, s.rate)));
