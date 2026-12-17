@@ -199,7 +199,7 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via
         if BodyLocket::new(at, LIST_R * m, c).hook(k.p(hook.x, hook.y)).lit(Lit::Suggested).draw(jw).tapped && !open {
             if via_sheet {
                 shelf_sheet::open(save); // the garland and the chip both open the shelf (#1304)
-            } else {
+            } else if felt.is_none() { // a lifted row is only shown: a tap would drop a pick that lift puts back (#1575)
                 gone = Some((c.name.clone(), at));
             }
         }
