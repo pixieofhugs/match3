@@ -35,6 +35,8 @@ fn dawn(played: u32) {
 /// A new `wake` replaces her thoughts and marks its locket with a glow and guide hand. `ask` marks today's
 /// unanswered question and `recall` brings back an old answer. A waiting `seal` opens from the Focus locket.
 /// `isle_ready` marks an awake destination with something ready. The next `step` gives its locket a lantern glow.
+/// The top bar has the mana crown: sockets for each colour with a job, filled toward its next spend; tap opens "your
+/// mana" (#1505).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, wish: &str, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>, focus: Option<&screens::focus_run::Status>) -> Option<Event> {
     let Kit { art, jw, bee, .. } = *kit;
@@ -78,7 +80,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let open = crown_open(save);
     for c in (0..6).filter(|&c| open[c]) {
         let at = crown + Vec2::from_angle(crate::crown_angle(c)) * CROWN_R * m;
-        screens::hud::mana_socket(jw, at, CROWN_SOCKET_R * m, c, crown_fill(&save.garden.mana, c), 0.0, m, now);
+        screens::hud::mana_socket(jw, at, CROWN_SOCKET_R * m, c, crown_fill(&save.garden.mana, &save.research, c), 0.0, m, now);
     }
     if open.contains(&true) && ui::control::tap(Rect::new(crown.x - 30.0 * m, crown.y - 26.0 * m, 60.0 * m, 52.0 * m), None).tapped {
         screens::popover(vec2(crown.x, below.y), &crown_lines(&save.garden.mana, open), None);
@@ -282,10 +284,12 @@ pub(crate) const CROWN: (f32, f32) = (205.0, 45.0);
 const CROWN_R: f32 = 20.0;
 const CROWN_SOCKET_R: f32 = 8.0;
 
-/// How full colour `c`'s socket is: what she has toward its next spend (0 to 1).
-fn crown_fill(mana: &[u32; 6], c: usize) -> f32 {
-    use coven_meta::{barn::LIGHT_COST, garden::POUR, research::COST};
-    let next = [POUR, coven_meta::kitchen::fire_cost(1), LIGHT_COST, POUR, COST, POUR][c];
+/// How full colour `c`'s socket is: what she has toward its next spend (0 to 1). A learned, unbuilt place's build
+/// cost (the cheapest, if several) is that spend (#1626).
+fn crown_fill(mana: &[u32; 6], research: &coven_meta::research::Research, c: usize) -> f32 {
+    use coven_meta::{barn::LIGHT_COST, garden::POUR, research::{Study, COST}};
+    let build = Study::ALL.iter().filter(|&&s| research.learned(s) && !research.built(s)).flat_map(|s| s.cost()).filter(|&&(k, _)| k as usize == c).map(|&(_, n)| n).min();
+    let next = build.unwrap_or([POUR, coven_meta::kitchen::fire_cost(1), LIGHT_COST, POUR, COST, POUR][c]);
     mana[c].min(next) as f32 / next as f32
 }
 
@@ -542,12 +546,24 @@ mod tests {
     fn the_crown_shows_the_balance_per_colour() {
         let _serial = crate::ui::local::serial();
         let mana = [0, 2, 2, 4, 5, 99];
-        let fills: Vec<f32> = (0..6).map(|c| crown_fill(&mana, c)).collect();
+        let fills: Vec<f32> = (0..6).map(|c| crown_fill(&mana, &Default::default(), c)).collect();
         assert_eq!(fills, [0.0, 1.0, 2.0 / 3.0, 1.0, 0.5, 1.0], "a socket is full once it can pay its next spend");
         let lines = crown_lines(&mana, [true; 6]);
         assert_eq!(lines.len(), 8);
         assert!(lines[3].starts_with("sun 2 · ") && lines[5].starts_with("sky 5 · ") && lines[6].starts_with("violet 99 · "));
         assert_eq!(crown_lines(&mana, [false, false, false, true, false, false]).len(), 3, "only open colours get a line");
+    }
+
+    #[test]
+    fn a_learned_unbuilt_place_sets_the_sockets_goal() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::research::Study;
+        let mut r = coven_meta::research::Research::default();
+        r.learned.push(Study::BarnPlans); // learned, not built: 6 sun and 3 mint, not LIGHT_COST 3
+        assert_eq!(crown_fill(&[0, 0, 3, 3, 0, 0], &r, 2), 0.5, "3 sun toward the 6-sun build");
+        assert_eq!(crown_fill(&[0, 0, 3, 3, 0, 0], &r, 3), 1.0);
+        r.built.push(Study::BarnPlans);
+        assert_eq!(crown_fill(&[0, 0, 3, 0, 0, 0], &r, 2), 1.0, "built: back to the lantern's 3");
     }
 
     #[test]
