@@ -462,10 +462,10 @@ impl Save {
         self.rewards.sessions == 0 && self.body_charms.journeys.active.is_some_and(|a| a.journey == body_charm::Journey::Body && !a.vowed)
     }
     /// She holds Body's vow (#1469).
-    pub fn vow_body(&mut self) {
+    pub fn vow_body(&mut self, day: u64) {
         let asked = self.vow_asked();
         if let Some(a) = self.body_charms.journeys.active.as_mut().filter(|_| asked) {
-            a.vowed = true;
+            (a.vowed, a.last_step_day) = (true, day); // stamp the vow's day like take_journey, so earlier logged days don't count as steps
         }
     }
     /// Makes the session just begun the setting-up spell, when one is offered.
@@ -543,7 +543,7 @@ impl Save {
         }
         xp::grant_xp(self, min * xp::XP_PER_MINUTE);
         if min > 0 {
-            self.starlight_credit(min, bonus::day(now, local_offset));
+            self.starlight_credit(min, bonus::day(at, local_offset)); // the day the session ended, like the shelf above
         }
         if spell && min > 0 {
             self.body_charms.spell_done(); // star 2 lights whatever the tick count (#1468)
@@ -715,7 +715,8 @@ mod tests {
     fn a_new_saves_first_focus_asks_the_body_vow_and_flipping_the_phone_ticks_its_job() {
         let mut s = Save::fresh();
         assert!(s.vow_asked() && !s.spell_offered() && !s.facedown);
-        s.vow_body();
+        s.vow_body(5);
+        assert_eq!(s.body_charms.journeys.active.unwrap().last_step_day, 5);
         assert!(!s.vow_asked() && s.spell_offered(), "the vow arms the first focus as its spell, before Charms wakes");
         s.begin(1_000_000, focus::DEFAULT_PRESET);
         s.begin_spell();

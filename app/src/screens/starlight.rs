@@ -21,6 +21,13 @@ static PAYING: Local<bool> = Local::new(false);
 static GOT: Local<Option<(f64, Reward)>> = Local::new(None);
 static SEEN: Local<f64> = Local::new(f64::NEG_INFINITY);
 
+/// A forced screen change leaves no stale slip behind.
+pub fn arrive(from: Screen, to: Screen) {
+    if from != to && to == Screen::MothCart {
+        PAYING.set(false);
+    }
+}
+
 pub fn paying() -> bool {
     PAYING.get()
 }
@@ -114,7 +121,8 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64) -> Option<Event> {
         dot(c, 7.0 * m, if on { CREAM } else { DIM_VIOLET });
         for gold in [false, true] {
             let at = c + vec2(if gold { SIDE } else { -SIDE }, 0.0) * m;
-            let (reward, got) = (save.star_reward(gold, i), s.got(gold, i));
+            let got = s.got(gold, i);
+            let reward = if got && s.paid_mana(gold, i) { Reward::Mana(coven_meta::starlight::MANA) } else { save.star_reward(gold, i) }; // a taken locket shows what was paid
             let open = !gold && on && !got;
             let linked = !gold || s.thread;
             let (from, to) = if gold { (c + vec2(7.0 * m, 0.0), at - vec2(17.0 * m, 0.0)) } else { (at + vec2(17.0 * m, 0.0), c - vec2(7.0 * m, 0.0)) };
