@@ -135,6 +135,12 @@ impl Caves {
         self.plant_with(i, None, g, roll, level, unlocked)
     }
 
+    /// Whether `plant` would start empty nook `i` (nothing spent): awake, a pour of violet, and an unlocked charm or a mushroom seed.
+    pub fn can_plant(&self, i: usize, g: &Garden, level: u32, unlocked: &[bool; ITEMS]) -> bool {
+        self.nooks[i].bud.is_none() && self.sleeps_till(i, level, unlocked).is_none() && g.mana[PURPLE as usize] >= POUR
+            && if i < CRYSTAL_NOOKS { Crystal::ALL.into_iter().any(|c| unlocked[charm_of(c)]) } else { g.seeds.iter().any(|s| s.grows_in_caves()) }
+    }
+
     /// Starts a nook with the selected packet. With no packet the legacy callers use the first mushroom seed held.
     pub fn plant_with(&mut self, i: usize, spore: Option<Species>, g: &mut Garden, roll: u64, level: u32, unlocked: &[bool; ITEMS]) -> Option<Bud> {
         if self.nooks.get(i)?.bud.is_some() || self.sleeps_till(i, level, unlocked).is_some() || g.mana[PURPLE as usize] < POUR || (i < CRYSTAL_NOOKS && spore.is_some()) {

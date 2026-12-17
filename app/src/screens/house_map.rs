@@ -62,6 +62,11 @@ pub fn step_plate(step: coven_meta::next::Step) -> (&'static str, Event) {
         Feed => ("feed", Event::OpenFeed),
         Barn => ("collect", Event::OpenBarn),
         Caves => ("collect", Event::OpenCaves),
+        See(_) => ("come see!", Event::OpenIsle),
+        Cook => ("cook", Event::OpenKitchen),
+        Light => ("light a lantern", Event::OpenBarn),
+        Sow => ("plant in the caves", Event::OpenCaves),
+        Study => ("study", Event::OpenResearch),
     }
 }
 
@@ -567,6 +572,20 @@ pub fn draw(s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
     for (i, &spot) in OUTDOORS.iter().chain(&ROOMS).filter(|sp| shown(sp.0, s)).enumerate() {
         place(jw, spot, ((t - 0.12 - i as f32 * 0.06) / 0.82).clamp(0., 1.), s, &mut ev);
     }
+    // a place that woke since her last visit glows, and the hand points at the first (#1615)
+    for (i, w) in coven_meta::wake::unmet(s).enumerate() {
+        let name = match w {
+            Wake::House => "kitchen", Wake::Cart => MOTH, Wake::Table => "table", Wake::Study => "research",
+            Wake::Records => "record player", Wake::Wardrobe => "wardrobe", _ => "caves",
+        };
+        if let Some(&(_, x, y, _)) = OUTDOORS.iter().chain(&ROOMS).find(|sp| sp.0 == name).filter(|sp| shown(sp.0, s)) {
+            let c = k.p(x, y);
+            jw.glow(c, 62.0 * k.m, fade(LAMP, 0.55));
+            if i == 0 && s.tutorial {
+                crate::ui::control::hand(c + vec2(18.0, 26.0) * k.m, 34.0 * k.m);
+            }
+        }
+    }
     let now = if motion::reduced() { 0.0 } else { get_time() as f32 };
     for (i, (x, y)) in [(277., 745.), (365., 724.), (288., 708.), (351., 756.)].into_iter().enumerate() {
         let beat = now * 0.9 + i as f32 * 2.;
@@ -584,6 +603,37 @@ pub fn draw(s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
 mod tests {
     use super::*;
     use coven_meta::xp::UNLOCKS;
+
+    #[test]
+    fn a_place_that_just_woke_opens_the_isle_once_from_every_big_plate() {
+        let _serial = crate::ui::local::serial();
+        use crate::screen::{next, Screen};
+        use coven_meta::next::Step;
+        let mut s = coven_meta::Save::fresh();
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
+        let step = s.next_step();
+        assert_eq!(step, Step::See(Wake::House));
+        let (label, ev) = step_plate(step);
+        assert_eq!((label, ev), ("come see!", Event::OpenIsle));
+        for from in [Screen::FocusDone, Screen::BreakOver, Screen::Win] {
+            assert_eq!(next(from, ev, false).0, Screen::Isle, "{from:?}");
+        }
+        coven_meta::wake::meet_all(&mut s);
+        assert_eq!(s.next_step(), Step::Play, "one visit and it is gone");
+    }
+
+    #[test]
+    fn every_start_step_plate_leaves_win_and_focus_done() {
+        let _serial = crate::ui::local::serial();
+        use crate::screen::{next, Screen};
+        use coven_meta::next::Step::*;
+        for step in [Cook, Light, Sow, Study] {
+            let ev = step_plate(step).1;
+            for from in [Screen::FocusDone, Screen::BreakOver, Screen::Win] {
+                assert_ne!(next(from, ev, false).0, from, "{step:?} from {from:?}");
+            }
+        }
+    }
 
     #[test]
     fn a_sleeping_places_bubble_says_the_distance_not_the_label() {

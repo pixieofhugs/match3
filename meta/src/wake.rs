@@ -43,6 +43,8 @@ pub enum Wake {
 pub enum Moment {
     Main,
     FocusDone,
+    /// A won level (#1615): a place wake reached mid-play gets its Isle visit without a relaunch.
+    Win,
 }
 
 pub const ORDER: [Wake; 13] = [
@@ -67,9 +69,34 @@ impl Wake {
     fn spaced(self) -> bool {
         matches!(self, Wake::House | Wake::Cart | Wake::Table | Wake::Study | Wake::Records | Wake::Wardrobe | Wake::Caves | Wake::Runes)
     }
-    fn moment(self) -> Moment {
-        if self == Wake::Ward { Moment::FocusDone } else { Moment::Main }
+    /// A place with a spot on the Isle after the Garden (#1615).
+    pub fn is_place(self) -> bool {
+        matches!(self, Wake::House | Wake::Cart | Wake::Table | Wake::Study | Wake::Records | Wake::Wardrobe | Wake::Caves)
     }
+    /// Whether it may come out at `moment`: the Ward on FocusDone only, a place on any, the rest on Main.
+    fn at(self, moment: Moment) -> bool {
+        match self {
+            Wake::Ward => moment == Moment::FocusDone,
+            _ if self.is_place() => true,
+            _ => moment == Moment::Main,
+        }
+    }
+}
+
+/// The places that have woken and not been met (#1615), in wake order. None on an old save (`ladder` false).
+pub fn unmet(save: &Save) -> impl Iterator<Item = Wake> + '_ {
+    ORDER.into_iter().filter(|&w| save.ladder && w.is_place() && woken(save, w) && !save.met.contains(&w))
+}
+
+/// The first of them: `Step::See`.
+pub fn to_meet(save: &Save) -> Option<Wake> {
+    unmet(save).next()
+}
+
+/// A visit to the Isle meets every place woken so far.
+pub fn meet_all(save: &mut Save) {
+    let all: Vec<_> = unmet(save).collect();
+    save.met.extend(all);
 }
 
 /// Has `w` woken for this save? Always true on an old save (`ladder` false).
@@ -109,7 +136,7 @@ pub fn due(save: &Save, w: Wake, day: u64) -> bool {
 /// a visit meets one new thing. `day` is `bonus::day(now, offset)`. The caller writes the save. A wake not allowed at this
 /// moment waits for its own screen. On FocusDone, call it only while `save.news()` is empty (the level-up card goes first).
 pub fn take(save: &mut Save, moment: Moment, day: u64) -> Option<Wake> {
-    let w = ORDER.into_iter().find(|&w| w.moment() == moment && !woken(save, w) && due(save, w, day) && (!w.spaced() || spaced(save)))?;
+    let w = ORDER.into_iter().find(|&w| w.at(moment) && !woken(save, w) && due(save, w, day) && (!w.spaced() || spaced(save)))?;
     mark(save, w, day);
     Some(w)
 }

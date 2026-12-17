@@ -109,27 +109,29 @@ impl Research {
         }
     }
 
+    /// Why `start` would refuse (nothing spent), or None when it would work.
+    pub fn why_not(&self, i: usize, s: Study, g: &Garden, level: u32) -> Option<Lack> {
+        if !Self::awake(i, level) {
+            Some(Lack::Asleep)
+        } else if self.tubes[i].study.is_some() {
+            Some(Lack::Busy)
+        } else if self.learned.contains(&s) {
+            Some(Lack::Learned)
+        } else if self.tubes.iter().any(|t| t.study == Some(s)) {
+            Some(Lack::Running)
+        } else if let Some(l) = self.locked(s, level) {
+            Some(l)
+        } else {
+            (g.mana[SKY as usize] < COST).then_some(Lack::Mana)
+        }
+    }
+
     /// Pours sky into tube `i` to study `s`: costs `COST`. Refused, nothing spent, if the tube sleeps or is busy,
     /// the blueprint is learned or already running in the other tube, it is `locked`,
     /// or the sky is short.
     pub fn start(&mut self, i: usize, s: Study, g: &mut Garden, level: u32) -> Result<(), Lack> {
-        if !Self::awake(i, level) {
-            return Err(Lack::Asleep);
-        }
-        if self.tubes[i].study.is_some() {
-            return Err(Lack::Busy);
-        }
-        if self.learned.contains(&s) {
-            return Err(Lack::Learned);
-        }
-        if self.tubes.iter().any(|t| t.study == Some(s)) {
-            return Err(Lack::Running);
-        }
-        if let Some(l) = self.locked(s, level) {
+        if let Some(l) = self.why_not(i, s, g, level) {
             return Err(l);
-        }
-        if g.mana[SKY as usize] < COST {
-            return Err(Lack::Mana);
         }
         g.mana[SKY as usize] -= COST;
         self.tubes[i] = Tube { study: Some(s), done_min: 0 };

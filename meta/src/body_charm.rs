@@ -1299,7 +1299,7 @@ mod journey_tests {
         s.rewards.sessions = 3;
         s.progress.xp = crate::xp::xp_for(3);
         s.body_charms.journeys.active = None;
-        s.woke = vec![wake::Wake::Moon, wake::Wake::Garden, wake::Wake::Feed, wake::Wake::Journal, wake::Wake::House, wake::Wake::Caves];
+        s.woke = vec![wake::Wake::Moon, wake::Wake::Garden, wake::Wake::Feed, wake::Wake::Journal, wake::Wake::House, wake::Wake::Caves, wake::Wake::Cart, wake::Wake::Study];
         let day = 20_000;
         assert!(s.body_charms.offer(s.progress.level(), day).is_some(), "moon 3 opens people");
         assert_eq!(wake::take(&mut s, Moment::FocusDone, day), Some(wake::Wake::Ward), "the ward takes this moment");

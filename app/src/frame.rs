@@ -645,6 +645,17 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
                 store.write(save);
             }
         }
+        if to == Screen::Win && mode != Screen::Win && save.news().is_empty() {
+            let day = coven_meta::bonus::day(clock.now, screens::focus_done::local_offset(clock.now));
+            if let Some(w) = coven_meta::wake::take(save, coven_meta::wake::Moment::Win, day) {
+                log::log("wake", &format!("{w:?}"));
+                store.write(save);
+            }
+        }
+        if mode == Screen::Isle && to != Screen::Isle {
+            coven_meta::wake::meet_all(save); // she has seen what woke (#1615)
+            store.write(save);
+        }
         if visits_place(to) {
             save.wins_since_place = 0; // she visited a place (#904)
         }
