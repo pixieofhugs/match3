@@ -653,7 +653,7 @@ public class MainActivity extends Activity {
     // #1473 weather nudge: coarse location only, asked when Bumbleina's "can i peek at the sky?" gets a yes.
     private static final int LOCATION_REQUEST = 14172;
     private volatile boolean locationAsking = false;
-    private volatile String weatherResult = "";
+    private final java.util.concurrent.atomic.AtomicReference<String> weatherResult = new java.util.concurrent.atomic.AtomicReference<>("");
 
     public boolean locationGranted() {
         return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -709,14 +709,12 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 Log.w("SAPP", "no forecast", e);
             }
-            weatherResult = out;
+            weatherResult.set(out);
         }).start();
     }
 
     public String weatherPoll() {
-        String r = weatherResult;
-        weatherResult = "";
-        return r;
+        return weatherResult.getAndSet("");
     }
 
     public void openNotificationSettings() {

@@ -42,7 +42,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - her **title**, which sets her pronouns: Princess (default, she/her), Prince (he/him), or Royal or none (they/them)
   - her outfit follows the title for now (girl / neutral / boy chibi art)
 
-  The title sets her pronouns; there's no separate pronoun pick. Clothes follow the title for now.
+  The title sets her pronouns; there's no separate pronoun pick.
 
   All copy is templated on these ("{name} loves the moonbells you grew!").
 - **Look:** one cute, androgynous base design; the title picks her pronouns and, for now, her outfit, so the art never has to be redrawn per pronoun. No generated art of her is needed yet; she's referred to in text until there's a portrait.
