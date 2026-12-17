@@ -378,11 +378,12 @@ impl Save {
         let names = self.focus.as_ref().map_or(&[][..], |s| &s.charms[..]);
         let list = Some(self.body_charms.resolve(names)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.body_charms.picked());
         // #1472: this session's mood lifts its charms to the front (fixed for the session, so taps don't move them)
-        let list = match self.focus.as_ref().and_then(|s| s.mood) {
+        // `open` first: lifting truncates to 4, so closed charms must not use up slots (#1575)
+        let list = body_charm::open(list, now, off);
+        match self.focus.as_ref().and_then(|s| s.mood) {
             Some(face) => mood::lift(list, face),
             None => list,
-        };
-        body_charm::open(list, now, off)
+        }
     }
     /// Puts every charm she has on the shelf (an old save's own, one just made).
     pub fn sync_shelf(&mut self) {
@@ -757,6 +758,18 @@ mod tests {
         s.begin(2_000_000, focus::DEFAULT_PRESET); // the pick was taken by the first Begin
         assert_eq!(s.session_charms(1_000_000, 0)[0].name, "water");
         assert_eq!(s.body_charms.garland, garland);
+    }
+
+    #[test]
+    fn a_closed_morning_charm_does_not_use_up_a_lifted_slot() {
+        let mut s = Save::new();
+        s.mood.answer(true);
+        s.mood.pick(3, mood::Feeling::Sad);
+        s.body_charms.garland = ["a", "b", "c", "d"].map(|n| body_charm::BodyCharm::new(n, body_charm::Glyph::Drop, 0)).to_vec();
+        s.body_charms.garland.insert(0, body_charm::BodyCharm::new("morning water", body_charm::Glyph::Drop, 0).at(Some(body_charm::Part::Morning)));
+        s.begin(1_000_000, focus::DEFAULT_PRESET); // 13:46 UTC: mornings are closed
+        let names: Vec<_> = s.session_charms(1_000_000, 0).iter().map(|c| c.name.clone()).collect();
+        assert_eq!(names, ["text a friend", "say hi", "a", "b"]);
     }
 
     #[test]

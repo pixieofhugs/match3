@@ -50,15 +50,22 @@ pub struct Mood {
     /// The day the "someone you trust" line last showed.
     #[serde(default)]
     pub said: Option<u64>,
+    /// The day the ask was last shown: it comes at most once a day (#1575).
+    #[serde(default)]
+    pub asked: Option<u64>,
 }
 
 impl Mood {
     pub fn is_default(&self) -> bool {
         *self == Mood::default()
     }
-    /// Bumbleina asks once, when she has 3+ charms and hasn't been answered.
-    pub fn asks(&self, charms: usize) -> bool {
-        self.on.is_none() && charms >= ASKS_AT
+    /// Bumbleina asks when she has 3+ charms and hasn't been answered, at most once a day (`here`: this visit's own ask).
+    pub fn asks(&self, charms: usize, day: u64, here: bool) -> bool {
+        self.on.is_none() && charms >= ASKS_AT && (here || self.asked != Some(day))
+    }
+    /// The ask was shown today.
+    pub fn asked_on(&mut self, day: u64) {
+        self.asked = Some(day);
     }
     pub fn answer(&mut self, on: bool) {
         self.on = Some(on);
@@ -133,11 +140,20 @@ mod tests {
     #[test]
     fn she_is_asked_once_and_no_is_for_good() {
         let mut m = Mood::default();
-        assert!(!m.asks(2) && m.asks(3));
+        assert!(!m.asks(2, 5, false) && m.asks(3, 5, false));
         m.answer(false);
-        assert!(!m.asks(6));
+        assert!(!m.asks(6, 6, false));
         m.pick(5, Feeling::Sad);
         assert_eq!(m.leaning(5), None, "off: a pick steers nothing");
+    }
+
+    #[test]
+    fn the_ask_comes_once_a_day_and_stays_for_the_visit() {
+        let mut m = Mood::default();
+        m.asked_on(5);
+        assert!(m.asks(3, 5, true), "still there while she is on the screen");
+        assert!(!m.asks(3, 5, false), "not again today");
+        assert!(m.asks(3, 6, false), "tomorrow");
     }
 
     #[test]
