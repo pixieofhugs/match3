@@ -127,7 +127,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             screens::journeys::begin_settle(&mut save.body_charms.journeys, get_time() as f32);
             // the exit check-in's cloud (#1453) takes the taps under it before Main does: nothing on Main answers through it
             let feel = screens::feel::on_main(save, clock.now);
-            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), &me.cleaned(), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref()));
+            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), save.next_step(), ask, recall.as_deref(), save, &screens::wish(me, lines, save), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref()));
             screens::reunion::bunny(save.reunion.mess);
             if let Some(cloud) = feel {
                 screens::feel::draw(&Mock::new(), kit.jw, kit.store, save, cloud, clock.now);

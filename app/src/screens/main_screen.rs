@@ -36,7 +36,7 @@ fn dawn(played: u32) {
 /// unanswered question and `recall` brings back an old answer. A waiting `seal` opens from the Focus locket.
 /// `isle_ready` marks an awake destination with something ready. The next `step` gives its locket a lantern glow.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, wish: &str, me: &coven_meta::copy::Bumbleina, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>, focus: Option<&screens::focus_run::Status>) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<&str>, save: &coven_meta::Save, wish: &str, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>, focus: Option<&screens::focus_run::Status>) -> Option<Event> {
     let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -147,7 +147,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let tapped_thought = screens::thoughts::draw(&k, note, face, &thoughts, now);
     if wish_tapped(tapped_thought, wish, line) {
         let step = save.crop_step();
-        let (lines, go) = wish_card(save.want, step, me);
+        let (lines, go) = wish_card(save.want, step, screens::focus_setup::last_length(save));
         screens::popover_marked(vec2(note.center().x, note.bottom()), &lines, go, Some(1)); // her one line, lit
     }
     // the journal: her diary, tilted; while today's question waits, a pink glow behind it and the "?" gem on its corner
@@ -299,21 +299,21 @@ pub(crate) fn plant_line(colour: u8) -> String {
 }
 
 /// The wish card (#236, #694): the wish, one line in her voice for the step you're on, and that step's button.
-pub(crate) fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep, me: &coven_meta::copy::Bumbleina) -> (Vec<String>, Option<(&'static str, Event)>) {
+pub(crate) fn wish_card(want: Option<coven_meta::garden::Species>, step: coven_meta::want::WishStep, last_length: u32) -> (Vec<String>, Option<(&'static str, Event)>) {
     use coven_meta::want::WishStep::*;
-    let Some(w) = want.filter(|_| step != NoWish) else { return (vec!["no wish yet".into(), me.fill("{they} will make a wish when you next open the garden ✨")], None) };
+    let Some(w) = want else { return (vec![], None) };
     let (n, cave) = (w.name(), w.grows_in_caves());
     let colour = if cave { coven_meta::garden::PURPLE } else { coven_meta::garden::GREEN };
     let (line, go) = match step {
         NoWish | Seed => (format!("can we win a challenge? i'd love a {n} seed ✨"), ("play", Event::OpenLevel)),
         Plant { mana: false } => (plant_line(colour), ("play", Event::OpenLevel)),
         Plant { mana: true } => (format!("can we plant the {n} seed? ✨"), ("plant it", if cave { Event::OpenCaves } else { Event::OpenPot })),
-        Focus => ("it needs one more focus to bloom!".into(), ("start a focus", Event::OpenFocus)),
+        Focus { left } => (if left <= last_length { "one more focus and it blooms! \u{2728}".into() } else { format!("{left} more focused minutes to bloom \u{2728}") }, ("start a focus", Event::OpenFocus)),
         Harvest(_) if cave => (format!("the {n} bloomed! can we pick it?"), ("harvest", Event::OpenCaves)),
         Harvest(pot) => (format!("the {n} bloomed! can we pick it?"), ("harvest", Event::OpenPotBloom(pot))),
         Feed => (format!("can i taste the {n}? ✨"), ("feed", Event::OpenFeed)),
         Cook => (format!("can we cook with the {n}? ✨"), ("cook", Event::OpenKitchen)),
-        Collect => ("dinner is ready!".into(), ("collect", Event::OpenKitchen)),
+        Collect => unreachable!("crop_step never collects: dishes go through dish_wish"),
     };
     (vec![format!("my wish: {n}"), line], Some(go))
 }
@@ -333,26 +333,25 @@ mod wish_card_tests {
     fn every_wish_step_has_its_button_and_one_line() {
         let _serial = crate::ui::local::serial();
         let w = Some(Species::Corn);
-        let me = coven_meta::copy::Bumbleina::default();
         let cases = [
             (Seed, ("play", Event::OpenLevel), "corn seed"),
             (Plant { mana: false }, ("play", Event::OpenLevel), "needs 3"),
             (Plant { mana: true }, ("plant it", Event::OpenPot), "can we plant the corn seed?"),
-            (Focus, ("start a focus", Event::OpenFocus), "one more focus to bloom"),
+            (Focus { left: 5 }, ("start a focus", Event::OpenFocus), "one more focus and it blooms"),
             (Harvest(2), ("harvest", Event::OpenPotBloom(2)), "the corn bloomed"),
             (Feed, ("feed", Event::OpenFeed), "can i taste the corn?"),
         ];
         for (step, go, says) in cases {
-            let (lines, got) = wish_card(w, step, &me);
+            let (lines, got) = wish_card(w, step, 5);
             assert_eq!(got, Some(go), "{step:?}");
             assert_eq!((lines.len(), lines[1].contains(says)), (2, true), "{step:?}: {lines:?}");
         }
-        let (lines, go) = wish_card(Some(Species::Glowcap), Plant { mana: false }, &me);
+        let (lines, go) = wish_card(Some(Species::Glowcap), Plant { mana: false }, 5);
         assert_eq!((go, lines[1].contains(screens::colour_name(coven_meta::garden::PURPLE))), (Some(("play", Event::OpenLevel)), true));
-        assert_eq!(wish_card(Some(Species::Glowcap), Plant { mana: true }, &me).1, Some(("plant it", Event::OpenCaves)));
-        assert_eq!(wish_card(Some(Species::Glowcap), Harvest(3), &me).1, Some(("harvest", Event::OpenCaves)));
-        assert_eq!(wish_card(w, NoWish, &me).1, None);
-        assert_eq!(wish_card(None, NoWish, &me).1, None);
+        assert_eq!(wish_card(Some(Species::Glowcap), Plant { mana: true }, 5).1, Some(("plant it", Event::OpenCaves)));
+        assert_eq!(wish_card(Some(Species::Glowcap), Harvest(3), 5).1, Some(("harvest", Event::OpenCaves)));
+        assert_eq!(wish_card(None, NoWish, 5).1, None);
+        assert_eq!(wish_card(w, Focus { left: 20 }, 5).0[1], "20 more focused minutes to bloom \u{2728}", "a 5-minute dial needs more than one focus");
     }
 
     #[test]
@@ -363,7 +362,7 @@ mod wish_card_tests {
         g.mana[GREEN as usize] = POUR;
         let want = Some(Species::BokChoy);
         let step = g.wish_step(&Default::default(), want);
-        assert_eq!(wish_card(want, step, &coven_meta::copy::Bumbleina::default()).1, Some(("plant it", Event::OpenPot)));
+        assert_eq!(wish_card(want, step, 5).1, Some(("plant it", Event::OpenPot)));
     }
 
     #[test]
@@ -373,10 +372,9 @@ mod wish_card_tests {
         s.woke.push(Wake::Garden);
         s.want = Some(Species::Corn);
         s.garden.food = vec![Species::Corn];
-        let me = coven_meta::copy::Bumbleina::default();
-        assert_eq!(wish_card(s.want, s.crop_step(), &me).1, Some(("cook", Event::OpenKitchen)), "no tea table yet");
+        assert_eq!(wish_card(s.want, s.crop_step(), 5).1, Some(("cook", Event::OpenKitchen)), "no tea table yet");
         s.woke.push(Wake::Table);
-        assert_eq!(wish_card(s.want, s.crop_step(), &me).1, Some(("feed", Event::OpenFeed)));
+        assert_eq!(wish_card(s.want, s.crop_step(), 5).1, Some(("feed", Event::OpenFeed)));
     }
 }
 
