@@ -97,23 +97,29 @@ fn socket_fill(p: Vec2, r: f32, fill: f32, tint: Color, phase: f32, m: f32) {
     }
 }
 
+/// One crown socket: its gem in a silver ring, filled to `fill` (0 to 1) in the colour, with a glow while `pulse` is up.
+/// The board crown feeds it the level's purse; Main's feeds it the balance.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn mana_socket(jw: &Jewels, p: Vec2, r: f32, c: usize, fill: f32, pulse: f32, m: f32, now: f32) {
+    if pulse > 0.0 && !motion::reduced() {
+        jw.glow(p, r * (2.2 + pulse), fade(GEMS[c], 0.6 * pulse));
+        ui::light::ring(p, r + (1.0 - pulse) * 7.0 * m, 1.4 * m, fade(GEMS[c], pulse));
+    }
+    ui::light::dot(p, r, OUTLINE);
+    let phase = if motion::reduced() { 0.0 } else { now * 1.7 };
+    socket_fill(p, r - 1.8 * m, fill, jewel::GEMS_DEEP[c], phase, m);
+    jw.draw(c as u8, p, r * 0.7, now, c as u32, Pose { idle: false, ..Pose::default() });
+    jewel::silver_ring(p, r, 1.35 * m);
+}
+
 fn mana_crown(pl: &Play, jw: &Jewels, hud: Vec2, centre: Vec2, m: f32, now: f32) {
     let radius = CROWN_RADIUS * m;
     ui::light::ring(centre, radius, 1.1 * m, fade(SILVER, 0.45));
     for (c, whole) in pl.landed.mana().into_iter().enumerate() {
         let p = crown_socket(hud, m, c);
-        let r = CROWN_SOCKET * m;
         let pulse = pl.pouch_pulse[c];
-        if pulse > 0.0 && !motion::reduced() {
-            jw.glow(p, r * (2.2 + pulse), fade(GEMS[c], 0.6 * pulse));
-            ui::light::ring(p, r + (1.0 - pulse) * 7.0 * m, 1.4 * m, fade(GEMS[c], pulse));
-        }
-        ui::light::dot(p, r, OUTLINE);
-        let phase = if motion::reduced() { 0.0 } else { now * 1.7 };
         let fill = if motion::reduced() { pl.landed.fraction(c) } else { pl.landed.fraction(c).max(pulse) };
-        socket_fill(p, r - 1.8 * m, fill, jewel::GEMS_DEEP[c], phase, m);
-        jw.draw(c as u8, p, r * 0.7, now, c as u32, Pose { idle: false, ..Pose::default() });
-        jewel::silver_ring(p, r, 1.35 * m);
+        mana_socket(jw, p, CROWN_SOCKET * m, c, fill, pulse, m, now);
         let stars = if whole > 7 { 1 } else { whole };
         for i in 0..stars {
             let angle = crown_angle(c) + (13.0 + i as f32 * 5.5).to_radians();
@@ -455,7 +461,7 @@ mod tests {
         // the finale's last cascade: motes short and a queue still running, the goal counts as arrived only while `fin` is up
         pl.arrived_motes[0] = 0;
         assert!(!goal_arrived(&pl, 0, goal, 0, 12));
-        pl.fin = Some(crate::Finale::new(&pl.game, pl.spare));
+        pl.fin = Some(crate::Finale::new(&pl.game, &[]));
         assert!(goal_arrived(&pl, 0, goal, 0, 12));
         pl.goal_finished_at = vec![Some(2.0), None];
         assert!(finishing_goal(&pl, 2.1));

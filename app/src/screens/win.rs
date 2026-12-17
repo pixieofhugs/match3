@@ -6,24 +6,6 @@ use super::*;
 use crate::ui::local::Local;
 use coven_meta::next::Step;
 
-/// The spare sparks (one bonus mana per leftover move, #853) counting up from 0 as the last stamp lands.
-pub(crate) fn win_reward(moves_left: u32, t: f32) -> f32 {
-    (moves_left as f32 * motion::win(t, 1.2, 0.22)).round()
-}
-
-#[cfg(test)]
-mod win_reward_tests {
-    use super::win_reward;
-
-    #[test]
-    fn counts_up_only_after_the_last_stamp() {
-        let _serial = crate::ui::local::serial();
-        assert_eq!(win_reward(7, 1.2), 0.0);
-        assert_eq!(win_reward(7, 1.42), 7.0);
-        assert_eq!(win_reward(7, 3.0), 7.0);
-    }
-}
-
 #[cfg(test)]
 mod stamp_sound_tests {
     use super::stamps_crossed;
@@ -49,7 +31,7 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
     let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    // before the Garden wakes only the spare sparks show and the plant locket waits: the seed and mana are still credited (#1136)
+    // before the Garden wakes no stamp shows and the plant locket waits: the seed and mana are still credited (#1136)
     let garden = coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden);
     let paid = (paid.0.filter(|_| garden), paid.1);
     // the won seed as its sprout, for the "plant <crop>" locket
@@ -71,13 +53,12 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
         let name = screens::records::record(track).1;
         text(Style::Small.px(14.0 * m).tint(GLOW_GOLD), &format!("found a record · {name}"), k.p(195.0, 398.0), 0.5);
     }
-    let loot = loot(paid, garden, pl.spare);
-    let spare = !garden && pl.spare > 0;
+    let loot = loot(paid, garden);
     // a species without art keeps its rarity gem and the Seeds icon
     let seeded = paid.0.filter(|&s| screens::cup::has_art(coven_meta::garden::Bud::Plant(s)));
     let rang = stamps_crossed(STAMPED.replace(t), t, loot.len());
     for (j, (gem, label)) in loot.iter().enumerate() {
-        let (x, pitch) = stamp_slot(j, loot.len(), paid.0.is_some(), spare);
+        let (x, pitch) = stamp_slot(j, loot.len(), paid.0.is_some());
         let p = k.p(x, 428.0);
         let r = 23.0_f32.min(pitch / 2.0 - 2.0) * m;
         let sc = r / (23.0 * m); // the seed packet and gem were drawn for the full ring
@@ -90,7 +71,7 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
         stage::part(2 + j, Rect::new(p.x - 40.0 * m, p.y - 30.0 * m, 80.0 * m, 80.0 * m));
         draw_circle(p.x, p.y, r, OUTLINE);
         match (j, seeded, gem) {
-            (0, Some(s), Some(g)) => {
+            (0, Some(s), g) => {
                 draw_circle_lines(p.x, p.y, r, 2.6 * m, GEMS[*g as usize]);
                 // a seed packet with the plant printed on its front, not the grown plant (#659)
                 // drawn 4k up so its rounded corners stay inside the 23 px ring
@@ -103,20 +84,16 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
             }
             _ => draw_circle_lines(p.x, p.y, r, 1.8 * m, SILVER),
         }
-        match gem {
-            Some(_) if j == 0 && seeded.is_some() => {}
-            Some(g) => jw.draw(*g, p, 12.0 * m * sc, now, 4320 + j as u32, Pose::default()),
-            None => icon::draw(Icon::Sparkle, p, 34.0 * m * sc, WHITE),
+        if j > 0 || seeded.is_none() {
+            jw.draw(*gem, p, 12.0 * m * sc, now, 4320 + j as u32, Pose::default());
         }
         // par beaten (#1007): the seed's stamp gets a gold ring and a gold "bonus" above it
         if j == 0 && paid.0.is_some() && pl.bonus && t >= 0.72 {
             draw_arc(p.x, p.y, 48, r + 1.0 * m, 0.0, 2.0 * m, 360.0, GLOW_GOLD);
             text(Style::Small.px(11.0 * m).tint(GLOW_GOLD), "bonus", p - vec2(0.0, r + 11.0 * m), 0.5);
         }
-        // the reward counts up from 0 as the last stamp lands
-        let shown = if gem.is_none() { format!("+{} spare sparks", win_reward(pl.spare, t)) } else { label.clone() };
-        let pen = Style::Label.tint(if gem.is_none() { CREAM } else { LABEL });
-        for (i, (line, fitted)) in stamp_lines(&shown, pitch, m, pen, &|s| measure(pen, s)).into_iter().enumerate() {
+        let pen = Style::Label.tint(LABEL);
+        for (i, (line, fitted)) in stamp_lines(label, pitch, m, pen, &|s| measure(pen, s)).into_iter().enumerate() {
             text(fitted, &line, p + vec2(0.0, (38.0 + 15.0 * i as f32) * m), 0.5);
         }
         stage::plain();
@@ -222,16 +199,13 @@ pub(crate) fn plant_gate(g: &coven_meta::garden::Garden) -> Option<(String, Stri
 }
 
 /// Centre and width of a stamp in mock px. The word labels keep their room while short mana counts share the rest.
-fn stamp_slot(j: usize, n: usize, seed: bool, spare: bool) -> (f32, f32) {
-    let counts = n - usize::from(seed) - usize::from(spare);
+fn stamp_slot(j: usize, n: usize, seed: bool) -> (f32, f32) {
+    let counts = n - usize::from(seed);
     let packet = if seed { 94.0 } else { 0.0 };
-    let sparks = if spare { 78.0 } else { 0.0 };
-    let count = 78.0_f32.min((330.0 - packet - sparks) / counts.max(1) as f32);
-    let left = 195.0 - (packet + count * counts as f32 + sparks) / 2.0;
+    let count = 78.0_f32.min((330.0 - packet) / counts.max(1) as f32);
+    let left = 195.0 - (packet + count * counts as f32) / 2.0;
     if seed && j == 0 {
         (left + packet / 2.0, packet)
-    } else if spare && j + 1 == n {
-        (left + packet + count * counts as f32 + sparks / 2.0, sparks)
     } else {
         (left + packet + count * ((j - usize::from(seed)) as f32 + 0.5), count)
     }
@@ -246,18 +220,15 @@ fn stamp_lines(label: &str, pitch: f32, m: f32, pen: Pen, width: &dyn Fn(&str) -
     crate::ui::text::wrap_by(label, room, width).into_iter().map(|line| (line, pen)).collect()
 }
 
-/// What it made: the seed as a seed packet in its rarity ring, then each paid mana colour once the Garden wakes; before
-/// then the spare sparks (#853) stand alone, since the colour stamps that already hold them are hidden (#1136, #1448).
-/// The spare stamp's label is empty: it counts up as it's drawn.
-fn loot(paid: (Option<coven_meta::garden::Species>, [u32; 6]), garden: bool, spare: u32) -> Vec<(Option<u8>, String)> {
-    let mut loot: Vec<(Option<u8>, String)> = Vec::new();
+/// What it made: the seed as a seed packet in its rarity ring, then each paid mana colour once the Garden wakes (#1136).
+/// The leftover moves' pay is in the colour stamps: it is what the finale's pieces cleared (#1513).
+fn loot(paid: (Option<coven_meta::garden::Species>, [u32; 6]), garden: bool) -> Vec<(u8, String)> {
+    let mut loot = Vec::new();
     if let Some(s) = paid.0 {
-        loot.push((Some(screens::cup::RARITY_GEM[s.rarity() as usize]), format!("{} seed", s.name())));
+        loot.push((screens::cup::RARITY_GEM[s.rarity() as usize], format!("{} seed", s.name())));
     }
     if garden {
-        loot.extend(mana_stamps(paid.1).into_iter().map(|(g, n)| (Some(g), format!("×{n}"))));
-    } else if spare > 0 {
-        loot.push((None, String::new()));
+        loot.extend(mana_stamps(paid.1).into_iter().map(|(g, n)| (g, format!("×{n}"))));
     }
     loot
 }
@@ -275,12 +246,11 @@ mod loot_tests {
     use coven_meta::garden::{Garden, GREEN, POUR};
 
     #[test]
-    fn spare_sparks_stamp_alone_only_before_the_garden_wakes() {
+    fn the_win_stamps_only_its_paid_colours_with_no_spare_sparks_stamp() {
         let _serial = crate::ui::local::serial();
         let paid = (None, [3, 0, 2, 0, 0, 0]);
-        assert_eq!(loot(paid, false, 4), [(None, String::new())]);
-        assert!(loot(paid, true, 4).iter().all(|(g, _)| g.is_some()), "the colour stamps already hold the spares");
-        assert!(loot(paid, false, 0).is_empty());
+        assert!(loot(paid, false).is_empty(), "before the Garden wakes nothing stamps");
+        assert_eq!(loot(paid, true), [(0, "×3".to_string()), (2, "×2".to_string())], "the colour stamps hold the finale's clears (#1513)");
     }
 
     #[test]
@@ -313,28 +283,25 @@ mod loot_tests {
         let seeds = coven_meta::garden::Species::ALL.iter().map(|s| Some(format!("{} seed", s.name())));
         for packet in std::iter::once(None).chain(seeds) {
             let seed = packet.is_some();
-            for spare in [false, true] {
-                for mana in 0..=6 {
-                    let mut labels = Vec::new();
-                    labels.extend(packet.as_deref());
-                    labels.extend(["×120", "×99", "×85", "×51", "×23", "×19"].into_iter().take(mana));
-                    if spare { labels.push("+99 spare sparks"); }
-                    let mut previous = 14.0 + 12.0; // the frame's inset
-                    for (j, s) in labels.iter().enumerate() {
-                        let (x, pitch) = stamp_slot(j, labels.len(), seed, spare);
-                        let lines = stamp_lines(s, pitch, 1.0, pen, &width);
-                        assert!(lines.len() <= if s.starts_with('×') { 1 } else { 2 }, "label below its slot: {lines:?}");
-                        let widest = lines.iter().map(|(line, fitted)| width(line) * fitted.size / pen.size).fold(0.0_f32, f32::max);
-                        assert!(widest <= pitch - 4.0 + 0.01, "{s} leaves its slot");
-                        if !s.starts_with('×') {
-                            assert!(lines.iter().all(|(_, fitted)| fitted.size == pen.size), "{s} shrank below the label style");
-                        }
-                        let ring = 23.0_f32.min(pitch / 2.0 - 2.0) + if j == 0 && seed { 3.0 } else { 0.0 };
-                        let extent = ring.max(widest / 2.0);
-                        assert!(x - extent > previous, "label or ring touches its neighbour: {s} at {x}");
-                        assert!(x + extent < 376.0 - 12.0, "{s} reaches the frame");
-                        previous = x + extent;
+            for mana in 0..=6 {
+                let mut labels = Vec::new();
+                labels.extend(packet.as_deref());
+                labels.extend(["×120", "×99", "×85", "×51", "×23", "×19"].into_iter().take(mana));
+                let mut previous = 14.0 + 12.0; // the frame's inset
+                for (j, s) in labels.iter().enumerate() {
+                    let (x, pitch) = stamp_slot(j, labels.len(), seed);
+                    let lines = stamp_lines(s, pitch, 1.0, pen, &width);
+                    assert!(lines.len() <= if s.starts_with('×') { 1 } else { 2 }, "label below its slot: {lines:?}");
+                    let widest = lines.iter().map(|(line, fitted)| width(line) * fitted.size / pen.size).fold(0.0_f32, f32::max);
+                    assert!(widest <= pitch - 4.0 + 0.01, "{s} leaves its slot");
+                    if !s.starts_with('×') {
+                        assert!(lines.iter().all(|(_, fitted)| fitted.size == pen.size), "{s} shrank below the label style");
                     }
+                    let ring = 23.0_f32.min(pitch / 2.0 - 2.0) + if j == 0 && seed { 3.0 } else { 0.0 };
+                    let extent = ring.max(widest / 2.0);
+                    assert!(x - extent > previous, "label or ring touches its neighbour: {s} at {x}");
+                    assert!(x + extent < 376.0 - 12.0, "{s} reaches the frame");
+                    previous = x + extent;
                 }
             }
         }

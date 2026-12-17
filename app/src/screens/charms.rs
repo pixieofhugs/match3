@@ -24,6 +24,11 @@ pub fn show_charms_tab() {
     TAB.set(1);
 }
 
+/// The journeys tab, where an opened card is drawn (FocusDone's "a new path!" offer).
+pub fn show_journeys_tab() {
+    TAB.set(0);
+}
+
 const ORB: (f32, f32, f32) = (195.0, 486.0, 54.0);
 /// The character frame, relative to the orb centre, including both wings.
 const BEE: Rect = Rect::new(-54.0, -ORB.2 - 104.0, 108.0, 108.0);

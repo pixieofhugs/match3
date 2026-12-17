@@ -167,6 +167,11 @@ fn slot_at(j: usize, slots: usize, list_y: f32) -> (Vec2, Vec2) {
     (hook, hook + vec2(0.0, LIST_DROP))
 }
 
+/// Slot `j` takes a tap-to-drop unless the face lifted a charm into it: `lift` would put that one back (#1575).
+fn droppable(j: usize, felt: Option<Feeling>) -> bool {
+    felt.is_none_or(|f| j >= coven_meta::mood::lift(vec![], f).len()) // lifted charms are always the first slots
+}
+
 /// A slot's tap rect at mock scale.
 fn slot_hit(c: Vec2, m: f32) -> Rect {
     Rect::new(c.x - (LIST_R + 10.0) * m, c.y - (LIST_R + 10.0) * m, 2.0 * (LIST_R + 10.0) * m, 2.0 * (LIST_R + 10.0) * m)
@@ -199,7 +204,7 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via
         if BodyLocket::new(at, LIST_R * m, c).hook(k.p(hook.x, hook.y)).lit(Lit::Suggested).draw(jw).tapped && !open {
             if via_sheet {
                 shelf_sheet::open(save); // the garland and the chip both open the shelf (#1304)
-            } else {
+            } else if droppable(j, felt) {
                 gone = Some((c.name.clone(), at));
             }
         }
@@ -809,6 +814,26 @@ fn sock_step((mut seen, mut start): Socks, lit: usize, now: f32) -> Socks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_lifted_slots_refuse_a_drop() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        let mine: Vec<_> = save.body_charms.picked().into_iter().map(|c| c.name).collect();
+        assert!(mine.len() >= 2);
+        assert!((0..4).all(|j| droppable(j, Some(Feeling::Okay))), "Okay lifts nothing");
+        for f in [Feeling::Sad, Feeling::Tired] {
+            let row = coven_meta::mood::lift(save.body_charms.picked(), f);
+            let n = coven_meta::mood::lift(vec![], f).len();
+            assert!(n > 0 && (0..n).all(|j| !droppable(j, Some(f))), "{f:?}: lifted slots are only shown");
+            let j = (n..row.len()).find(|&j| mine.contains(&row[j].name)).expect("one of her own picks hangs after the lifted ones");
+            assert!(droppable(j, Some(f)));
+            let mut s = save.clone();
+            assert!(s.body_charms.drop_pick(&row[j].name));
+            assert!(coven_meta::mood::lift(s.body_charms.picked(), f).iter().all(|c| c.name != row[j].name), "{f:?}: the drop sticks");
+        }
+        assert!(save.body_charms.drop_pick(&mine[0]), "Okay: her charm drops");
+    }
 
     #[test]
     fn begin_with_the_spell_picked_makes_the_session_the_setting_up_spell() {

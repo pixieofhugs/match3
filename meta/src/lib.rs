@@ -295,7 +295,7 @@ fn switches() -> [bool; 3] {
 }
 
 impl Save {
-    /// A level won: the garden pays `purse` (the matched mana plus the spare sparks) and the kingdom steps on.
+    /// A level won: the garden pays `purse` (the matched mana plus the finale's clears, #1513) and the kingdom steps on.
     /// Each swap drew its own move, so `moves_left` stays in the bank (#853). Returns the seed and the mana paid.
     pub fn level_won(&mut self, idx: usize, purse: &garden::Purse, roll: u64, moves_left: u32, hard: bool) -> (garden::Species, [u32; 6]) {
         self.level_won_par(idx, purse, roll, hard, par::beaten(idx + 1, moves_left))
@@ -927,10 +927,10 @@ mod tests {
         s.bank.credit(20);
         (0..12).for_each(|_| assert!(s.bank.draw())); // a 20-move level, won with 8 left
         let cleared = [18, 18, 18, 54, 18, 18];
-        let (_, mana) = s.level_won(4, &garden::Purse::from_level(cleared, 8), 7, 8, false);
+        let (_, mana) = s.level_won(4, &garden::Purse::from_level(cleared), 7, 8, false);
         assert_eq!((s.bank.moves, s.progress.wins, s.progress.reached), (8, 1, 5), "the bank is down 12, no second credit (#853)");
-        let total = cleared.iter().map(|n| n / garden::GEMS_PER_MANA).sum::<u32>() + 8;
-        assert_eq!(mana.iter().sum::<u32>(), total, "the purse, and the 8 spare sparks");
+        let total = cleared.iter().map(|n| n / garden::GEMS_PER_MANA).sum::<u32>();
+        assert_eq!(mana.iter().sum::<u32>(), total, "the purse, no flat bonus for the 8 left (#1513)");
         assert_eq!(s.garden.mana.iter().sum::<u32>(), total);
     }
 

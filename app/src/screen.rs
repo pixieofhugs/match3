@@ -600,6 +600,10 @@ mod tests {
         assert_eq!(next(Apps { from_settings: true }, Back, false), (Settings, vec![]));
         assert_eq!(next(Settings, OpenBodyCharms, false), (BodyCharms, vec![]));
         assert_eq!(next(BodyCharms, Back, false), (Settings, vec![]));
+        for from in [Settings, FocusDone] {
+            assert_eq!(next(from, OpenCharms, false), (Charms, vec![]));
+        }
+        assert_eq!(next(Charms, OpenBodyCharms, false), (BodyCharms, vec![])); // its Back is garden::back_to's
         assert_eq!(next(FocusSetup, OpenBodyCharms, false), (BodyCharms, vec![])); // its Back to FocusSetup is the opener stack's (garden::back_to)
         assert_eq!(next(FocusRun, EndEarly, false), (FocusDone, vec![]));
         // peek at the garden
