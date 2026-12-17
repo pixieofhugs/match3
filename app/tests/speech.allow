@@ -11,5 +11,5 @@ screens/main_screen.rs 2
 screens/onboard.rs 1
 screens/place.rs 2
 screens/reunion.rs 2
-screens/thoughts.rs 2
+screens/thoughts.rs 1
 ui/control.rs 3

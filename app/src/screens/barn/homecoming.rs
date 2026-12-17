@@ -275,7 +275,10 @@ impl Homecoming {
                             store.write(save);
                             crate::log::log("barn_home", &format!("animal={} step=paid{i}", a.name()));
                         }
-                        Err(Lack::Short) => why_not(&format!("the {} needs {} {} \u{2728}", noun(a), needs[i].count(), label(needs[i]))),
+                        Err(Lack::Short) => why_not(&match needs[i] {
+                            Need::Mana(c, n) => screens::needs_mana(n, c),
+                            n => format!("the {} needs {} {} \u{2728}", noun(a), n.count(), label(n)),
+                        }),
                         Err(_) => {}
                     }
                 }

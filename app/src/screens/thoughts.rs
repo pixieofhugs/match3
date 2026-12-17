@@ -17,6 +17,8 @@ const CALM_IN: f32 = 0.3;
 const STEP_MAX: f32 = 0.1;
 /// The share of the cloud's width its words may use: the puffy body is narrower than its rect.
 const INNER: f32 = 0.78;
+/// Her thoughts' words, measured and drawn alike.
+const WORDS_STYLE: Style = Style::Speech;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Beat {
@@ -136,8 +138,15 @@ fn advance(run: Option<Run>, now: f32, frame: u64, bubble: bool) -> Run {
 }
 
 /// A thought's words wrapped to the puffy body of the cloud in `r`.
-fn wrap_in(r: Rect, thought: &str, m: f32) -> Vec<String> {
-    wrap(Style::Speech.px(14.0 * m), thought, INNER * r.w)
+pub(crate) fn wrap_in(r: Rect, thought: &str, m: f32) -> Vec<String> {
+    wrap(WORDS_STYLE.px(14.0 * m), thought, INNER * r.w)
+}
+
+/// `say(answer)` with `answer` cut back a word at a time (ending "...") until it takes `max` lines or fewer by `lines`.
+pub(crate) fn clip(answer: &str, max: usize, say: impl Fn(&str) -> String, lines: impl Fn(&str) -> usize) -> String {
+    let words: Vec<&str> = answer.split_whitespace().collect();
+    let cut = |n: usize| if n == words.len() { answer.to_string() } else { format!("{}...", words[..n].join(" ")) };
+    (0..=words.len()).rev().map(|n| say(&cut(n))).find(|t| lines(t) <= max).unwrap_or_else(|| say("..."))
 }
 
 /// `r` grown about its middle to fit `lines` lines of words.
@@ -178,7 +187,7 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
     let words = |r: Rect, a: f32| {
         let top = r.center().y - 9.5 * m * lines.len() as f32 + 8.0 * m;
         for (i, l) in lines.iter().enumerate() {
-            text(Style::Speech.px(14.0 * m).tint(fade(PLUM, a)), l, vec2(r.center().x, top + (14.0 + 19.0 * i as f32) * m), 0.5);
+            text(WORDS_STYLE.px(14.0 * m).tint(fade(PLUM, a)), l, vec2(r.center().x, top + (14.0 + 19.0 * i as f32) * m), 0.5);
         }
     };
     let b = beat(age, gap_for(run.idx));
@@ -259,6 +268,24 @@ pub fn draw(k: &Mock, r: Rect, toward: Vec2, thoughts: &[String], now: f32) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_recall_under_a_dish_card_is_cut_to_four_lines_and_keeps_her_first_words() {
+        let _serial = crate::ui::local::serial();
+        let w = INNER * crate::screens::main_screen::MAIN_NOTE_DISH.2;
+        let width = |t: &str| crate::ui::text::measure_offscreen(WORDS_STYLE, 14.0, t);
+        let lines = |t: &str| crate::ui::text::no_widow(crate::ui::text::wrap_by(t, w, &width), w, &width).len();
+        let say = |a: &str| format!("from the journal: \"{a}\"");
+        // frame.rs caps an answer at 41 chars (38 + "...")
+        for answer in ["my sister and i are finally talking again...", "yes", "supercalifragilisticexpialidocious!!!!..."] {
+            let t = clip(answer, 4, say, lines);
+            assert!(lines(&t) <= 4, "{t}");
+            assert!(t.starts_with("from the journal: \""), "{t}");
+        }
+        assert_eq!(clip("yes", 4, say, lines), "from the journal: \"yes\"", "a short answer stays whole");
+        let t = clip("my sister and i are finally talking again...", 4, say, lines);
+        assert!(t.contains("\"my sister") && t.ends_with("...\""), "her first words stay, cut at a word: {t}");
+    }
 
     #[test]
     fn the_wish_comes_first_then_what_is_true_now() {
