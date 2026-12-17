@@ -135,10 +135,14 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     let dish = dish_card(save, line);
     let wish = her_wish(save, wish, dish);
     let card = dish.map(|d| screens::dish_wish::rect(screens::dish_wish::bubbles(save, d).len())).map(|r| k.r(r.x, r.y, r.w, r.h));
-    let thoughts = match line {
+    let mut thoughts = match line {
         Some(line) => vec![line.to_string()],
         None => screens::thoughts::list(wish, screens::thoughts::plant_soon(garden) && woken(Wake::Garden), ask, next),
     };
+    // under a dish card the recall has no bubble of its own, so it joins her thoughts (#1637)
+    if dish.is_some() {
+        thoughts.extend(recall.map(|r| format!("from the journal: {r}")));
+    }
     let (x, y, w, h) = if dish.is_some() { MAIN_NOTE_DISH } else { MAIN_NOTE };
     let note = screens::thoughts::rect(&k, k.r(x, y, w, h), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) && !card.is_some_and(|c| c.contains(pointer())) {

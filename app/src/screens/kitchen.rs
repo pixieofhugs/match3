@@ -242,7 +242,7 @@ fn when(d: Dish) -> String {
 fn needs(l: Lack) -> String {
     match l {
         Lack::Ingredient(i) => format!("needs 1 {}", i.name()),
-        Lack::Amber(n) => format!("needs {n} {}", colour_name(AMBER)),
+        Lack::Amber(n) => needs_mana(n, AMBER),
     }
 }
 

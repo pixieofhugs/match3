@@ -77,8 +77,11 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save) {
     let sag = |x: f32| 170.0 + 20.0 * (PI * (x - 24.0) / 342.0).sin();
     let swag: Vec<Vec2> = (0..=24).map(|i| k.p(24.0 + i as f32 * 342.0 / 24.0, sag(24.0 + i as f32 * 342.0 / 24.0))).collect();
     light(&swag, 1.0, SILVER, 0.7, m);
-    for (i, (tier, pct)) in save.well_odds().into_iter().enumerate() {
-        let x = 63.0 + i as f32 * 88.0;
+    // a tier with no odds yet (decor, until an animal lives) gets no locket, and the rest space evenly
+    let odds: Vec<_> = save.well_odds().into_iter().filter(|&(_, pct)| pct > 0).collect();
+    let gap = 264.0 / (odds.len().max(2) - 1) as f32; // 63..327, as four sat at 88 apart
+    for (i, (tier, pct)) in odds.into_iter().enumerate() {
+        let x = 63.0 + i as f32 * gap;
         let c = k.p(x, sag(x) + 27.0);
         light(&[k.p(x, sag(x)), c - vec2(0.0, 21.0 * m)], 1.0, SILVER, 0.5, m);
         let gem = if tier == Tier::Rarest { Gem::SUN } else { Gem::VIOLET };
