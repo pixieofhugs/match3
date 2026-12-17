@@ -556,9 +556,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             pl.idle = 0.0;
             pl.hint = None;
         }
-        if mode == Screen::FocusSetup && to != mode {
-            screens::focus_setup::leave(focus_pick, save); // system back too, so the mood ask stays once a day (#1575)
-        }
+        left_focus_setup(mode, to, focus_pick, save);
         if mode == Screen::Journal && to != mode {
             screens::journal::leave();
         }
@@ -733,6 +731,18 @@ mod garden_entry_tests {
     use coven_meta::wake::{self, Moment, Wake};
 
     #[test]
+    fn system_back_from_focus_setup_ends_the_mood_ask_and_sees_the_runes() {
+        let _serial = crate::ui::local::serial();
+        let mut save = coven_meta::Save::fresh();
+        let mut pick = screens::focus_setup::FocusPick { mood_asked: true, rune_said: true, ..Default::default() };
+        let (to, _) = screen::route(Screen::FocusSetup, screen::system_back(Screen::FocusSetup).unwrap(), false, false, false);
+        assert_ne!(to, Screen::FocusSetup);
+        left_focus_setup(Screen::FocusSetup, to, &mut pick, &mut save);
+        assert!(!pick.mood_asked);
+        assert!(!coven_meta::tutorial::due(&save, "wake:runes"), "the rune line drawn counts as seen");
+    }
+
+    #[test]
     fn first_loss_garden_arrival_wakes_before_the_next_main_visit() {
         let _serial = crate::ui::local::serial();
         let mut save = coven_meta::Save::fresh();
@@ -801,6 +811,13 @@ pub struct Watch<'a> {
     pub touch0: &'a mut Option<Vec2>,
     pub drifted: &'a mut bool,
     pub missed_logged: &'a mut bool,
+}
+
+/// However FocusSetup is left, system back too, the mood ask stays once a day (#1575).
+fn left_focus_setup(mode: Screen, to: Screen, pick: &mut screens::focus_setup::FocusPick, save: &mut coven_meta::Save) {
+    if mode == Screen::FocusSetup && to != mode {
+        screens::focus_setup::leave(pick, save);
+    }
 }
 
 /// The accelerometer runs on FocusSetup (#726), and the whole session, cast or not: face down, the break counts (#301, #1030). Returns whether she is on the break.

@@ -81,6 +81,18 @@ impl Save {
         self.dish_want.map(Want::Dish).or(self.want.map(Want::Crop))
     }
 
+    /// The seed a win must be while her wish is at its Seed step (#1488): the crop, or the first plant a dish still lacks.
+    pub fn wish_seed(&self) -> Option<Species> {
+        match self.wish()? {
+            Want::Crop(s) => (self.crop_step() == WishStep::Seed).then_some(s),
+            Want::Dish(d) if self.dish_step(d) == WishStep::Seed => d.ingredients().iter().find(|i| self.spot(**i) != Spot::Pantry).and_then(|i| match i {
+                Ingredient::Plant(s) => Some(*s),
+                _ => None,
+            }),
+            Want::Dish(_) => None,
+        }
+    }
+
     /// Gives Bumbleina one `food` she wished for: pays `WANT_MOVES`, uses up the food and picks her next want.
     /// None, and nothing changes, if `food` isn't her want or there's none to give.
     pub fn grant(&mut self, food: Species) -> Option<u32> {
@@ -213,20 +225,53 @@ mod tests {
     }
 
     #[test]
+    fn a_dish_wish_wins_the_plant_it_still_lacks() {
+        let mut s = Save::new();
+        s.progress.xp = crate::xp::xp_for(20);
+        s.dish_want = Some(Dish::CornMuffins); // corn + blueberry (#1604)
+        s.garden.food = vec![Species::Corn];
+        s.garden.herbarium = Species::ALL.to_vec();
+        for i in 0..40u64 {
+            s.garden.seeds.clear();
+            let (seed, _) = s.level_won_par(0, &crate::garden::Purse::default(), i * 7919, i % 2 == 0, i % 3 == 0);
+            assert_eq!(seed, Species::Blueberry);
+        }
+    }
+
+    #[test]
+    fn a_full_focus_that_rolls_a_seed_rolls_the_wished_one() {
+        let mut s = Save::new();
+        s.want = Some(Species::Kale);
+        s.garden.herbarium = Species::ALL.to_vec();
+        let mut rolled = 0;
+        for rng in 1..60u64 {
+            s.garden.seeds.clear();
+            s.rewards.rng = rng;
+            let at = T0 + rng * 86_400;
+            s.begin(at, DEFAULT_PRESET);
+            s.focus.as_mut().unwrap().recalc(at + 25 * 60, &mut s.bank, &[]);
+            s.settle(at + 25 * 60, 0);
+            assert!(s.garden.seeds.iter().all(|&x| x == Species::Kale), "{:?}", s.garden.seeds);
+            rolled += s.garden.seeds.len();
+        }
+        assert!(rolled > 5, "about a third of sessions roll a seed");
+    }
+
+    #[test]
     fn a_wish_unmet_for_two_bonus_days_rerolls_on_open_and_an_old_save_waits() {
         let mut s = Save::new();
-        s.open(T0);
+        s.open(T0, 0);
         let wish = s.want;
-        s.open(T0 + 86_400);
+        s.open(T0 + 86_400, 0);
         assert_eq!(s.want, wish, "one day on is still within the wish's time");
-        s.open(T0 + 3 * 86_400);
+        s.open(T0 + 3 * 86_400, 0);
         assert_ne!(s.want, wish);
         assert_eq!(s.wish_day, Some(crate::bonus::day(T0 + 3 * 86_400, 0)));
         let mut old: serde_json::Value = serde_json::from_str(&s.to_json()).unwrap();
         old.as_object_mut().unwrap().remove("wish_day");
         let mut old = Save::from_json(&old.to_string()).unwrap();
         let kept = old.want;
-        old.open(T0 + 30 * 86_400);
+        old.open(T0 + 30 * 86_400, 0);
         assert_eq!(old.want, kept, "no wish_day counts as today");
     }
 

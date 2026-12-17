@@ -91,6 +91,7 @@ struct Due {
     step: u32,
     motes: u32,
     shown: bool,
+    fin: bool, // a finale clear: it shows at the finale's gem rate
 }
 
 #[derive(Clone)]
@@ -322,7 +323,7 @@ fn note_day(save: &mut coven_meta::Save, now: u64, test_run: bool, noted_day: &m
 
 /// A frame that follows a long background gap runs the return check, as at launch (#488). True when it was a return.
 fn resume_return(save: &mut coven_meta::Save, last: u64, now: u64) -> bool {
-    coven_meta::focus::backgrounded(last, now) && save.open(now)
+    coven_meta::focus::backgrounded(last, now) && save.open(now, screens::focus_done::local_offset(now))
 }
 
 /// The idle clock one frame on: it runs while nothing is happening and resets the moment `busy`.
@@ -752,7 +753,7 @@ fn mana_burst(pl: &mut Play, b: &Board) {
         if goal.is_none() {
             let motes = pouch_dust(pl, at, b.cs * 0.34, c); // a bigger arc for the combo
             if motes > 0 {
-                pl.pouch_due[wild(c, pl.low)].push_back(Due { gems: 0, step: 0, motes, shown: true }); // decorative combo motes carry no gain
+                pl.pouch_due[wild(c, pl.low)].push_back(Due { gems: 0, step: 0, motes, shown: true, fin: false }); // decorative combo motes carry no gain
             }
             continue;
         }
@@ -1037,11 +1038,13 @@ impl Finale {
         self.game.cells.iter().position(|c| matches!(c, Cell::Special(..)))
     }
 
-    /// Sets off the clearer at `i`, banking what it clears in `purse` at the normal gem rate.
+    /// Sets off the clearer at `i`, banking what it clears in `purse` at the finale's gem rate.
     fn fire(&mut self, i: usize, purse: &mut coven_meta::garden::Purse) -> Vec<Step> {
         let board = self.game.cells.clone();
         let steps = self.game.finale_fire(i, FINALE_WAVES.saturating_sub(self.waves).max(1));
-        bank_steps(purse, board, &steps, self.aim.first().copied().unwrap_or(coven_meta::garden::GREEN));
+        let mut made = coven_meta::garden::Purse::default();
+        bank_steps(&mut made, board, &steps, self.aim.first().copied().unwrap_or(coven_meta::garden::GREEN));
+        purse.add_finale(&made); // the finale keeps the old 17 gems a mana (#1611)
         self.waves += steps.len();
         for s in &steps {
             self.order.retain(|o| !s.cleared.contains(o));
@@ -1526,12 +1529,24 @@ fn wave_gain(pl: &Play, cleared: &[usize]) -> [u32; 6] {
 /// A wave popped (#1247): each colour's gain waits for the first of the `sent` pouch motes to land, weighted at cascade
 /// `step` as `bank_steps` banked it; a colour that sends none (all to goals) shows at the pop.
 fn land_wave(pl: &mut Play, gain: [u32; 6], sent: [u32; 6], step: u32) {
+    let fin = pl.fin.is_some();
     for (c, &gems) in gain.iter().enumerate() {
         if sent[c] > 0 {
-            pl.pouch_due[c].push_back(Due { gems, step, motes: sent[c], shown: false });
+            pl.pouch_due[c].push_back(Due { gems, step, motes: sent[c], shown: false, fin });
         } else {
-            pl.landed.add_gems(c as u8, gems, step);
+            show_gems(pl, c, gems, step, fin);
         }
+    }
+}
+
+/// Adds `gems` of colour `c` to the shown pouch as `bank_steps` and `Finale::fire` bank them: a finale clear at its own rate.
+fn show_gems(pl: &mut Play, c: usize, gems: u32, step: u32, fin: bool) {
+    if fin {
+        let mut made = coven_meta::garden::Purse::default();
+        made.add_gems(c as u8, gems, step);
+        pl.landed.add_finale(&made);
+    } else {
+        pl.landed.add_gems(c as u8, gems, step);
     }
 }
 
@@ -1557,7 +1572,7 @@ fn pouch_mote(pl: &mut Play, c: usize) {
 /// Adds a wave's colour-`c` gain to the shown pouch, unless a mote already showed it.
 fn show_due(pl: &mut Play, c: usize, d: &Due) {
     if !d.shown {
-        pl.landed.add_gems(c as u8, d.gems, d.step);
+        show_gems(pl, c, d.gems, d.step, d.fin);
     }
 }
 
@@ -1675,7 +1690,7 @@ async fn main() {
     // a clock set back while the app was killed: last_open is the last wall time seen, so shift the session back against it (#507)
     launch_shift(&mut save, clock.now);
     let was_open = save.rewards.last_open; // before open moves it
-    save.open(clock.now); // seeds the roll, flags a return (and its reunion) after 3+ days away
+    save.open(clock.now, screens::focus_done::local_offset(clock.now)); // seeds the roll, flags a return (and its reunion) after 3+ days away
     // the hidden pay-rate trial (#906): today's arm, and yesterday's numbers once per bonus day, kept out of desktop test runs
     let mut noted_day = 0;
     note_day(&mut save, clock.now, test_run, &mut noted_day);
@@ -2466,6 +2481,7 @@ mod tests {
                 // seed depth: rows of live seeds, a collected one counting as a full board below
                 let depth = |g: &Game| g.cells.iter().enumerate().filter(|(_, c)| **c == Cell::Seed).map(|(i, _)| i / g.w).sum::<usize>() + g.h * (2 - g.blocker_left("seeds") as usize);
                 let deep = depth(&pl.game);
+                let before = pl.game.cells.clone();
                 let steps = pl.game.swap(a, b).unwrap_or_else(|| panic!("{} seed {seed}: the guided swap is illegal", it.id));
                 let made = |q: &[Power]| steps[0].created.iter().any(|&(_, c)| matches!(c, Cell::Special(_, p) if q.contains(&p)));
                 let ok = match it.id {
@@ -2474,8 +2490,8 @@ mod tests {
                     "element:star" => made(&[Power::Star]),
                     "element:combos" => steps[0].fired.len() >= 2,
                     "element:stone" => !steps[0].fired.is_empty() && !steps[0].stones.is_empty(), // the planted power's blast cracks it
-                    "element:seeds" => depth(&pl.game) > deep, // moves a seed down (or collects it)
-                    _ if it.blocker() => blockers > pl.game.blockers_left(), // teach_blocker aims for exactly one, but the refill is unknown
+                    "element:seeds" => depth(&pl.game) > deep && steps[0].falls.iter().any(|&(from, _)| before[from] == Cell::Seed), // a seed falls in the first wave
+                    _ if it.blocker() => blockers > pl.game.blockers_left() && coven_core::first_hit(&steps[0]), // teach_blocker aims for exactly one, but the refill is unknown
                     _ => !steps[0].cleared.is_empty(),
                 };
                 assert!(ok, "{} seed {seed}: the guided swap doesn't teach it", it.id);
@@ -2762,7 +2778,9 @@ mod tests {
                     }
                     while let Some(i) = settled.next() {
                         let board = settled.game.cells.clone();
-                        bank_steps(&mut want, board, &settled.fire(i, &mut Default::default()), save.lowest_colour());
+                        let mut made = coven_meta::garden::Purse::default();
+                        bank_steps(&mut made, board, &settled.fire(i, &mut Default::default()), save.lowest_colour());
+                        want.add_finale(&made);
                     }
                 }
                 let (_, shown) = pay_end(&mut pl, &mut save, 0, 1).unwrap();
@@ -3064,7 +3082,7 @@ mod tests {
         let mut save = coven_meta::Save::new();
         save.meet(Default::default());
         save.rewards.rng = 7;
-        assert!(!save.open(t0));
+        assert!(!save.open(t0, 0));
         assert!(!resume_return(&mut save, t0, t0 + 1), "a slow frame");
         assert!(!resume_return(&mut save, t0, t0 + 10), "away, but not for days");
         assert!(!save.reunion.due);

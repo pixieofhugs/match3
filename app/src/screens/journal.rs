@@ -194,7 +194,7 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64)
     let card = answered && !save.news().is_empty();
     if card {
         let at = |v: f32| v + dy;
-        let (label, go) = super::focus_done::level_up(save.news(), save.research.built(coven_meta::research::Study::BarnPlans), &k, k.r(50.0, at(414.0), 290.0, 0.0), k.p(195.0, at(380.0)));
+        let (label, go) = super::focus_done::level_up(save.news(), save.built_barn().is_some(), &k, k.r(50.0, at(414.0), 290.0, 0.0), k.p(195.0, at(380.0)));
         if Plate::new(k.r(36.0, at(520.0), 318.0, 62.0), &label, Gem::VIOLET).draw(jw).tapped {
             save.told_news();
             store.write(save);
