@@ -74,7 +74,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     if tapped(chip) {
         screens::popover(vec2(chip.center().x, below.y), &["your move bank".to_string(), "1 focused minute = 1 move".to_string()], Some(("start a focus", Event::OpenFocus)));
     }
-    let crown = k.p(205.0, 45.0); // her mana balance (#1505): fills, no numbers
+    let crown = k.p(CROWN.0, CROWN.1); // her mana balance (#1505): fills, no numbers
     let open = crown_open(save);
     for c in (0..6).filter(|&c| open[c]) {
         let at = crown + Vec2::from_angle(crate::crown_angle(c)) * CROWN_R * m;
@@ -276,6 +276,8 @@ fn her_tap(save: &coven_meta::Save) -> Result<Event, &'static str> {
     }
 }
 
+/// The top-bar crown's centre, mock px: the gains on FocusRun, FocusDone and the break fly here.
+pub(crate) const CROWN: (f32, f32) = (205.0, 45.0);
 /// The top-bar crown's ring and socket sizes, mock px.
 const CROWN_R: f32 = 20.0;
 const CROWN_SOCKET_R: f32 = 8.0;
