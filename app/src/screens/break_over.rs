@@ -312,4 +312,14 @@ mod tests {
         assert_eq!(label, "harvest");
         assert_eq!(crate::screen::next(Screen::BreakOver, ev, false).0, Screen::GardenPlace);
     }
+
+    #[test]
+    fn every_next_step_leaves_break_over() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::next::Step::*;
+        for s in [Play, Kitchen, Harvest(0), Plant, Feed, Barn, Caves] {
+            let ev = crate::screens::house_map::step_plate(s).1;
+            assert_ne!(crate::screen::next(Screen::BreakOver, ev, false).0, Screen::BreakOver, "{s:?}");
+        }
+    }
 }

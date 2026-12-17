@@ -62,6 +62,11 @@ impl Save {
             self.want = None; // else `next_want` leaves the unseeded pick out of the draw
             self.want = Some(self.next_want(self.rewards.rng));
         }
+        let today = crate::bonus::day(now, 0); // shortcut: UTC days, so the reroll can come an hour or two off a local 6am
+        if self.wish_day.is_some_and(|d| today > d + 1) {
+            self.roll_wish(); // unmet for more than a bonus day (#1488)
+        }
+        self.wish_day.get_or_insert(today);
         if back && self.bumbleina.is_some() {
             let r = self.rewards.next();
             let n = ENTRIES.len();

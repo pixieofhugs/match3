@@ -79,7 +79,7 @@ fn bowl25_era_save_loads_and_round_trips() {
 }
 
 #[test]
-fn a_save_from_before_journeys_has_body_started_and_no_days() {
+fn a_save_from_before_journeys_has_body_active_and_no_days() {
     let s = load("v1_current");
     assert_eq!(s.body_charms.journeys, Default::default(), "from before #1085: Body active, nothing learned");
     assert!(s.body_charms.offer(1, 20_700).is_none(), "no logged days kept yet: no step is due");
@@ -408,4 +408,10 @@ fn a_task_settled_after_six_belongs_to_the_day_it_finished() {
     assert!(save.settle(settled, 0));
     let entry = save.shelf.history.last().unwrap();
     assert_eq!((entry.item, entry.min, entry.day), (Some(task), preset.focus_min, 39));
+}
+
+#[test]
+fn a_save_from_before_wish_day_loads_with_none_so_its_wish_waits() {
+    let s = load("v1_no_wish_day");
+    assert_eq!(s.wish_day, None, "from before #1488: counts as today on the next open");
 }

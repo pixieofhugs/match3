@@ -59,9 +59,14 @@ pub struct Bonus {
     pub seed: Option<crate::garden::Species>,
 }
 
-/// The mana the sigils lit by `paid_min` focused minutes pay, per colour; nothing past 30 minutes.
+/// The mana the sigils lit by `paid_min` focused minutes pay, per colour: +2 each at 5/10/15/20/25 minutes, and
+/// violet (#1531) lights with the fifth, at `FULL_MIN`, paying +1. Nothing more past 25 minutes.
 pub fn sigil_mana(paid_min: u32) -> [u32; 6] {
-    std::array::from_fn(|i| if paid_min >= 5 * (i as u32 + 1) { SIGIL_MANA } else { 0 })
+    std::array::from_fn(|i| match (i, paid_min >= (5 * (i as u32 + 1)).min(FULL_MIN)) {
+        (_, false) => 0,
+        (5, true) => 1,
+        _ => SIGIL_MANA,
+    })
 }
 
 /// The bonus day (6am to 6am, local) that Unix second `t` falls in.
@@ -222,21 +227,22 @@ mod tests {
     }
 
     #[test]
-    fn each_five_minutes_lights_a_sigil_that_pays_its_colour_up_to_30() {
+    fn each_five_minutes_lights_a_sigil_that_pays_its_colour_up_to_25() {
         let n = SIGIL_MANA;
         assert_eq!(sigil_mana(4), [0; 6]);
         assert_eq!(sigil_mana(10), [n, n, 0, 0, 0, 0]);
-        assert_eq!(sigil_mana(30), [n; 6]);
-        assert_eq!(sigil_mana(60), [n; 6]);
+        assert_eq!(sigil_mana(24), [n, n, n, n, 0, 0]);
+        assert_eq!(sigil_mana(25), [n, n, n, n, n, 1]);
+        assert_eq!(sigil_mana(60), sigil_mana(25));
         // the seal pays it with the roll, once
         let mut s = full_session(T0);
-        s.paid_min = 30;
+        s.paid_min = 25;
         let (mut r, mut bank, mut mana) = (Rewards::default(), crate::Save::new().bank, [1; 6]);
         r.settle(&mut s, T0 + 40 * 60, 0, &mut bank);
         r.reveal(&mut s, &mut bank, &mut mana);
-        assert_eq!(mana, [1 + n; 6]);
+        assert_eq!(mana, [1 + n, 1 + n, 1 + n, 1 + n, 1 + n, 2]);
         r.reveal(&mut s, &mut bank, &mut mana);
-        assert_eq!(mana, [1 + n; 6]);
+        assert_eq!(mana, [1 + n, 1 + n, 1 + n, 1 + n, 1 + n, 2]);
     }
 
     #[test]

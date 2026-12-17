@@ -19,10 +19,10 @@ pub fn path() -> String {
     .clone()
 }
 
-/// Resident memory in MB from `/proc/self/statm` (field 2, in 4 KiB pages); works on Linux and Android.
-pub fn rss_mb() -> u64 {
+/// Resident memory in MB from `/proc/self/statm` (field 2, in system-size pages: 4 or 16 KiB); works on Linux and Android.
+pub fn rss_mb() -> Option<u64> {
     let pages = std::fs::read_to_string("/proc/self/statm").ok().and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok());
-    pages.map_or(0, |p| p * 4096 / (1 << 20))
+    pages.map(|p| p * unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64 / (1 << 20))
 }
 
 pub fn now_ms() -> u64 {
@@ -77,7 +77,7 @@ impl Visit {
 
     pub(crate) fn enter(&mut self, to: Screen, now: f64) -> Option<String> {
         if to == self.screen { return None; }
-        let fields = format!("from={} to={} secs={} rss_mb={}", screen_name(self.screen), screen_name(to), (now - self.since) as u64, rss_mb());
+        let fields = format!("from={} to={} secs={} rss_mb={}", screen_name(self.screen), screen_name(to), (now - self.since) as u64, rss_mb().map_or("?".into(), |m| m.to_string()));
         self.screen = to;
         self.since = now;
         SCREEN.set(Some(to));
@@ -117,7 +117,7 @@ fn navigation_explanations_and_dead_taps_describe_the_visit() {
     let to = next(Screen::Main, Event::OpenSettings, false).0;
     let line = visit.enter(to, 8.5).unwrap();
     assert!(line.starts_with("from=Main to=Settings secs=5 rss_mb="), "{line}");
-    assert!(rss_mb() > 0 || !cfg!(target_os = "linux"));
+    assert!(rss_mb().is_some_and(|m| m > 0) || !cfg!(target_os = "linux"));
     let at = vec2(12.2, 45.7);
     assert_eq!(visit.dead_tap(at, 10.0).as_deref(), Some("screen=Settings x=12 y=46"));
     assert_eq!(visit.dead_tap(at, 10.99), None);
