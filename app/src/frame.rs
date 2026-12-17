@@ -685,7 +685,8 @@ fn change_plate(save: &mut coven_meta::Save, mode: Screen, to: Screen) -> bool {
         let (_, ev) = screens::house_map::step_plate(save, step);
         if to == screen::next(mode, ev, false).0 {
             save.chore_taken(step);
-        } else if matches!(mode, Screen::Win | Screen::FocusDone | Screen::BreakOver) {
+        } else if matches!(mode, Screen::Win | Screen::FocusDone | Screen::BreakOver) && !(mode == Screen::FocusDone && to == Screen::BreakOver) {
+            // FocusDone only reaches BreakOver when the break ends, and the break had no plate to take
             save.today.skip(step.kind());
         }
         changed = true;
@@ -755,9 +756,16 @@ mod loop_tests {
             change_plate(&mut s, Screen::FocusDone, Screen::BreakOver);
         }
         assert!(!s.today.skipped(Step::Barn.kind()));
+        // the break ending lands on BreakOver: the plate held at arrival (under the seal) is no skip
         for _ in 0..2 {
             show(Step::Barn);
             change_plate(&mut s, Screen::FocusDone, Screen::BreakOver);
+        }
+        assert!(!s.today.skipped(Step::Barn.kind()));
+        // leaving a live FocusDone plate some other way (home) still counts
+        for _ in 0..2 {
+            show(Step::Barn);
+            change_plate(&mut s, Screen::FocusDone, Screen::Main);
         }
         assert!(s.today.skipped(Step::Barn.kind()) && s.chores_in_row == 1);
         // the Isle holds nothing; its kitchen door meets the House

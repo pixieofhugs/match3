@@ -543,6 +543,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     let b = s.and_then(|s| s.bonus.clone()).unwrap_or_default();
     if let Some(s) = s.filter(|_| b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0) {
         if s.phase(at) == Phase::OnBreak {
+            house_map::show(Step::Play); // the break is off the phone: the arrival's plate (under the seal) was never live (#1633)
             if let Some(j) = save.body_charms.journeys.ending.filter(|_| !wake_now && save.news().is_empty()) {
                 let again = save.body_charms.journeys.done.iter().any(|d| d.0 == j && d.1 > 1);
                 return super::journey_end::draw(kit, save, j, again, coven_meta::bonus::day(at, local_offset(at))); // the constellation completes (#1470)
