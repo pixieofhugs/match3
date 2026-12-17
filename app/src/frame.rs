@@ -443,6 +443,7 @@ pub struct Apply<'a> {
     pub labels: &'a mut std::collections::HashMap<String, String>,
     pub stats: &'a mut log::Stats,
     pub me: &'a mut coven_meta::copy::Bumbleina,
+    pub focus_pick: &'a mut screens::focus_setup::FocusPick,
     pub pl: &'a mut Play,
     pub save: &'a mut coven_meta::Save,
     pub store: &'a store::Store,
@@ -470,7 +471,7 @@ fn redeal(effect: Effect, from: Screen, pl: &mut Play, save: &mut coven_meta::Sa
 
 /// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
 pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
-    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, pl, save, store, clock, levels, playing, music } = f;
+    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, pl, save, store, clock, levels, playing, music } = f;
     let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
     let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
     let locked = clock.play_locked(save);
@@ -555,6 +556,9 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             pl.idle = 0.0;
             pl.hint = None;
         }
+        if mode == Screen::FocusSetup && to != mode {
+            screens::focus_setup::leave(focus_pick, save); // system back too, so the mood ask stays once a day (#1575)
+        }
         if mode == Screen::Journal && to != mode {
             screens::journal::leave();
         }
@@ -566,6 +570,9 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         }
         if mode == Screen::BodyCharms && to != mode {
             screens::body_charms::stop_typing();
+            if to != Screen::Charms {
+                screens::charms::show_journeys_tab(); // only Charms' own "add a charm" comes back to the tab it left (#1530)
+            }
         }
         if let Some(wakes) = garden_arrival(save, mode, to, clock.now) {
             if !wakes.is_empty() {
@@ -588,6 +595,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             screens::coop_study::visit(save, to == Screen::Research);
         }
         screens::jars::arrive(mode, to);
+        screens::starlight::arrive(mode, to);
         if to == Screen::BarnPlace && mode != to {
             screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) }, save.barn.due());
         }

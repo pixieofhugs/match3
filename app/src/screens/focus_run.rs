@@ -13,20 +13,37 @@ pub fn wandered(n: u32) -> String {
     format!("{n} minute{} wandered", if n == 1 { "" } else { "s" })
 }
 
-static SEAL: Local<Option<(u32, f64)>> = Local::new(None);
+static SEAL: Local<Option<(u32, [u32; 6], f64)>> = Local::new(None);
 const SEAL_SECS: f64 = 5.0;
 const SEAL_FADE: f64 = 0.6; // the pill fades out over its last this-many seconds
 
 /// What Begin just paid from the old session's seal; FocusRun's top pill shows it for a few seconds.
-pub fn note_seal(paid: Option<u32>) {
+/// Its sigil mana flies from the pill into Main's crown (#1505).
+pub fn note_seal(paid: Option<(u32, [u32; 6])>) {
     LAST_CARE.store(usize::MAX, Ordering::Relaxed); // a new session logs its first care line again
-    SEAL.set(paid.map(|n| (n, get_time())));
+    SEAL.set(paid.map(|(n, mana)| (n, mana, get_time())));
+    if let Some((_, mana)) = paid {
+        let from = Mock::new().p(280.0, 37.0);
+        for (i, (g, n)) in win::mana_stamps(mana).into_iter().enumerate() {
+            super::body_charms::fly(g as usize, from, format!("+{n}"), 0.15 * i as f64, true);
+        }
+    }
 }
 
-/// The top pill's text and alpha: the seal's payout for `SEAL_SECS` after it was noted, fading out at the end.
-fn seal_line(seal: Option<(u32, f64)>, now: f64) -> Option<(String, f32)> {
+/// The top pill's text and alpha: the seal's payout for `SEAL_SECS` after it was noted, fading out at the end. It names
+/// the mana colours when two or fewer, else counts them.
+fn seal_line(seal: Option<(u32, [u32; 6], f64)>, now: f64) -> Option<(String, f32)> {
     let a = |at: f64| ((SEAL_SECS - (now - at)) / SEAL_FADE).min(1.0) as f32;
-    seal.filter(|&(_, at)| now - at < SEAL_SECS).map(|(n, at)| (format!("+{n} from your last cast"), a(at)))
+    seal.filter(|&(.., at)| now - at < SEAL_SECS).map(|(n, mana, at)| {
+        let stamps = win::mana_stamps(mana);
+        let names: Vec<String> = stamps.iter().map(|&(g, k)| format!("+{k} {}", colour_name(g))).collect();
+        let mana = match stamps.len() {
+            0 => String::new(),
+            1 | 2 => format!(" · {}", names.join(" ")),
+            k => format!(" · +{MANA} in {k} colours"),
+        };
+        (format!("+{n} moves{mana} from your last cast"), a(at))
+    })
 }
 
 /// The session clock and pay loop. `now` is whole real seconds, and is all that's stored. Desktop's F key runs the
@@ -454,7 +471,10 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
         crate::platform::open_notification_settings();
     }
     if end {
-        save.end_early(now);
+        if let Some(g) = save.end_early(now) {
+            why_not(&format!("+{} {} back ✨", coven_meta::garden::POUR, colour_name(g)));
+            super::body_charms::fly(g as usize, k.p(272.0, 752.0), format!("+{}", coven_meta::garden::POUR), 0.0, true);
+        }
     }
     if let Some((i, c)) = tapped {
         super::body_charms::log(save, store, &charms[i], c, now);
@@ -556,10 +576,12 @@ mod seal_line_tests {
     #[test]
     fn seal_shows_for_five_seconds_then_fades() {
         let _serial = crate::ui::local::serial();
-        assert_eq!(seal_line(Some((40, 10.0)), 11.0), Some(("+40 from your last cast".to_string(), 1.0)));
-        let (_, a) = seal_line(Some((40, 10.0)), 14.7).unwrap();
+        let seal = (40, [2, 2, 0, 0, 0, 0], 10.0);
+        assert_eq!(seal_line(Some(seal), 11.0), Some(("+40 moves · +2 rose +2 amber from your last cast".to_string(), 1.0)));
+        assert_eq!(seal_line(Some((40, [2; 6], 10.0)), 11.0).unwrap().0, "+40 moves · +mana in 6 colours from your last cast".replace("+mana", &format!("+{}", super::MANA)));
+        let (_, a) = seal_line(Some(seal), 14.7).unwrap();
         assert!((a - 0.5).abs() < 1e-3);
-        assert_eq!(seal_line(Some((40, 10.0)), 15.0), None);
+        assert_eq!(seal_line(Some(seal), 15.0), None);
         assert_eq!(seal_line(None, 0.0), None);
     }
 }

@@ -14,8 +14,9 @@ const SAID_SECS: f64 = 4.0;
 const FULL: &str = "your garland is full! drag one off first";
 const SAVED: &str = "this hook is saved for your journey ✨";
 
-/// The "+1"s rising now: the gem, where it left the charm, when, and whether it paid (else a "♡").
-static RISES: Local<Vec<(usize, Vec2, f64, bool)>> = Local::new(Vec::new());
+/// The gains in the air: the gem, where it left, when, its label, and whether it flies into Main's crown (#1505) or rises.
+static RISES: Local<Vec<Rise>> = Local::new(Vec::new());
+type Rise = (usize, Vec2, f64, String, bool);
 /// Her cloud's line for the last tap, and when.
 static SAID: Local<Option<([String; 2], f64)>> = Local::new(None);
 /// The editor's garland charm under a finger, and when the press began (a hold lifts it).
@@ -43,8 +44,14 @@ pub fn log(save: &mut Save, store: &crate::store::Store, c: &BodyCharm, at: Vec2
     let paid = save.log_charm(c, now, focus_done::local_offset(now), true);
     store.write(save);
     crate::log::log("body_charm", &format!("name={} gem={}", c.name.replace(' ', "_"), c.gem));
-    RISES.with_borrow_mut(|r| r.push((c.gem as usize % 6, at, get_time(), paid)));
+    fly(c.gem as usize, at, if paid { "+1" } else { "♡" }.into(), 0.0, paid);
     SAID.set(Some((cheer(c, paid), get_time())));
+}
+
+/// Starts `label` and the colour's gem from `at`, `delay` seconds from now. With `to_crown` it flies into the six-socket
+/// crown at the top of Main (#1505); else it rises.
+pub fn fly(gem: usize, at: Vec2, label: String, delay: f64, to_crown: bool) {
+    RISES.with_borrow_mut(|r| r.push((gem % 6, at, get_time() + delay, label, to_crown)));
 }
 
 /// Her line for the last tap, while it shows.
@@ -52,18 +59,23 @@ pub fn said() -> Option<[String; 2]> {
     SAID.with_borrow(|s| s.as_ref().filter(|(_, at)| get_time() - at < SAID_SECS).map(|(l, _)| l.clone()))
 }
 
-/// The "+1"s rising now: "+1" in gold with the colour's rune and its light, 70 px up off the charm, fading.
+/// The gains in the air: the label in gold with the colour's rune and its light, either rising 70 px off a charm and fading
+/// (a "♡"), or flying into Main's crown, whose spot lights as each lands.
 pub fn rises(jw: &Jewels, m: f32) {
     let (now, t) = (get_time(), get_time() as f32);
-    RISES.with_borrow_mut(|r| r.retain(|&(_, _, at, _)| now - at < RISE_SECS));
+    RISES.with_borrow_mut(|r| r.retain(|r| now - r.2 < RISE_SECS));
+    let crown = Mock::new().p(main_screen::CROWN.0, main_screen::CROWN.1);
     RISES.with_borrow(|r| {
-        for &(gem, from, at, paid) in r {
+        for (gem, from, at, label, flies) in r.iter().filter(|r| r.2 <= now).map(|(g, f, a, l, y)| (*g, *f, *a, l, *y)) {
             let u = ((now - at) / RISE_SECS) as f32;
-            let p = from + vec2(0.0, -70.0 * m * (1.0 - (1.0 - u).powi(2)));
-            let a = (1.0 - u).min(u * 6.0).clamp(0.0, 1.0);
+            let p = if flies { from.lerp(crown, u * u) } else { from + vec2(0.0, -70.0 * m * (1.0 - (1.0 - u).powi(2))) };
+            let a = if flies { (u * 8.0).min(1.0) * (1.0 - u * u * u) } else { (1.0 - u).min(u * 6.0).clamp(0.0, 1.0) };
             jw.glow(p, 22.0 * m, fade(LIGHT[gem], 0.5 * a));
-            text(Style::BigNumber.px(20.0 * m).tint(fade(STAR_GOLD, a)), if paid { "+1" } else { "♡" }, p + vec2(-12.0 * m, 7.0 * m), 0.5);
+            text(Style::BigNumber.px(20.0 * m).tint(fade(STAR_GOLD, a)), label, p + vec2(-12.0 * m, 7.0 * m), 0.5);
             jw.draw(gem as u8, p + vec2(12.0 * m, 0.0), 11.0 * m, t, 4600 + gem as u32, Pose { alpha: a, ..Default::default() });
+            if flies && u > 0.7 {
+                jw.glow(crown, 26.0 * m * (u - 0.7) / 0.3, fade(LIGHT[gem], 1.8 * (1.0 - u)));
+            }
         }
     });
 }
