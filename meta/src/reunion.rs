@@ -56,14 +56,14 @@ impl Reunion {
 impl Save {
     /// Call once per launch in place of `rewards.touch`. After 3+ days away (and once she exists) a reunion is due,
     /// with a fresh line and the cloud-bunny in a pot. True when this launch is a return.
-    pub fn open(&mut self, now: u64) -> bool {
+    pub fn open(&mut self, now: u64, local_offset: i32) -> bool {
         let first = self.rewards.rng == 0; // `Save::new` picked its want before the RNG was seeded
         let back = self.rewards.touch(now);
         if first {
             self.want = None; // else `next_want` leaves the unseeded pick out of the draw
             self.want = Some(self.next_want(self.rewards.rng));
         }
-        let today = crate::bonus::day(now, 0); // shortcut: UTC days, so the reroll can come an hour or two off a local 6am
+        let today = crate::bonus::day(now, local_offset);
         let seed_step = match self.wish() { Some(Want::Dish(d)) => self.dish_step(d), _ => self.crop_step() } == WishStep::Seed;
         if seed_step && self.wish_day.is_some_and(|d| today > d + 1) {
             self.roll_wish(); // still no seed after more than a bonus day (#1488); a wish she is working on stays
@@ -90,18 +90,18 @@ mod tests {
 
     #[test]
     fn first_wishes_differ_by_launch_time_and_an_old_save_keeps_its_want() {
-        let wants: Vec<_> = (0..20).map(|i| { let mut s = Save::new(); s.open(T0 + i * 1000); s.want }).collect();
+        let wants: Vec<_> = (0..20).map(|i| { let mut s = Save::new(); s.open(T0 + i * 1000, 0); s.want }).collect();
         assert!(wants.iter().any(|w| *w != wants[0]));
         let mut s = Save::new();
-        s.open(T0);
+        s.open(T0, 0);
         let kept = s.want;
-        s.open(T0 + 1000);
+        s.open(T0 + 1000, 0);
         assert_eq!(s.want, kept);
     }
 
     #[test]
     fn every_start_seed_can_be_a_first_wish() {
-        let seen: Vec<_> = (0..200).map(|i| { let mut s = Save::new(); s.open(T0 + i * 1000); s.want.unwrap() }).collect();
+        let seen: Vec<_> = (0..200).map(|i| { let mut s = Save::new(); s.open(T0 + i * 1000, 0); s.want.unwrap() }).collect();
         assert!(crate::xp::START_SEEDS.iter().all(|k| seen.contains(k)), "{seen:?}");
     }
 
@@ -109,7 +109,7 @@ mod tests {
         let mut s = Save::new();
         s.meet(Default::default());
         s.rewards.rng = 7;
-        assert!(!s.open(T0));
+        assert!(!s.open(T0, 0));
         s
     }
 
@@ -123,23 +123,23 @@ mod tests {
     #[test]
     fn a_planted_wish_survives_three_days() {
         let mut s = Save::new();
-        s.open(T0);
+        s.open(T0, 0);
         s.dish_want = None;
         s.want = Some(crate::garden::Species::Kale);
         s.garden.seeds = vec![crate::garden::Species::Kale]; // seed won: no longer at the Seed step
-        s.open(T0 + 3 * DAY);
+        s.open(T0 + 3 * DAY, 0);
         assert_eq!(s.want, Some(crate::garden::Species::Kale));
     }
 
     #[test]
     fn a_return_is_due_once_and_a_short_gap_is_not_one() {
         let mut s = met();
-        assert!(!s.open(T0 + 2 * DAY));
+        assert!(!s.open(T0 + 2 * DAY, 0));
         assert!(!s.reunion.due);
-        assert!(s.open(T0 + 5 * DAY));
+        assert!(s.open(T0 + 5 * DAY, 0));
         assert!(s.reunion.due && s.reunion.mess.is_some());
         s.reunion.due = false; // the screen opened
-        assert!(!s.open(T0 + 5 * DAY + 3600));
+        assert!(!s.open(T0 + 5 * DAY + 3600, 0));
         assert!(!s.reunion.due);
     }
 
@@ -147,8 +147,8 @@ mod tests {
     fn the_gift_is_the_one_capped_return_bonus_whatever_the_time_away() {
         for away in [3 * DAY, 30 * DAY, 3000 * DAY] {
             let mut s = met();
-            s.open(T0 + away);
-            s.open(T0 + 2 * away); // away again before any session: still one gift
+            s.open(T0 + away, 0);
+            s.open(T0 + 2 * away, 0); // away again before any session: still one gift
             let before = s.bank.moves;
             focus(&mut s, T0 + 2 * away + 60);
             let b = s.focus.as_ref().unwrap().bonus.clone().unwrap();
@@ -163,9 +163,9 @@ mod tests {
     #[test]
     fn the_mess_never_stacks_and_one_session_clears_it() {
         let mut s = met();
-        s.open(T0 + 4 * DAY);
+        s.open(T0 + 4 * DAY, 0);
         let first = s.reunion.clone();
-        s.open(T0 + 8 * DAY); // back again with the bunny still there
+        s.open(T0 + 8 * DAY, 0); // back again with the bunny still there
         assert!(s.reunion.mess.is_some());
         assert_ne!(s.reunion.entry, first.entry);
         // a session stopped before a focused minute leaves the bunny napping

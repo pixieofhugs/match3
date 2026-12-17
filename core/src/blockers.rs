@@ -17,7 +17,7 @@ const TOWER_HITS: u8 = 8;
 type Hits = Vec<(usize, u8)>;
 
 /// A wave that hits any blocker.
-fn first_hit(s: &Step) -> bool {
+pub fn first_hit(s: &Step) -> bool {
     [s.clouds.len(), s.frost.len(), s.ribbons.len(), s.jars.len(), s.stones.len(), s.brambles.len(), s.towers.len()].iter().any(|&n| n > 0)
 }
 

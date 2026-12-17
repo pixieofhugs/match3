@@ -46,11 +46,8 @@ pub fn unlock_name(u: Unlock, form: Form) -> String {
     let (mana, colour) = (coven_meta::garden::MANA, |c| coven_meta::garden::name(c));
     match u {
         Unlock::Pot => "a new pot".into(),
-        Unlock::Colour(c) if long && c == coven_meta::garden::PURPLE => format!("{} {mana}, which grows crystals", colour(c)),
-        Unlock::Colour(_) if long => format!("a new {mana} colour"),
         Unlock::Colour(c) => format!("{} {mana}", colour(c)),
         Unlock::Seeds(n, _) => format!("{n} seeds"),
-        Unlock::Place(Place::Caves) if long => "the caves wake".into(),
         Unlock::Place(p) if long => format!("the {} wakes", p.name()),
         Unlock::Place(p) => format!("the {}", p.name()),
         Unlock::Animal(coven_meta::barn::Animal::Hen) if long => "the hen comes with the barn".into(),
@@ -62,9 +59,10 @@ pub fn unlock_name(u: Unlock, form: Form) -> String {
 }
 
 /// Whether the player can ever get `u`: the bees need a hive built from flowers, and no flower can be grown yet (#1344);
-/// an animal arrives only once the Barn is built (`barn`, #1601).
-fn gettable(u: Unlock, barn: bool) -> bool {
+/// an animal arrives only once the Barn is built (`barn`, #1601); a mushroom seed only once the Caves are (`caves`, #1131).
+fn gettable(u: Unlock, barn: bool, caves: bool) -> bool {
     match u {
+        Unlock::Seeds(_, list) if !caves && list.iter().all(|s| s.grows_in_caves()) => false,
         Unlock::Animal(coven_meta::barn::Animal::Bees) if !coven_meta::garden::Category::Flowers.unlocked(u32::MAX) => false,
         Unlock::Animal(_) => barn,
         _ => true,
@@ -74,8 +72,8 @@ fn gettable(u: Unlock, barn: bool) -> bool {
 /// The level-up card's words (#856): the first place that woke leads ("the kitchen woke!"), else her level number; the rest of
 /// the rows follow, leaving out any she can't get. With the place's event for its button, if a place woke. The Barn, the
 /// Caves and violet are studied, not levelled (#1545), so no row names them.
-pub fn level_up_words(all: &[Row], barn: bool) -> (String, Vec<String>, Option<(Place, &'static str)>) {
-    let news: Vec<Row> = all.iter().copied().filter(|r| gettable(r.1, barn)).collect();
+pub fn level_up_words(all: &[Row], barn: bool, caves: bool) -> (String, Vec<String>, Option<(Place, &'static str)>) {
+    let news: Vec<Row> = all.iter().copied().filter(|r| gettable(r.1, barn, caves)).collect();
     let place = news.iter().find_map(|r| match r.1 {
         Unlock::Place(p) => Some((p, p.name())),
         _ => None,
@@ -93,7 +91,7 @@ pub fn level_up_words(all: &[Row], barn: bool) -> (String, Vec<String>, Option<(
 /// drawing (the House/Map art) sits at the end of the title row.
 pub fn level_up(news: &[Row], barn: bool, k: &Mock, r: Rect, toward: Vec2) -> (String, Option<Event>) {
     let m = k.m;
-    let (title, rest, place) = level_up_words(news, barn);
+    let (title, rest, place) = level_up_words(news, barn, true); // shortcut: the journal's card has no Caves flag yet, so it still names mushrooms early
     let mut lines = vec![title];
     if !rest.is_empty() {
         lines.extend(wrap(Style::Body.px(14.0 * m), &format!("& {}", rest.join(", ")), r.w - 40.0 * m).into_iter().take(2));
@@ -261,10 +259,10 @@ fn breakdown(mins: u32, wandered: u32, bonuses: &[(&str, u32)], sigils: &[u32]) 
 /// Her one message (#986), by priority: a level-up, then a bloom, then an early end (#980), then the task's end line
 /// (#1324; she's away doing the task when FocusRun says it) over the usual "back to your body?". With
 /// where a tap on the cloud goes, only when the message leads somewhere.
-fn cloud_says(leveled: &[Row], barn: bool, blooms: usize, early: bool, task_end: Option<&str>) -> (Vec<String>, Option<Event>) {
+fn cloud_says(leveled: &[Row], barn: bool, caves: bool, blooms: usize, early: bool, task_end: Option<&str>) -> (Vec<String>, Option<Event>) {
     let say = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
     if !leveled.is_empty() {
-        let (title, rest, place) = level_up_words(leveled, barn);
+        let (title, rest, place) = level_up_words(leveled, barn, caves);
         let more = if rest.len() > 1 { " & more" } else { "" };
         let lines = std::iter::once(title).chain(rest.first().map(|r| format!("& {r}{more}"))).collect();
         return (lines, place.map(|(p, _)| p.event()));
@@ -300,7 +298,7 @@ fn find_label(found: Option<(coven_meta::focus::Find, u8)>) -> String {
 
 /// The big centre locket (#986): a place that just woke, else Play (none).
 fn big_place(leveled: &[Row]) -> Option<Place> {
-    level_up_words(leveled, false).2.map(|(p, _)| p)
+    level_up_words(leveled, false, true).2.map(|(p, _)| p)
 }
 
 /// The page's layout in mock px (#986): her box and her cloud (x, y, w, h), the spell (x, y, r), the lockets' row
@@ -310,6 +308,18 @@ const CLOUD: (f32, f32, f32, f32) = (160.0, 440.0, 214.0, 68.0);
 const SPELL: (f32, f32, f32) = (195.0, 206.0, 92.0);
 const LOCKETS: ([f32; 3], f32) = ([57.0, 195.0, 333.0], 686.0);
 const LOCKET_R: (f32, f32) = (35.0, 56.0);
+/// The breakdown line's top and the moon label's middle (mock y); the stamp row sits between them (#1638).
+const BREAKDOWN_Y: f32 = 353.0;
+const MOON_Y: f32 = 389.0;
+/// The stamp row: gem radius, "+2" size and the row's middle (mock px), clear of both lines' ink.
+const STAMP_R: f32 = 5.0;
+const STAMP_PX: f32 = 11.0;
+const STAMP_Y: f32 = 376.5;
+
+/// Where stamp `i` of `len` sits (mock offset from the centre x, mock y): the gem's centre. The flights leave from here.
+fn stamp_at(i: usize, len: usize) -> (f32, f32) {
+    ((i as f32 - (len as f32 - 1.0) / 2.0) * 40.0 - 7.0, STAMP_Y)
+}
 
 /// When a tap on a dimmed locket asked for the seal (#1135): the seal breathes and the hand points at it for a moment.
 static NUDGED: Local<Option<f32>> = Local::new(None);
@@ -549,6 +559,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     let leveled = save.news();
     let next = save.next_step();
     let garden_woke = coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden); // the first break has no place to go (#1135)
+    let (barn_built, caves_built) = (save.built_barn().is_some(), save.caves_built());
     let Save { bank, focus, rewards, garden, hints, shelf, .. } = save;
     let session = focus.as_ref();
     let task_end = session.and_then(|s| s.task).and_then(|id| shelf.item(id)).map(coven_meta::task_lines::end);
@@ -593,9 +604,11 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
             }
             if let Some(s) = focus.as_mut() {
                 rewards.reveal(s, bank, &mut garden.mana); // rolls once and credits; the cast carries the amount down
-                // each lit sigil's gem flies from under the number into Main's crown (#1505)
-                for (i, (g, n)) in super::win::mana_stamps(coven_meta::bonus::sigil_mana(s.paid_min)).into_iter().enumerate() {
-                    super::body_charms::fly(g as usize, vec2(cx + (i as f32 * 36.0 - 90.0) * m, y(342.0)), format!("+{n}"), 0.6 + 0.12 * i as f64, true);
+                // each lit sigil's gem flies from its stamp into Main's crown (#1505, #1638)
+                let stamps = super::win::mana_stamps(coven_meta::bonus::sigil_mana(s.paid_min));
+                for (i, (g, n)) in stamps.iter().enumerate() {
+                    let (dx, dy) = stamp_at(i, stamps.len());
+                    super::body_charms::fly(*g as usize, vec2(cx + dx * m, y(dy)), format!("+{n}"), 0.6 + 0.12 * i as f64, true);
                 }
             }
         }
@@ -620,25 +633,35 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
         // the full session's rolled seed (#885), a packet stamp beside the number (#1070)
         screens::garden::packet(jw, art, vec2(cx + 112.0 * m, y(336.0)), 0.3 * m * super::place::ease(land), seed, 0.0);
     }
+    if !waiting || fresh {
+        // the stamps stay put from the tap: one gem per lit colour with its "+2", where the flights leave from (#1638)
+        let stamps = super::win::mana_stamps(sigils);
+        for (i, (g, n)) in stamps.iter().enumerate() {
+            let (dx, dy) = stamp_at(i, stamps.len());
+            let at = vec2(cx + dx * m, y(dy));
+            jw.draw(*g, at, STAMP_R * m, now, 4700 + *g as u32, Default::default());
+            text_mid(Style::Label.px(STAMP_PX * m).tint(CREAM), &format!("+{n}"), at + vec2(16.0 * m, 0.0), 0.5);
+        }
+    }
     if !say.is_empty() {
         let (pen, w) = (Style::Label.fit(&say, 358.0 * m), 358.0 * m);
         if measure(Style::Label, &say) <= w {
-            text_box(Style::Label, &say, Rect::new(cx - w / 2.0, y(353.0), w, 13.0 * m * 1.2), 0.5);
+            text_box(Style::Label, &say, Rect::new(cx - w / 2.0, y(BREAKDOWN_Y), w, 13.0 * m * 1.2), 0.5);
         } else {
-            text(pen, &say, vec2(cx, y(353.0) + pen.size), 0.5); // one line: shrinks past the ladder (text_box would wrap) (#1176)
+            text(pen, &say, vec2(cx, y(BREAKDOWN_Y) + pen.size), 0.5); // one line: shrinks past the ladder (text_box would wrap) (#1176)
         }
     }
     if !waiting && (b.roll.is_none() || land >= 1.0) { // not over the seal's knot while it waits (#1319); `waiting` holds `pinned`
         level_indicator(jw, &save.progress, !leveled.is_empty(), landed_ago, sc, SPELL.2 * m, m);
     }
-    text_mid(Style::Label, &moon_label(&save.progress, !leveled.is_empty()), k.p(195.0, 389.0), 0.5);
+    text_mid(Style::Label, &moon_label(&save.progress, !leveled.is_empty()), k.p(195.0, MOON_Y), 0.5);
 
     // Bumbleina cheering, and one message in her cloud; it takes a tap only when its message leads somewhere
     let her = k.r(HER.0, HER.1, HER.2, HER.3);
     chibi::draw(bee, chibi::Act::FocusDone, her);
     super::poke::at(me, her);
     let blooms = garden.blooms.iter().filter(|b| !b.seen).count();
-    let (lines, go) = cloud_says(leveled, save.research.built(coven_meta::research::Study::BarnPlans), blooms, early, task_end);
+    let (lines, go) = cloud_says(leveled, barn_built, caves_built, blooms, early, task_end);
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
     let cloud_r = k.r(CLOUD.0, CLOUD.1, CLOUD.2, CLOUD.3);
     super::cloud(&k, cloud_r, &words, cloud_r.y + if words.len() > 1 { 14.0 } else { 26.0 } * m, super::her_face().unwrap_or(k.p(74.0, 452.0)));
@@ -717,6 +740,27 @@ mod tests {
     use crate::screen::{next, Screen};
 
     #[test]
+    fn the_flights_leave_from_the_stamps() {
+        let _serial = crate::ui::local::serial();
+        // the draw and the tap both place stamp i through stamp_at; the row is centred and 40 apart
+        let row: Vec<_> = (0..3).map(|i| stamp_at(i, 3)).collect();
+        assert_eq!(row, [(-47.0, STAMP_Y), (-7.0, STAMP_Y), (33.0, STAMP_Y)]);
+        assert_eq!(stamp_at(0, 1), (-7.0, STAMP_Y), "one stamp sits under the number");
+    }
+
+    #[test]
+    fn the_stamp_row_clears_the_breakdown_and_the_moon_label() {
+        let _serial = crate::ui::local::serial();
+        let (label, cap, desc) = (13.0, 0.75, 0.25); // Style::Label px; the lint box's cap height up, a quarter down
+        let breakdown_ink = BREAKDOWN_Y + label + desc * label; // text_box's first baseline is one size below the top
+        let moon_cap_top = MOON_Y - cap * label / 2.0; // text_mid centres the caps
+        let row_top = (STAMP_Y - STAMP_R).min(STAMP_Y - cap * STAMP_PX / 2.0);
+        let row_bottom = (STAMP_Y + STAMP_R).max(STAMP_Y + cap * STAMP_PX / 2.0);
+        assert!(row_top - breakdown_ink >= 2.0, "{row_top} under the breakdown's descenders at {breakdown_ink}");
+        assert!(moon_cap_top - row_bottom >= 2.0, "{row_bottom} over the moon label's caps at {moon_cap_top}");
+    }
+
+    #[test]
     fn an_unlock_has_a_short_form_and_a_sentence() {
         let _serial = crate::ui::local::serial();
         assert_eq!(unlock_name(Unlock::Burner, Form::Short), "a new burner");
@@ -753,13 +797,30 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         coven_meta::xp::grant_xp(&mut s, 60 + 25); // SIGILS_XP=60 and a 25-minute session: levels 2 and 3 at once
-        let (title, rest, place) = level_up_words(s.news(), false);
+        let (title, rest, place) = level_up_words(s.news(), false, true);
         assert_eq!((title.as_str(), place), ("the kitchen woke!", Some((Place::Kitchen, "kitchen"))));
         assert_eq!(rest, ["edamame seeds", "bok choy seeds", "pumpkin seeds", "tomato seeds"], "the barn is studied (#1545), so no animal yet (#1601)");
-        let (_, built, _) = level_up_words(s.news(), true);
+        let (_, built, _) = level_up_words(s.news(), true, true);
         assert_eq!(built.last().map(String::as_str), Some("the hen"), "the hen is announced once the barn is built");
         assert_eq!(next(Screen::FocusDone, Place::Kitchen.event(), false).0, Screen::KitchenPlace);
         assert_eq!(next(Screen::Journal, Place::Kitchen.event(), false).0, Screen::KitchenPlace, "the journal's card opens it too");
+    }
+
+    #[test]
+    fn the_mushroom_row_waits_for_the_caves() {
+        let _serial = crate::ui::local::serial();
+        let s = moon_6();
+        let named = |caves| level_up_words(s.news(), true, caves).1.iter().any(|r| r.contains("mushrooms"));
+        assert!(!named(false), "no Caves, no mushroom seeds to name (#1637)");
+        assert!(named(true));
+    }
+
+    #[test]
+    fn a_full_session_names_violet_s_plus_one() {
+        let _serial = crate::ui::local::serial();
+        let (mana, violet) = (coven_meta::garden::MANA, coven_meta::garden::name(coven_meta::garden::PURPLE));
+        let said = breakdown(25, 0, &[], &coven_meta::bonus::sigil_mana(25));
+        assert!(said.ends_with(&format!("+2 {mana} each in 5 colours · +1 {violet} {mana}")), "{said}");
     }
 
     #[test]
@@ -768,7 +829,7 @@ mod tests {
         let mut s = Save { told: 4, ..Save::new() };
         coven_meta::xp::grant_xp(&mut s, xp::xp_for(5));
         assert!(s.news().iter().any(|r| r.1 == Unlock::Animal(coven_meta::barn::Animal::Bees)), "the bees' row is still in the table");
-        let (title, rest, _) = level_up_words(s.news(), false);
+        let (title, rest, _) = level_up_words(s.news(), false, true);
         assert_eq!(title, "level 5!");
         assert!(!rest.iter().any(|r| r.contains("bees")), "no flowers, so no hive and no bees (#1344): {rest:?}");
         assert!(!rest.iter().any(|r| r.contains("caves") || r.contains("violet") || r.contains("barn")), "{rest:?}");
@@ -778,7 +839,7 @@ mod tests {
     fn no_place_woke_says_her_moon() {
         let _serial = crate::ui::local::serial();
         let s = moon_6();
-        let (title, _, place) = level_up_words(s.news(), false);
+        let (title, _, place) = level_up_words(s.news(), false, true);
         assert_eq!((title.as_str(), place), ("level 6!", None));
     }
 
@@ -859,19 +920,19 @@ mod tests {
         let mut s = Save::new();
         coven_meta::xp::grant_xp(&mut s, 25 + 60);
         let lines = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
-        assert_eq!(cloud_says(s.news(), false, 2, true, None), (lines("the kitchen woke!", "& edamame seeds & more"), Some(Event::OpenKitchen)), "a level-up first");
-        assert_eq!(cloud_says(moon_6().news(), false, 0, false, None).1, None, "her moon alone leads nowhere new");
-        assert_eq!(cloud_says(&[], false, 1, true, None), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
-        assert_eq!(cloud_says(&[], false, 0, true, None), (lines("that's okay!", "stretch with me?"), None), "then an early end (#980)");
-        assert_eq!(cloud_says(&[], false, 0, false, None), (lines("break time!", "back to your body?"), None));
+        assert_eq!(cloud_says(s.news(), false, true, 2, true, None), (lines("the kitchen woke!", "& edamame seeds & more"), Some(Event::OpenKitchen)), "a level-up first");
+        assert_eq!(cloud_says(moon_6().news(), false, true, 0, false, None).1, None, "her moon alone leads nowhere new");
+        assert_eq!(cloud_says(&[], false, true, 1, true, None), (lines("a bud bloomed!", "come and see?"), Some(Event::OpenBloom)), "then a bloom");
+        assert_eq!(cloud_says(&[], false, true, 0, true, None), (lines("that's okay!", "stretch with me?"), None), "then an early end (#980)");
+        assert_eq!(cloud_says(&[], false, true, 0, false, None), (lines("break time!", "back to your body?"), None));
         let mut shelf = coven_meta::shelf::Shelf::default();
         let laundry = shelf.items.iter().find(|i| i.starter && i.id == 6).unwrap();
         let end = Some(coven_meta::task_lines::end(laundry));
-        assert_eq!(cloud_says(&[], false, 0, false, end), (lines("everything smells like clouds now", "back to your body?"), None), "the task's end line leads (#1324)");
-        assert_eq!(cloud_says(&[], false, 0, true, end).0, lines("that's okay!", "stretch with me?"), "an early end outranks it");
+        assert_eq!(cloud_says(&[], false, true, 0, false, end), (lines("everything smells like clouds now", "back to your body?"), None), "the task's end line leads (#1324)");
+        assert_eq!(cloud_says(&[], false, true, 0, true, end).0, lines("that's okay!", "stretch with me?"), "an early end outranks it");
         assert!(shelf.add("my own task", coven_meta::body_charm::Glyph::Initial, 0, false));
         let custom_end = Some(coven_meta::task_lines::end(shelf.items.last().unwrap()));
-        assert_eq!(cloud_says(&[], false, 0, false, custom_end), (lines("you did it, i'm proud of you", "back to your body?"), None));
+        assert_eq!(cloud_says(&[], false, true, 0, false, custom_end), (lines("you did it, i'm proud of you", "back to your body?"), None));
         assert_eq!(next(Screen::FocusDone, Event::OpenBloom, false).0, Screen::GardenPlace);
         assert_eq!(next(Screen::FocusDone, Event::Garden, false).0, Screen::GardenPlace);
     }
@@ -884,7 +945,7 @@ mod tests {
         let mut said = vec![breakdown(25, 3, &[("first ever", 15), ("first today", 5), ("cast", 12)], &[2, 0, 2, 0, 0, 0]), breakdown(0, 0, &[], &[]), moon_line(&s.progress).1];
         let six = moon_6();
         for (up, blooms, early) in [(s.news(), 0, false), (six.news(), 0, false), (&[][..], 1, false), (&[][..], 0, true), (&[][..], 0, false)] {
-            said.extend(cloud_says(up, false, blooms, early, None).0);
+            said.extend(cloud_says(up, false, true, blooms, early, None).0);
         }
         assert_eq!(said[0], format!("25 min focused · 3 wandered · +15 first ever · +5 first today · +12 cast · +2 {} each in 2 colours", coven_meta::garden::MANA));
         assert_eq!(said[1], "", "nothing happened: no line");

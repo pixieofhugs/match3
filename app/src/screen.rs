@@ -896,8 +896,8 @@ mod tests {
         const T0: u64 = 1_700_000_000;
         let mut save = coven_meta::Save::new();
         save.meet(Default::default());
-        save.open(T0);
-        save.open(T0 + 4 * 86_400);
+        save.open(T0, 0);
+        save.open(T0 + 4 * 86_400, 0);
         // the launch lands on Main and the reunion comes in over it, as main.rs computes the card
         let due = || save.reunion.due.then_some(Reunion);
         let mut f = Flow::new();
@@ -908,7 +908,7 @@ mod tests {
         f.since = 1.0;
         assert_eq!(run(&mut f, Reunion, vec![Garden], None), vec![(GardenPlace, vec![])]);
         // a relaunch an hour later stays on Main
-        save.open(T0 + 4 * 86_400 + 3600);
+        save.open(T0 + 4 * 86_400 + 3600, 0);
         assert_eq!(save.reunion.due.then_some(Reunion), None);
     }
 

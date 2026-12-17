@@ -545,7 +545,7 @@ pub fn away(save: &mut coven_meta::Save, now: u64, test_run: bool) {
     if let Some(v) = dev().away.clone().filter(|_| test_run) {
         save.meet(Default::default());
         save.rewards.last_open = Some(now - 4 * 86_400);
-        save.open(now);
+        save.open(now, crate::screens::focus_done::local_offset(now));
         save.reunion.due = v != "seen";
     }
 }
