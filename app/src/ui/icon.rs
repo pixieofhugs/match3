@@ -1030,11 +1030,13 @@ pub fn mood_moon(jw: &Jewels, c: Vec2, r: f32, face: coven_meta::mood::Feeling, 
             draw_arc(c.x, c.y + r * 0.05, 14, r * 0.3, 0.0, 1.6, 180.0, ink);
         }
         coven_meta::mood::Feeling::Tired => {
-            draw_circle(c.x, c.y, r, fade(crate::ui::theme::STAR_GOLD, 0.6));
+            draw_circle(c.x, c.y, r, fade(crate::ui::theme::STAR_GOLD, 0.85));
+            draw_circle_lines(c.x, c.y, r, 1.5, fade(WHITE, 0.5)); // a pale rim keeps the half-lit moon on the night sky
             for s in [-1.0, 1.0] {
                 draw_line(c.x + s * eye - r * 0.12, c.y - dy, c.x + s * eye + r * 0.12, c.y - dy, 1.6, ink);
             }
             draw_triangle(vec2(c.x - r * 0.7, c.y - r * 0.55), vec2(c.x + r * 0.9, c.y - r * 1.5), vec2(c.x + r * 0.2, c.y - r * 0.9), crate::ui::theme::NIGHTCAP);
+            draw_line(c.x - r * 0.7, c.y - r * 0.55, c.x + r * 0.2, c.y - r * 0.9, 1.5, fade(WHITE, 0.6)); // light rim on the cap
             draw_circle(c.x + r * 0.9, c.y - r * 1.5, r * 0.16, WHITE);
             text(Style::Handwriting.px(r * 0.8).tint(SILVER), "z", c + vec2(r * 1.15, -r * 0.3), 0.5);
         }

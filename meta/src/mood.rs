@@ -62,6 +62,11 @@ impl Mood {
     }
     pub fn answer(&mut self, on: bool) {
         self.on = Some(on);
+        if !on {
+            // off is off: nothing she said is kept (#1575)
+            self.log.clear();
+            self.said = None;
+        }
     }
     /// The face leaning on this session, if the check-in is on.
     pub fn leaning(&self, day: u64) -> Option<Feeling> {
@@ -138,6 +143,14 @@ mod tests {
         assert!(!m.asks(6));
         m.pick(5, Feeling::Sad);
         assert_eq!(m.leaning(5), None, "off: a pick steers nothing");
+    }
+
+    #[test]
+    fn turning_it_off_forgets_the_log_and_the_line() {
+        let mut m = Mood { on: Some(true), said: Some(9), ..Default::default() };
+        m.pick(8, Feeling::Sad);
+        m.answer(false);
+        assert!(m.log.is_empty() && m.said.is_none());
     }
 
     #[test]
