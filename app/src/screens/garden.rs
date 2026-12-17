@@ -587,7 +587,7 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     let (tray, keep) = trays(&save.garden, pick);
     let (tray, keep) = (idle && tray, idle && keep);
     if tray {
-        seed_tray(kit, save, &k, &spots, target, e);
+        ev = seed_tray(kit, save, &k, &spots, target, e).or(ev);
     }
     if keep {
         keep_tray(kit, save, &k, target, pick, e);
@@ -1078,7 +1078,7 @@ fn tray_packet(kit: &Kit, c: Vec2, s: Species, n: usize, wish: bool, recipe: boo
 /// The seed tray (#656), where the plate sits while any plot is empty: `swish::tray_at` with every let-go used. A swish
 /// up on a packet plants it in the first empty plot, a drag let go over an empty plot plants it there, a tap plants it
 /// in the first empty plot, and a sideways move turns the shelf's page.
-fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target: Rect, e: f32) {
+fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target: Rect, e: f32) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let m = k.m;
     let seeds = tray_seeds(save);
@@ -1086,7 +1086,7 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
         let s = "no seeds yet! win a challenge to find one \u{2728}";
         // fitted to x 12..232, clear of the herbarium locket at 243 (#901)
         text(Style::Label.px(13.0 * m).fit(s, 220.0 * m).tint(LABEL), s, k.p(122.0, 770.0), 0.5);
-        return;
+        return None;
     }
     let n = save.garden.pots.len();
     let empty: Vec<bool> = (0..n).map(|i| save.garden.pots[i].is_none()).collect();
@@ -1100,7 +1100,13 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
     // a packet she can't afford sleeps (#1548): dimmed, unliftable, and a tap says what it needs
     let mint = save.garden.mana[GREEN as usize];
     let short = |i: usize| mint < seeds[i].0.rarity().pour();
-    let used = super::swish::tray_at(jw, k, 7, seeds.len(), k.r(9.0, 708.0, 232.0, 120.0), target, true, &|i| !short(i), &|i, c, a, floating| {
+    // with every packet asleep the tray rides up and a "play" plate sits under it: the way to a challenge (#1548)
+    let asleep = all_asleep(&seeds, mint);
+    let (x, y, w, h) = tray_area(asleep);
+    let area = k.r(x, y, w, h);
+    let (x, y, w, h) = PLAY_PLATE;
+    let play = asleep && e > 0.4 && Plate::new(k.r(x, y, w, h), "play", Gem::VIOLET).draw(jw).tapped;
+    let used = super::swish::tray_at(jw, k, 7, seeds.len(), area, target, true, &|i| !short(i), &|i, c, a, floating| {
         let (s, count, wish, recipe) = seeds[i];
         let g = if floating { 1.0 } else { pop(e, 0.55 + 0.08 * i.min(4) as f32, 0.35) };
         if g <= 0.0 {
@@ -1114,7 +1120,10 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
             place::caption_fit(c + vec2(0.0, 7.0 * m), 22.0 * m, &packet_caption(s, mint), false, 1.0, m, 72.0 * m); // the 78 px pitch less a gap
         }
     });
-    let Some((i, from, lifted)) = used else { return };
+    if play {
+        return Some(Event::OpenLevel);
+    }
+    let (i, from, lifted) = used?;
     let s = seeds[i].0;
     let over = near(from).filter(|_| lifted);
     match toss(over, &empty) {
@@ -1129,6 +1138,20 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
         }
         Toss::Plant(_) => super::swish::float_home(i, from), // plant_in said why not
     }
+    None
+}
+
+/// Whether the tray has packets and `mint` pays for none of them.
+/// The seed tray's area in mock units; asleep it rides up so its captions and beads clear `PLAY_PLATE`.
+fn tray_area(asleep: bool) -> (f32, f32, f32, f32) {
+    if asleep { (9.0, 680.0, 232.0, 104.0) } else { (9.0, 708.0, 232.0, 120.0) }
+}
+
+/// The "play" plate under a sleeping seed tray, in mock units; it ends at the stage part's bottom (826).
+const PLAY_PLATE: (f32, f32, f32, f32) = (20.0, 792.0, 206.0, 34.0);
+
+fn all_asleep(seeds: &[(Species, usize, bool, bool)], mint: u32) -> bool {
+    !seeds.is_empty() && seeds.iter().all(|e| mint < e.0.rarity().pour())
 }
 
 /// A packet's caption: its name and mint price, or what it needs when `mint` is short of that (#1548).
@@ -1274,6 +1297,19 @@ fn planted_puffs(jw: &Jewels, art: [&Plants; 3], spots: &[(Vec2, f32)], m: f32) 
 mod tests {
     use super::*;
     use coven_meta::garden::Species;
+
+    #[test]
+    fn sleeping_tray_captions_and_beads_clear_the_play_plate() {
+        let _serial = crate::ui::local::serial();
+        let (_, y, _, h) = tray_area(true);
+        // packet centre y + 44 (tray_at), caption c + 7 with r 22, baseline + 22 (place::caption_in)
+        let baseline = y + 44.0 + 7.0 + 22.0 + 22.0;
+        let plate = PLAY_PLATE.1;
+        assert!(baseline + 3.0 < plate, "caption baseline {baseline} runs into the plate at {plate}");
+        assert!(y + h + 2.0 + 3.0 < plate, "page beads run into the plate");
+        assert!(baseline < y + h - 6.0, "the rail stays under the captions");
+        assert!(PLAY_PLATE.1 + PLAY_PLATE.3 <= 826.0, "the plate stays inside the stage part");
+    }
 
     #[test]
     fn the_first_visit_intro_shows_once_and_only_with_a_seed_and_an_empty_plot() {
@@ -1736,6 +1772,17 @@ mod tests {
         let tray = tray_seeds(&save);
         assert_eq!(tray.iter().map(|e| (e.0, e.1)).collect::<Vec<_>>(), [(Species::Corn, 2), (Species::Kale, 1)], "one packet per seed, the asked one first");
         LEAD.set(None);
+    }
+
+    #[test]
+    fn the_play_plate_shows_only_when_every_packet_sleeps() {
+        let _serial = crate::ui::local::serial();
+        let pour = Species::Kale.rarity().pour();
+        assert!(pour > 0);
+        let seeds = [(Species::Kale, 1, false, false), (Species::Corn, 1, false, false)];
+        assert!(all_asleep(&seeds, 0));
+        assert!(!all_asleep(&seeds, pour.max(Species::Corn.rarity().pour())), "one she can afford keeps the tray alone");
+        assert!(!all_asleep(&[], 0), "no seeds is its own line");
     }
 
     #[test]
