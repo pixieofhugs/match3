@@ -55,6 +55,8 @@ pub enum Card {
     Begin,
     WalkAgain,
     CarryOn,
+    /// Paused, but the garland lacks room for the rest of its charms: no button, "free a hook first".
+    FreeAHook,
     OnPath,
     /// Another journey is active: no button, "one path at a time".
     OneAtATime,
@@ -68,7 +70,7 @@ pub fn card_state(b: &BodyCharms, j: Journey) -> Card {
     match js.active.map(|a| a.journey) {
         Some(a) if a == j => Card::OnPath,
         Some(_) => Card::OneAtATime,
-        None if js.paused.iter().any(|p| p.journey == j) => Card::CarryOn,
+        None if js.paused.iter().any(|p| p.journey == j) => if b.fits(j) { Card::CarryOn } else { Card::FreeAHook },
         None if !b.fits(j) => Card::Graduate,
         None if js.done.iter().any(|d| d.0 == j) => Card::WalkAgain,
         None => Card::Begin,
@@ -425,7 +427,11 @@ pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: 
     Figure { j, b: figure, mode, lit, r: 7.0 * m, t, calm: motion::reduced(), dim: 1.0, labels: Some((step_names(j), k.r(30.0, 0.0, 330.0, 0.0))) }.draw(jw);
     text(Style::Small.px(13.0 * m).tint(LABEL), "it brings three charms", k.p(195.0, 548.0), 0.5);
     for (i, c) in j.charms().iter().enumerate() {
-        _ = BodyLocket::new(k.p(85.0 + 110.0 * i as f32, 592.0), 22.0 * m, c).lit(Lit::Suggested).draw(jw);
+        let at = k.p(85.0 + 110.0 * i as f32, 592.0);
+        _ = BodyLocket::new(at, 22.0 * m, c).lit(Lit::Suggested).draw(jw);
+        if let Some(n) = save.body_charms.stand_in(c) {
+            text(Style::Small.px(11.0 * m).fit(n, 100.0 * m).tint(STAR_GOLD), n, vec2(at.x, at.y + 38.0 * m), 0.5); // her own charm holds this place
+        }
     }
     text(Style::Small.px(12.5 * m).tint(LABEL), "about 2 weeks · missed days wait for you", k.p(195.0, 684.0), 0.5);
     let plate = k.r(40.0, 704.0, 310.0, 58.0);
@@ -439,6 +445,7 @@ pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: 
             }
         }
         Card::CarryOn => changed = Plate::new(plate, "carry on", 2).draw(jw).tapped && save.body_charms.resume(j),
+        Card::FreeAHook => text(Style::Body.px(14.0 * m).tint(STAR_GOLD), "free a hook on your garland first", plate.center(), 0.5),
         Card::OnPath => {
             say("on your path ✨");
             if Link::new("pause this path", k.p(195.0, 782.0), 14.0 * m, 0.5).draw().tapped {
@@ -678,6 +685,11 @@ mod tests {
         assert_eq!(card_state(&b, Journey::People), Card::Begin);
         b.journeys.done.push((Journey::People, 1));
         assert_eq!(card_state(&b, Journey::People), Card::WalkAgain);
+        assert!(b.resume(Journey::Body));
+        b.pause();
+        b.garland = coven_meta::body_charm::shelf(&[]).into_iter().take(coven_meta::body_charm::MAX).collect();
+        assert_eq!(card_state(&b, Journey::Body), Card::FreeAHook, "paused with no room: no button");
+        b.garland.truncate(2);
         assert!(b.resume(Journey::Body));
         assert_eq!(card_state(&b, Journey::People), Card::OneAtATime, "done ones wait too");
         assert_eq!(status(&b, Journey::People), (Mode::Done, [true; 5]));
