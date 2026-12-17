@@ -28,7 +28,7 @@ pub const TRINKET_LINE: &str = "{they} saved it just for you ✨";
 
 /// What the "+N moves" locket on Reunion says when tapped: waiting while the gift is due, else already paid (#470).
 pub fn reunion_gift_line(return_due: bool) -> &'static str {
-    if return_due { "waiting after your next focus ✨" } else { "already in your bank ✨" }
+    if return_due { "waiting after your next full focus ✨" } else { "already in your bank ✨" }
 }
 
 #[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
