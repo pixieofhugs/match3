@@ -67,8 +67,8 @@ pub(crate) fn the_gold_orb_is_not_written_twice() {
 
 #[test]
 pub(crate) fn the_orb_count_and_caption_do_not_collide() {
-    use crate::ui::text::extent_offscreen;
     let _serial = crate::ui::local::serial();
+    use crate::ui::text::extent_offscreen;
     let rad = 96.0; // mock px; the unlit orb's number (0.33 rad at 0.08 below the centre) over its caption (0.115 rad at 0.25)
     let ((_, down), (up, _)) = (extent_offscreen(Style::BigNumber, 0.33 * rad), extent_offscreen(Style::Caption, 0.115 * rad));
     let overlap = (0.08 * rad + down) - (0.25 * rad - up);
