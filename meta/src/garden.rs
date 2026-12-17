@@ -242,7 +242,7 @@ pub(crate) fn pick(roll: u64, pool: &[(Species, u64)]) -> Option<Species> {
     pool.iter().find(|p| r < p.1 || { r -= p.1; false }).map(|p| p.0)
 }
 
-/// The in-level mana purse (#1247): cleared gems per colour as fractions, plus whole mana from finale sparks.
+/// The in-level mana purse (#1247): cleared gems per colour as fractions, plus whole mana.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Purse {
     gems: [f32; 6],
@@ -256,39 +256,24 @@ impl Purse {
         self.gems[colour as usize % 6] += n as f32 * bonus;
     }
 
-    /// `n` whole mana of `colour`: a finale spark (+1 each). Powers pay only through their popped gems.
+    /// `n` whole mana of `colour`. Powers pay only through their popped gems.
     pub fn add_mana(&mut self, colour: u8, n: u32) {
         self.whole[colour as usize % 6] += n;
     }
 
-    /// `spare` finale sparks split by each colour's share of `cleared`, the rounding remainder to the most-cleared (as the old win pay did).
-    pub fn add_spare(&mut self, cleared: [u32; 6], spare: u32) {
-        let total: u32 = cleared.iter().sum();
-        let mut left = spare;
-        for (c, &k) in cleared.iter().enumerate() {
-            let n = if total > 0 { (spare as u64 * k as u64 / total as u64) as u32 } else { 0 };
-            self.add_mana(c as u8, n);
-            left -= n;
-        }
-        self.add_mana(most(cleared) as u8, left);
-    }
-
-    /// The purse a level of `cleared` gems all matched singly makes, plus `spare` finale sparks split by cleared share (the sims).
-    pub fn from_level(cleared: [u32; 6], spare: u32) -> Self {
+    /// The purse a level of `cleared` gems all matched singly makes (the sims; they have no finale, #1513).
+    pub fn from_level(cleared: [u32; 6]) -> Self {
         let mut p = Self::default();
         cleared.iter().enumerate().for_each(|(c, &n)| p.add_gems(c as u8, n, 1));
-        p.add_spare(cleared, spare);
         p
     }
 
-    /// The purse a level's mean win makes from `level_pay`: step-weighted gems per colour, plus `spare` sparks split by cleared share.
-    pub fn from_pay(weighted: [f32; 6], cleared: [u32; 6], spare: u32) -> Self {
-        let mut p = Self { gems: weighted, whole: [0; 6] };
-        p.add_spare(cleared, spare);
-        p
+    /// The purse a level's mean win makes from `level_pay`: step-weighted gems per colour (the sims; they have no finale, #1513).
+    pub fn from_pay(weighted: [f32; 6]) -> Self {
+        Self { gems: weighted, whole: [0; 6] }
     }
 
-    /// How full this colour is on its way to the next whole mana. Finale sparks pay whole units.
+    /// How full this colour is on its way to the next whole mana.
     pub fn fraction(&self, colour: usize) -> f32 {
         (self.gems[colour] % GEMS_PER_MANA as f32) / GEMS_PER_MANA as f32
     }
@@ -475,7 +460,7 @@ mod tests {
                 old[c] += split[c] as f32;
             }
             old[top] += (pot - split.iter().sum::<u32>()) as f32;
-            let p = Purse::from_pay(r.weighted, r.cleared, r.left).mana();
+            let p = Purse::from_pay(r.weighted).mana();
             for c in 0..6 {
                 new[c] += p[c] as f32;
             }
