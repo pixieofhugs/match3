@@ -286,11 +286,15 @@ fn crown_fill(mana: &[u32; 6], c: usize) -> f32 {
     mana[c].min(next) as f32 / next as f32
 }
 
-/// Which colours have a job yet (#1131: hidden until woken), GEMS order: rose once the runes wake, amber with the kitchen,
-/// sun once the Barn is built, mint with the garden, sky with the study, violet once the Caves are built.
+/// Which colours show (#1131: hidden until woken), GEMS order: a colour shows once she can earn or spend it. Its place has
+/// woken (amber the kitchen, sun the Barn, mint the garden, sky the study, violet the Caves), a learned blueprint's build
+/// costs it, she holds some, or the runes have woken (attune pours any colour).
 fn crown_open(save: &coven_meta::Save) -> [bool; 6] {
+    use coven_meta::research::Study;
     let woken = |w: Wake| wake::woken(save, w);
-    [woken(Wake::Runes), woken(Wake::House), save.built_barn().is_some(), woken(Wake::Garden), woken(Wake::Study), save.caves_built()]
+    let place = [false, woken(Wake::House), save.built_barn().is_some(), woken(Wake::Garden), woken(Wake::Study), save.caves_built()];
+    let builds = |c: usize| Study::ALL.iter().any(|&s| save.research.learned(s) && s.cost().iter().any(|&(k, _)| k as usize == c));
+    std::array::from_fn(|c| place[c] || woken(Wake::Runes) || save.garden.mana[c] > 0 || builds(c))
 }
 
 /// The crown's popover: the balance per open colour with what it spends on today.
@@ -455,15 +459,27 @@ mod tests {
         let mut s = coven_meta::Save::fresh();
         assert_eq!(crown_open(&s), [false; 6], "a fresh save shows no crown");
         let mut want = [false; 6];
-        for c in [3, 1, 4, 2, 5, 0] {
+        for c in [3, 1, 4, 2, 5] {
             match c {
                 2 => s.research.grant(Study::BarnPlans),
                 5 => s.research.grant(Study::CavesMap),
-                _ => s.woke.push([Wake::Runes, Wake::House, Wake::Moon, Wake::Garden, Wake::Study][c]),
+                _ => s.woke.push([Wake::Moon, Wake::House, Wake::Moon, Wake::Garden, Wake::Study][c]),
             }
             want[c] = true;
             assert_eq!(crown_open(&s), want, "colour {c}'s socket appears with its place");
         }
+
+        let mut s = coven_meta::Save::fresh();
+        s.research.learned.push(Study::BarnPlans);
+        assert!(crown_open(&s)[2] && s.built_barn().is_none(), "sun shows before the Barn build spends it");
+        s.research.learned.push(Study::CavesMap);
+        assert!(crown_open(&s)[5], "violet shows before the Caves build spends it");
+        s.research.learned.push(Study::PatternBook);
+        assert!(crown_open(&s)[0], "rose shows once a learned build costs it");
+        s.garden.mana[1] = 1;
+        assert!(crown_open(&s)[1], "mana she holds always shows");
+        s.woke.push(Wake::Runes);
+        assert_eq!(crown_open(&s), [true; 6], "attune pours any colour once the runes wake");
     }
 
     #[test]
