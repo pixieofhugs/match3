@@ -440,8 +440,9 @@ mod tests {
         let mut s = Save::new();
         s.progress.xp = crate::xp::xp_for(10);
         assert_eq!(s.progress.level(), 10);
+        s.research.grant(crate::research::Study::CavesMap);
         let mushrooms = (0..3_000).filter(|&roll| s.next_want(roll * 7_919).grows_in_caves()).count();
-        assert!(mushrooms < 600, "{mushrooms} of 3000 wishes are mushrooms");
+        assert!(0 < mushrooms && mushrooms < 600, "{mushrooms} of 3000 wishes are mushrooms");
     }
 
     #[test]

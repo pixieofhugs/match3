@@ -130,7 +130,10 @@ fn built(b: &Barn, r: &Research, w: rs::Study) -> bool {
 }
 
 /// The build plate's label and mana for a learned `w`, and why it sleeps: a place shows its cost and the first colour she is short of.
-fn build_plate(w: rs::Study, g: &Garden) -> (String, usize, Option<String>) {
+fn build_plate(w: rs::Study, g: &Garden, r: &Research) -> (String, usize, Option<String>) {
+    if w.animal().is_some_and(|a| a != Animal::Hen) && !r.built(rs::Study::BarnPlans) {
+        return (format!("build the {}", title(w)), Gem::SUN, Some("build the barn first".into()));
+    }
     let Some(&(gem, _)) = w.cost().first() else { return (format!("build the {}", title(w)), Gem::SUN, None) };
     let cost: Vec<_> = w.cost().iter().map(|&(c, n)| format!("{n} {}", colour_name(c))).collect();
     let short = w.cost().iter().find(|&&(c, n)| g.mana[c as usize] < n).map(|&(c, n)| needs_mana(n, c));
@@ -394,7 +397,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
                         }
                     }
                 } else if learned && !built(&save.barn, &save.research, w) {
-                    let (label, gem, why) = build_plate(w, &save.garden);
+                    let (label, gem, why) = build_plate(w, &save.garden, &save.research);
                     if plate(&label, gem, why.as_deref().map_or(State::Normal, |why| State::Disabled { why })) {
                         out = build(s, save, w, minutes, now, calm);
                         store.write(save);
@@ -428,7 +431,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
             };
             place::plaque(big, "blueprint book", &note, k.m);
             if let Some(w) = page.filter(|&w| !built(&save.barn, &save.research, w)) {
-                let (label, gem, why) = build_plate(w, &save.garden);
+                let (label, gem, why) = build_plate(w, &save.garden, &save.research);
                 if plate(&label, gem, why.as_deref().map_or(State::Normal, |why| State::Disabled { why })) {
                     out = build(s, save, w, saved_minutes(&save.research, Some(w)), now, calm);
                     store.write(save);
@@ -590,14 +593,25 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.research.learned = vec![rs::Study::BarnPlans, rs::Study::CavesMap];
-        let (label, gem, why) = build_plate(rs::Study::CavesMap, &save.garden);
+        let (label, gem, why) = build_plate(rs::Study::CavesMap, &save.garden, &save.research);
         assert!(label.contains('6') && gem == coven_meta::garden::PURPLE as usize && why.is_some(), "{label}");
         save.garden.mana[coven_meta::garden::PURPLE as usize] = 6;
-        assert_eq!(build_plate(rs::Study::CavesMap, &save.garden).2, None);
+        assert_eq!(build_plate(rs::Study::CavesMap, &save.garden, &save.research).2, None);
         assert_eq!(save.research.build(rs::Study::CavesMap, &mut save.garden), Ok(())); // what `build` pays with
-        assert!(build_plate(rs::Study::CavesMap, &save.garden).2.is_some(), "spent");
+        assert!(build_plate(rs::Study::CavesMap, &save.garden, &save.research).2.is_some(), "spent");
         assert!(built(&save.barn, &save.research, rs::Study::CavesMap) && save.garden.mana[coven_meta::garden::PURPLE as usize] == 0);
         assert!(!built(&save.barn, &save.research, rs::Study::BarnPlans), "learned, not built");
+    }
+
+    #[test]
+    fn an_animal_home_sleeps_until_the_barn_is_built() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.research.learned = vec![rs::Study::BarnPlans, rs::Study::Stall];
+        let why = |s: &Save| build_plate(rs::Study::Stall, &s.garden, &s.research).2;
+        assert_eq!(why(&save).as_deref(), Some("build the barn first"));
+        save.research.built.push(rs::Study::BarnPlans);
+        assert_ne!(why(&save).as_deref(), Some("build the barn first"));
     }
 
     #[test]
