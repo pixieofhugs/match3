@@ -129,9 +129,12 @@ fn mana_crown(pl: &Play, jw: &Jewels, hud: Vec2, centre: Vec2, m: f32, now: f32)
     }
 }
 
-/// Returns true on the frame the pause button is tapped.
+/// Where "swaps left" sits under the moves count, in mock px below the orb's centre.
+const SWAPS_LEFT_DY: f32 = 20.5;
+
+/// Returns true on the frame the pause button is tapped. `count` is false under LevelStart, whose card says the moves itself (#1613).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel, live: bool) -> bool {
+pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewels, b: &Board, satchel: &Satchel, live: bool, count: bool) -> bool {
     let now = get_time() as f32;
     let m = 540.0 / 390.0 * u;
     let PlayLayout { hud, tray, .. } = Board::play(screen_width(), screen_height(), b.w, pl.game.h);
@@ -242,8 +245,11 @@ pub(crate) fn draw(pl: &mut Play, level_no: usize, bank: u32, u: f32, jw: &Jewel
     if let Some(at) = pl.par_lost.filter(|_| !motion::reduced()) {
         screens::par_fizz(jw, sc, 25.0 * m, frac, now - at, m);
     }
-    text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5); // Body face: the moves count reads plainer than Display
-    text(Style::Caption.px(9.5 * m).tint(SILVER), "swaps left", vec2(sc.x, sc.y + 18.0 * m), 0.5);
+    if count {
+        // Body face: the moves count reads plainer than Display; the label sits clear of its descent (#1613)
+        text(Style::Body.px(26.0 * m).tint(CREAM_PALE), &left.to_string(), vec2(sc.x, sc.y + 6.0 * m), 0.5);
+        text(Style::Caption.px(9.5 * m).tint(SILVER), "swaps left", vec2(sc.x, sc.y + SWAPS_LEFT_DY * m), 0.5);
+    }
 
     // pause: the moon the board sleeps under (the Pause popup, #363)
     let pz = mk(40.0, 62.0);
@@ -397,6 +403,15 @@ mod hold_card_tests {
 mod tests {
     use super::*;
     use crate::screens::level_start::GOAL_SPAN;
+
+    #[test]
+    fn swaps_left_clears_the_count_above_it() {
+        let _serial = crate::ui::local::serial();
+        let (_, count_down) = crate::ui::text::extent_offscreen(Style::Body, 26.0);
+        let (label_up, _) = crate::ui::text::extent_offscreen(Style::Caption, 9.5);
+        let (count_bottom, label_top) = (6.0 + count_down, SWAPS_LEFT_DY - label_up);
+        assert!(count_bottom - label_top <= 1.0, "the count's box runs {} px into the label's", count_bottom - label_top);
+    }
 
     #[test]
     fn the_crown_clears_goals_the_rail_and_the_top_on_each_board_shape() {
