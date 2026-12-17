@@ -3,7 +3,6 @@
 pub mod barn;
 pub mod bloom;
 pub mod body_charm;
-pub mod brew;
 pub mod bonus;
 pub mod caves;
 pub mod copy;
@@ -190,9 +189,6 @@ pub struct Save {
     /// Levels whose practice nudge (#883) has shown its aimed move, once each, ever.
     #[serde(default)]
     pub practice_nudged: Vec<u32>,
-    /// Focus-timed producers and their basket (#443). Old files have none.
-    #[serde(default)]
-    pub brews: brew::Brews,
     /// Reduced motion (#357): pages fade in instead of folding into stars. Off by default; old files load as off.
     #[serde(default)]
     pub calm: bool,
@@ -333,7 +329,7 @@ impl Save {
     }
 
     pub fn new() -> Save {
-        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, wish_day: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], brews: Default::default(), calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), weather: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, starlight: Default::default(), mood: Default::default(), shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
+        let mut s = Save { version: SAVE_VERSION, bank: MoveBank { moves: 0 }, focus: None, bumbleina: None, gifted: false, loop_pending: false, rewards: Default::default(), apps: wander::seed(), allow: vec![], deep: false, sounds: switches(), garden: Default::default(), progress: Default::default(), today: Default::default(), journal: vec![], journal_declined: None, want: None, dish_want: None, wish_day: None, reunion: Default::default(), satchel: Default::default(), hints: vec![], tutorial: true, practice_nudged: vec![], calm: false, facedown: false, swiped: false, barn: Default::default(), caves: Default::default(), kitchen: Default::default(), research: Default::default(), run: None, body_charms: Default::default(), weather: Default::default(), shelf: Default::default(), told: 0, records: records::Records::start(), pay_rate: trial::DEFAULT_RATE, trial: None, feel_day: None, bell_offer: None, wins_since_place: 0, ladder: false, woke: vec![], wake_at: (0, 0), moon_day: None, luck: Default::default(), starshine: 0, starlight: Default::default(), mood: Default::default(), shop: shop::Shop { fresh: true, starter_library: true, ..Default::default() }, created_ms: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64) };
         s.want = Some(s.next_want(s.rewards.rng));
         s.sync_shelf();
         s
@@ -378,11 +374,12 @@ impl Save {
         let names = self.focus.as_ref().map_or(&[][..], |s| &s.charms[..]);
         let list = Some(self.body_charms.resolve(names)).filter(|v| !v.is_empty()).unwrap_or_else(|| self.body_charms.picked());
         // #1472: this session's mood lifts its charms to the front (fixed for the session, so taps don't move them)
-        let list = match self.focus.as_ref().and_then(|s| s.mood) {
+        // `open` first: lifting truncates to 4, so closed charms must not use up slots (#1575)
+        let list = body_charm::open(list, now, off);
+        match self.focus.as_ref().and_then(|s| s.mood) {
             Some(face) => mood::lift(list, face),
             None => list,
-        };
-        body_charm::open(list, now, off)
+        }
     }
     /// Puts every charm she has on the shelf (an old save's own, one just made).
     pub fn sync_shelf(&mut self) {
@@ -506,7 +503,7 @@ impl Save {
     /// Call every frame: settles a finished session's one-time bonuses (`bonus::Rewards::settle`), and when it
     /// settles with a focused minute, every bud blooms (#10) and its paid minutes become XP (#12). True when the save changed.
     pub fn settle(&mut self, now: u64, local_offset: i32) -> bool {
-        let Save { bank, focus, rewards, garden, reunion, brews, barn, caves, kitchen, research, progress, luck, shelf, want, .. } = self;
+        let Save { bank, focus, rewards, garden, reunion, barn, caves, kitchen, research, progress, luck, shelf, want, .. } = self;
         let Some(s) = focus.as_mut() else { return false };
         if !rewards.settle(s, now, local_offset, bank) {
             return false;
@@ -522,7 +519,6 @@ impl Save {
                 s.found = Some(focus::Find::Bloom);
             }
             reunion.mess = None; // the cloud-bunny hops off
-            brews.credit(min); // the same paid minutes that pay moves; an early stop credits what it earned
             let was = barn.stages;
             barn.idle_min = barn.credit(min, if research.built(crate::research::Study::BarnPlans) { progress.level() } else { 0 }); // no hen in an unbuilt Barn
             barn.roll_arrivals(was, || rewards.next());
@@ -760,6 +756,18 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_morning_charm_does_not_use_up_a_lifted_slot() {
+        let mut s = Save::new();
+        s.mood.answer(true);
+        s.mood.pick(3, mood::Feeling::Sad);
+        s.body_charms.garland = ["a", "b", "c", "d"].map(|n| body_charm::BodyCharm::new(n, body_charm::Glyph::Drop, 0)).to_vec();
+        s.body_charms.garland.insert(0, body_charm::BodyCharm::new("morning water", body_charm::Glyph::Drop, 0).at(Some(body_charm::Part::Morning)));
+        s.begin(1_000_000, focus::DEFAULT_PRESET); // 13:46 UTC: mornings are closed
+        let names: Vec<_> = s.session_charms(1_000_000, 0).iter().map(|c| c.name.clone()).collect();
+        assert_eq!(names, ["text a friend", "say hi", "a", "b"]);
+    }
+
+    #[test]
     fn short_tables_in_an_old_save_load_and_keep_their_entries() {
         let json = r#"{"version":1,"bank":{"moves":1},"kitchen":{"burners":[{"done_min":7}],"dishes":[3,4]},"barn":{"pantry":[5],"greeted":[true]},"garden":{"mana":[9,8]},"satchel":{"uses":[2]}}"#;
         let s = Save::from_json(json).unwrap();
@@ -877,10 +885,9 @@ mod tests {
     }
 
     #[test]
-    fn settle_credits_paid_minutes_to_brews_not_wandered_ones_and_an_early_stop_counts() {
+    fn settle_credits_paid_minutes_not_wandered_ones_and_an_early_stop_counts() {
         const T0: u64 = 1_000_000;
         let mut s = Save::new();
-        s.brews.start(brew::Brew::new(20, brew::Output(7)));
         s.barn.stalls[0].lit = 1; // a lit hen
         s.caves.nooks[0].bud = Some(garden::Bud::Crystal(garden::Crystal::Ruby));
         s.research.grant(research::Study::CavesMap); // an unbuilt Caves grows nothing
@@ -894,7 +901,6 @@ mod tests {
         f.stop(T0 + 300); // stopped early
         assert!(s.settle(T0 + 300, 0));
         assert_eq!(s.focus.as_ref().unwrap().paid_min, 3);
-        assert_eq!(s.brews.running[0].done_min, 3);
         assert_eq!(s.barn.stalls[0].done_min, 3, "the Barn runs on the same paid minutes");
         assert_eq!(s.caves.nooks[0].grown, 3, "and the Caves");
         assert_eq!(s.kitchen.burners[0].done_min, 3, "and the Kitchen's pots");

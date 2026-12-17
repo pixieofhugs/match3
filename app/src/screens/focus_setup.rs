@@ -375,6 +375,8 @@ pub struct FocusPick {
     pub vow: f32,
     /// Bumbleina's rune line was drawn this visit (#1568): leaving, Begin included, marks it seen.
     pub rune_said: bool,
+    /// The mood ask was drawn this visit (#1575): it stays until she leaves, then not again today.
+    pub mood_asked: bool,
 }
 
 impl FocusPick {
@@ -532,7 +534,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     // #1472: the mood check-in, once she has 3+ charms and has not answered; her line softens under a sad or tired pick
     let day = coven_meta::bonus::day(at, super::focus_done::local_offset(at));
     save.mood.stale(day);
-    let asking = save.mood.asks(save.body_charms.garland.len()) && !says_ward && rune_line.is_none();
+    let asking = save.mood.asks(save.body_charms.garland.len(), day, pick.mood_asked) && !says_ward && rune_line.is_none();
     let felt = save.mood.leaning(day);
     let lines: Vec<&str> = match &rune_line {
         _ if says_ward => vec![coven_meta::copy::wake::WARD],
@@ -548,6 +550,8 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     let cloud_r = k.r(CLOUD[0], cy, CLOUD[2], ch);
     super::cloud(&k, cloud_r, &lines, cloud_r.y + 12.0 * m, super::her_face().unwrap_or(k.p(60.0, 130.0)));
     if asking {
+        pick.mood_asked = true;
+        save.mood.asked_on(day);
         for (i, (label, yes)) in [("yes please", true), ("no thanks", false)].into_iter().enumerate() {
             let r = k.r(SAY[0] + i as f32 * (SAY[2] + 10.0), SAY[1], SAY[2], SAY[3]);
             Pill::secondary(r, label).paint();
@@ -674,7 +678,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
         if says_ward {
             coven_meta::tutorial::seen(save, "wake:ward");
         }
-        runes_said(pick, save);
+        leave(pick, save);
     }
     ev
 }
@@ -765,15 +769,16 @@ fn finish_bell_return(pick: &mut FocusPick, save: &mut Save, at: u64) -> Option<
     start_picked(pick, save, at, attune.map(usize::from))
 }
 
-/// Marks the rune line seen once the cloud really drew it.
-fn runes_said(pick: &mut FocusPick, save: &mut Save) {
+/// However she leaves (Begin, a tap away, system back): the rune line drawn is seen, and the mood ask is done for today.
+pub fn leave(pick: &mut FocusPick, save: &mut Save) {
+    pick.mood_asked = false;
     if std::mem::take(&mut pick.rune_said) {
         coven_meta::tutorial::seen(save, "wake:runes");
     }
 }
 
 fn start_picked(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>) -> Option<Event> {
-    runes_said(pick, save);
+    leave(pick, save);
     pick.bell = BellGate::Idle;
     begin(save, pick.minutes, at);
     if std::mem::take(&mut pick.spell) {
@@ -840,6 +845,17 @@ mod tests {
         request_begin(&mut pick, &mut save, 1_000_000, None, false);
         assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
         assert!(!pick.spell, "Begin uses the pick up");
+    }
+
+    #[test]
+    fn leaving_ends_the_mood_ask_for_the_day() {
+        let _serial = crate::ui::local::serial();
+        let (mut save, mut pick) = (Save::new(), FocusPick { mood_asked: true, ..Default::default() });
+        save.mood.asked_on(7);
+        assert!(save.mood.asks(99, 7, pick.mood_asked), "it stays up while she is here");
+        leave(&mut pick, &mut save);
+        assert!(!save.mood.asks(99, 7, pick.mood_asked), "a same-day return does not ask again (#1575)");
+        assert!(save.mood.asks(99, 8, pick.mood_asked), "tomorrow may ask");
     }
 
     #[test]

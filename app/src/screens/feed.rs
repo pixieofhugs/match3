@@ -178,7 +178,7 @@ pub enum Said {
     Gift(Pack),
     Wish(Species),
     /// A wished dish was fed.
-    WishDish,
+    WishDish(Dish),
 }
 
 /// The energy explainer popover shared by Main and Feed; `button` adds the "feed" action (Main only).
@@ -228,12 +228,16 @@ pub fn draw(kit: &Kit, pick: &mut FeedPick, save: &mut Save, me: &Bumbleina, lin
     } else {
         match (pick.said, chosen) {
             (Some(Said::Gift(_)), _) => vec!["i made you".to_string(), "something!".to_string()],
-            (Some(Said::Wish(s)), _) => {
-                let mut l = wrap(Style::Speech.px(14.0 * m), &me.fill(&lines.granted(s)), 112.0 * m);
-                l.push(format!("+{WANT_MOVES} moves"));
+            (Some(w @ (Said::Wish(_) | Said::WishDish(_))), _) => {
+                let (words, moves) = match w {
+                    Said::Wish(s) => (lines.granted(s), WANT_MOVES),
+                    Said::WishDish(d) => (lines.dish_granted(d), WANT_MOVES_DISH),
+                    Said::Gift(_) => unreachable!(),
+                };
+                let mut l = wrap(Style::Speech.px(14.0 * m), &me.fill(&words), 112.0 * m);
+                l.push(format!("+{moves} moves"));
                 l
             }
-            (Some(Said::WishDish), _) => vec!["my wish!".to_string(), "thank you!".to_string(), format!("+{WANT_MOVES_DISH} moves")],
             (None, _) if fed.is_some() => {
                 // on Earth she's learning to feed herself, so every meal she grew is a small win
                 let said = ["mm! i grew this|all by myself!", "i made dinner!|look at me!", "home never|tasted this good"];
@@ -458,7 +462,7 @@ fn feed_on(pick: &mut FeedPick, save: &mut Save, store: &Store, s: Food, wished:
     let before = save.garden.energy as usize;
     let fed = match s {
         Food::Crop(c) if wished => save.grant(c).map(|_| Said::Wish(c)),
-        Food::Dish(d) if wished => save.grant_dish(d).map(|_| Said::WishDish),
+        Food::Dish(d) if wished => save.grant_dish(d).map(|_| Said::WishDish(d)),
         Food::Crop(c) => if let Ate::Gift(pack) = save.feed(c) { Some(Said::Gift(pack)) } else { None },
         Food::Dish(d) => if let Ate::Gift(pack) = save.feed_dish(d) { Some(Said::Gift(pack)) } else { None },
     };

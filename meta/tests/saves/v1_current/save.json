@@ -38,7 +38,6 @@
   "satchel": { "uses": [0, 0, 0, 0, 0, 0, 0], "unlocked": [false, false, false, false, false, false, false] },
   "hints": ["welcome"],
   "tutorial": true,
-  "brews": { "running": [], "basket": [] },
   "calm": true,
   "facedown": false,
   "swiped": false,
@@ -72,6 +71,7 @@
       { "dish": null, "done_min": 0 }
     ],
     "book": ["pumpkin_soup"],
+    "collected": false,
     "dishes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     "seen": 0,
     "revealed_crops": ["corn"],

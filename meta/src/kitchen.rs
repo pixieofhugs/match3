@@ -349,6 +349,8 @@ pub struct Kitchen {
     /// Crops whose first harvest has taught a recipe, and the recipes taught (#866): the book shows these recipes' ingredients.
     pub revealed_crops: Vec<Species>,
     pub revealed: Vec<Dish>,
+    /// Whether she has ever collected a dish: the first one rolls her wish (#1488). Old saves count as not yet.
+    pub collected: bool,
 }
 
 impl Kitchen {
