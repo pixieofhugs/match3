@@ -23,9 +23,9 @@ pub fn note_seal(paid: Option<(u32, [u32; 6])>) {
     LAST_CARE.store(usize::MAX, Ordering::Relaxed); // a new session logs its first care line again
     SEAL.set(paid.map(|(n, mana)| (n, mana, get_time())));
     if let Some((_, mana)) = paid {
-        let from = Mock::new().p(280.0, 37.0);
+        let from = Mock::new().p(280.0, 62.0); // under the pill, not over its words (#1628)
         for (i, (g, n)) in win::mana_stamps(mana).into_iter().enumerate() {
-            super::body_charms::fly(g as usize, from, format!("+{n}"), 0.15 * i as f64, true);
+            super::body_charms::fly(g as usize, from, format!("+{n}"), 0.6 + 0.15 * i as f64, true); // after the pill's first read
         }
     }
 }

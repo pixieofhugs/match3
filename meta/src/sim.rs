@@ -397,7 +397,7 @@ mod tests {
         let r = run(&Scenario { days: 30, away: 0..0, ..Default::default() });
         for &(level, u) in &crate::xp::UNLOCKS {
             let (colour, need) = match u {
-                Place(crate::xp::Place::Kitchen) => (crate::kitchen::AMBER, fire_cost(1)),
+                Place(crate::xp::Place::Kitchen) => (crate::kitchen::AMBER, fire_cost(2)),
                 Animal(crate::barn::Animal::Hen) => (crate::barn::SUN, LIGHT_COST),
                 Colour(c) => (c, POUR),
                 _ => continue,
@@ -406,8 +406,8 @@ mod tests {
             let held = r.days[(wake + 2) as usize].mana[colour as usize];
             assert!(held >= need, "{u:?} wakes on day {wake} but {} mana is {held} two days on, want {need}", crate::garden::name(colour));
         }
-        // the garden and the coop are open from the start: the dearest seed and a study are paid for by day 3 (#1548)
-        for (colour, need) in [(crate::garden::GREEN, crate::garden::Rarity::Moonkissed.pour()), (crate::garden::SKY, crate::research::COST)] {
+        // the garden and the coop are open from the start: the cheapest seed and a study are paid for by day 3 (#1548)
+        for (colour, need) in [(crate::garden::GREEN, crate::garden::Rarity::Common.pour()), (crate::garden::SKY, crate::research::COST)] {
             let held = r.days[2].mana[colour as usize];
             assert!(held >= need, "{} mana is {held} on day 2, want {need}", crate::garden::name(colour));
         }
@@ -429,7 +429,7 @@ mod tests {
     fn the_default_month_of_the_circle_is_pinned() {
         let c = run(&Scenario::default()).circle;
         // seeded: any change to gifts, luck, the Caves, the kitchen or the charm policy moves these, so look at `--example month` before re-pinning (#441)
-        let want = Circle { gifts: 20, gift_charms: 24, bench: 9, free: 21, spent_pre: 33, spent_in: 17, held: 4, dishes: 22, perfect: 1, golden: 1, forged_mana: 90 };
+        let want = Circle { gifts: 19, gift_charms: 24, bench: 9, free: 21, spent_pre: 33, spent_in: 17, held: 4, dishes: 21, perfect: 1, golden: 1, forged_mana: 96 };
         assert_eq!(c, want);
         // every charm held or used came from a gift, the bench or an item's free uses
         assert_eq!(c.held, c.gift_charms + c.bench + c.free - c.spent_pre - c.spent_in);

@@ -219,7 +219,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
         (Play, BankRanOut, _) => (BankEmpty, vec![]),
         (BankEmpty, BankRefilled, _) => (Play, vec![]),
         (BankEmpty | Pause | FocusDone | Reunion, Garden, _) => (GardenPlace, vec![]),
-        (Main | FocusDone | Onboard(Beat::Loop) | BreakOver | Home | KitchenPlace | CavesPlace, OpenLevel, _) => (LevelStart, vec![]),
+        (Main | FocusDone | Onboard(Beat::Loop) | BreakOver | Home | GardenPlace | KitchenPlace | CavesPlace, OpenLevel, _) => (LevelStart, vec![]),
         (Main | GardenPlace | BarnPlace | KitchenPlace | BankEmpty | FocusDone | BreakOver, OpenFocus, _) => (FocusSetup, vec![]),
         (Main | FocusDone | BreakOver, OpenPot, _) => (GardenPlace, vec![]), // planting is the Garden's seed tray (#656)
         (Main | FocusSetup, OpenSeal, _) => (FocusDone, vec![]),
@@ -288,7 +288,7 @@ pub fn next(screen: Screen, event: Event, desktop: bool) -> (Screen, Vec<Effect>
 
 /// The screens whose Play plate the break after the cast keeps shut (#1360: the Caves' purple plate too).
 pub fn shuts_on_break(screen: Screen) -> bool {
-    matches!(screen, Screen::Main | Screen::FocusDone | Screen::KitchenPlace | Screen::CavesPlace)
+    matches!(screen, Screen::Main | Screen::FocusDone | Screen::KitchenPlace | Screen::CavesPlace | Screen::GardenPlace)
 }
 
 /// `next` while a focus session may be running: during focus the match-3 is locked, so Play
@@ -508,6 +508,8 @@ mod tests {
         assert_eq!(next(Main, OpenLevel, false), (LevelStart, vec![]));
         assert_eq!(next(CavesPlace, OpenLevel, false), (LevelStart, vec![]), "the purple plate (#1360)");
         assert_eq!(route(CavesPlace, OpenLevel, false, false, true), (CavesPlace, vec![]), "shut while resting");
+        assert_eq!(next(GardenPlace, OpenLevel, false), (LevelStart, vec![]), "the play plate under a sleeping seed tray (#1548)");
+        assert_eq!(route(GardenPlace, OpenLevel, false, false, true), (GardenPlace, vec![]), "shut while resting");
         assert_eq!(next(KitchenPlace, OpenLevel, false), (LevelStart, vec![]), "the amber plate (#1345)");
         assert_eq!(route(KitchenPlace, OpenLevel, false, false, true), (KitchenPlace, vec![]), "shut while resting");
         assert_eq!(next(LevelStart, Back, false), (Main, vec![]));

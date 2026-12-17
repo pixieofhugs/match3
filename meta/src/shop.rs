@@ -448,6 +448,20 @@ mod tests {
     }
 
     #[test]
+    fn the_cart_comes_out_on_the_visit_after_the_moon_and_garden_have_spaced_out() {
+        use crate::wake::{take, Moment, Wake};
+        let mut s = Save::fresh();
+        s.rewards.sessions = 1;
+        s.progress.xp = 1;
+        assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Moon));
+        assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Garden));
+        assert_eq!(take(&mut s, Moment::Main, 5), None, "due, but not spaced out from the Garden");
+        s.rewards.sessions += 1; // the next focus spell spaces it
+        assert_eq!(take(&mut s, Moment::Main, 5), Some(Wake::Cart));
+        assert!(cart_open(&s));
+    }
+
+    #[test]
     fn the_cart_stays_open_and_stock_rotates_every_three_nights() {
         assert!(cart_open(&Save::new()));
         assert!(!cart_open(&Save::fresh()));
