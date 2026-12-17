@@ -20,7 +20,7 @@ pub enum Wake {
     House,
     /// The Caves, once the caves map is learned and the Caves built (#1545).
     Caves,
-    /// The moth cart (#1441, #1516): after the first focus that paid a minute, where starshine is bought.
+    /// The moth cart (#1441, #1516): right after the kitchen (#1441), where starshine is bought.
     Cart,
     /// The feed table, at the first dish.
     Table,

@@ -310,7 +310,7 @@ fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64) {
     if save.barn.decor[a as usize][d as usize] {
         text(Style::Body.px(15.0 * m).tint(OK_GREEN), "in the stall", plate.center(), 0.5);
     } else {
-        let resp = Plate::new(plate, "", Gem::SUN).draw(jw);
+        let resp = Plate::new(plate, "", Gem::SUN).slop(8.0 * m).draw(jw);
         group(plate.center(), "buy", DECOR_PRICE, Style::Ribbon.px(16.0 * m).tint(WHITE), 1.0);
         if resp.tapped && Barn::buy_decor(save, a, d).is_ok() {
             store.write(save);
@@ -374,6 +374,11 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<
     ev
 }
 
+/// The tab she lands on: a set's outfit is sold on the sets tab; while that sleeps, the outfits tab sells it.
+fn wanted_tab(save: &Save, it: Option<usize>) -> usize {
+    if it.is_some_and(|it| shop::SETS.iter().any(|s| s.outfit as usize == it)) && shop::tab_sleeps(save, 3).is_none() { 3 } else { 0 }
+}
+
 fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
@@ -383,9 +388,7 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
         HOME.set(0);
         reset(0); // she came in afresh
         back(); // a slip left open by another route shuts
-        if WANTED.get().is_some_and(|it| shop::SETS.iter().any(|s| s.outfit as usize == it)) && shop::tab_sleeps(save, 3).is_none() {
-            reset(3); // a set's outfit is sold on the sets tab; while it sleeps, the outfits tab sells it
-        }
+        reset(wanted_tab(save, WANTED.get()));
         if let Some(it) = WANTED.get().filter(|it| shop::outfit_stock(shop::visit_no(day)).contains(it)) {
             TRY.set(Some(it));
         }
@@ -575,7 +578,7 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
         }
     } else {
         let short = save.starshine < price; // a short purse opens the jars instead of a buy
-        let resp = Plate::new(plate, "", Gem::SUN).draw(jw);
+        let resp = Plate::new(plate, "", Gem::SUN).slop(8.0 * m).draw(jw);
         let (left, right) = control::plate_label_span(plate);
         let pen = Style::Ribbon.px(17.0 * plate.h / 52.0).tint(SILVER_PALE);
         group(vec2((left + right) / 2.0, plate.center().y), "buy", price, pen, 1.0);
@@ -720,10 +723,20 @@ mod tests {
         let it = shop::FIRST_LIGHT as usize;
         assert!(outfit_go(&s, it).is_none());
         assert_eq!(outfit_hint_for(&s, it), "once we've found all three rooms \u{2728}");
-        assert!(outfit_go(&s, 1).is_some(), "a plain outfit still routes");
+        assert!(outfit_go(&s, 1).is_some(), "a set outfit also sold alone still routes");
+        assert_eq!((wanted_tab(&s, Some(1)), wanted_tab(&s, Some(it))), (0, 0), "sets sleep: outfits tab");
         s.research.grant(Study::RecordRoom);
         s.research.grant(Study::BarnPlans);
         assert!(outfit_go(&s, it).is_some());
+        assert_eq!((wanted_tab(&s, Some(it)), wanted_tab(&s, None)), (3, 0));
+    }
+
+    #[test]
+    fn no_barn_means_no_decor_homes() {
+        let _serial = crate::ui::local::serial();
+        let s = Save { ladder: true, ..Save::default() };
+        assert!(s.built_barn().is_none());
+        assert!(s.built_barn().map_or(vec![], |b| b.living(3).collect::<Vec<_>>()).is_empty());
     }
     use coven_meta::copy::Pronouns;
 

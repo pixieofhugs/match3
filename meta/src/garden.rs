@@ -377,8 +377,8 @@ impl Garden {
     }
 
     /// Plants and pours into the first empty pot, which becomes a bud at once. Green mana grows `seed`
-    /// (spending it; a mushroom seed belongs in the Caves); purple grows a crystal picked by `roll` (plus the pots already filled, so two pours on one roll can differ) and needs no seed. Other colours have no job yet.
-    /// A seed costs its `Rarity::pour` of green; a crystal costs `POUR`.
+    /// (spending it; a mushroom seed belongs in the Caves). Other colours have no job yet; `roll` is unused (kept for callers).
+    /// A seed costs its `Rarity::pour` of green.
     /// Returns the bud, or None (nothing spent) without a free pot, enough mana, the seed, or the colour open at `level`.
     pub fn pour(&mut self, seed: Option<Species>, colour: u8, roll: u64, level: u32) -> Option<Bud> {
         self.pour_at(self.free_pot()?, seed, colour, roll, level)
