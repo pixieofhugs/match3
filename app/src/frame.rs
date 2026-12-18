@@ -75,6 +75,7 @@ pub struct Draw<'a> {
     pub barn: &'a mut screens::barn::BarnUi,
     pub moth: &'a mut screens::moth::MothUi,
     pub focus_ui: &'a mut screens::focus_setup::FocusSetupUi,
+    pub focus_done: &'a mut screens::focus_done::FocusDoneUi,
     pub barn_home: &'a mut screens::barn::homecoming::Homecoming,
     pub herb: &'a mut [usize; 2],
     pub gift: &'a mut bool,
@@ -90,7 +91,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, caves, barn, moth, focus_ui, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, caves, barn, moth, focus_ui, focus_done, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -212,7 +213,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             evs.extend(screens::focus_run::draw(kit, save, clock.now, bell_on, me))
         }
         Screen::FocusDone => {
-            evs.extend(screens::focus_done::draw(kit, save, clock.now, me, fresh.is_some()));
+            evs.extend(screens::focus_done::draw(focus_done, kit, save, clock.now, me, fresh.is_some()));
         }
         Screen::Feed => {
             let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));
