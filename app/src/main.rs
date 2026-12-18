@@ -3246,7 +3246,6 @@ mod tests {
     #[test]
     fn the_charm_hint_shows_once_after_the_item_card() {
         let _serial = crate::ui::local::serial();
-        std::env::set_var("SIGILS_STEP", "0.016"); // a fixed clock, so no GL context is needed
         let mut save = coven_meta::Save::default();
         let k = CHARMS.iter().copied().find(|&c| UNLOCK_AT[c] == 10).unwrap();
         assert!(!charm_hint_say(10, &mut save, Vec2::ZERO), "the item card is still due");

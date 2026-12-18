@@ -382,7 +382,9 @@ pub struct FocusPick {
 impl FocusPick {
     pub(crate) fn from_save(save: &Save) -> Self {
         match save.bell_offer {
-            Some(BellOffer::Waiting { minutes, .. }) => Self { minutes, bell: BellGate::System, ..Default::default() },
+            Some(BellOffer::Waiting { minutes, spell, .. }) => Self { minutes, spell, bell: BellGate::System, ..Default::default() },
+            // the first focus starts with the pill lit, so the drawn pill is what Begin does (#1683, #1699)
+            _ if save.rewards.sessions == 0 && save.spell_offered() => Self { minutes: SPELL_MINS, spell: true, ..Default::default() },
             _ => Self { minutes: last_length(save), ..Default::default() },
         }
     }
@@ -403,7 +405,7 @@ pub fn draw(kit: &Kit, pick: &mut FocusPick, save: &mut Save, at: u64, access: b
             let later = k.r(204.0, 420.0, 148.0, 50.0);
             Pill::secondary(later, "not now").paint();
             if allow {
-                save.bell_offer = Some(BellOffer::Waiting { minutes: pick.minutes, attune: pour.map(|g| g as u8), day: coven_meta::bonus::day(at, super::focus_done::local_offset(at)) });
+                save.bell_offer = Some(BellOffer::Waiting { minutes: pick.minutes, attune: pour.map(|g| g as u8), day: coven_meta::bonus::day(at, super::focus_done::local_offset(at)), spell: pick.spell });
                 pick.bell = BellGate::System;
             } else if ui::control::tap(later, None).tapped {
                 return start_picked(pick, save, at, pour);
@@ -781,9 +783,7 @@ fn start_picked(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usi
     leave(pick, save);
     pick.bell = BellGate::Idle;
     begin(save, pick.minutes, at);
-    // a kill during the bell dialogs rebuilds the pick without its spell: the vowed first focus still arms (#1555)
-    let first = save.rewards.sessions == 0 && save.spell_offered();
-    if std::mem::take(&mut pick.spell) || first {
+    if std::mem::take(&mut pick.spell) {
         save.begin_spell();
     }
     if let Some(g) = pour {
@@ -882,13 +882,28 @@ mod tests {
     }
 
     #[test]
-    fn a_kill_in_the_bell_dialogs_keeps_the_first_focus_spell() {
+    fn a_pill_tapped_off_after_the_vow_starts_a_plain_focus() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.vow_body(0);
-        let mut pick = FocusPick { minutes: SPELL_MINS, ..Default::default() };
+        let mut pick = FocusPick::from_save(&save);
+        assert!(pick.spell, "the first focus opens with the pill lit");
+        pick.spell = false;
         start_picked(&mut pick, &mut save, 1_000_000, None);
-        assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
+        assert_eq!(save.focus.as_ref().unwrap().spell, None);
+    }
+
+    #[test]
+    fn a_kill_in_the_bell_dialogs_keeps_the_pill_as_she_left_it() {
+        let _serial = crate::ui::local::serial();
+        for lit in [true, false] {
+            let mut save = Save::new();
+            save.vow_body(0);
+            save.bell_offer = Some(BellOffer::Waiting { minutes: SPELL_MINS, attune: None, day: 0, spell: lit });
+            let mut pick = FocusPick::from_save(&Save::from_json(&save.to_json()).unwrap());
+            start_picked(&mut pick, &mut save, 1_000_000, None);
+            assert_eq!(save.focus.as_ref().unwrap().spell.is_some(), lit);
+        }
     }
 
     #[test]
@@ -944,7 +959,7 @@ mod tests {
     fn an_old_waiting_offer_is_dropped_not_started() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
-        save.bell_offer = Some(BellOffer::Waiting { minutes: 35, attune: None, day: 5 });
+        save.bell_offer = Some(BellOffer::Waiting { minutes: 35, attune: None, day: 5, spell: false });
         assert!(waiting_is_fresh(&mut save, 5));
         assert!(!waiting_is_fresh(&mut save, 6));
         assert_eq!(save.bell_offer, Some(BellOffer::Finished));
@@ -967,7 +982,7 @@ mod tests {
     fn returning_from_android_starts_the_saved_begin_once() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
-        save.bell_offer = Some(BellOffer::Waiting { minutes: 35, attune: None, day: 0 });
+        save.bell_offer = Some(BellOffer::Waiting { minutes: 35, attune: None, day: 0, spell: false });
         let mut restored = Save::from_json(&save.to_json()).unwrap();
         let mut pick = FocusPick::from_save(&restored);
         assert_eq!(pick.bell, BellGate::System);

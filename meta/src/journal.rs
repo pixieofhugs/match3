@@ -138,6 +138,7 @@ impl Save {
             return None;
         }
         self.journal.push(Page { day, question: lines.ask(day).to_string(), answer: answer.to_string() });
+        self.journal_draft.clear();
         let seed = self.answer_seed();
         self.garden.seeds.push(seed);
         xp::grant_xp(self, DAILY_XP);
@@ -254,6 +255,16 @@ mod tests {
         assert_eq!(s.journal.len(), 1);
         assert!(s.can_answer(20_796) && !s.can_answer(20_795) && !s.can_answer(20_794));
         assert!(Save::new().can_answer(0));
+    }
+
+    #[test]
+    fn a_typed_draft_survives_a_save_and_clears_when_answered() {
+        let mut s = Save::new();
+        s.journal_draft = "half a thought".into();
+        let mut back = Save::from_json(&s.to_json()).unwrap();
+        assert_eq!(back.journal_draft, "half a thought");
+        back.answer(&lines(), 20_795, "the whole thought");
+        assert!(back.journal_draft.is_empty());
     }
 
     #[test]
