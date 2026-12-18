@@ -218,7 +218,8 @@ knobs! {
 
 /// Every `SIGILS_*` knob that changes the save or a screen's pinned state, applied once before the first frame (#1104).
 /// Each is a no-op without a numeric `SIGILS_BANK`, so a real save is never touched. Returns the seed a won level shows.
-pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64, kitchen: &mut screens::kitchen::KitchenUi, garden: &mut screens::garden::GardenUi) -> Option<coven_meta::garden::Species> {
+#[allow(clippy::too_many_arguments)] // one &mut per screen state (#1107)
+pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64, kitchen: &mut screens::kitchen::KitchenUi, garden: &mut screens::garden::GardenUi, caves: &mut screens::caves::CavesUi) -> Option<coven_meta::garden::Species> {
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
     let num = |v: &Option<String>| v.as_deref().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
     if let Some(n) = num(&dev().xp) {
@@ -399,7 +400,7 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
         save.caves.receive(coven_meta::garden::Crystal::Diamond);
     }
     if let Some(ms) = num(&dev().magic) {
-        screens::caves::pin_moment(ms as f32 / 1000.0);
+        caves.pin_moment(ms as f32 / 1000.0);
     }
     if let Some(n) = num(&dev().moth) {
         save.starshine = n;
@@ -408,8 +409,8 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
         save.starlight_credit(n, today(now));
     }
     if let Some(ms) = num(&dev().melt) {
-        screens::caves::pin_moment(ms as f32 / 1000.0);
-        screens::caves::pin_melt(save);
+        caves.pin_moment(ms as f32 / 1000.0);
+        caves.pin_melt(save);
     }
     // desktop testing (with SIGILS_BANK): SIGILS_KITCHEN=n stocks the pantry and amber, sets pumpkin soup and shortcake
     // on the first two burners and credits n focus minutes; SIGILS_KSEL=corn,milk opens setting a pot on the third with
