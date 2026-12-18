@@ -69,6 +69,7 @@ pub struct Draw<'a> {
     pub face_down: &'a mut platform::FaceDown,
     pub gift_preview: &'a mut Option<screens::feed::parcel::Preview>,
     pub feed_pick: &'a mut screens::feed::FeedPick,
+    pub feed_ui: &'a mut screens::feed::FeedUi,
     pub kitchen: &'a mut screens::kitchen::KitchenUi,
     pub garden: &'a mut screens::garden::GardenUi,
     pub place: &'a mut screens::place::PlaceUi,
@@ -92,7 +93,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, place, caves, barn, moth, focus_ui, focus_done, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, focus_ui, focus_done, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -221,7 +222,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             // Hold Feed's controls, including bowl drags, through the dismissal press.
             let shown = SHOWN.get();
             if gift.is_some() { SHOWN.set((shown.0, true)); }
-            evs.extend(control::asleep(gift.is_some(), || screens::feed::draw(kit, feed_pick, save, me, lines, gift)));
+            evs.extend(control::asleep(gift.is_some(), || screens::feed::draw(kit, feed_ui, feed_pick, save, me, lines, gift)));
             SHOWN.set(shown);
             if let (Some(preview), Some(frame)) = (&gift_preview, gift) { preview.draw(frame, jw, me); }
         }

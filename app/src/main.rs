@@ -229,6 +229,7 @@ async fn main() {
     let mut barn_home = screens::barn::homecoming::Homecoming::new();
     // the Feed screen's pick (FeedPick)
     let mut feed_pick = screens::feed::FeedPick::default();
+    let mut feed_ui = screens::feed::FeedUi::default();
     let mut kitchen = screens::kitchen::KitchenUi::default();
     let mut garden = screens::garden::GardenUi::default();
     let mut place = screens::place::PlaceUi::default();
@@ -351,7 +352,7 @@ async fn main() {
                 fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page,
                 access: &mut access, bell: &mut bell, recent: &recent, labels: &labels,
                 focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview,
-                feed_pick: &mut feed_pick, kitchen: &mut kitchen, garden: &mut garden, place: &mut place, caves: &mut caves, barn: &mut barn, moth: &mut moth, focus_ui: &mut focus_ui, focus_done: &mut focus_done, barn_home: &mut barn_home, herb: &mut herb,
+                feed_pick: &mut feed_pick, feed_ui: &mut feed_ui, kitchen: &mut kitchen, garden: &mut garden, place: &mut place, caves: &mut caves, barn: &mut barn, moth: &mut moth, focus_ui: &mut focus_ui, focus_done: &mut focus_done, barn_home: &mut barn_home, herb: &mut herb,
                 gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl,
             },
             evs,
