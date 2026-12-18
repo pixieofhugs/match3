@@ -78,7 +78,7 @@ pub fn card_state(b: &BodyCharms, j: Journey) -> Card {
     }
 }
 
-/// The five steps lit so far: the vow (lit once vowed; the default Body journey is not, until #1469), the setting-up spell, then the charms joined.
+/// The five steps lit so far: the vow (lit once vowed; Body is vowed at the first focus (#1469), so an unvowed Body, a new save or one that skipped the vow, shows its vow star dark), the setting-up spell, then the charms joined.
 fn lit_of(a: &Active) -> [bool; 5] {
     [a.vowed, a.spell_done, a.charms_joined >= 1, a.charms_joined >= 2, a.charms_joined >= 3]
 }
@@ -721,7 +721,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let b = begun(Journey::Move);
         assert_eq!(status(&b, Journey::Move), (Mode::Active, [true, false, true, false, false]));
-        // the default Body journey is never vowed (#1469 will), so its vow star stays dark
+        // Body is vowed at the first focus (#1469); an unvowed Body (a new save) shows its vow star dark
         assert_eq!(status(&BodyCharms::default(), Journey::Body).1, [false, false, true, false, false]);
         for j in JOURNEYS {
             let s = stars(j);
