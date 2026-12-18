@@ -237,6 +237,13 @@ pub fn hold_or_tap(r: Rect) -> HoldTap {
     out
 }
 
+/// A tap on `r` that fires once, on the lift, when the press stayed within `HOLD_MOVE` however long it rested (a hold's
+/// lift counts), and never while the finger is down: a rest that becomes a drag never acts.
+pub fn tap_on_lift(r: Rect) -> bool {
+    let on = |v: &Verdict| !SWALLOW.get() && !ASLEEP.get() && crate::stage::live() && min_hit(r, MIN_HIT * v.scale).contains(v.from);
+    VERDICT.get().filter(on).is_some_and(|v| matches!(v.phase, Phase::Tap | Phase::Closed)) && land(r, None).tapped
+}
+
 /// Whether a press that began on `r` is still down and resting: a hold-to-buy's finger (lifting or straying ends it).
 pub fn pressing(r: Rect) -> bool {
     VERDICT.get().is_some_and(|v| !ASLEEP.get() && crate::stage::live() && matches!(v.phase, Phase::Pending | Phase::Card) && min_hit(r, MIN_HIT * v.scale).contains(v.from))
@@ -1432,6 +1439,28 @@ mod tests {
         frame(false, false, HOLD_S + 0.1, false); // lifts with the tile gone: nothing asks
         frame(true, true, 5.0, true);
         assert!(frame(false, true, 5.0 + HOLD_S, true).held, "the new hold fires again");
+    }
+
+    #[test]
+    fn tap_on_lift_waits_for_the_lift_and_ignores_a_rest_that_becomes_a_drag() {
+        let _serial = crate::ui::local::serial();
+        std::env::set_var("SIGILS_STEP", "0.016");
+        let r = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let at = r.center();
+        hold_frame(at, true, true, 0.0, 1.0);
+        assert!(!tap_on_lift(r), "not while down");
+        hold_frame(at, false, true, 0.6, 1.0);
+        assert!(!tap_on_lift(r), "not while resting past HOLD_S");
+        hold_frame(at + vec2(40.0, 0.0), false, true, 0.7, 1.0);
+        assert!(!tap_on_lift(r));
+        hold_frame(at + vec2(40.0, 0.0), false, false, 0.8, 1.0);
+        assert!(!tap_on_lift(r), "a rest then a 40 px move fires nothing");
+        hold_frame(at, true, true, 1.0, 1.0);
+        hold_frame(at, false, true, 1.6, 1.0);
+        hold_frame(at, false, false, 1.7, 1.0);
+        assert!(tap_on_lift(r), "a rest then a lift in place fires");
+        hold_frame(at, false, false, 1.8, 1.0);
+        assert!(!tap_on_lift(r), "once");
     }
 
     #[test]
