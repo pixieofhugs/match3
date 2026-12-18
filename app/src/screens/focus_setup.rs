@@ -606,7 +606,7 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     if save.vow_asked() {
         // #1469: the first focus asks Body's vow, held like a journey's (#1467); it arms that focus as the setting-up spell
         let held = go && !pick.turning && sweep::finger_down() && control::press_origin().is_some_and(|p| on_vow_pill(&k, p));
-        spell_pill(&k, jw, false, now, if pick.vow > 0.0 { "keep holding..." } else { "hold: I'll notice my body" }, pick.vow);
+        spell_pill(&k, jw, false, now, &if pick.vow > 0.0 { "keep holding...".to_string() } else { format!("hold: {}", coven_meta::body_charm::Journey::Body.vow()) }, pick.vow);
         if hold_vow(pick, save, held, get_frame_time(), day) {
             (pick.spell, pick.minutes, pick.glide) = (true, SPELL_MINS, None);
         }
@@ -781,7 +781,9 @@ fn start_picked(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usi
     leave(pick, save);
     pick.bell = BellGate::Idle;
     begin(save, pick.minutes, at);
-    if std::mem::take(&mut pick.spell) {
+    // a kill during the bell dialogs rebuilds the pick without its spell: the vowed first focus still arms (#1555)
+    let first = save.rewards.sessions == 0 && save.spell_offered();
+    if std::mem::take(&mut pick.spell) || first {
         save.begin_spell();
     }
     if let Some(g) = pour {
@@ -789,6 +791,22 @@ fn start_picked(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usi
     }
     ATTUNE.set(None);
     Some(Event::Begin)
+}
+
+/// Whether the phone's flip is listened for: face-down focus, Body's unasked vow, or the armed setting-up spell (#1469).
+pub fn flip_listens(pick: &FocusPick, save: &Save) -> bool {
+    save.facedown || save.vow_asked() || (pick.spell && save.spell_offered())
+}
+
+/// She turned the phone over: begins like Begin; a flip that begins the setting-up spell ticks its face-down job.
+/// The spell is read before `request_begin` clears it and arms an unasked vow.
+pub fn flip_begin(pick: &mut FocusPick, save: &mut Save, at: u64) -> Option<Event> {
+    let spell = pick.spell || save.vow_asked();
+    let begin = request_begin(pick, save, at, None, false);
+    if spell {
+        save.flipped_to_begin();
+    }
+    begin
 }
 
 /// Starts the picked session (Begin, or face-down). Pays an unbroken seal from the last session first; FocusRun shows the amount.
@@ -845,6 +863,32 @@ mod tests {
         request_begin(&mut pick, &mut save, 1_000_000, None, false);
         assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
         assert!(!pick.spell, "Begin uses the pick up");
+    }
+
+    #[test]
+    fn the_flip_listens_for_a_fresh_save_and_ticks_the_face_down_job() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.facedown = false;
+        let mut pick = FocusPick { minutes: SPELL_MINS, ..Default::default() };
+        assert!(flip_listens(&pick, &save), "an unasked vow listens even with face-down off");
+        assert!(flip_begin(&mut pick, &mut save, 1_000_000).is_some());
+        assert_eq!(save.focus.as_ref().unwrap().spell, Some(1 << 2), "the face-down job is bit 2");
+        assert!(save.facedown);
+        let (mut played, pick) = (Save::new(), FocusPick::default());
+        played.facedown = false;
+        played.rewards.sessions = 3;
+        assert!(!flip_listens(&pick, &played), "a played save with it off stays silent");
+    }
+
+    #[test]
+    fn a_kill_in_the_bell_dialogs_keeps_the_first_focus_spell() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::new();
+        save.vow_body(0);
+        let mut pick = FocusPick { minutes: SPELL_MINS, ..Default::default() };
+        start_picked(&mut pick, &mut save, 1_000_000, None);
+        assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
     }
 
     #[test]

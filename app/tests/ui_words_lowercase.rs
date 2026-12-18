@@ -6,9 +6,9 @@ use scan::{literals, rs_files};
 use std::{fs, path::Path};
 
 /// Calls whose string literals reach the screen.
-const SHOWN: [&str; 20] = [
+const SHOWN: [&str; 21] = [
     "text(", "text_mid(", "text_box(", "wrap(", "Plate::new(", "Pill::primary(", "Pill::secondary(", "Segmented::new(", "Row::new(",
-    "Tag::new(", "tags(", "why_not", "toast(", "notice(", "cloud(", "speak(", "tell(", "Toggle::new(", "Link::new(", "header(",
+    "Tag::new(", "tags(", "why_not", "toast(", "notice(", "cloud(", "speak(", "tell(", "Toggle::new(", "Link::new(", "header(", "spell_pill(",
 ];
 /// Display styles: their words keep their case.
 const DISPLAY: [&str; 9] = [
