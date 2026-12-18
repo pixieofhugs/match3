@@ -249,6 +249,8 @@ pub struct Life {
     settled: bool,
     down: bool,
     slept: bool,
+    /// The last `presence` line said (#1645), so each transition logs once.
+    pres: Option<coven_meta::presence::Presence>,
     ended: bool,
     brk: bool,
     backed: bool,
@@ -257,13 +259,18 @@ pub struct Life {
 
 /// The break's screen-on seconds for the `back` line; nothing when the last background gap had no screen log (#1019).
 fn awake_s(s: &coven_meta::focus::Session) -> String {
-    if crate::screens::focus_run::SCREEN_UNKNOWN.load(std::sync::atomic::Ordering::Relaxed) {
+    if s.screen_unknown() {
         return String::new();
     }
     format!(" awake_s={}", s.awake_secs())
 }
 
 impl Life {
+    /// The `presence` line's fields when `p` differs from the last one said (#1645); call after `step`, which resets it with a new session.
+    pub fn presence(&mut self, p: coven_meta::presence::Presence) -> Option<String> {
+        (self.pres.replace(p) != Some(p)).then(|| p.line())
+    }
+
     /// `settled`: `focus_done::settle` closed a session at launch, so its `focus_end` was never logged and is due on the first frame (#967).
     pub fn new(settled: bool) -> Self {
         Life { settled, ..Life::default() }
@@ -286,7 +293,6 @@ impl Life {
             let key = s.map(|s| s.start);
             *self = Life { seen: true, key, ended: first && !settled && s.is_some_and(|s| s.bonus.is_some()), brk: first && s.is_some_and(|s| s.phase(now) == Phase::Done), set_brk: s.map_or(0, |s| s.break_secs), ..Life::default() };
             if let (Some(s), false) = (s, first) {
-                crate::screens::focus_run::SCREEN_UNKNOWN.store(false, std::sync::atomic::Ordering::Relaxed);
                 out.push(("focus_start", format!("min={} brk={} charms={charms} rate={}", s.focus_secs / 60, s.break_secs / 60, s.rate)));
             }
         }
