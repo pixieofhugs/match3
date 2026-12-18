@@ -26,6 +26,25 @@ jobs:
       - run: rustup component add clippy
       - run: cargo test -q
       - run: cargo clippy --workspace --all-targets -q -- -D warnings
+  # Tests that can't fail: mutate only the lines this PR changed; survivors become
+  # warnings on those lines. Report-only, so it never blocks a merge.
+  mutants:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - run: sudo apt-get update -q && sudo apt-get install -yq libasound2-dev libx11-dev libxi-dev libgl1-mesa-dev
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with: { tool: cargo-mutants@27.1.0 }
+      # exit 2 = mutants survived, 3 = timeouts: reported below, not a failure
+      - run: rc=0; MUTANTS_JOBS=2 tools/mutants_diff.sh origin/${{ github.base_ref }} || rc=$?; [ $rc -eq 0 ] || [ $rc -eq 2 ] || [ $rc -eq 3 ]
+      - if: always()
+        run: |
+          f=target/mutants.out/missed.txt; [ -s "$f" ] || exit 0
+          sed -E 's/^([^:]+):([0-9]+):[0-9]+: (.*)/::warning file=\1,line=\2::No test fails if you \3/' "$f"
+          { echo "### Surviving mutants (no test notices these changes)"; echo '```'; cat "$f"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
   android-check:
     if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
