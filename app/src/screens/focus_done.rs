@@ -565,7 +565,7 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     }
     let seal_due = coven_meta::tutorial::due(save, "focus:seal");
     let leveled = save.news();
-    let next = house_map::held(save, false);
+    let next = house_map::held(save, false, None);
     let next_plate = house_map::step_plate(save, next);
     let play_label = house_map::step_plate(save, Step::Play).0; // "play for mint" when a restart is short of it (#1633)
     let garden_woke = coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden); // the first break has no place to go (#1135)

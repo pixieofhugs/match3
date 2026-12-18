@@ -337,7 +337,7 @@ fn cook(ui: &mut KitchenUi, save: &mut Save, store: &Store, i: usize, d: Dish, l
     }
 }
 
-pub fn draw(kit: &Kit, ui: &mut KitchenUi, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut KitchenUi, save: &mut Save, now: u64) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let e = ui.clock.elapsed();
@@ -345,7 +345,7 @@ pub fn draw(kit: &Kit, ui: &mut KitchenUi, save: &mut Save) -> Option<Event> {
     let level = save.progress.level().max(kitchen::wakes());
     ui.pick = ui.pick.min(kitchen::burners(level) - 1);
     match ui.mode {
-        Mode::Burners => stove(ui, kit, save, &k, level, e),
+        Mode::Burners => stove(ui, kit, save, &k, level, e, now),
         Mode::Book => book(ui, save, store, jw, &k, level, e),
     }
 }
@@ -669,7 +669,7 @@ fn burner_gestures(
     None
 }
 
-fn stove(ui: &mut KitchenUi, kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Event> {
+fn stove(ui: &mut KitchenUi, kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32, at: u64) -> Option<Event> {
     let Kit { store, jw, bee, art } = *kit;
     let (m, now) = (k.m, get_time() as f32);
     let lit = kitchen::burners(level);
@@ -739,7 +739,7 @@ fn stove(ui: &mut KitchenUi, kit: &Kit, save: &mut Save, k: &Mock, level: u32, e
         Some(("to the garden".into(), Gem::MINT, Event::OpenGarden))
     } else if recipe.is_none() && !moving.is_some() {
         // the kitchen's own job is done: the next step in the Isle, else back to play (#1633)
-        super::house_map::place_plate(save, Event::OpenKitchen).map(|(label, ev)| (label, if ev == Event::OpenLevel { Gem::ROSE } else { Gem::MINT }, ev))
+        super::house_map::place_plate(save, Event::OpenKitchen, at).map(|(label, ev)| (label, if ev == Event::OpenLevel { Gem::ROSE } else { Gem::MINT }, ev))
     } else {
         None
     };

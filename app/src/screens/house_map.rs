@@ -78,8 +78,20 @@ pub fn step_plate(save: &coven_meta::Save, step: coven_meta::next::Step) -> (Str
 /// leaves so the plate never changes under her finger. `win` asks for Win's `win_step`.
 static HELD: Local<Option<coven_meta::next::Step>> = Local::new(None);
 
-pub fn held(save: &coven_meta::Save, win: bool) -> coven_meta::next::Step {
-    HELD.with_borrow_mut(|h| *h.get_or_insert_with(|| if win { save.win_step() } else { save.next_step(None) }))
+///
+/// REST (#1687): with `now`, a spell or its break still running holds Play, no chore. FocusDone and BreakOver pass `None`: they
+/// are the break itself, and their plates stay.
+pub fn held(save: &coven_meta::Save, win: bool, now: Option<u64>) -> coven_meta::next::Step {
+    HELD.with_borrow_mut(|h| *h.get_or_insert_with(|| match () {
+        _ if now.is_some_and(|n| resting(save, n)) => coven_meta::next::Step::Play,
+        _ if win => save.win_step(),
+        _ => save.next_step(None),
+    }))
+}
+
+/// A focus spell or its break is still running (#1687).
+fn resting(save: &coven_meta::Save, now: u64) -> bool {
+    save.focus.as_ref().is_some_and(|s| s.phase(now) != coven_meta::focus::Phase::Done)
 }
 
 /// The plate shows something else in place of the held step (Win's next challenge or focus, FocusDone's woken place):
@@ -110,8 +122,9 @@ fn a_an(name: &str) -> String {
 
 /// A place's own big plate once its own job is done (#1633): the next step in the Isle, else back to play. None while the step
 /// would only reopen the place itself (`own`).
-pub fn place_plate(save: &coven_meta::Save, own: Event) -> Option<(String, Event)> {
-    let (label, ev) = step_plate(save, save.next_step(Some(coven_meta::next::Hub::Isle)));
+pub fn place_plate(save: &coven_meta::Save, own: Event, now: u64) -> Option<(String, Event)> {
+    let step = if resting(save, now) { coven_meta::next::Step::Play } else { save.next_step(Some(coven_meta::next::Hub::Isle)) };
+    let (label, ev) = step_plate(save, step);
     (ev != own).then_some((label, ev))
 }
 
@@ -692,10 +705,37 @@ mod tests {
         let (label, ev) = step_plate(&s, Step::Cook);
         assert!(label.starts_with("cook ") && label.len() > 5, "{label}");
         assert_eq!(ev, Event::OpenKitchen);
-        assert_eq!(place_plate(&s, Event::OpenKitchen), None, "the kitchen's own next job is not a plate");
+        assert_eq!(place_plate(&s, Event::OpenKitchen, 0), None, "the kitchen's own next job is not a plate");
         s.garden.food.clear();
-        let (label, ev) = place_plate(&s, Event::OpenKitchen).expect("back to play");
+        let (label, ev) = place_plate(&s, Event::OpenKitchen, 0).expect("back to play");
         assert_eq!((label.as_str(), ev), ("play", Event::OpenLevel));
+    }
+
+    #[test]
+    fn a_running_break_holds_play_and_a_done_one_gives_the_chore_back() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::{focus::{Preset, Session}, next::Step};
+        let mut s = coven_meta::Save::fresh();
+        s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
+        s.met = s.woke.clone();
+        s.told_news();
+        s.garden.food.extend([coven_meta::garden::Species::Kale, coven_meta::garden::Species::Corn]);
+        s.garden.mana[coven_meta::garden::AMBER as usize] = coven_meta::kitchen::fire_cost(2);
+        s.progress.xp = coven_meta::xp::xp_for(8);
+        s.told_news();
+        s.focus = Some(Session::start(0, Preset { focus_min: 1, break_min: 1 }));
+        release();
+        assert_eq!(held(&s, false, Some(90)), Step::Play, "on her break");
+        assert_eq!(place_plate(&s, Event::OpenLevel, 90), None, "the kitchen plate is Play too");
+        release();
+        assert_eq!(held(&s, false, Some(30)), Step::Play, "mid-spell");
+        release();
+        assert_eq!(held(&s, false, Some(90)), Step::Play);
+        release();
+        assert_eq!(held(&s, false, None), Step::Cook, "FocusDone and BreakOver keep their plate");
+        release();
+        assert_eq!(held(&s, false, Some(200)), Step::Cook, "the break is Done");
+        release();
     }
 
     #[test]
