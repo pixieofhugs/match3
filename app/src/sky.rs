@@ -98,4 +98,21 @@ mod tests {
         tick(&mut save, &store, NOON, 0);
         assert!(!FETCHING.get() && !save.weather.fetch_due(bonus::day(NOON, 0)), "on: the day's call is made and filed");
     }
+
+    #[test]
+    fn a_refused_prompt_turns_the_nudge_off_and_a_prompt_in_view_waits() {
+        let _serial = crate::ui::local::serial();
+        let store = Store::open_in(None).0;
+        let mut save = Save::new();
+        FETCHING.set(false);
+        save.weather.on = true;
+        platform::FAKE_ASKING.set(true);
+        tick(&mut save, &store, NOON, 0);
+        assert!(save.weather.on && !FETCHING.get(), "prompt up: no fetch, no verdict on the answer yet");
+        platform::FAKE_ASKING.set(false);
+        platform::FAKE_LOCATION.set(Some(false));
+        tick(&mut save, &store, NOON, 0);
+        platform::FAKE_LOCATION.set(None);
+        assert!(!save.weather.on && !FETCHING.get(), "refused: off, no fetch");
+    }
 }

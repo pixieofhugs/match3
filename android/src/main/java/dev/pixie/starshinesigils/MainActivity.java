@@ -633,7 +633,10 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == NOTIFY_BELL_REQUEST && bellStep == NOTIFY_BELL_REQUEST) requestExactBellIfNeeded();
-        if (requestCode == LOCATION_REQUEST) locationAsking = false;
+        if (requestCode == LOCATION_REQUEST) {
+            locationAsking = false;
+            getPreferences(MODE_PRIVATE).edit().putBoolean("locationAsked", true).apply();
+        }
     }
 
     private void requestExactBellIfNeeded() {
@@ -678,6 +681,13 @@ public class MainActivity extends Activity {
         locationAsking = true;
         runOnUiThread(() -> {
             try {
+                // Asked before, still denied, no rationale = permanent deny: the OS shows no dialog, so open the app's settings (#1580).
+                if (getPreferences(MODE_PRIVATE).getBoolean("locationAsked", false)
+                    && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+                    locationAsking = false;
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                    return;
+                }
                 requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION_REQUEST);
             } catch (RuntimeException e) {
                 Log.w("SAPP", "no location dialog", e);
@@ -697,6 +707,17 @@ public class MainActivity extends Activity {
                 for (String p : lm.getProviders(true)) {
                     android.location.Location l = lm.getLastKnownLocation(p);
                     if (l != null && (loc == null || l.getTime() > loc.getTime())) loc = l;
+                }
+                if (loc == null && android.os.Build.VERSION.SDK_INT >= 30 && lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)) {
+                    // Nothing cached: ask for one fix, up to 10 s, rather than spend the day's one call on "none" (#1580).
+                    java.util.concurrent.CompletableFuture<android.location.Location> fix = new java.util.concurrent.CompletableFuture<>();
+                    android.os.CancellationSignal cancel = new android.os.CancellationSignal();
+                    lm.getCurrentLocation(android.location.LocationManager.NETWORK_PROVIDER, cancel, getMainExecutor(), fix::complete);
+                    try {
+                        loc = fix.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (java.util.concurrent.TimeoutException e) {
+                        cancel.cancel();
+                    }
                 }
                 if (loc != null) {
                     String url = String.format(java.util.Locale.US,
