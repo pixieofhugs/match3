@@ -15,8 +15,6 @@ static TYPING: Local<bool> = Local::new(false);
 static WRITTEN_AT: Local<Option<f64>> = Local::new(None);
 /// How far the earlier pages are scrolled, in mockup px, and the pointer's last y while dragging them.
 static SCROLL: Local<(f32, Option<f32>)> = Local::new((0.0, None));
-/// The answer being typed; it waits here if the player leaves and comes back.
-static DRAFT: Local<String> = Local::new(String::new());
 
 /// Starts or stops typing; on Android that shows or hides the soft keyboard.
 fn type_in(on: bool) {
@@ -29,11 +27,6 @@ fn type_in(on: bool) {
 pub fn leave() {
     WRITTEN_AT.set(None);
     type_in(false);
-}
-
-/// Desktop testing: puts `text` on today's page as a draft, to shoot the Write back plate.
-pub fn set_draft(text: String) {
-    DRAFT.with(|d| *d.borrow_mut() = text);
 }
 
 /// Press the seed into a plum wax seal as the last line of ink dries.
@@ -141,18 +134,19 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64)
         }
     } else {
         let typing = TYPING.get();
-        let draft = DRAFT.with(|d| {
-            let mut d = d.borrow_mut();
-            if typing {
-                // up to three ruled lines
-                if create::keys_into(&mut d, |t| draft_lines(t).len() <= 3) {
-                    type_in(false);
-                }
-            } else {
-                while get_char_pressed().is_some() {}
+        if typing {
+            // up to three ruled lines
+            let before = save.journal_draft.clone();
+            if create::keys_into(&mut save.journal_draft, |t| draft_lines(t).len() <= 3) {
+                type_in(false);
             }
-            d.clone()
-        });
+            if save.journal_draft != before {
+                store.write(save); // Android can kill the app while it is backgrounded, so the draft goes to disk as she types (#181)
+            }
+        } else {
+            while get_char_pressed().is_some() {}
+        }
+        let draft = save.journal_draft.clone();
         let shown = draft_lines(&draft);
         for (i, l) in shown.iter().enumerate() {
             text(Style::Body.px(16.0 * m).tint(my_ink), l, vec2(field.x + 6.0 * m, row_y(i)), 0.0);
@@ -174,7 +168,6 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64)
         } else if write {
             if save.answer(lines, day, &draft).is_some() {
                 store.write(save);
-                DRAFT.with(|d| d.borrow_mut().clear());
                 type_in(false);
                 WRITTEN_AT.set(Some(get_time()));
             }

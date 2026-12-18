@@ -482,7 +482,7 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
         save.answer(lines, today(now), &v);
     }
     if let Some(v) = dev().draft.clone().filter(|_| test_run) {
-        screens::journal::set_draft(v);
+        save.journal_draft = v;
     }
     // desktop testing (with SIGILS_BLOOM): SIGILS_FEED=n harvests every bloom and sets the energy to n
     if let Some(n) = num(&dev().feed) {
