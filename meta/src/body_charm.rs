@@ -262,12 +262,12 @@ impl Journey {
     /// The promise she holds to begin it.
     pub fn vow(self) -> &'static str {
         match self {
-            Journey::Body => "I'll notice my body",
-            Journey::People => "I'll reach out",
-            Journey::Mornings => "I'll be kind to morning me",
-            Journey::Nights => "I'll let the day end",
-            Journey::Move => "I'll move a little",
-            Journey::Rest => "I'll rest before I'm empty",
+            Journey::Body => "i'll notice my body",
+            Journey::People => "i'll reach out",
+            Journey::Mornings => "i'll be kind to morning me",
+            Journey::Nights => "i'll let the day end",
+            Journey::Move => "i'll move a little",
+            Journey::Rest => "i'll rest before i'm empty",
         }
     }
     /// Its one-time setup jobs, for the setting-up spell.
@@ -939,6 +939,12 @@ mod journey_tests {
         assert!(JOURNEYS.iter().all(|j| j.charms().len() == 3 && (3..=5).contains(&j.setup().len()) && !j.vow().is_empty() && !j.goal().is_empty()));
         assert_eq!(Journey::Body.setup()[2], "turn me face-down");
         assert_eq!(BodyCharm::new("eat something", Glyph::Plate, 3).past(), "eaten in the last 3 hours?");
+    }
+
+    #[test]
+    fn vows_are_lowercase() {
+        // the vow pill and journey card draw vows as written (#598)
+        assert!(JOURNEYS.iter().all(|j| !j.vow().chars().any(char::is_uppercase)), "{:?}", JOURNEYS.map(|j| j.vow()));
     }
 
     #[test]
