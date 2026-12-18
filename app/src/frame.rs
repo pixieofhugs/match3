@@ -69,6 +69,7 @@ pub struct Draw<'a> {
     pub face_down: &'a mut platform::FaceDown,
     pub gift_preview: &'a mut Option<screens::feed::parcel::Preview>,
     pub feed_pick: &'a mut screens::feed::FeedPick,
+    pub kitchen: &'a mut screens::kitchen::KitchenUi,
     pub barn_home: &'a mut screens::barn::homecoming::Homecoming,
     pub herb: &'a mut [usize; 2],
     pub gift: &'a mut bool,
@@ -84,7 +85,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, kitchen, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -175,14 +176,10 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             // a moving task (tidy, laundry, cook, or any marked moving) can't be face-down
             let moving = save.shelf.task.is_some_and(|t| save.shelf.moving(t));
             // the armed setting-up spell listens for the flip even with face-down focus off: the flip is its job (#1469)
-            let listens = save.facedown || save.vow_asked() || (focus_pick.spell && save.spell_offered());
+            let listens = screens::focus_setup::flip_listens(focus_pick, save);
             if face_down.poll(listens && !moving && focus_pick.bell == screens::focus_setup::BellGate::Idle, ev.is_some() || drifted, get_time()) {
                 face_down.stop();
-                let spell = focus_pick.spell || save.vow_asked(); // request_begin arms an unasked vow (#1469)
-                let begin = screens::focus_setup::request_begin(focus_pick, save, clock.now, None, false);
-                if spell {
-                    save.flipped_to_begin();
-                }
+                let begin = screens::focus_setup::flip_begin(focus_pick, save, clock.now);
                 screens::shelf_sheet::reset(); // a static: it must not be open on the next visit
                 platform::buzz(save.sounds[2], platform::Buzz::Fire);
                 evs.extend(begin);
@@ -231,7 +228,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         Screen::MothCart => evs.extend(screens::moth::draw(kit, me, save, today(clock.now))),
         Screen::Wardrobe => evs.extend(screens::wardrobe::draw(kit, me, save)),
         Screen::Records => evs.extend(screens::records::draw(kit, save)),
-        Screen::KitchenPlace => evs.extend(screens::kitchen::draw(kit, save)),
+        Screen::KitchenPlace => evs.extend(screens::kitchen::draw(kit, kitchen, save)),
         Screen::Herbarium => evs.extend(screens::herbarium::draw(kit, herb, &save.garden, &save.barn, save.research.learned(coven_meta::research::Study::BarnPlans), save.progress.level())),
         Screen::Journal => {
             let today = today(clock.now);
@@ -444,6 +441,7 @@ pub struct Apply<'a> {
     pub stats: &'a mut log::Stats,
     pub me: &'a mut coven_meta::copy::Bumbleina,
     pub focus_pick: &'a mut screens::focus_setup::FocusPick,
+    pub kitchen: &'a mut screens::kitchen::KitchenUi,
     pub pl: &'a mut Play,
     pub save: &'a mut coven_meta::Save,
     pub store: &'a store::Store,
@@ -471,7 +469,7 @@ fn redeal(effect: Effect, from: Screen, pl: &mut Play, save: &mut coven_meta::Sa
 
 /// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
 pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
-    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, pl, save, store, clock, levels, playing, music } = f;
+    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, pl, save, store, clock, levels, playing, music } = f;
     let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
     let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
     let locked = clock.play_locked(save);
@@ -509,7 +507,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
         log::log("wish_card", &format!("go={go}"));
     }
-    if is_key_pressed(KeyCode::Back) && !(matches!(mode, Screen::FocusSetup | Screen::BreakOver) && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && screens::jars::back()) && !(mode == Screen::MothCart && (screens::starlight::back() || screens::moth::back())) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
+    if is_key_pressed(KeyCode::Back) && !(matches!(mode, Screen::FocusSetup | Screen::BreakOver) && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && screens::jars::back()) && !(mode == Screen::MothCart && (screens::starlight::back() || screens::moth::back())) && !(mode == Screen::Settings && screens::settings::back()) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
         evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
     }
     if let Some((to, effects)) = flow.step(mode, exit_dt(flow, get_frame_time()), evs, card, route) {
@@ -604,7 +602,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             log::log("feed_open", &format!("food_held={}", screens::feed::food_held(save)));
         }
         if to == Screen::KitchenPlace && mode != to {
-            screens::kitchen::open(save, page_pin());
+            kitchen.open(save, page_pin());
         }
         if to != mode {
             screens::hush();

@@ -222,10 +222,9 @@ mod tests {
     fn the_last_row_scrolls_clear_of_the_footer() {
         let _serial = crate::ui::local::serial();
         assert_eq!(super::scroll_max(3, 0), 0.0); // short lists don't scroll
-        for (kept, recent) in [(10, 0), (10, 6), (0, 20)] {
-            let bottom = 150.0 + kept as f32 * 46.0 + 22.0 + if recent > 0 { 25.0 + recent as f32 * 46.0 } else { 0.0 };
-            assert!(bottom - super::scroll_max(kept, recent) < super::BOT);
-        }
+        assert_eq!(super::scroll_max(10, 6), 193.0); // 150 + 460 + 22 + 25 + 276 + 20 - 760
+        assert_eq!(super::scroll_max(12, 0), 0.0);
+        assert_eq!(super::scroll_max(13, 0), 30.0);
     }
 
     #[test]

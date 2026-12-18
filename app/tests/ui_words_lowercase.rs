@@ -6,9 +6,9 @@ use scan::{literals, rs_files};
 use std::{fs, path::Path};
 
 /// Calls whose string literals reach the screen.
-const SHOWN: [&str; 20] = [
+const SHOWN: [&str; 21] = [
     "text(", "text_mid(", "text_box(", "wrap(", "Plate::new(", "Pill::primary(", "Pill::secondary(", "Segmented::new(", "Row::new(",
-    "Tag::new(", "tags(", "why_not", "toast(", "notice(", "cloud(", "speak(", "tell(", "Toggle::new(", "Link::new(", "header(",
+    "Tag::new(", "tags(", "why_not", "toast(", "notice(", "cloud(", "speak(", "tell(", "Toggle::new(", "Link::new(", "header(", "spell_pill(",
 ];
 /// Display styles: their words keep their case.
 const DISPLAY: [&str; 9] = [
@@ -38,13 +38,22 @@ fn capitals(s: &str) -> Vec<String> {
 /// Whether line `i` sits in a `&str` const or static, or a fn returning `&'static str` (a label handed to a draw call later).
 /// It is judged by the nearest `fn`, `const` or `static` line at or above it: an item's body ends before the next item.
 fn in_static_str_fn(lines: &[&str], i: usize) -> bool {
-    let item = |l: &str| {
-        let l = l.trim_start();
+    item(lines, i).is_some_and(|(k, l)| if k == "fn " { l.contains("&'static str") } else { l.contains("&str") || l.contains("&'static str") })
+}
+
+/// The nearest `fn`, `const` or `static` line at or above line `i`, with its keyword.
+fn item<'a>(lines: &[&'a str], i: usize) -> Option<(&'static str, &'a str)> {
+    lines[..=i].iter().rev().find_map(|l| {
+        let t = l.trim_start();
         // `pub`, `pub(crate)`, `pub(super)`: drop the visibility word
-        let l = if l.starts_with("pub") { l.split_once(' ').map_or(l, |(_, r)| r) } else { l };
-        ["fn ", "const ", "static "].into_iter().find(|k| l.starts_with(k))
-    };
-    lines[..=i].iter().rev().find_map(|l| item(l).map(|k| (k, *l))).is_some_and(|(k, l)| if k == "fn " { l.contains("&'static str") } else { l.contains("&str") || l.contains("&'static str") })
+        let t = if t.starts_with("pub") { t.split_once(' ').map_or(t, |(_, r)| r) } else { t };
+        ["fn ", "const ", "static "].into_iter().find(|k| t.starts_with(k)).map(|k| (k, *l))
+    })
+}
+
+/// Settings' `CREDITS` (#1580): product names and licence titles keep their own case.
+fn in_credits(lines: &[&str], i: usize) -> bool {
+    item(lines, i).is_some_and(|(_, l)| l.contains("const CREDITS"))
 }
 
 /// The proper names in `lowercase.allow`.
@@ -69,7 +78,7 @@ fn ui_words_are_lowercase() {
         let lines: Vec<&str> = src.lines().collect();
         for (n, lit) in literals(&src) {
             let line = lines[n - 1];
-            if !(SHOWN.iter().any(|s| line.contains(s)) || (f.starts_with(root.join("src/screens")) && in_static_str_fn(&lines, n - 1))) || (DISPLAY.iter().any(|d| line.contains(d)) && !line.contains("format!(")) {
+            if !(SHOWN.iter().any(|s| line.contains(s)) || (f.starts_with(root.join("src/screens")) && in_static_str_fn(&lines, n - 1))) || (DISPLAY.iter().any(|d| line.contains(d)) && !line.contains("format!(")) || in_credits(&lines, n - 1) {
                 continue;
             }
             for w in capitals(&lit).into_iter().filter(|w| !allow.contains(w)) {
@@ -128,4 +137,11 @@ fn in_static_str_fn_judges_by_the_enclosing_item() {
     assert!(!in_static_str_fn(&src, 4));
     assert!(in_static_str_fn(&src, 6));
     assert!(in_static_str_fn(&src, 8));
+}
+
+#[test]
+fn in_credits_covers_only_the_credits_const() {
+    let src = ["const CREDITS: &[(&str, &str)] = &[", "    (\"Hi Melody\", \"MIT\"),", "];", "const OTHER: &str = \"Hi\";"];
+    assert!(in_credits(&src, 1));
+    assert!(!in_credits(&src, 3));
 }
