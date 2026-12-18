@@ -261,7 +261,7 @@ pub fn location_granted() -> bool {
     #[cfg(target_os = "android")]
     return android::location_granted();
     #[cfg(not(target_os = "android"))]
-    true
+    return FAKE_LOCATION.get() != Some(false);
 }
 
 /// The OS location prompt is up.
@@ -269,8 +269,14 @@ pub fn location_asking() -> bool {
     #[cfg(target_os = "android")]
     return android::location_asking();
     #[cfg(not(target_os = "android"))]
-    false
+    return FAKE_ASKING.get();
 }
+
+/// Test fakes: `Some(false)` is a refusal. Desktop otherwise always grants.
+#[cfg(not(target_os = "android"))]
+pub(crate) static FAKE_LOCATION: Local<Option<bool>> = Local::new(None);
+#[cfg(not(target_os = "android"))]
+pub(crate) static FAKE_ASKING: Local<bool> = Local::new(false);
 
 pub fn request_location() {
     #[cfg(target_os = "android")]
