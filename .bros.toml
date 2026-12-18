@@ -29,3 +29,7 @@ words = 250
 [bouncer]
 ask = [".github/*"]
 deny = []
+
+[merge]
+# PRs touching these need shots in .claude/reviews/shots/<N>/ before bros merge lands them
+ui = ["app/src/screens/*", "app/src/ui/*", "app/src/screen.rs", "app/src/frame.rs"]
