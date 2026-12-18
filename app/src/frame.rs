@@ -175,14 +175,10 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             // a moving task (tidy, laundry, cook, or any marked moving) can't be face-down
             let moving = save.shelf.task.is_some_and(|t| save.shelf.moving(t));
             // the armed setting-up spell listens for the flip even with face-down focus off: the flip is its job (#1469)
-            let listens = save.facedown || save.vow_asked() || (focus_pick.spell && save.spell_offered());
+            let listens = screens::focus_setup::flip_listens(focus_pick, save);
             if face_down.poll(listens && !moving && focus_pick.bell == screens::focus_setup::BellGate::Idle, ev.is_some() || drifted, get_time()) {
                 face_down.stop();
-                let spell = focus_pick.spell || save.vow_asked(); // request_begin arms an unasked vow (#1469)
-                let begin = screens::focus_setup::request_begin(focus_pick, save, clock.now, None, false);
-                if spell {
-                    save.flipped_to_begin();
-                }
+                let begin = screens::focus_setup::flip_begin(focus_pick, save, clock.now);
                 screens::shelf_sheet::reset(); // a static: it must not be open on the next visit
                 platform::buzz(save.sounds[2], platform::Buzz::Fire);
                 evs.extend(begin);
