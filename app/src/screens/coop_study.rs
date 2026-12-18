@@ -20,6 +20,10 @@ enum Room {
     Book,
     Barn,
 }
+/// The research room's one name (#1666): Isle label, meet plate and plaque all read these.
+pub const STUDY_NAME: &str = "study";
+pub const THE_STUDY_NAME: &str = "the study";
+
 /// What the screen remembers between frames; the study itself lives in the save.
 struct Study {
     room: Room,
@@ -277,7 +281,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
     let started = learned || save.research.tubes[0].study.is_some();
     let sky = save.garden.mana[SKY as usize];
     let name = match s.room {
-        Room::Desk => "the study",
+        Room::Desk => THE_STUDY_NAME,
         Room::Book => "blueprints",
         Room::Barn => "the barn",
     };
@@ -333,7 +337,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
             } else {
                 format!("pour {} to begin", colour_name(Gem::SKY as u8))
             };
-            place::plaque(big, who.map_or("the study", title), &message, k.m);
+            place::plaque(big, who.map_or(THE_STUDY_NAME, title), &message, k.m);
             if tray && !avail.is_empty() {
                 let area = k.r(20.0, 609.0, 348.0, 110.0);
                 if let Some((i, from, _)) = swish::tray_at(jw, &k, 43, avail.len(), area, big, false, &|i| save.research.locked(avail[i], level).is_none(), &|i, c, scale, held| {
@@ -452,6 +456,12 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn study_names_agree() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(super::THE_STUDY_NAME, format!("the {}", super::STUDY_NAME));
+    }
+
     use super::*;
     #[test]
     fn the_trace_runs_from_what_she_saw_to_the_saved_minutes() {

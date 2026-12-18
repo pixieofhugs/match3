@@ -64,7 +64,7 @@ pub fn step_plate(save: &coven_meta::Save, step: coven_meta::next::Step) -> (Str
         Barn => ("collect eggs and more".to_string(), Event::OpenBarn),
         Caves => ("collect from the caves".to_string(), Event::OpenCaves),
         See(Wake::Charms) => ("come see your journeys".to_string(), Event::OpenCharms),
-        See(w) => (format!("come see {}", match w { Wake::House => "the kitchen", Wake::Cart => "the moth cart", Wake::Table => "the tea table", Wake::Study => "the study", Wake::Records => "the records", Wake::Wardrobe => "the wardrobe", _ => "the caves" }), Event::OpenIsle),
+        See(w) => (format!("come see {}", match w { Wake::House => "the kitchen", Wake::Cart => "the moth cart", Wake::Table => "the tea table", Wake::Study => super::coop_study::THE_STUDY_NAME, Wake::Records => "the records", Wake::Wardrobe => "the wardrobe", _ => "the caves" }), Event::OpenIsle),
         Cook => (save.cook_dish().map_or("cook".to_string(), |d| format!("cook {}", d.name())), Event::OpenKitchen),
         // shortcut: FeedAnimals (#1548) isn't built, so Light stands in for it
         Light => ("light a lantern".to_string(), Event::OpenBarn),
@@ -419,7 +419,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
         _ => (x, y + 26.0, 86.0),
     };
     let a = ease((u - 0.4) / 0.6);
-    let shown_name = match name { MOTH => "the moth tailor", "research" => "lab", "record player" => "records", "table" => "tea table", _ => name };
+    let shown_name = match name { MOTH => "the moth tailor", "research" => super::coop_study::STUDY_NAME, "record player" => "records", "table" => "tea table", _ => name };
     let label = |y, size, line: &str, col| {
         let p = k.p(tx, y);
         if line.is_empty() { return; }
