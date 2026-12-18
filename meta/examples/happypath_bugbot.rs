@@ -2,14 +2,14 @@
 //! BreakOver use `next_step`, Win uses `win_step`, a place's own big button does its obvious job (harvest+plant, collect+cook
 //! again, feed, collect), then the place's plate goes to focus. Wakes are taken where the app takes them (Main visit, FocusDone).
 //! Main is visited only on a launch: no big button leads back to it. 3 launches a day, each ends after one focus spell.
-//! The start steps (#1614) do their obvious job: Cook sets pots, Light lights lanterns, Sow plants nooks, Study starts studies and builds
-//! what is learned (no big button leads to building). See (#1615, #1633) opens the hub and enters the one place (that meets it), and
+//! The start steps (#1614) do their obvious job: Cook sets the dish its plate names, Light lights lanterns, Sow plants nooks, Study starts studies, Build (#1635)
+//! builds what is learned and paid for. See (#1615, #1633) opens the hub and enters the one place (that meets it), and
 //! the place's plate becomes `next_step(Some(hub))` once its job is done, so chores chain inside the Isle until the chore limit.
 //! `cargo run -q --release -p coven-meta --example happypath_bugbot [launches] [focus_min] [days]`
 //! `meta/tests/happypath.rs` runs `walk` as the #1633 happy-path test.
 use coven_meta::focus::Preset;
 use coven_meta::garden::{Purse, GREEN};
-use coven_meta::kitchen::{Dish, Kitchen};
+use coven_meta::kitchen::Dish;
 use coven_meta::level_pay::LEVEL_PAY;
 use coven_meta::next::{Step, CHORE_LIMIT};
 use coven_meta::wake::{self, Moment, Wake};
@@ -128,8 +128,7 @@ pub fn walk(launches: u32, focus_min: u32, days: u32) -> Report {
                     Step::Kitchen | Step::Cook => {
                         for i in 0..coven_meta::kitchen::burners(level) {
                             if save.kitchen.ready(i) { save.collect_dish(i); }
-                            let best = Dish::NAMED.into_iter().filter(|x| Kitchen::can_pay(*x, &save.garden, &save.barn)).max_by_key(|x| x.ingredients().len());
-                            if let Some(x) = best {
+                            if let Some(x) = save.cook_dish() { // the dish the Cook plate names
                                 let Save { kitchen, garden, barn, .. } = &mut save;
                                 if kitchen.set(i, x, garden, barn, level).is_some() { r.cooked += 1 }
                             }
@@ -171,6 +170,14 @@ pub fn walk(launches: u32, focus_min: u32, days: u32) -> Report {
                         }
                         to_focus = false;
                     }
+                    Step::Build => {
+                        while let Some(st) = save.build_place() {
+                            let Save { research, garden, .. } = &mut save;
+                            research.build(st, garden).unwrap();
+                            r.built += 1;
+                        }
+                        to_focus = false;
+                    }
                     Step::Feed => {
                         for x in Dish::ALL { while save.kitchen.dishes[x as usize] > 0 { save.feed_dish(x); } }
                         while let Some(&f) = save.garden.food.first() { save.feed(f); }
@@ -190,9 +197,6 @@ pub fn walk(launches: u32, focus_min: u32, days: u32) -> Report {
                     step = save.next_step(step.hub()); // the place's job is done: its plate is the next step in this hub, else back to play
                     continue;
                 }
-                // each focus spell learns studies; the research desk builds what is learned and affordable (any visit would)
-                let Save { research, garden, .. } = &mut save;
-                for st in coven_meta::research::Study::ALL { if research.build(st, garden).is_ok() { r.built += 1 } }
                 if focused { break }
                 save.begin(at, Preset { focus_min, break_min: 5 });
                 let end = at + (focus_min as u64 + 5) * 60;

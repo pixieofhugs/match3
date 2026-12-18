@@ -197,7 +197,7 @@ fn big(save: &Save, step: coven_meta::next::Step) -> (String, Event, usize, [&'s
         Harvest(_) => (label, ev, Gem::MINT, ["break's done!", "a bloom is ready ✨"]),
         Plant => (label, ev, Gem::MINT, ["break's done!", "seeds to plant ✨"]),
         Feed => (label, ev, Gem::ROSE, ["break's done!", "i'm hungry ✨"]),
-        Barn | Caves | See(_) | Light | Sow | Study => (label, ev, Gem::MINT, ["break's done!", "something's waiting ✨"]),
+        Barn | Caves | See(_) | Light | Sow | Study | Build => (label, ev, Gem::MINT, ["break's done!", "something's waiting ✨"]),
         Cook => (label, ev, Gem::AMBER, ["break's done!", "something's waiting ✨"]),
     }
 }
@@ -366,7 +366,7 @@ mod tests {
     fn every_next_step_leaves_break_over() {
         let _serial = crate::ui::local::serial();
         use coven_meta::next::Step::*;
-        for s in [Play, Kitchen, Harvest(0), Plant, Feed, Barn, Caves, See(coven_meta::wake::Wake::House), Cook, Light, Sow, Study] {
+        for s in [Play, Kitchen, Harvest(0), Plant, Feed, Barn, Caves, See(coven_meta::wake::Wake::House), Cook, Light, Sow, Study, Build] {
             let ev = crate::screens::house_map::step_plate(&Save::new(), s).1;
             assert_ne!(crate::screen::next(Screen::BreakOver, ev, false).0, Screen::BreakOver, "{s:?}");
         }

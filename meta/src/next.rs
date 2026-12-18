@@ -20,6 +20,8 @@ pub enum Step {
     Light,
     Sow,
     Study,
+    /// A learned place she can pay for in full (#1635): built on the study screen.
+    Build,
 }
 
 impl Step {
@@ -27,7 +29,7 @@ impl Step {
     pub fn hub(self) -> Option<Hub> {
         use Step::*;
         match self {
-            Kitchen | Barn | Caves | Cook | Light | Sow | Study | Feed => Some(Hub::Isle),
+            Kitchen | Barn | Caves | Cook | Light | Sow | Study | Build | Feed => Some(Hub::Isle),
             See(w) => w.is_place().then_some(Hub::Isle),
             Play | Harvest(_) | Plant => None,
         }
@@ -42,7 +44,7 @@ impl Step {
     pub fn kind(self) -> u8 {
         use Step::*;
         match self {
-            Play => 0, See(_) => 1, Kitchen => 2, Harvest(_) => 3, Plant => 4, Feed => 5, Barn => 6, Caves => 7, Cook => 8, Light => 9, Sow => 10, Study => 11,
+            Play => 0, See(_) => 1, Kitchen => 2, Harvest(_) => 3, Plant => 4, Feed => 5, Barn => 6, Caves => 7, Cook => 8, Light => 9, Sow => 10, Study => 11, Build => 12,
         }
     }
 }
@@ -127,11 +129,10 @@ impl Save {
         self.colours_by_need()[0]
     }
 
-    /// A free burner and a recipe the pantry and the amber can pay for (#1614).
+    /// A free burner and a `cook_dish` the pantry and the amber can pay for (#1614).
     fn can_cook(&self) -> bool {
         let level = self.progress.level();
-        wake::woken(self, Wake::House) && level >= kitchen::wakes() && self.kitchen.free(level).is_some()
-            && Dish::NAMED.into_iter().any(|d| Kitchen::can_pay(d, &self.garden, &self.barn))
+        wake::woken(self, Wake::House) && level >= kitchen::wakes() && self.kitchen.free(level).is_some() && self.cook_dish().is_some()
     }
 
     /// An animal living in the built Barn has a dark lantern and there is sun to light it (#1614).
@@ -145,10 +146,13 @@ impl Save {
             && (0..caves::NOOKS).any(|i| self.caves.can_plant(i, &self.garden, self.progress.level(), &self.satchel.unlocked))
     }
 
-    /// The dish the Cook step names: her dish wish if she can pay for it, else the first she can (#1633).
+    /// The dish the Cook step names: her dish wish if she can pay for it, else the first two-or-more dish she can, else
+    /// the first snack she can (#1633, #1665).
     pub fn cook_dish(&self) -> Option<Dish> {
-        let wished = self.dish_want.filter(|&d| Kitchen::can_pay(d, &self.garden, &self.barn));
-        wished.or_else(|| Dish::NAMED.into_iter().find(|&d| Kitchen::can_pay(d, &self.garden, &self.barn)))
+        let pay = |d: &Dish| Kitchen::can_pay(*d, &self.garden, &self.barn);
+        self.dish_want.filter(pay)
+            .or_else(|| Dish::NAMED.into_iter().find(|d| d.ingredients().len() > 1 && pay(d)))
+            .or_else(|| Dish::NAMED.into_iter().find(pay))
     }
 
     /// The seed the Plant step names: her crop wish if it can go in now, else the first that can (#1633).
@@ -174,6 +178,12 @@ impl Save {
         self.place_study().or_else(|| Study::ALL.into_iter().find(|&s| self.startable(s)))
     }
 
+    /// The learned, unbuilt place the Build step names: the first she can pay for in full (#1635).
+    pub fn build_place(&self) -> Option<Study> {
+        let r = &self.research;
+        Study::ALL.into_iter().find(|&s| !s.cost().is_empty() && r.learned(s) && !r.built(s) && s.cost().iter().all(|&(c, n)| self.garden.mana[c as usize] >= n))
+    }
+
     /// The step a tier offers, in tier order, before the chore limit and skipping take their turn. See `next_step`.
     fn tiers(&self) -> Vec<Step> {
         let g = &self.garden;
@@ -181,9 +191,11 @@ impl Save {
         // MEET: a place she has not entered, one at a time, never over the level-up card
         out.extend(self.news().is_empty().then(|| wake::to_meet(self)).flatten().map(Step::See));
         // UNSTICK: something finished is blocking its loop
-        out.extend(self.kitchen_ready().then_some(Step::Kitchen));
+        let level = self.progress.level();
+        out.extend((self.kitchen_ready() && (self.kitchen.free(level).is_none() || !self.can_cook())).then_some(Step::Kitchen)); // a Cook collects it (#1665)
         out.extend(g.ready_pot().filter(|_| wake::woken(self, Wake::Garden)).map(Step::Harvest));
-        out.extend((wake::woken(self, Wake::Table) && (!g.food.is_empty() || self.kitchen.dishes.iter().any(|&n| n > 0)) && g.energy < energy::FULL).then_some(Step::Feed));
+        let table = wake::woken(self, Wake::Table) && g.energy < energy::FULL;
+        out.extend((table && self.kitchen.dishes.iter().any(|&n| n > 0)).then_some(Step::Feed)); // a dish is finished; raw food is the kitchen's (#1665)
         out.extend(self.barn_ready().then_some(Step::Barn));
         out.extend(self.caves_ready().then_some(Step::Caves));
         // RESTART: what she is chasing first, then the fixed order (shortcut: fixed, not "idle longest"; upgrade if a playtest shows one loop starving)
@@ -193,8 +205,10 @@ impl Save {
             Some(Want::Dish(d)) if cook && self.cook_dish() == Some(d) => out.push(Step::Cook),
             _ => {}
         }
+        out.extend(self.build_place().map(|_| Step::Build));
         out.extend(self.place_study().map(|_| Step::Study));
         out.extend(cook.then_some(Step::Cook));
+        out.extend((table && !cook && !g.food.is_empty()).then_some(Step::Feed));
         out.extend(self.can_light().then_some(Step::Light));
         out.extend(plant.then_some(Step::Plant));
         out.extend(self.can_sow().then_some(Step::Sow));
@@ -236,7 +250,10 @@ impl Save {
         if study {
             blocked.push(garden::SKY);
         }
-        self.colours_by_need().into_iter().find(|c| blocked.contains(c))
+        // a place she has learned but can't pay for names its first short colour, working or not (violet before the Caves) (#1635)
+        let r = &self.research;
+        let build = Study::ALL.into_iter().filter(|&s| r.learned(s) && !r.built(s)).find_map(|s| s.cost().iter().find(|&&(c, n)| g.mana[c as usize] < n).map(|&(c, _)| c));
+        self.colours_by_need().into_iter().find(|c| blocked.contains(c)).or(build)
     }
 
     /// A chore step was taken from the big button (#1633): it counts toward `CHORE_LIMIT`.
@@ -285,8 +302,9 @@ mod tests {
         let mut s = ladder();
         assert_eq!(s.next_step(None), Step::Play, "nothing in the pantry");
         s.garden.food.push(Species::Kale);
+        s.garden.food.push(Species::Corn);
         assert_eq!(s.next_step(None), Step::Play, "no amber for the fire");
-        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(2);
         assert_eq!(s.next_step(None), Step::Cook);
         s.kitchen.burners.iter_mut().for_each(|b| b.dish = Some(Dish::ALL[0]));
         assert_eq!(s.next_step(None), Step::Play, "every burner is busy");
@@ -408,7 +426,8 @@ mod tests {
     fn three_chores_in_a_row_play_until_a_win_or_a_spell_resets_them() {
         let mut s = ladder();
         s.garden.food.push(Species::Kale);
-        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
+        s.garden.food.push(Species::Corn);
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(2);
         assert_eq!(s.next_step(None), Step::Cook);
         (0..CHORE_LIMIT).for_each(|_| s.chore_taken(Step::Cook));
         assert_eq!(s.next_step(None), Step::Play);
@@ -422,7 +441,8 @@ mod tests {
     fn a_step_kind_skipped_twice_in_a_day_drops_below_play_until_the_day_rolls() {
         let mut s = ladder();
         s.garden.food.push(Species::Kale);
-        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
+        s.garden.food.push(Species::Corn);
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(2);
         s.today.tick(T0, 0, false);
         s.today.skip(Step::Cook.kind());
         assert_eq!(s.next_step(None), Step::Cook);
@@ -436,7 +456,8 @@ mod tests {
     fn restart_leads_with_what_she_is_chasing_then_the_fixed_order() {
         let mut s = ladder();
         s.garden.food.push(Species::Kale);
-        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
+        s.garden.food.push(Species::Corn);
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(2);
         s.garden.mana[garden::GREEN as usize] = garden::POUR * 4;
         s.garden.seeds = vec![Species::Daisy, Species::Kale];
         s.garden.pots = vec![None];
@@ -458,9 +479,10 @@ mod tests {
         let mut s = ladder();
         s.woke.retain(|&w| w != Wake::Study);
         s.garden.food.push(Species::Kale);
+        s.garden.food.push(Species::Corn);
         assert_eq!(s.next_step(None), Step::Play);
         assert_eq!(s.earn_colour(), Some(garden::AMBER), "the fire is short of amber");
-        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(2);
         assert_eq!(s.earn_colour(), None, "nothing is blocked once it can be paid");
         s.garden.food.clear();
         assert_eq!(s.earn_colour(), None, "no ingredient: mana is not what is missing");
@@ -474,8 +496,58 @@ mod tests {
         assert_eq!(s.next_step(None), Step::Harvest(0));
         assert_eq!(s.next_step(Some(Hub::Isle)), Step::Play, "the Garden is not in the Isle hub");
         s.garden.food.push(Species::Kale);
-        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
+        s.garden.food.push(Species::Corn);
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(2);
         assert_eq!(s.next_step(Some(Hub::Isle)), Step::Cook);
+    }
+
+    #[test]
+    fn raw_food_goes_to_the_kitchen_before_the_snack_bowl() {
+        let mut s = ladder();
+        s.woke.push(Wake::Table);
+        s.met.push(Wake::Table);
+        s.garden.food.push(Species::Kale);
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
+        s.garden.energy = 0;
+        assert_eq!(s.next_step(None), Step::Cook, "kale is the kitchen's");
+        s.garden.food.push(Species::Corn);
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(2);
+        assert_eq!((s.next_step(None), s.cook_dish()), (Step::Cook, Some(Dish::GardenFritters)), "a two-ingredient dish before the snack");
+        s.kitchen.dishes[0] = 1;
+        assert_eq!(s.next_step(None), Step::Feed, "a dish held is finished");
+        s.kitchen.dishes[0] = 0;
+        s.kitchen.burners.iter_mut().for_each(|b| b.dish = Some(Dish::ALL[0]));
+        assert_eq!(s.next_step(None), Step::Feed, "no free burner: the pantry is snacks");
+    }
+
+    #[test]
+    fn a_ready_dish_with_a_free_burner_unsticks_unless_a_cook_collects_it() {
+        let mut s = ladder();
+        s.woke.push(Wake::Table);
+        s.met.push(Wake::Table);
+        s.garden.food.push(Species::Kale);
+        s.garden.energy = 0;
+        s.kitchen.burners[0].dish = Some(Dish::ALL[0]);
+        s.kitchen.burners[0].done_min = 999;
+        assert!(s.kitchen.free(s.progress.level()).is_some());
+        assert_eq!(s.next_step(None), Step::Kitchen, "nothing cookable: the ready dish, not raw kale");
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
+        assert_eq!(s.next_step(None), Step::Cook, "the Cook collects it");
+    }
+
+    #[test]
+    fn a_learned_place_she_can_pay_for_is_a_build_step_even_with_every_study_learned() {
+        let mut s = ladder();
+        s.research.learned = Study::ALL.to_vec();
+        s.research.built.push(Study::BarnPlans);
+        s.barn.stalls[Animal::Hen as usize].lit = 1;
+        s.garden.mana[garden::PURPLE as usize] = 5;
+        assert_eq!(s.next_step(None), Step::Play);
+        assert_eq!(s.earn_colour(), Some(garden::PURPLE), "play for violet: the caves aren't built, so violet isn't a working colour yet");
+        s.garden.mana[garden::PURPLE as usize] = 6;
+        assert_eq!((s.next_step(None), s.build_place()), (Step::Build, Some(Study::CavesMap)));
+        s.research.build(Study::CavesMap, &mut s.garden).unwrap();
+        assert_eq!(s.build_place(), None);
     }
 
     #[test]
@@ -491,13 +563,13 @@ mod tests {
         assert_eq!(s.next_step(None), Step::Play, "the Barn isn't built");
         s.research.grant(Study::BarnPlans);
         assert_eq!(s.next_step(None), Step::Barn);
-        s.garden.food.push(Species::Daisy);
-        assert_eq!(s.next_step(None), Step::Feed);
+        s.kitchen.dishes[0] = 1;
+        assert_eq!(s.next_step(None), Step::Feed, "a dish waiting unsticks");
         s.garden.seeds.push(Species::Daisy);
         s.garden.mana[garden::GREEN as usize] = garden::POUR;
         s.garden.pots = vec![None];
         assert_eq!(s.next_step(None), Step::Feed, "she is fed before the seed goes in");
-        s.garden.food.clear();
+        s.kitchen.dishes[0] = 0;
         assert_eq!(s.next_step(None), Step::Barn, "collecting unsticks before a restart");
         s.barn.stalls[Animal::Hen as usize].basket = 0;
         assert_eq!(s.next_step(None), Step::Plant);
@@ -506,7 +578,7 @@ mod tests {
         assert_eq!(s.next_step(None), Step::Harvest(0));
         s.kitchen.burners[0].dish = Some(kitchen::Dish::ALL[0]);
         s.kitchen.burners[0].done_min = 999;
-        assert_eq!(s.next_step(None), Step::Kitchen);
+        assert_eq!(s.next_step(None), Step::Kitchen, "a burner is free but nothing to cook: the ready dish still unsticks");
     }
 
     #[test]
