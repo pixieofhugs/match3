@@ -4,29 +4,32 @@
 use crate::frame::Kit;
 use crate::ui::motion;
 use super::*;
-use crate::ui::local::Local;
 use crate::ui::{light, text::wrap_greedy};
 use coven_meta::copy::Bumbleina;
 use coven_meta::journal::Lines;
 use coven_meta::Save;
 
-static TYPING: Local<bool> = Local::new(false);
-/// Only set for a reply made on this visit. An old entry opens with dry ink.
-static WRITTEN_AT: Local<Option<f64>> = Local::new(None);
-/// How far the earlier pages are scrolled, in mockup px, and the pointer's last y while dragging them.
-static SCROLL: Local<(f32, Option<f32>)> = Local::new((0.0, None));
+/// The screen's own state, owned by main and handed in each frame (#1722).
+#[derive(Default)]
+pub struct JournalUi {
+    typing: bool,
+    /// Only set for a reply made on this visit. An old entry opens with dry ink.
+    written_at: Option<f64>,
+    /// How far the earlier pages are scrolled, in mockup px, and the pointer's last y while dragging them.
+    scroll: (f32, Option<f32>),
+}
 
 /// Starts or stops typing; on Android that shows or hides the soft keyboard.
-fn type_in(on: bool) {
-    TYPING.with(|t| t.set(on));
+fn type_in(ui: &mut JournalUi, on: bool) {
+    ui.typing = on;
     #[cfg(target_os = "android")]
     macroquad::miniquad::window::show_keyboard(on);
 }
 
 /// Clear the acknowledgement and hide the soft keyboard on every route out.
-pub fn leave() {
-    WRITTEN_AT.set(None);
-    type_in(false);
+pub fn leave(ui: &mut JournalUi) {
+    ui.written_at = None;
+    type_in(ui, false);
 }
 
 /// Press the seed into a plum wax seal as the last line of ink dries.
@@ -61,7 +64,7 @@ fn written_back_done(written_here: bool, elapsed: f32, news_empty: bool) -> bool
 }
 
 /// `day` is today (6am to 6am).
-pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut JournalUi, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let mut k = Mock::new();
     let m = k.m;
@@ -70,13 +73,13 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64)
     let mut ev = header(jw, &k, "journal", true, None).then_some(Event::Back);
 
     // today's page of the diary you share: her question in her hand, your answer on the ruled lines under it
-    let elapsed = WRITTEN_AT.get().map_or(f32::INFINITY, |at| (get_time() - at) as f32);
+    let elapsed = ui.written_at.map_or(f32::INFINITY, |at| (get_time() - at) as f32);
     let calm = motion::reduced();
     let my_ink = INK;
     let question = wrap(Style::SpeechLarge.px(20.0 * m), &me.fill(lines.ask(day)), 270.0 * m);
     let dy = 30.0 * (question.len() as f32 - 2.0).max(0.0);
     // while typing, a question of 3+ lines slides the page up so Write back clears the keyboard (top about y 506) (#657)
-    if TYPING.get() {
+    if ui.typing {
         k.o.y -= (dy - 18.0).max(0.0) * m;
     }
     let x = |v: f32| k.p(v, 0.0).x;
@@ -129,16 +132,16 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64)
             remaining = remaining.saturating_sub(line.chars().count());
         }
         // Keep a new unlock's card on the page. Reopening an old entry never starts an exit.
-        if written_back_done(WRITTEN_AT.get().is_some(), elapsed, save.news().is_empty()) {
+        if written_back_done(ui.written_at.is_some(), elapsed, save.news().is_empty()) {
             ev = Some(Event::Back);
         }
     } else {
-        let typing = TYPING.get();
+        let typing = ui.typing;
         if typing {
             // up to three ruled lines
             let before = save.journal_draft.clone();
             if create::keys_into(&mut save.journal_draft, |t| draft_lines(t).len() <= 3) {
-                type_in(false);
+                type_in(ui, false);
             }
             if save.journal_draft != before {
                 store.write(save); // Android can kill the app while it is backgrounded, so the draft goes to disk as she types (#181)
@@ -164,12 +167,12 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64)
         // the plate only appears once there's ink on the page
         let write = ready && Plate::new(answer, "write back", Gem::VIOLET).draw(jw).tapped;
         if field_tap {
-            type_in(true);
+            type_in(ui, true);
         } else if write {
             if save.answer(lines, day, &draft).is_some() {
                 store.write(save);
-                type_in(false);
-                WRITTEN_AT.set(Some(get_time()));
+                type_in(ui, false);
+                ui.written_at = Some(get_time());
             }
         } else if Link::new("not today", vec2(x(195.0), answer.bottom() + 22.0 * m), 14.0 * m, 0.5).draw().tapped {
             save.journal_declined = Some(day);
@@ -177,11 +180,11 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64)
             ev = Some(Event::Back);
         } else if pressed() && typing {
             ui::control::claim_press();
-            type_in(false);
+            type_in(ui, false);
         }
     }
     if ev.is_some() {
-        type_in(false);
+        type_in(ui, false);
     }
 
     let card = answered && !save.news().is_empty();
@@ -215,7 +218,7 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64)
         .collect();
     let height = |p: &(Vec<String>, Vec<String>)| 20.0 + 26.0 * (p.0.len() + p.1.len()) as f32;
     let total: f32 = pages.iter().map(|p| height(p) + 10.0).sum();
-    let (mut scroll, mut drag) = SCROLL.get();
+    let (mut scroll, mut drag) = ui.scroll;
     let (_, wheel) = mouse_wheel();
     scroll -= wheel.clamp(-1.0, 1.0) * 40.0;
     let pointer = mouse_position().1;
@@ -229,7 +232,7 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save, lines: &Lines, day: u64)
         drag = None;
     }
     scroll = scroll.clamp(0.0, (total - (area_bot - area_top) / m).max(0.0));
-    SCROLL.with(|s| s.set((scroll, drag)));
+    ui.scroll = (scroll, drag);
 
     let mut py = area_top + 4.0 * m - scroll * m;
     for (n, p) in pages.iter().enumerate() {
@@ -270,7 +273,6 @@ mod tests {
 
     #[test]
     fn write_back_holds_then_leaves() {
-        let _serial = crate::ui::local::serial();
         assert!(!written_back_done(true, 2.14, true), "no Back before 2.15 s");
         assert!(written_back_done(true, 2.15, true), "Back after it");
         assert!(!written_back_done(true, 9.0, false), "held while news is waiting");
