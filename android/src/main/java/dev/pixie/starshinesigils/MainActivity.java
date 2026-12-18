@@ -635,7 +635,9 @@ public class MainActivity extends Activity {
         if (requestCode == NOTIFY_BELL_REQUEST && bellStep == NOTIFY_BELL_REQUEST) requestExactBellIfNeeded();
         if (requestCode == LOCATION_REQUEST) {
             locationAsking = false;
-            getPreferences(MODE_PRIVATE).edit().putBoolean("locationAsked", true).apply();
+            // A dismissed dialog returns empty results and is not a deny; only a real deny may send the next ask to Settings.
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_DENIED)
+                getPreferences(MODE_PRIVATE).edit().putBoolean("locationAsked", true).apply();
         }
     }
 
