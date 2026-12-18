@@ -610,6 +610,19 @@ fn fit_lines(s: &str, w: f32, size: f32, min: f32, max_lines: usize, width: &dyn
     }
 }
 
+/// `s` on at most `max_lines` lines of `w`, shrinking no lower than the face's smallest step, every word kept whole;
+/// None when it can't, so the caller fits it on one line instead.
+pub(crate) fn wrap_whole(p: Pen, s: &str, w: f32, max_lines: usize) -> Option<(Vec<String>, f32)> {
+    let min = LADDER[p.face as usize].0[0] * crate::Mock::new().m;
+    fit_whole(s, w, p.size, min, max_lines, &|t, z| measure(p.px(z), t))
+}
+
+fn fit_whole(s: &str, w: f32, size: f32, min: f32, max_lines: usize, width: &dyn Fn(&str, f32) -> f32) -> Option<(Vec<String>, f32)> {
+    let (lines, sz) = fit_lines(s, w, size, min, max_lines, width);
+    // a word cut mid-way shows up as an extra space in the join
+    (lines.len() <= max_lines && lines.join(" ") == s.split_whitespace().collect::<Vec<_>>().join(" ")).then_some((lines, sz))
+}
+
 /// `s` inside `r`, `align`ed across it, first baseline one size below its top, lines 1.2 sizes apart: it wraps
 /// onto as many lines as fit, then shrinks down the face's ladder to its smallest step; below that it runs past the
 /// bottom rather than go unreadable.
@@ -668,6 +681,18 @@ mod tests {
         let (l, z) = fit_lines("bumbleinaaaaaaaaaaaaaaaaa sparkles", 20.0, 10.0, 9.0, 2, &w);
         assert_eq!((l.len(), z), (2, 10.0)); // a word too wide for the box is cut where it overflows
         assert!(l.iter().all(|t| w(t, z) <= 20.0));
+    }
+
+    #[test]
+    fn fit_whole_caps_lines_and_keeps_words() {
+        let _serial = crate::ui::local::serial();
+        let w = |s: &str, z: f32| s.len() as f32 * z / 10.0; // 1 px per char at size 10
+        let (l, z) = fit_whole("eaten in the last 3 hours?", 10.0, 10.0, 5.0, 2, &w).unwrap();
+        assert!(l.len() <= 2 && z < 10.0); // three lines at full size: shrinks to two
+        assert_eq!(l.join(" "), "eaten in the last 3 hours?"); // every word kept
+        assert!(fit_whole("eaten in the last 3 hours?", 10.0, 10.0, 9.0, 2, &w).is_none()); // floor too high: no dropped words
+        assert!(fit_whole("eat something", 6.0, 10.0, 9.0, 2, &w).is_none()); // "something" would be cut mid-word
+        assert_eq!(fit_whole("eat something", 9.0, 10.0, 9.0, 2, &w).unwrap().0, ["eat", "something"]);
     }
 
     #[test]

@@ -1040,13 +1040,15 @@ pub struct BodyLocket<'a> {
     lit: Lit,
     label: &'a str,
     column: Option<f32>,
+    /// The most lines a columned caption wraps onto.
+    lines: usize,
     hook: Option<Vec2>,
     count: u32,
 }
 
 impl<'a> BodyLocket<'a> {
     pub fn new(c: Vec2, r: f32, charm: &'a coven_meta::body_charm::BodyCharm) -> Self {
-        BodyLocket { c, r, charm, lit: Lit::Idle, label: charm.label(), column: None, hook: None, count: 0 }
+        BodyLocket { c, r, charm, lit: Lit::Idle, label: charm.label(), column: None, lines: 2, hook: None, count: 0 }
     }
     pub fn lit(self, lit: Lit) -> Self {
         BodyLocket { lit, ..self }
@@ -1058,6 +1060,10 @@ impl<'a> BodyLocket<'a> {
     pub fn column(self, width: f32) -> Self {
         BodyLocket { column: Some(width), ..self }
     }
+    /// Cap the caption at this many lines (1: shrink onto one).
+    pub fn lines(self, lines: usize) -> Self {
+        BodyLocket { lines, ..self }
+    }
     pub fn hook(self, hook: Vec2) -> Self {
         BodyLocket { hook: Some(hook), ..self }
     }
@@ -1065,7 +1071,7 @@ impl<'a> BodyLocket<'a> {
         BodyLocket { count, ..self }
     }
     pub fn draw(&self, jw: &Jewels) -> Response {
-        let (BodyLocket { c, r, charm, lit, label, column, hook, count }, m, t) = (self, Mock::new().m, get_time() as f32);
+        let (BodyLocket { c, r, charm, lit, label, column, lines, hook, count }, m, t) = (self, Mock::new().m, get_time() as f32);
         let (c, r) = (*c, *r * State::Normal.scale(*c));
         if let Some(h) = hook {
             draw_line(h.x, h.y, c.x, c.y - r, 1.0 * m, fade(SILVER, 0.6));
@@ -1091,12 +1097,13 @@ impl<'a> BodyLocket<'a> {
             let pen = Style::Label.px(12.5 * m).tint(if *lit == Lit::Done { STAR_GOLD } else { SILVER });
             let width = column.map_or(2.0 * r + 36.0 * m, |w| w - 4.0 * m);
             let base = c + vec2(0.0, r + 17.0 * m);
-            if column.is_some() && label.contains(' ') && measure(pen, label) > width {
-                for (i, line) in wrap(pen, label, width).iter().take(2).enumerate() {
-                    text(if i == 1 { pen.fit(line, width) } else { pen }, line, base + vec2(0.0, i as f32 * 14.0 * m), 0.5);
+            match (column.is_some() && *lines > 1 && measure(pen, label) > width).then(|| crate::ui::text::wrap_whole(pen, label, width, *lines)).flatten() {
+                Some((ls, z)) => {
+                    for (i, line) in ls.iter().enumerate() {
+                        text(pen.px(z), line, base + vec2(0.0, i as f32 * 14.0 * m), 0.5);
+                    }
                 }
-            } else {
-                text(pen.fit(label, width), label, base, 0.5);
+                None => text(pen.fit(label, width), label, base, 0.5),
             }
         }
         if *count > 0 {

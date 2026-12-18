@@ -102,7 +102,8 @@ pub fn row_at(jw: &Jewels, k: &Mock, y: f32, level: bool, charms: &[BodyCharm], 
         let at = hook + vec2((t * 1.1 + j as f32).sin() * 1.5 * m, 46.0 * m);
         let at = if level { vec2(at.x, k.p(0.0, y + 46.0).y) } else { at };
         let l = label(j);
-        if BodyLocket::new(at, 24.0 * m, c).hook(hook).column(330.0 / charms.len() as f32 * m).lit(look(j)).label(&l).count(count(j)).draw(jw).tapped {
+        // level rows (FocusRun) keep one line: its "wandered" line sits just under them
+        if BodyLocket::new(at, 24.0 * m, c).hook(hook).column(330.0 / charms.len() as f32 * m).lines(if level { 1 } else { 2 }).lit(look(j)).label(&l).count(count(j)).draw(jw).tapped {
             hit = Some((j, at));
         }
     }
