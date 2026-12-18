@@ -81,15 +81,26 @@ impl Save {
         self.dish_want.map(Want::Dish).or(self.want.map(Want::Crop))
     }
 
+    /// Her wish is still short of its seed. Reads progress, not the card: held food shows Seed before the House/Table wakes (#1640, #1684).
+    pub fn wish_at_seed(&self) -> bool {
+        match self.wish() {
+            Some(Want::Dish(d)) => self.kitchen.dishes[d as usize] == 0 && self.dish_step(d) == WishStep::Seed,
+            Some(Want::Crop(_)) => self.garden.wish_step(&self.caves, self.want) == WishStep::Seed,
+            None => false,
+        }
+    }
+
     /// The seed a win must be while her wish is at its Seed step (#1488): the crop, or the first plant a dish still lacks.
     pub fn wish_seed(&self) -> Option<Species> {
+        if !self.wish_at_seed() {
+            return None;
+        }
         match self.wish()? {
-            Want::Crop(s) => (self.crop_step() == WishStep::Seed).then_some(s),
-            Want::Dish(d) if self.dish_step(d) == WishStep::Seed => d.ingredients().iter().find(|i| self.spot(**i) != Spot::Pantry).and_then(|i| match i {
+            Want::Crop(s) => Some(s),
+            Want::Dish(d) => d.ingredients().iter().find(|i| self.spot(**i) != Spot::Pantry).and_then(|i| match i {
                 Ingredient::Plant(s) => Some(*s),
                 _ => None,
             }),
-            Want::Dish(_) => None,
         }
     }
 
@@ -516,5 +527,17 @@ mod tests {
         assert_eq!(s.tray_lead(), Some(Species::Blueberry), "the held one does not lead");
         s.dish_want = None;
         assert_eq!(s.tray_lead(), Some(Species::Strawberry), "a crop wish leads as before");
+    }
+
+    #[test]
+    fn a_held_wish_crop_stops_forcing_the_seed_before_the_house_wakes() {
+        let mut s = Save::new();
+        s.ladder = true;
+        s.dish_want = None;
+        s.want = Some(Species::Kale);
+        assert_eq!(s.wish_seed(), Some(Species::Kale));
+        s.garden.food.push(Species::Kale);
+        assert_eq!(s.crop_step(), WishStep::Seed, "the card still says play (#1538)");
+        assert_eq!(s.wish_seed(), None, "but she holds the crop, so wins draw freely (#1684)");
     }
 }
