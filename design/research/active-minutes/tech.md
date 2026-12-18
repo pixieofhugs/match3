@@ -65,7 +65,7 @@ Source: the Google Health help page on Health Connect: https://support.google.co
   - Vigorous: 60–84%
   - Peak: 85% and above
 - Heart rate reserve = max HR − resting HR. Zone bound = (% × HRR) + resting HR. Max HR uses the "common formula of 220 − age".
-- Worked example (age 45, resting HR 74): moderate 114–134, vigorous 135–159, peak 160+ bpm.
+- Worked example (made-up numbers: age 40, resting HR 60): moderate 108–131, vigorous 132–161, peak 162+ bpm.
 - Older devices use % of max HR instead: fat burn 50–69%, cardio 70–84%, peak 85%+.
   https://support.google.com/googlehealth/answer/14237938 (accessed 2026-12-17)
 - **A Karvonen re-implementation is possible.** It needs age (or max HR), `RestingHeartRateRecord`, and per-minute heart rate. **[unconfirmed]** It will not match Fitbit's numbers exactly: Fitbit says its zones "adjust as your fitness level … change[s]", and the help pages do not say how a minute is classed (average vs. any sample).
