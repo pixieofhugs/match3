@@ -2,7 +2,6 @@
 //! arch in the house star frame, a name plaque under it, a picker row of gem lockets, a rising plate, and the pantry
 //! locket where the place's goods land. Only the hero's contents and the moment differ between places.
 use super::*;
-use crate::ui::local::Local;
 
 /// Smoothstep.
 pub fn ease(u: f32) -> f32 {
@@ -105,19 +104,6 @@ pub fn sleeping(jw: &Jewels, c: Vec2, r: f32, when: &str, moon: bool, why: &str,
     blocked(round_hit(c, r + 10.0 * m), why);
 }
 
-/// The opening (`get_time()`) whose first tap is logged: one `place_first_tap` per visit.
-static FIRST_TAP: Local<f64> = Local::new(f64::NAN);
-
-/// Logs `place_first_tap` on the first tap after the place opened at `open` (`get_time()`), once per visit (#734).
-/// `was_locket` is 1 when the tap hit one of the picker's `lockets` (centre and drawn radius, hit as in `sleeping`).
-pub fn first_tap(open: f64, lockets: impl IntoIterator<Item = (Vec2, f32)>, m: f32) {
-    let on = |p| on_locket(p, lockets, m);
-    if let Some(line) = first_tap_line(FIRST_TAP.get(), open, pressed().then(|| (get_time(), on(pointer())))) {
-        FIRST_TAP.set(open);
-        crate::log::log("place_first_tap", &line);
-    }
-}
-
 fn on_locket(p: Vec2, lockets: impl IntoIterator<Item = (Vec2, f32)>, m: f32) -> bool {
     lockets.into_iter().any(|(c, r)| round_hit(c, r + 10.0 * m).contains(p))
 }
@@ -218,40 +204,26 @@ pub fn loved(loved_day: u64) -> bool {
     loved_day != 0 && loved_day == today()
 }
 
-/// The rub being watched (a press that began on something pettable), and whether this press already petted (so its lift is no tap).
-static RUB: Local<Option<super::sweep::Rub>> = Local::new(None);
-static PETTED: Local<bool> = Local::new(false);
-/// Whether the finger was down last frame, to tell a new press.
-static DOWN: Local<bool> = Local::new(false);
-/// Whether `SIGILS_PET` has fired.
-static DEV_PET: Local<bool> = Local::new(false);
-
-/// One frame of watching for a rub (#1250): the item `over` the finger when a press that began on one has gone back and
-/// forth twice. `cell` sizes the strokes (a tenth of it is a stroke). `sweeping`: this press already left its spot as a
-/// sweep (`Sweep::sweeping`), so it is no rub.
-pub fn rub(at: Vec2, down: bool, sweeping: bool, cell: f32, over: impl Fn(Vec2) -> Option<usize>) -> Option<usize> {
-    if let Some(n) = crate::dev::dev().pet.as_deref().and_then(|s| s.parse().ok()).filter(|_| !DEV_PET.get() && get_time() > 11.8) {
-        DEV_PET.set(true);
-        return Some(n);
-    }
-    if down && !DOWN.replace(true) {
-        PETTED.set(false);
-        RUB.set(over(at).map(|_| super::sweep::Rub::new(at)));
-    }
-    if !down || sweeping {
-        DOWN.set(down);
-        RUB.set(None);
-        return None;
-    }
-    let rubbed = RUB.with_borrow_mut(|r| r.as_mut().is_some_and(|r| r.feed(at, get_time(), cell * 0.1)));
-    let i = over(at).filter(|_| rubbed);
-    PETTED.set(PETTED.get() || i.is_some());
-    i
+/// What the barn and the garden share, owned by main so it carries from one to the other: the rub being watched, pets showing,
+/// and the opening whose first tap is logged. One value, as the old statics were: a press or a pet outlives a screen change.
+pub struct PlaceUi {
+    /// The opening (`get_time()`) whose first tap is logged: one `place_first_tap` per visit.
+    first_tap: f64,
+    /// The rub being watched (a press that began on something pettable).
+    rub: Option<super::sweep::Rub>,
+    /// Whether this press already petted (so its lift is no tap).
+    petted: bool,
+    /// Whether the finger was down last frame, to tell a new press.
+    down: bool,
+    /// Whether `SIGILS_PET` has fired.
+    dev_pet: bool,
+    pets: Vec<PetFx>,
 }
 
-/// Whether the press in progress has petted: its lift must not tap, and its sweep is dropped.
-pub fn petted() -> bool {
-    PETTED.get()
+impl Default for PlaceUi {
+    fn default() -> Self {
+        PlaceUi { first_tap: f64::NAN, rub: None, petted: false, down: false, dev_pet: false, pets: Vec::new() }
+    }
 }
 
 /// A pet's three to five hearts each rise and fade over this many seconds, `HEART_GAP` after the one before.
@@ -265,12 +237,6 @@ struct PetFx {
     buzz: bool,
     ticks: usize,
 }
-static PETS: Local<Vec<PetFx>> = Local::new(Vec::new());
-
-/// Something was petted (#1250): its hearts rise from `at` and `key` (its slot) squashes. `buzz` is the haptics switch.
-pub fn pet(key: usize, at: Vec2, buzz: bool) {
-    PETS.with_borrow_mut(|v| v.push(PetFx { at: get_time(), key, from: at, buzz, ticks: 0 }));
-}
 
 fn hearts_of(key: usize, t0: f64) -> usize {
     3 + (jewel::hash(key as u32 + 1, t0 as u32) * 3.0) as usize % 3
@@ -281,17 +247,62 @@ fn frozen() -> bool {
     crate::dev::dev().pet.is_some()
 }
 
+impl PlaceUi {
+/// Logs `place_first_tap` on the first tap after the place opened at `open` (`get_time()`), once per visit (#734).
+/// `was_locket` is 1 when the tap hit one of the picker's `lockets` (centre and drawn radius, hit as in `sleeping`).
+pub fn first_tap(&mut self, open: f64, lockets: impl IntoIterator<Item = (Vec2, f32)>, m: f32) {
+    let on = |p| on_locket(p, lockets, m);
+    if let Some(line) = first_tap_line(self.first_tap, open, pressed().then(|| (get_time(), on(pointer())))) {
+        self.first_tap = open;
+        crate::log::log("place_first_tap", &line);
+    }
+}
+
+/// One frame of watching for a rub (#1250): the item `over` the finger when a press that began on one has gone back and
+/// forth twice. `cell` sizes the strokes (a tenth of it is a stroke). `sweeping`: this press already left its spot as a
+/// sweep (`Sweep::sweeping`), so it is no rub.
+pub fn rub(&mut self, at: Vec2, down: bool, sweeping: bool, cell: f32, over: impl Fn(Vec2) -> Option<usize>) -> Option<usize> {
+    if let Some(n) = crate::dev::dev().pet.as_deref().and_then(|s| s.parse().ok()).filter(|_| !self.dev_pet && get_time() > 11.8) {
+        self.dev_pet = true;
+        return Some(n);
+    }
+    if down && !std::mem::replace(&mut self.down, true) {
+        self.petted = false;
+        self.rub = over(at).map(|_| super::sweep::Rub::new(at));
+    }
+    if !down || sweeping {
+        self.down = down;
+        self.rub = None;
+        return None;
+    }
+    let rubbed = self.rub.as_mut().is_some_and(|r| r.feed(at, get_time(), cell * 0.1));
+    let i = over(at).filter(|_| rubbed);
+    self.petted = self.petted || i.is_some();
+    i
+}
+
+/// Whether the press in progress has petted: its lift must not tap, and its sweep is dropped.
+pub fn petted(&self) -> bool {
+    self.petted
+}
+
+/// Something was petted (#1250): its hearts rise from `at` and `key` (its slot) squashes. `buzz` is the haptics switch.
+pub fn pet(&mut self, key: usize, at: Vec2, buzz: bool) {
+    self.pets.push(PetFx { at: get_time(), key, from: at, buzz, ticks: 0 });
+}
+
 /// How far slot `key`'s own sprite is squashed now, 0 to 0.08: a quick press and ease back, none under reduced motion.
-pub fn pet_squash(key: usize) -> f32 {
+pub fn pet_squash(&self, key: usize) -> f32 {
     if crate::ui::motion::reduced() {
         return 0.0;
     }
-    PETS.with_borrow(|v| v.iter().filter(|p| p.key == key).map(|p| ((if frozen() { 0.45 } else { get_time() - p.at }) / 0.35).clamp(0.0, 1.0)).filter(|&u| u < 1.0).map(|u| (u as f32 * std::f32::consts::PI).sin() * 0.08).fold(0.0, f32::max))
+    self.pets.iter().filter(|p| p.key == key).map(|p| ((if frozen() { 0.45 } else { get_time() - p.at }) / 0.35).clamp(0.0, 1.0)).filter(|&u| u < 1.0).map(|u| (u as f32 * std::f32::consts::PI).sin() * 0.08).fold(0.0, f32::max)
 }
 
 /// Draws every pet's hearts, ticks the phone for each as it appears, and forgets pets that are done.
-pub fn hearts(m: f32) {
-    PETS.with_borrow_mut(|v| {
+pub fn hearts(&mut self, m: f32) {
+    {
+        let v = &mut self.pets;
         v.retain(|p| frozen() || get_time() - p.at < PET_S + HEART_GAP * 5.0);
         for p in v.iter_mut() {
             let now = if frozen() { p.at + 0.45 } else { get_time() };
@@ -315,7 +326,9 @@ pub fn hearts(m: f32) {
                 draw_triangle(vec2(c.x - r * 1.07, c.y - r * 0.1), vec2(c.x + r * 1.07, c.y - r * 0.1), vec2(c.x, c.y + r * 1.15), col);
             }
         }
-    });
+    }
+}
+
 }
 
 /// The plate at the bottom left, 20, 736, 252 by 52 (wide enough for "cook pumpkin soup again" at near full size), lit
@@ -377,7 +390,6 @@ mod tests {
 
     #[test]
     fn the_ghost_finger_glides_for_1_2_s_then_again_every_4_s() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(ghost_at(0.5), None);
         assert_eq!(ghost_at(1.2), Some(0.0));
         assert!(ghost_at(1.8).is_some_and(|u| (u - 0.5).abs() < 1e-4));
@@ -387,7 +399,6 @@ mod tests {
 
     #[test]
     fn the_first_tap_logs_once_a_visit() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(first_tap_line(f64::NAN, 10.0, None), None); // no tap yet
         assert_eq!(first_tap_line(f64::NAN, 10.0, Some((13.25, true))).as_deref(), Some("secs=3.2 was_locket=1"));
         assert_eq!(first_tap_line(10.0, 10.0, Some((14.0, false))), None); // this visit is already logged
@@ -396,7 +407,6 @@ mod tests {
 
     #[test]
     fn a_tap_in_the_gap_between_lockets_is_not_a_locket_tap() {
-        let _serial = crate::ui::local::serial();
         let cs = [(vec2(46.0, 648.0), 25.0), (vec2(120.0, 648.0), 25.0)];
         assert!(on_locket(vec2(120.0, 680.0), cs, 1.0));
         assert!(!on_locket(vec2(83.0, 648.0), cs, 1.0)); // midway, in the gap

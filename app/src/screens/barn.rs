@@ -6,7 +6,7 @@ pub(crate) mod homecoming;
 pub(super) mod decor;
 
 use crate::frame::Kit;
-use super::place::{self, ease, pop, PlaceClock};
+use super::place::{self, ease, pop, PlaceClock, PlaceUi};
 use crate::ui::state::NEVER;
 use super::*;
 use crate::store::Store;
@@ -296,16 +296,16 @@ fn lightable(s: Stall) -> bool {
 }
 
 /// The barn, with the starshine jars over it when they are open (#1378): the page's taps sleep under them.
-pub fn draw(kit: &Kit, ui: &mut BarnUi, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut BarnUi, pu: &mut PlaceUi, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
     let open = super::jars::is_open();
-    let ev = control::asleep(open, || page(kit, ui, save, home));
+    let ev = control::asleep(open, || page(kit, ui, pu, save, home));
     if open {
         super::jars::draw(kit, save, Mock::new().p(195.0, 86.0));
     }
     ev
 }
 
-fn page(kit: &Kit, ui: &mut BarnUi, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
+fn page(kit: &Kit, ui: &mut BarnUi, pu: &mut PlaceUi, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     if let Some(a) = ui.home {
         match home.draw(save, store, jw, a) {
@@ -413,7 +413,7 @@ fn page(kit: &Kit, ui: &mut BarnUi, save: &mut Save, home: &mut homecoming::Home
         let s = save.barn.stall(a);
         let reaction = pickup_age(a).filter(|&t| !crate::ui::motion::reduced() && t < 0.46);
         let press = place::press(pressed_at, wiggles && pressed_i == i);
-        stall(jw, spots[i], lantern_at(&spots, i, m), m, a, &save.barn, s, reaction, press, pop(e, 0.45 + 0.1 * i as f32, 0.45), place::pet_squash(i), now);
+        stall(jw, spots[i], lantern_at(&spots, i, m), m, a, &save.barn, s, reaction, press, pop(e, 0.45 + 0.1 * i as f32, 0.45), pu.pet_squash(i), now);
         if a == Animal::Hen {
             nest(jw, spots[i], m, &save.barn, offer, (ui.offered, ui.hatched), now);
         }
@@ -425,12 +425,12 @@ fn page(kit: &Kit, ui: &mut BarnUi, save: &mut Save, home: &mut homecoming::Home
 
     // a slow rub on a stall pets its animal (#1250): hearts, a squash, and its next golden roll is doubled today
     let over_body = |p: Vec2| place::spot_at(&spots, p, m, STALL);
-    if let Some(i) = place::rub(pointer(), sweep::finger_down(), swept, PITCH * m, over_body) {
+    if let Some(i) = pu.rub(pointer(), sweep::finger_down(), swept, PITCH * m, over_body) {
         ui.sweep = None; // a rub is no sweep
         if save.barn.pet(awake[i], place::today()) {
             store.write(save);
         }
-        place::pet(i, body(i) - vec2(0.0, 18.0 * spots[i].1 * m), save.sounds[2]);
+        pu.pet(i, body(i) - vec2(0.0, 18.0 * spots[i].1 * m), save.sounds[2]);
         if let Some(s) = pet_sound(awake[i]) {
             sfx::play(s);
         }
@@ -443,7 +443,7 @@ fn page(kit: &Kit, ui: &mut BarnUi, save: &mut Save, home: &mut homecoming::Home
         if a == Animal::Hen && place::loved(s.loved_day) { // only the hen rolls golden (`find_golden`), so only her love boosts anything (#1332)
             hold += " \u{b7} loved today \u{2661}";
         }
-        if crate::ui::control::tap_or_hold(place::spot_box(spots[i], m, STALL), None, Some(&hold)).tapped && !swept && !place::petted() {
+        if crate::ui::control::tap_or_hold(place::spot_box(spots[i], m, STALL), None, Some(&hold)).tapped && !swept && !pu.petted() {
             ui.pick = a as usize;
             ui.pressed = (get_time(), i, s.basket == 0 && s.lit > 0); // a dark lantern lights, so it doesn't wiggle
             match tap_act(s) {
@@ -460,7 +460,7 @@ fn page(kit: &Kit, ui: &mut BarnUi, save: &mut Save, home: &mut homecoming::Home
             }
         }
     }
-    place::hearts(m);
+    pu.hearts(m);
     if let Some(at) = ui.hatched.filter(|&(_, said)| !said && !bubble_up()).map(|_| body(0)) {
         tell("a chick!!", at); // the hen is first in the barn
         ui.hatched = ui.hatched.map(|(when, _)| (when, true));
@@ -474,7 +474,7 @@ fn page(kit: &Kit, ui: &mut BarnUi, save: &mut Save, home: &mut homecoming::Home
             store.write(save);
         }
     }
-    place::first_tap(ui.clock.open, (0..n).map(|i| (body(i), 44.0 * spots[i].1 * m)), m);
+    pu.first_tap(ui.clock.open, (0..n).map(|i| (body(i), 44.0 * spots[i].1 * m)), m);
     if !save.swiped && !swept {
         let ready: Vec<Vec2> = (0..n).filter(|&i| full[i]).map(body).collect();
         place::ghost(jw, &ready, e, m, now); // teaches the sweep, the way to collect by finger (#768)
