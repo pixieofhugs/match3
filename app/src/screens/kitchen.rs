@@ -1452,6 +1452,7 @@ mod tests {
 
     #[test]
     fn a_tap_that_collects_a_dinner_is_not_a_dead_tap() {
+        let _serial = crate::ui::local::serial();
         let k = Mock { o: Vec2::ZERO, m: 1.0 };
         let centre = |i: usize| rim(&k, i);
         let ready = [true, false];

@@ -1864,6 +1864,7 @@ mod tests {
 
     #[test]
     fn a_rub_on_a_ripe_or_shimmer_bloom_only_pets_and_a_sweep_still_harvests() {
+        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         g.blooms.iter_mut().for_each(|b| b.seen = true);
@@ -1884,6 +1885,7 @@ mod tests {
 
     #[test]
     fn a_plot_that_stops_counting_mid_press_is_still_rubbed_not_swept() {
+        let _serial = crate::ui::local::serial();
         let spots = bed_plots(3, vec2(200.0, 400.0), 1.0);
         let c = spots[0].0 - vec2(0.0, 45.0);
         // plot 0 could be watered when the press began, then ripened under the finger: only the start counts it
