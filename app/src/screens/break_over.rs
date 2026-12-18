@@ -76,21 +76,21 @@ fn ask(name: &str) -> String {
 
 /// The house back button and system back on both pages (#1031): ends the session so `due` goes quiet and `screen::card`
 /// can't bounce her back; the welcome-back spell, a gift, is forgone. Runs in the draw, before main reads `card`.
-fn leave(save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels) -> Option<Event> {
-    if super::shelf_sheet::is_open() {
+fn leave(shelf: &mut super::shelf_sheet::ShelfSheetUi, save: &mut Save, store: &crate::store::Store, now: u64, jw: &Jewels) -> Option<Event> {
+    if super::shelf_sheet::is_open(shelf) {
         return None; // the sheet owns back (frame.rs) and the screen under it answers nothing
     }
     let tapped = RoundButton::back(Mock::new().p(40.0, 45.0)).draw(jw).tapped;
     if !tapped && !is_key_pressed(KeyCode::Back) {
         return None;
     }
-    end(save, now);
+    end(shelf, save, now);
     store.write(save);
     Some(Event::Back)
 }
 
-fn end(save: &mut Save, now: u64) {
-    super::shelf_sheet::reset(); // a static: not open on the next visit
+fn end(shelf: &mut super::shelf_sheet::ShelfSheetUi, save: &mut Save, now: u64) {
+    super::shelf_sheet::reset(shelf); // not open on the next visit
     if let Some(s) = save.focus.as_mut() {
         s.stop(now);
     }
@@ -99,10 +99,10 @@ fn end(save: &mut Save, now: u64) {
 
 /// Back from the break (#301): what did you do? Her charms in the past tense and "just rest"; each tap pays as on the
 /// garland, and none is needed. The welcome-back spell opens the next level free. `gift` says that level is free.
-fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::shelf_sheet::ShelfSheetUi, save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
-    if let Some(ev) = leave(save, store, now, jw) {
+    if let Some(ev) = leave(shelf, save, store, now, jw) {
         return Some(ev);
     }
     let session = save.focus.as_ref()?;
@@ -127,10 +127,10 @@ fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, st
         "just rest" => "rested".to_string(),
         _ => charms[i].past().to_string(),
     };
-    let hit = ui::control::asleep(super::shelf_sheet::is_open(), || super::body_charms::row(jw, &k, 398.0, &charms, &look, &past, &|_| 0));
+    let hit = ui::control::asleep(super::shelf_sheet::is_open(shelf), || super::body_charms::row(jw, &k, 398.0, &charms, &look, &past, &|_| 0));
     if let Some((i, c)) = hit {
         if charms[i].name == ELSE {
-            super::shelf_sheet::open_log(save);
+            super::shelf_sheet::open_log(shelf, save);
         } else if !done(i) {
             if charms[i].name != "just rest" {
                 super::body_charms::log(charms_ui, save, store, &charms[i], c, now); // "just rest" pays nothing
@@ -138,7 +138,7 @@ fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, st
             ANSWERS.with_borrow_mut(|a| a.1.push(as_said(&charms[i].name)));
         }
     }
-    if let Some(c) = super::shelf_sheet::take_logged(save) {
+    if let Some(c) = super::shelf_sheet::take_logged(shelf, save) {
         if log_learned(save, &c, now) {
             store.write(save);
         } else {
@@ -158,15 +158,15 @@ fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, st
         icon::draw(Icon::Play, c, 64.0 * m, WHITE);
     };
     face(pc);
-    let tap = !super::shelf_sheet::is_open() && control::tap(Rect::new(pc.x - r, pc.y - r, 2.0 * r, 2.0 * r), None).tapped;
+    let tap = !super::shelf_sheet::is_open(shelf) && control::tap(Rect::new(pc.x - r, pc.y - r, 2.0 * r, 2.0 * r), None).tapped;
     text(Style::Label.px(15.0 * m).tint(if answered { STAR_GOLD } else { SILVER }), "welcome-back spell", k.p(195.0, 716.0), 0.5);
     text(Style::Small.px(11.5 * m).tint(LABEL), "a gift · no moves spent", k.p(195.0, 738.0), 0.5);
-    super::shelf_sheet::draw(jw, save, &mut Default::default());
-    if super::shelf_sheet::take_dirty() {
+    super::shelf_sheet::draw(shelf, jw, save, &mut Default::default());
+    if super::shelf_sheet::take_dirty(shelf) {
         store.write(save);
     }
     if tap {
-        end(save, now); // the spell is her play choice: stop the session so `due()` stays quiet for the gift level (#1329)
+        end(shelf, save, now); // the spell is her play choice: stop the session so `due()` stays quiet for the gift level (#1329)
         store.write(save);
         *gift = true;
         return Some(Event::OpenLevel);
@@ -202,14 +202,14 @@ fn big(save: &Save, step: coven_meta::next::Step) -> (String, Event, usize, [&'s
     }
 }
 
-pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, now: u64, gift: &mut bool) -> Option<Event> {
+pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::shelf_sheet::ShelfSheetUi, save: &mut Save, now: u64, gift: &mut bool) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     if save.focus.as_ref().is_some_and(|s| !s.welcomed) {
-        return welcome(charms_ui, save, store, now, gift, jw, bee);
+        return welcome(charms_ui, shelf, save, store, now, gift, jw, bee);
     }
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
-    if let Some(ev) = leave(save, store, now, jw) {
+    if let Some(ev) = leave(shelf, save, store, now, jw) {
         return Some(ev);
     }
     // she waves you back in the middle, her cloud floating above her
@@ -303,7 +303,7 @@ mod tests {
         save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
         assert_eq!(due(&save, 1000 + 120), Some(Screen::BreakOver));
         assert!(coven_meta::tutorial::due(&save, "focus:break"));
-        end(&mut save, 1000 + 120); // what `leave` does on the tap or system back, before main reads `card`
+        end(&mut Default::default(), &mut save, 1000 + 120); // what `leave` does on the tap or system back, before main reads `card`
         let due = due(&save, 1000 + 120);
         assert_eq!(due, None);
         let to = screen::route(Screen::BreakOver, Event::Back, false, false, false).0;
@@ -330,7 +330,7 @@ mod tests {
         let mut save = Save::new();
         save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
         assert_eq!(due(&save, 1000 + 120), Some(Screen::BreakOver));
-        end(&mut save, 1000 + 120); // the spell's tap (#1329)
+        end(&mut Default::default(), &mut save, 1000 + 120); // the spell's tap (#1329)
         assert_eq!(due(&save, 1000 + 120), None);
         assert_eq!(crate::screen::next(Screen::BreakOver, Event::OpenLevel, false).0, Screen::LevelStart);
     }

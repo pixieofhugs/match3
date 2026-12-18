@@ -200,7 +200,7 @@ fn slot_hit(c: Vec2, m: f32) -> Rect {
 /// charm swished up onto the add slot (or tapped) hangs; "new" (always first) opens the charm maker. While the tray
 /// is up it only picks, and `draw` ignores every tap underneath. Returns the maker's event.
 #[allow(clippy::too_many_arguments)] // plus the screen's state (#1722)
-fn break_list(ui: &mut FocusSetupUi, jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via_sheet: bool, felt: Option<Feeling>) -> Option<Event> {
+fn break_list(ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via_sheet: bool, felt: Option<Feeling>) -> Option<Event> {
     let (m, open) = (k.m, ui.tray);
     // the focus task is the session's own: it is no charm in this row (#1304)
     let task = save.shelf.task().map(|i| i.name.clone());
@@ -222,7 +222,7 @@ fn break_list(ui: &mut FocusSetupUi, jw: &Jewels, k: &Mock, save: &mut Save, now
         let at = k.p(at.x, at.y) + vec2((now * 1.1 + j as f32).sin() * 1.2 * m, 0.0);
         if BodyLocket::new(at, LIST_R * m, c).hook(k.p(hook.x, hook.y)).lit(Lit::Suggested).draw(jw).tapped && !open {
             if via_sheet {
-                shelf_sheet::open(save); // the garland and the chip both open the shelf (#1304)
+                shelf_sheet::open(shelf, save); // the garland and the chip both open the shelf (#1304)
             } else if droppable(j, felt) {
                 gone = Some((c.name.clone(), at));
             }
@@ -248,7 +248,7 @@ fn break_list(ui: &mut FocusSetupUi, jw: &Jewels, k: &Mock, save: &mut Save, now
         add = Some(slot_hit(c, m));
         if control::add_slot(c, LIST_R * m, hook, open).tapped {
             if via_sheet {
-                shelf_sheet::open(save);
+                shelf_sheet::open(shelf, save);
             } else {
                 ui.tray = !open;
             }
@@ -409,10 +409,10 @@ impl FocusPick {
 }
 
 /// `access`: usage access is granted. The shelf sheet (#1304) rides over the screen: while it is up nothing under it answers.
-pub fn draw(kit: &Kit, ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>) -> Option<Event> {
     let Kit { jw, bee, .. } = *kit;
     let bell = pick.bell;
-    let ev = ui::control::asleep(bell != BellGate::Idle || shelf_sheet::is_open(), || screen(ui, pick, save, at, access, labels, jw, bee));
+    let ev = ui::control::asleep(bell != BellGate::Idle || shelf_sheet::is_open(shelf), || screen(ui, shelf, pick, save, at, access, labels, jw, bee));
     match bell {
         BellGate::Offer(pour) => {
             let k = Mock::new();
@@ -431,7 +431,7 @@ pub fn draw(kit: &Kit, ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut S
         }
         BellGate::System if bell_returned(ui, crate::platform::bell_permissions_returned(), crate::platform::bell_pending(), get_frame_time()) => return finish_bell_return(ui, pick, save, at),
         BellGate::System => {}
-        BellGate::Idle => shelf_sheet::draw(jw, save, pick),
+        BellGate::Idle => shelf_sheet::draw(shelf, jw, save, pick),
     }
     ev
 }
@@ -529,14 +529,14 @@ fn spell_pill(k: &Mock, jw: &Jewels, on: bool, t: f32, label: &str, fill: f32) -
 }
 
 #[allow(clippy::too_many_arguments)] // plus the screen's state (#1722)
-fn screen(ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+fn screen(ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     if pick.bell == BellGate::Idle {
         take_want(pick);
         glide(ui, pick, get_frame_time(), crate::ui::motion::reduced());
     }
-    let go = pick.bell == BellGate::Idle && !ui.tray && !shelf_sheet::is_open(); // the tray and the sheet cover Begin and the card: nothing under them answers
+    let go = pick.bell == BellGate::Idle && !ui.tray && !shelf_sheet::is_open(shelf); // the tray and the sheet cover Begin and the card: nothing under them answers
     let simple = !woken(save, Wake::Ward); // #1134: no gentle/deep, ward or usage card until the Ward wakes
     let chip_on = !simple && woken(save, Wake::Charms); // #1304: the task chip comes with the Charms locket
     let lay = lay(simple, chip_on);
@@ -616,7 +616,7 @@ fn screen(ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, at: u64,
     waning_moons(k.p(195.0, lay.moons), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
 
     if chip_on && chip(&k, save, lay.chip) && go {
-        shelf_sheet::open(save);
+        shelf_sheet::open(shelf, save);
     }
     // the journey's setting-up spell (#1468), offered until it's done: it winds the dial to 10 and tells Begin
     if save.vow_asked() {
@@ -688,7 +688,7 @@ fn screen(ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, at: u64,
     if Plate::new(k.r(begin[0], begin[1], begin[2], begin[3]), &label, gem).draw(jw).tapped && go {
         ev = request_begin(ui, pick, save, at, pour, true);
     }
-    ev = break_list(ui, jw, &k, save, now, lay.list, chip_on, felt).or(ev);
+    ev = break_list(ui, shelf, jw, &k, save, now, lay.list, chip_on, felt).or(ev);
     if ev.is_some() {
         ui.tray = false;
         if says_ward {

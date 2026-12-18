@@ -4,7 +4,6 @@
 //! Tapping one explains that she has learned it. The sheet closes on a swipe down or the "done" plate.
 //! The first open plays a ghost hand through both gestures, once.
 use super::*;
-use crate::ui::local::Local;
 use crate::ui::motion;
 use coven_meta::body_charm::{self, Glyph};
 use coven_meta::shelf::CAP;
@@ -42,6 +41,7 @@ struct Draft {
     typing: bool,
 }
 
+#[derive(Default)]
 struct Sheet {
     /// When it opened, and when it began to close.
     at: Option<f32>,
@@ -62,24 +62,30 @@ struct Sheet {
     kept: Vec<u32>,
 }
 
-static SHEET: Local<Sheet> = Local::new(Sheet { at: None, shut: None, edit: false, card: None, shake: None, sparks: Vec::new(), tut: None, captions: false, dirty: false, scroll: 0, kept: vec![] });
-
-/// Log mode (#1452), BreakOver's "something else": a tick logs the item as a charm instead of picking it. Whether it is
-/// on, and the name ticked (or newly written) that `take_logged` has yet to hand over.
-static LOG: Local<(bool, Option<String>)> = Local::new((false, None));
+/// The sheet's own state, owned by main and handed in each frame (#1722). FocusSetup and BreakOver both raise the sheet,
+/// so neither owns it.
+#[derive(Default)]
+pub struct ShelfSheetUi {
+    sheet: Sheet,
+    /// Log mode (#1452), BreakOver's "something else": a tick logs the item as a charm instead of picking it. Whether it
+    /// is on, and the name ticked (or newly written) that `take_logged` has yet to hand over.
+    log: (bool, Option<String>),
+    /// Whether the Android keyboard is up (kept on every platform, so tests can see it).
+    keyboard: bool,
+}
 
 /// Whether the sheet is up (FocusSetup answers nothing under it).
-pub fn is_open() -> bool {
-    SHEET.with_borrow(|s| s.at.is_some())
+pub fn is_open(ui: &ShelfSheetUi) -> bool {
+    ui.sheet.at.is_some()
 }
 
 /// Whether anything on the shelf changed since the last call: the caller writes the save.
-pub fn take_dirty() -> bool {
-    SHEET.with_borrow_mut(|s| std::mem::take(&mut s.dirty))
+pub fn take_dirty(ui: &mut ShelfSheetUi) -> bool {
+    std::mem::take(&mut ui.sheet.dirty)
 }
 
 /// Raises the sheet. The first time, the ghost hand shows both gestures; the captions stay on for the first three opens.
-pub fn open(save: &mut Save) {
+pub fn open(ui: &mut ShelfSheetUi, save: &mut Save) {
     control::swallow_press();
     save.sync_shelf();
     let opens = OPENS.iter().filter(|o| save.hints.iter().any(|h| h == *o)).count();
@@ -88,67 +94,62 @@ pub fn open(save: &mut Save) {
     }
     let now = get_time() as f32;
     let show = tutorial::due(save, TUT) && ["tidy", "stretch"].iter().all(|n| save.shelf.by_name(n).is_some_and(|i| !i.hidden));
-    SHEET.set(Sheet { at: Some(now), shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: show.then_some(now + RISE + 0.3), captions: opens < OPENS.len(), dirty: false, scroll: 0, kept: vec![] });
+    ui.sheet = Sheet { at: Some(now), tut: show.then_some(now + RISE + 0.3), captions: opens < OPENS.len(), ..Default::default() };
 }
 
 /// Raises the sheet in log mode: no focus, no ghost hand, no captions. The first tick or new item closes it.
-pub fn open_log(save: &mut Save) {
+pub fn open_log(ui: &mut ShelfSheetUi, save: &mut Save) {
     control::swallow_press();
     save.sync_shelf();
-    SHEET.set(Sheet { at: Some(get_time() as f32), shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: None, captions: false, dirty: false, scroll: 0, kept: vec![] });
-    LOG.set((true, None));
+    ui.sheet = Sheet { at: Some(get_time() as f32), ..Default::default() };
+    ui.log = (true, None);
 }
 
 /// The charm she logged from the sheet in log mode, once: a shelf item's own charm, else one made from the item.
-pub fn take_logged(save: &Save) -> Option<body_charm::BodyCharm> {
-    let name = LOG.with_borrow_mut(|l| l.1.take())?;
+pub fn take_logged(ui: &mut ShelfSheetUi, save: &Save) -> Option<body_charm::BodyCharm> {
+    let name = ui.log.1.take()?;
     let item = save.shelf.by_name(&name)?;
     Some(save.body_charms.pool().into_iter().find(|c| c.name == name).unwrap_or_else(|| body_charm::BodyCharm::new(&name, item.glyph, item.gem)))
 }
 
 /// Android's back: the edit card first, then the sheet. False when the sheet isn't up, so back goes on to the screen.
-pub fn back(save: &mut Save) -> bool {
-    if !is_open() {
+pub fn back(ui: &mut ShelfSheetUi, save: &mut Save) -> bool {
+    if !is_open(ui) {
         return false;
     }
-    if SHEET.with_borrow(|s| s.card.is_some()) {
-        SHEET.with_borrow_mut(|s| s.card = None);
-        stop_typing();
+    if ui.sheet.card.is_some() {
+        ui.sheet.card = None;
+        stop_typing(ui);
     } else {
-        close(save);
+        close(ui, save);
     }
     true
 }
 
 /// Puts the sheet away at once: FocusSetup was left (a face-down Begin) with it up.
-pub fn reset() {
-    SHEET.with_borrow_mut(|s| (s.at, s.shut, s.card) = (None, None, None));
-    LOG.set((false, None));
-    stop_typing();
+pub fn reset(ui: &mut ShelfSheetUi) {
+    (ui.sheet.at, ui.sheet.shut, ui.sheet.card) = (None, None, None);
+    ui.log = (false, None);
+    stop_typing(ui);
 }
 
-fn close(save: &mut Save) {
+fn close(ui: &mut ShelfSheetUi, save: &mut Save) {
     save.sync_shelf();
-    SHEET.with_borrow_mut(|s| {
-        s.shut.get_or_insert(get_time() as f32);
-        s.card = None;
-    });
-    stop_typing();
+    ui.sheet.shut.get_or_insert(get_time() as f32);
+    ui.sheet.card = None;
+    stop_typing(ui);
 }
 
-/// Whether the Android keyboard is up (kept on every platform, so tests can see it).
-static KEYBOARD: Local<bool> = Local::new(false);
-
-fn type_name(on: bool) {
-    KEYBOARD.set(on);
-    SHEET.with_borrow_mut(|s| s.card.iter_mut().for_each(|c| c.typing = on));
+fn type_name(ui: &mut ShelfSheetUi, on: bool) {
+    ui.keyboard = on;
+    ui.sheet.card.iter_mut().for_each(|c| c.typing = on);
     #[cfg(target_os = "android")]
     macroquad::miniquad::window::show_keyboard(on);
 }
 
 /// Hides the keyboard. Every exit clears the card first, so this can't ask the card whether it was typing.
-fn stop_typing() {
-    type_name(false);
+fn stop_typing(ui: &mut ShelfSheetUi) {
+    type_name(ui, false);
 }
 
 /// One tile: just focus, an item (`true`: hidden, drawn dim, while editing or while it is still on the break list), or the "add" slot.
@@ -260,35 +261,35 @@ fn gem_of(save: &Save, id: u32) -> usize {
 }
 
 /// Draws the sheet if it is up, and answers its taps and holds. `pick` is FocusSetup's dial (a made focus winds it).
-pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
-    let Some(at) = SHEET.with_borrow(|s| s.at) else { return };
+pub fn draw(ui: &mut ShelfSheetUi, jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
+    let Some(at) = ui.sheet.at else { return };
     control::claim_press(); // the raised sheet owns input until it closes
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let (shut, edit, tut0) = SHEET.with_borrow(|s| (s.shut, s.edit, s.tut));
+    let (shut, edit, tut0) = (ui.sheet.shut, ui.sheet.edit, ui.sheet.tut);
     let u = match shut {
         Some(s0) => 1.0 - ((now - s0) / FALL).min(1.0),
         None => ((now - at) / RISE).clamp(0.0, 1.0),
     };
-    let log = LOG.with_borrow(|l| l.0);
+    let log = ui.log.0;
     if shut.is_some() && u <= 0.0 {
-        LOG.with_borrow_mut(|l| l.0 = false);
-        return SHEET.set(Sheet { at: None, shut: None, edit: false, card: None, shake: None, sparks: vec![], tut: None, captions: false, dirty: SHEET.with_borrow(|s| s.dirty), scroll: 0, kept: vec![] });
+        ui.log.0 = false;
+        ui.sheet = Sheet { dirty: ui.sheet.dirty, ..Default::default() };
+        return;
     }
     let e = motion::out(u);
     let picked_hidden: Vec<u32> = tiles(save, false, &[]).into_iter().filter_map(|t| if let Tile::Item(id, true) = t { Some(id) } else { None }).collect();
-    SHEET.with_borrow_mut(|s| {
-        for id in picked_hidden {
-            if !s.kept.contains(&id) {
-                s.kept.push(id);
-            }
+    for id in picked_hidden {
+        if !ui.sheet.kept.contains(&id) {
+            ui.sheet.kept.push(id);
         }
-    });
-    let mut all = tiles(save, edit, &SHEET.with_borrow(|s| s.kept.clone()));
+    }
+    let mut all = tiles(save, edit, &ui.sheet.kept);
     if log {
         all.retain(|t| *t != Tile::Plain); // no "just focus" here: it is a place to log, not to pick
     }
-    let scroll = SHEET.with_borrow_mut(|s| { s.scroll = s.scroll.min(max_scroll(all.len())); s.scroll });
+    ui.sheet.scroll = ui.sheet.scroll.min(max_scroll(all.len()));
+    let scroll = ui.sheet.scroll;
     let h = height(all.len());
     let slide = (1.0 - e) * (h + 24.0) * m;
     let panel = k.r(8.0, 844.0 - h, 374.0, h + 40.0);
@@ -304,22 +305,22 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
     // the ghost hand's show, or the live sheet
     let tut = tut0.map(|t0| now - t0).filter(|t| *t < SHOW);
     let waiting = tut0.is_some_and(|t0| now < t0) && shut.is_none();
-    let live = shut.is_none() && e >= 1.0 && !waiting && SHEET.with_borrow(|s| s.card.is_none());
+    let live = shut.is_none() && e >= 1.0 && !waiting && ui.sheet.card.is_none();
     if tut0.is_some() && tut.is_none() && !waiting {
-        SHEET.with_borrow_mut(|s| s.tut = None);
+        ui.sheet.tut = None;
         tutorial::seen(save, TUT);
-        SHEET.with_borrow_mut(|s| s.dirty = true);
+        ui.sheet.dirty = true;
     }
     let skip = (tut.is_some() || waiting) && now - at > 0.05 && control::any_tap(); // not the press that opened it
     if skip {
         control::swallow_press();
-        SHEET.with_borrow_mut(|s| s.tut = None);
+        ui.sheet.tut = None;
         tutorial::seen(save, TUT);
-        SHEET.with_borrow_mut(|s| s.dirty = true);
+        ui.sheet.dirty = true;
     }
     let live = live && tut.is_none() && !skip;
 
-    let (shake, captions) = SHEET.with_borrow(|s| (s.shake, s.captions));
+    let (shake, captions) = (ui.sheet.shake, ui.sheet.captions);
     let task = save.shelf.task;
     let picks: Vec<String> = save.body_charms.picked().into_iter().map(|c| c.name).collect();
     // the ghost's tap always ends on a tick: one tap hangs stretch on, or (already on) off at 2.9 s and on again at 3.4 s
@@ -377,7 +378,7 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
                 fill = fill.max(((gt - 1.0) / 0.5).clamp(0.0, 1.0));
                 focus |= gt > 1.6;
                 if gt > 1.6 && gt < 1.7 {
-                    SHEET.with_borrow_mut(|s| s.sparks.push((c, now)));
+                    ui.sheet.sparks.push((c, now));
                 }
             }
             if ghost("stretch") {
@@ -427,7 +428,7 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
     let pc = k.p(350.0, 844.0 - h + 34.0) + vec2(0.0, slide);
     let pencil = Locket::new(pc, 16.0 * m, 4).ring(false).state(if edit { ui::state::State::Selected } else { ui::state::State::Normal });
     if live && pencil.draw(jw, &|c| icon::body(Glyph::Pencil, "", c, 22.0 * m, WHITE, edit)).tapped {
-        SHEET.with_borrow_mut(|s| s.edit = !edit);
+        ui.sheet.edit = !edit;
     } else if !live {
         pencil.draw(jw, &|c| icon::body(Glyph::Pencil, "", c, 22.0 * m, WHITE, edit));
     }
@@ -436,52 +437,52 @@ pub fn draw(jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
         let more = k.r(16.0, 844.0 - h + 20.0, 74.0, 30.0);
         Pill::secondary(more, if scroll >= max_scroll(all.len()) { "top" } else { "more" }).scale(0.8).paint();
         if control::tap(more, None).tapped {
-            SHEET.with_borrow_mut(|s| s.scroll = if scroll >= max_scroll(all.len()) { 0 } else { scroll + 1 });
+            ui.sheet.scroll = if scroll >= max_scroll(all.len()) { 0 } else { scroll + 1 };
         }
     }
     if let Some((i, res)) = act {
         let b = centre(i, all.len(), scroll);
-        press(save, pick, all[i], k.p(b.x, b.y), res, edit, m);
+        press(ui, save, pick, all[i], k.p(b.x, b.y), res, edit, m);
     }
 
-    SHEET.with_borrow_mut(|s| burst(&mut s.sparks, m, now));
+    burst(&mut ui.sheet.sparks, m, now);
 
     // done: the plate that closes it
     let done = Plate::new(k.r(95.0, 844.0 - 62.0, 200.0, 50.0), "done", Gem::LOCKED).draw(jw);
     let done = done.tapped && live;
     if shut.is_none() && (done || (live && (outside_tap(&k, 844.0 - h, false, Rect::default()) || control::pulled_down(panel, 60.0)))) {
-        close(save);
+        close(ui, save);
     }
-    if SHEET.with_borrow(|s| s.card.is_some()) {
-        card(jw, &k, save);
+    if ui.sheet.card.is_some() {
+        card(ui, jw, &k, save);
     }
 }
 
 /// A hold or a tap on tile `t`.
-fn press(save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, res: HoldTap, edit: bool, m: f32) {
+fn press(ui: &mut ShelfSheetUi, save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, res: HoldTap, edit: bool, m: f32) {
     let now = get_time() as f32;
     let mut dirty = false;
     match t {
-        Tile::Add if res.tapped => open_card(None, save),
+        Tile::Add if res.tapped => open_card(ui, None, save),
         Tile::Plain if !edit && (res.held || res.tapped) => {
             dirty = save.shelf.set_task(None);
             if res.held {
-                SHEET.with_borrow_mut(|s| s.sparks.push((c, now)));
+                ui.sheet.sparks.push((c, now));
                 crate::platform::buzz(save.sounds[2], crate::platform::Buzz::LongPress);
             }
         }
-        Tile::Item(id, _) if edit && res.tapped => open_card(Some(id), save),
-        Tile::Item(id, _) if res.tapped && !edit && LOG.with_borrow(|l| l.0) => {
+        Tile::Item(id, _) if edit && res.tapped => open_card(ui, Some(id), save),
+        Tile::Item(id, _) if res.tapped && !edit && ui.log.0 => {
             let name = save.shelf.item(id).map(|i| i.name.clone());
-            LOG.with_borrow_mut(|l| l.1 = name);
-            close(save);
+            ui.log.1 = name;
+            close(ui, save);
         }
-        Tile::Item(id, _) if res.held && !edit && !LOG.with_borrow(|l| l.0) => {
+        Tile::Item(id, _) if res.held && !edit && !ui.log.0 => {
             if save.shelf.set_task(Some(id)) {
                 let name = save.shelf.item(id).map(|i| i.name.clone()).unwrap_or_default();
                 save.body_charms.make_task(&name); // the task is no charm in the break row (#1356)
                 pick.glide = save.shelf.minutes(id).filter(|&n| n != pick.minutes);
-                SHEET.with_borrow_mut(|s| s.sparks.push((c, now)));
+                ui.sheet.sparks.push((c, now));
                 crate::platform::buzz(save.sounds[2], crate::platform::Buzz::LongPress);
                 dirty = true;
             }
@@ -489,8 +490,8 @@ fn press(save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, res: HoldTap, 
         Tile::Item(id, _) if res.tapped && !edit => {
             let Some(item) = save.shelf.item(id) else { return };
             let name = &item.name;
-            let refuse = |line| {
-                SHEET.with_borrow_mut(|s| s.shake = Some((id, now)));
+            let mut refuse = |line| {
+                ui.sheet.shake = Some((id, now));
                 speak(line, c - vec2(0.0, 70.0 * m));
                 crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Invalid);
             };
@@ -510,20 +511,20 @@ fn press(save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, res: HoldTap, 
         _ => {}
     }
     if dirty {
-        SHEET.with_borrow_mut(|s| s.dirty = true);
+        ui.sheet.dirty = true;
     }
 }
 
-fn open_card(id: Option<u32>, save: &Save) {
+fn open_card(ui: &mut ShelfSheetUi, id: Option<u32>, save: &Save) {
     let d = match id.and_then(|i| save.shelf.item(i)) {
         Some(i) => Draft { id: Some(i.id), name: i.name.clone(), glyph: i.glyph, moving: i.moving, hidden: i.hidden, typing: false },
         None => Draft { id: None, name: String::new(), glyph: Glyph::Star, moving: false, hidden: false, typing: false },
     };
-    SHEET.with_borrow_mut(|s| s.card = Some(d));
+    ui.sheet.card = Some(d);
 }
 
 /// "keep it": saves the draft; true once it took. A new item in log mode is the one she logged (it pays like the rest) and the sheet closes.
-fn keep_card(save: &mut Save, d: &Draft, name: &str) -> bool {
+fn keep_card(ui: &mut ShelfSheetUi, save: &mut Save, d: &Draft, name: &str) -> bool {
     let ok = match d.id {
         Some(id) => {
             let named = save.shelf.item(id).is_some_and(|i| i.name == name) || save.rename_item(id, name);
@@ -533,19 +534,19 @@ fn keep_card(save: &mut Save, d: &Draft, name: &str) -> bool {
     };
     if ok {
         save.sync_shelf();
-        if d.id.is_none() && LOG.with_borrow(|l| l.0) {
-            LOG.with_borrow_mut(|l| l.1 = Some(name.to_string()));
-            close(save);
+        if d.id.is_none() && ui.log.0 {
+            ui.log.1 = Some(name.to_string());
+            close(ui, save);
         }
-        SHEET.with_borrow_mut(|s| (s.dirty, s.card) = (true, None));
+        (ui.sheet.dirty, ui.sheet.card) = (true, None);
     }
     ok
 }
 
 /// The edit card: a name, an icon, "moving", and hide / delete; "save" keeps it.
-fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
+fn card(ui: &mut ShelfSheetUi, jw: &Jewels, k: &Mock, save: &mut Save) {
     let (m, now) = (k.m, get_time() as f32);
-    let Some(mut d) = SHEET.with_borrow(|s| s.card.clone()) else { return };
+    let Some(mut d) = ui.sheet.card.clone() else { return };
     let (w, sh) = (screen_width(), screen_height());
     draw_rectangle(0.0, 0.0, w, sh, fade(BLACK, 0.45));
     let r = k.r(20.0, 150.0, 350.0, 520.0);
@@ -601,9 +602,9 @@ fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
         Pill::secondary(k.r(204.0, 458.0, 150.0, 34.0), lab).paint();
         if control::tap(k.r(204.0, 458.0, 150.0, 34.0), None).tapped {
             if save.shelf.set_hidden(id, !d.hidden) {
-                SHEET.with_borrow_mut(|s| (s.dirty, s.card) = (true, None));
+                (ui.sheet.dirty, ui.sheet.card) = (true, None);
                 save.sync_shelf();
-                return stop_typing();
+                return stop_typing(ui);
             }
             why_not("the shelf is full! hide one first");
         }
@@ -615,8 +616,8 @@ fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
             if control::tap(del, None).tapped {
                 save.remove_item(id);
                 save.sync_shelf();
-                SHEET.with_borrow_mut(|s| (s.dirty, s.card) = (true, None));
-                return stop_typing();
+                (ui.sheet.dirty, ui.sheet.card) = (true, None);
+                return stop_typing(ui);
             }
         }
     }
@@ -624,16 +625,16 @@ fn card(jw: &Jewels, k: &Mock, save: &mut Save) {
     let outside = outside_tap(k, 150.0, false, Rect::default());
     if keep.tapped {
         let name = d.name.trim().to_string();
-        if keep_card(save, &d, &name) {
-            return stop_typing();
+        if keep_card(ui, save, &d, &name) {
+            return stop_typing(ui);
         }
         why_not(if name.is_empty() { "name it first~" } else if d.id.is_none() && save.shelf.shown().count() >= CAP { "the shelf is full! hide one first" } else { "another one has that name!" });
     } else if outside {
-        SHEET.with_borrow_mut(|s| s.card = None);
-        return stop_typing();
+        ui.sheet.card = None;
+        return stop_typing(ui);
     }
     let _ = now;
-    SHEET.with_borrow_mut(|s| s.card = Some(d));
+    ui.sheet.card = Some(d);
 }
 
 #[cfg(test)]
@@ -643,7 +644,6 @@ mod tests {
 
     #[test]
     fn the_sheet_fits_a_full_shelf_under_the_dial() {
-        let _serial = crate::ui::local::serial();
         // a full shelf, just focus and every hidden pick: more than four rows, which scroll
         for n in [CAP + 2, CAP + 1 + PICKS, CAP + 1 + PICKS + 10] {
             assert!(844.0 - height(n) > 260.0, "{n} tiles: four rows at most leave Bumbleina showing");
@@ -661,7 +661,6 @@ mod tests {
 
     #[test]
     fn tiles_are_just_focus_the_shown_items_and_add_until_the_shelf_is_full() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         let t = tiles(&save, false, &[]);
         let shown = save.shelf.shown().count();
@@ -682,7 +681,6 @@ mod tests {
 
     #[test]
     fn a_hidden_item_on_the_break_list_keeps_its_tile() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.sync_shelf();
         let name = save.body_charms.picked()[0].name.clone();
@@ -698,17 +696,17 @@ mod tests {
 
     #[test]
     fn every_way_out_of_the_edit_card_drops_the_keyboard() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
-        open_card(None, &save);
-        type_name(true);
-        assert!(KEYBOARD.get() && SHEET.with_borrow(|s| s.card.as_ref().is_some_and(|c| c.typing)));
-        SHEET.with_borrow_mut(|s| s.card = None); // what hide, delete, keep and the dim outside all do first
-        stop_typing();
-        assert!(!KEYBOARD.get());
-        type_name(true);
-        close(&mut save);
-        assert!(!KEYBOARD.get(), "and so does closing the sheet");
+        let mut ui = ShelfSheetUi::default();
+        open_card(&mut ui, None, &save);
+        type_name(&mut ui, true);
+        assert!(ui.keyboard && ui.sheet.card.as_ref().is_some_and(|c| c.typing));
+        ui.sheet.card = None; // what hide, delete, keep and the dim outside all do first
+        stop_typing(&mut ui);
+        assert!(!ui.keyboard);
+        type_name(&mut ui, true);
+        close(&mut ui, &mut save);
+        assert!(!ui.keyboard, "and so does closing the sheet");
     }
 
     #[test]
@@ -725,6 +723,7 @@ mod tests {
             assert!(tiles(&save, edit, &[]).contains(&tile), "shown water should be on the shelf");
         }
 
+        let mut ui = ShelfSheetUi::default();
         let mut pick = FocusPick::default();
         let tap = HoldTap { tapped: true, ..Default::default() };
         let hold = HoldTap { held: true, ..Default::default() };
@@ -736,19 +735,19 @@ mod tests {
             let before = save.body_charms.picked();
             assert_eq!(before.len() == PICKS, full);
             ui::voice::hush();
-            press(&mut save, &mut pick, tile, Vec2::ZERO, tap, false, 1.0);
+            press(&mut ui, &mut save, &mut pick, tile, Vec2::ZERO, tap, false, 1.0);
             assert_eq!(ui::voice::bubble_line().as_deref(), Some(coven_meta::copy::shelf::HABIT));
             assert_eq!(save.body_charms.picked(), before);
             assert_eq!(save.shelf.task, None);
         }
         let cook = save.shelf.by_name("cook").unwrap().id;
-        press(&mut save, &mut pick, Tile::Item(cook, false), Vec2::ZERO, tap, false, 1.0);
+        press(&mut ui, &mut save, &mut pick, Tile::Item(cook, false), Vec2::ZERO, tap, false, 1.0);
         assert_eq!(ui::voice::bubble_line().as_deref(), Some(coven_meta::copy::shelf::PLENTY), "a fifth eligible charm still gets the full-list hint");
-        press(&mut save, &mut pick, tile, Vec2::ZERO, hold, false, 1.0);
+        press(&mut ui, &mut save, &mut pick, tile, Vec2::ZERO, hold, false, 1.0);
         assert_eq!(save.shelf.task, Some(id));
         assert!(save.body_charms.picked().iter().all(|c| c.name != "water"));
         ui::voice::hush();
-        press(&mut save, &mut pick, tile, Vec2::ZERO, tap, false, 1.0);
+        press(&mut ui, &mut save, &mut pick, tile, Vec2::ZERO, tap, false, 1.0);
         assert_eq!(ui::voice::bubble_line().as_deref(), Some(coven_meta::copy::shelf::HABIT));
         assert_eq!(save.shelf.task, Some(id));
 
@@ -756,9 +755,8 @@ mod tests {
         assert!(!tiles(&save, false, &[]).iter().any(|t| matches!(t, Tile::Item(i, _) if *i == id)));
         let hidden = Tile::Item(id, true);
         assert!(tiles(&save, true, &[]).contains(&hidden));
-        press(&mut save, &mut pick, hidden, Vec2::ZERO, tap, true, 1.0);
-        assert!(SHEET.with_borrow(|s| s.card.as_ref().is_some_and(|c| c.id == Some(id) && c.hidden)));
-        reset();
+        press(&mut ui, &mut save, &mut pick, hidden, Vec2::ZERO, tap, true, 1.0);
+        assert!(ui.sheet.card.as_ref().is_some_and(|c| c.id == Some(id) && c.hidden));
         ui::voice::hush();
     }
 
@@ -766,56 +764,55 @@ mod tests {
     fn a_ticked_shelf_item_logs_once_and_the_sheet_closes_over_break_over() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
-        open_log(&mut save);
-        assert!(is_open());
+        let mut ui = ShelfSheetUi::default();
+        open_log(&mut ui, &mut save);
+        assert!(is_open(&ui));
         let id = save.shelf.by_name("tidy").unwrap().id;
-        press(&mut save, &mut FocusPick::default(), Tile::Item(id, false), Vec2::ZERO, HoldTap { tapped: true, ..Default::default() }, false, 1.0);
-        assert!(SHEET.with_borrow(|s| s.shut.is_some()), "the sheet closes and BreakOver is what shows");
+        press(&mut ui, &mut save, &mut FocusPick::default(), Tile::Item(id, false), Vec2::ZERO, HoldTap { tapped: true, ..Default::default() }, false, 1.0);
+        assert!(ui.sheet.shut.is_some(), "the sheet closes and BreakOver is what shows");
         assert!(save.body_charms.picked().iter().all(|c| c.name != "tidy"), "nothing is picked: it is only logged");
-        let c = take_logged(&save).expect("the tick is waiting");
+        let c = take_logged(&mut ui, &save).expect("the tick is waiting");
         assert_eq!(c.name, "tidy");
-        assert!(take_logged(&save).is_none(), "handed over once");
+        assert!(take_logged(&mut ui, &save).is_none(), "handed over once");
         save.log_charm(&c, 1000, 0, true);
         assert_eq!(save.body_charms.count("tidy", 1000, 0), 1);
-        reset();
     }
 
     #[test]
     fn a_learned_habit_ticked_in_log_mode_is_handed_over_by_name() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
+        let mut ui = ShelfSheetUi::default();
         let id = save.shelf.add("juggle", body_charm::Glyph::Star, 0, false).then(|| save.shelf.by_name("juggle").unwrap().id).unwrap();
         save.body_charms.journeys.learned.push(body_charm::BodyCharm::new("juggle", body_charm::Glyph::Star, 0));
-        open_log(&mut save);
-        press(&mut save, &mut FocusPick::default(), Tile::Item(id, false), Vec2::ZERO, HoldTap { tapped: true, ..Default::default() }, false, 1.0);
-        assert_eq!(take_logged(&save).map(|c| c.name), Some("juggle".into()), "not in pool(): made from the item");
-        reset();
+        open_log(&mut ui, &mut save);
+        press(&mut ui, &mut save, &mut FocusPick::default(), Tile::Item(id, false), Vec2::ZERO, HoldTap { tapped: true, ..Default::default() }, false, 1.0);
+        assert_eq!(take_logged(&mut ui, &save).map(|c| c.name), Some("juggle".into()), "not in pool(): made from the item");
     }
 
     #[test]
     fn a_new_item_kept_in_log_mode_is_handed_over_by_name() {
         let _serial = crate::ui::local::serial();
         let mut save = Save::new();
+        let mut ui = ShelfSheetUi::default();
         let draft = Draft { id: None, name: "hop".into(), glyph: body_charm::Glyph::Star, moving: false, hidden: false, typing: false };
-        open_log(&mut save);
-        assert!(keep_card(&mut save, &draft, "hop"));
-        assert!(SHEET.with_borrow(|s| s.shut.is_some()), "the sheet closes over BreakOver");
-        let c = take_logged(&save).expect("the new item is waiting");
+        open_log(&mut ui, &mut save);
+        assert!(keep_card(&mut ui, &mut save, &draft, "hop"));
+        assert!(ui.sheet.shut.is_some(), "the sheet closes over BreakOver");
+        let c = take_logged(&mut ui, &save).expect("the new item is waiting");
         assert_eq!(c.name, "hop");
-        assert!(take_logged(&save).is_none(), "handed over once");
-        reset();
+        assert!(take_logged(&mut ui, &save).is_none(), "handed over once");
         // the normal sheet adds it without logging anything
-        open(&mut save);
+        reset(&mut ui);
+        open(&mut ui, &mut save);
         let plain = Draft { name: "skip".into(), ..draft };
-        assert!(keep_card(&mut save, &plain, "skip"));
-        assert!(take_logged(&save).is_none());
-        assert!(!keep_card(&mut save, &plain, "skip"), "a repeat name is refused");
-        reset();
+        assert!(keep_card(&mut ui, &mut save, &plain, "skip"));
+        assert!(take_logged(&mut ui, &save).is_none());
+        assert!(!keep_card(&mut ui, &mut save, &plain, "skip"), "a repeat name is refused");
     }
 
     #[test]
     fn the_ring_arc_runs_clockwise_from_the_top() {
-        let _serial = crate::ui::local::serial();
         let a = arc(Vec2::ZERO, 10.0, 0.25);
         assert!((a[0] - vec2(0.0, -10.0)).length() < 1e-3 && (a[a.len() - 1] - vec2(10.0, 0.0)).length() < 1e-3);
     }
