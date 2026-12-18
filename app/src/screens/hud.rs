@@ -119,7 +119,14 @@ fn mana_crown(pl: &Play, jw: &Jewels, hud: Vec2, centre: Vec2, m: f32, now: f32)
         let p = crown_socket(hud, m, c);
         let pulse = pl.pouch_pulse[c];
         let fill = if motion::reduced() { pl.landed.fraction(c) } else { pl.landed.fraction(c).max(pulse) };
-        mana_socket(jw, p, CROWN_SOCKET * m, c, fill, pulse, m, now);
+        if c == coven_meta::garden::ROSE as usize {
+            // the board pays no rose (#1610): a dim, empty heart shows where hearts come from without promising a fill
+            ui::light::dot(p, CROWN_SOCKET * m, OUTLINE);
+            feed::heart(p - vec2(0.0, CROWN_SOCKET * 0.3 * m), CROWN_SOCKET * 0.55 * m, fade(GEMS[c], 0.35));
+            jewel::silver_ring(p, CROWN_SOCKET * m, 1.35 * m);
+        } else {
+            mana_socket(jw, p, CROWN_SOCKET * m, c, fill, pulse, m, now);
+        }
         let stars = if whole > 7 { 1 } else { whole };
         for i in 0..stars {
             let angle = crown_angle(c) + (13.0 + i as f32 * 5.5).to_radians();

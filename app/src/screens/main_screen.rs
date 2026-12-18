@@ -83,7 +83,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         screens::hud::mana_socket(jw, at, CROWN_SOCKET_R * m, c, crown_fill(&save.garden.mana, &save.research, c), 0.0, m, now);
     }
     if open.contains(&true) && ui::control::tap(Rect::new(crown.x - 30.0 * m, crown.y - 26.0 * m, 60.0 * m, 52.0 * m), None).tapped {
-        screens::popover(vec2(crown.x, below.y), &crown_lines(&save.garden.mana, open), None);
+        screens::popover(vec2(crown.x, below.y), &crown_lines(&save.garden.mana, &save.research, open), None);
     }
     let gear = k.p(344.0, 45.0);
     icon::draw(Icon::Settings, gear, 40.0 * m, WHITE);
@@ -323,12 +323,14 @@ fn crown_open(save: &coven_meta::Save) -> [bool; 6] {
 }
 
 /// The crown's popover: the balance per open colour with what it spends on today.
-fn crown_lines(mana: &[u32; 6], open: [bool; 6]) -> Vec<String> {
+fn crown_lines(mana: &[u32; 6], research: &coven_meta::research::Research, open: [bool; 6]) -> Vec<String> {
     // sun says what it does today; switch to "feeds the animals" when #1532 lands
     let job = ["luck for gifts", "lights the kitchen fire", "lights a lantern", "waters and pours", "studies new places", "wakes the caves' nooks"];
     let mut lines = vec![format!("your {}", screens::MANA)];
     lines.extend((0..6).filter(|&c| open[c]).map(|c| format!("{} {} · {}", screens::colour_name(c as u8), mana[c], job[c])));
-    lines.push("a challenge or a focus seal makes more ✨".to_string());
+    let full = |c: usize| crown_fill(mana, research, c) >= 1.0;
+    let rose_only = open[0] && !full(0) && (1..6).all(|c| !open[c] || full(c)); // the board pays no rose (#1610)
+    lines.push(format!("{}a focus seal makes more ✨", if rose_only { "" } else { "a challenge or " }));
     lines
 }
 
@@ -579,10 +581,13 @@ mod tests {
         let mana = [0, 2, 2, 4, 5, 99];
         let fills: Vec<f32> = (0..6).map(|c| crown_fill(&mana, &Default::default(), c)).collect();
         assert_eq!(fills, [0.0, 1.0, 2.0 / 3.0, 1.0, 0.5, 1.0], "a socket is full once it can pay its next spend");
-        let lines = crown_lines(&mana, [true; 6]);
+        let lines = crown_lines(&mana, &Default::default(), [true; 6]);
         assert_eq!(lines.len(), 8);
         assert!(lines[3].starts_with("sun 2 · ") && lines[5].starts_with("sky 5 · ") && lines[6].starts_with("violet 99 · "));
-        assert_eq!(crown_lines(&mana, [false, false, false, true, false, false]).len(), 3, "only open colours get a line");
+        assert_eq!(crown_lines(&mana, &Default::default(), [false, false, false, true, false, false]).len(), 3, "only open colours get a line");
+        assert!(lines[7].contains("a challenge or"), "sun and sky are short too: the board helps");
+        let only_rose = crown_lines(&[0, 2, 3, 4, 10, 99], &Default::default(), [true; 6]);
+        assert_eq!(only_rose[7], "a focus seal makes more ✨", "only rose is short: the board pays no rose (#1610)");
     }
 
     #[test]

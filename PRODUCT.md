@@ -102,7 +102,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   | violet | grows crystals in the Caves | shimmer crystals, which return triple mana at the moon forge |
   | amber | the stove's fire, a pinch per pot | perfect dishes |
   | sun | lights an animal's lantern | golden produce |
-  | rose | her heart: a feed with rose fills a little more. Rose comes from charms, gifts and starter mana, not from the board (#1610) | heart-gift tiers (two charms, rare items, the handmade-outfit jackpot, #447) |
+  | rose | her heart: a feed with rose fills a little more. Rose comes from focus sigils (+2 at 5 min), the rose body charms (say hi, dance) and ruby crystals, not from the board (#1610) | heart-gift tiers (two charms, rare items, the handmade-outfit jackpot, #447) |
   | sky | research: a study costs sky (#577) | a bright idea: a finished study also brings a bonus blueprint or recipe ("let's focus for a bright idea!") |
 
   - Attunement raises odds and speeds that moment's pity. It never guarantees anything, and the odds sheet shows the attuned odds. Numbers (strength) are tracked on #453.
