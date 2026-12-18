@@ -17,7 +17,7 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 ## Bot Bros
 
 Rules and gates come from the Bot Bros plugins; project values live in `.bros.toml`.
-Hand back with the last line of `bros check`.
+Hand back with the last line of `bros check` when you changed files (it returns at once, so give it no long timeout).
 
 | Notes | Where |
 |---|---|
