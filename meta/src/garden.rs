@@ -26,8 +26,8 @@ pub const BLOOM_MIN: u32 = 25;
 pub const WATER_COST: u32 = 1;
 pub const WATER_MIN: u32 = 5;
 /// Step-weighted gems of one colour that make one whole mana in the per-gem purse (#1247). Gems carry the pay: powers pay
-/// only through their popped gems. Measured over levels 1-60 of `level_pay`: the purse alone averages 9.8 mana a win at 28
-/// (17.4 at 17); the aimed finale (#1513) pays the leftover moves on top.
+/// only through their popped gems. Measured over levels 1-60 of `level_pay`: the board alone averages 6.0 mana a win at 28,
+/// and the aimed finale (#1513) at `FINALE_GEMS_PER_MANA` brings a win to 11.5 (#1658).
 pub const GEMS_PER_MANA: u32 = 28;
 /// The finale's clears (#1513) keep the rate the purse paid before #1611: only board matches pay at `GEMS_PER_MANA`.
 pub const FINALE_GEMS_PER_MANA: u32 = 17;
@@ -284,9 +284,12 @@ impl Purse {
         p
     }
 
-    /// The purse a level's mean win makes from `level_pay`: step-weighted gems per colour, the finale's clears already in `weighted` (#1513).
-    pub fn from_pay(weighted: [f32; 6]) -> Self {
-        Self { gems: weighted, whole: [0; 6] }
+    /// The purse a level's mean win makes from `level_pay`: the board's step-weighted gems per colour at `GEMS_PER_MANA`,
+    /// and the finale's (#1513) banked at `FINALE_GEMS_PER_MANA` (#1658). A loss has no finale: pass zeros.
+    pub fn from_pay(weighted: [f32; 6], finale: [f32; 6]) -> Self {
+        let mut p = Self { gems: weighted, whole: [0; 6] };
+        p.add_finale(&Self { gems: finale, whole: [0; 6] });
+        p
     }
 
     /// How full this colour is on its way to the next whole mana.
@@ -467,9 +470,9 @@ mod tests {
 
     #[test]
     fn purse_pay_stays_within_ten_percent_of_its_mean() {
-        const WIN_MANA: f32 = 9.8; // levels 1-60 at 28 gems a mana (#1611): the board pays about 60% of the 17.4 it paid at 17 gems (#1513)
+        const WIN_MANA: f32 = 11.5; // levels 1-60: the board at 28 gems a mana (#1611), about 6.0, plus the finale at 17 (#1658)
         let rows = &crate::level_pay::LEVEL_PAY[..60];
-        let new = rows.iter().map(|r| Purse::from_pay(r.weighted).mana().iter().sum::<u32>() as f32).sum::<f32>() / 60.0;
+        let new = rows.iter().map(|r| Purse::from_pay(r.weighted, r.finale).mana().iter().sum::<u32>() as f32).sum::<f32>() / 60.0;
         println!("mean win pay per level 1-60: {new:.1}");
         assert!((new / WIN_MANA - 1.0).abs() < 0.10, "want about {WIN_MANA}, got {new}");
     }

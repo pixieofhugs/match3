@@ -311,9 +311,10 @@ const LOCKET_R: (f32, f32) = (35.0, 56.0);
 /// The breakdown line's top and the moon label's middle (mock y); the stamp row sits between them (#1638).
 const BREAKDOWN_Y: f32 = 353.0;
 const MOON_Y: f32 = 389.0;
-/// The stamp row: gem radius, "+2" size and the row's middle (mock px), clear of both lines' ink.
+/// The stamp row: gem radius, "+2" size and the row's middle (mock px), clear of both lines' ink. The "+2" is the
+/// Body ladder's smallest step: `Style::Label.px` never draws under 13.
 const STAMP_R: f32 = 5.0;
-const STAMP_PX: f32 = 11.0;
+const STAMP_PX: f32 = 13.0;
 const STAMP_Y: f32 = 376.5;
 
 /// Where stamp `i` of `len` sits (mock offset from the centre x, mock y): the gem's centre. The flights leave from here.
@@ -637,12 +638,13 @@ pub fn draw(kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumblein
     let sigils = if pinned { coven_meta::bonus::sigil_mana(30) } else { b.sigils }; // pinned: a shot's stand-in, like the roll
     let shown = |n: u32| if land > 0.0 { n } else { 0 };
     let bonuses = [("first ever", b.first_ever), ("first today", b.first_day), ("welcome back", b.comeback), ("cast", shown(roll))];
-    let say = breakdown(mins, wandered, &bonuses, &sigils.map(shown));
+    let stamped = !waiting || fresh || pinned; // pinned: the shots' stand-in row (#1658)
+    let say = breakdown(mins, wandered, &bonuses, &if stamped { [0; 6] } else { sigils.map(shown) }); // the stamps say the sigils' mana, so the words don't (#1658)
     if let Some(seed) = b.seed.or(pinned.then_some(coven_meta::garden::Species::Edamame)).filter(|_| land > 0.0) { // pinned: a shot's stand-in
         // the full session's rolled seed (#885), a packet stamp beside the number (#1070)
         screens::garden::packet(jw, art, vec2(cx + 112.0 * m, y(336.0)), 0.3 * m * super::place::ease(land), seed, 0.0);
     }
-    if !waiting || fresh {
+    if stamped {
         // the stamps stay put from the tap: one gem per lit colour with its "+2", where the flights leave from (#1638)
         let stamps = super::win::mana_stamps(sigils);
         for (i, (g, n)) in stamps.iter().enumerate() {
@@ -839,11 +841,13 @@ mod tests {
     }
 
     #[test]
-    fn a_full_session_names_violet_s_plus_one() {
+    fn a_full_session_stamps_violet_s_plus_one_and_the_words_dont_repeat_it() {
         let _serial = crate::ui::local::serial();
+        let full = coven_meta::bonus::sigil_mana(25);
+        assert!(crate::screens::win::mana_stamps(full).contains(&(coven_meta::garden::PURPLE, 1)), "violet's +1 has its stamp");
         let (mana, violet) = (coven_meta::garden::MANA, coven_meta::garden::name(coven_meta::garden::PURPLE));
-        let said = breakdown(25, 0, &[], &coven_meta::bonus::sigil_mana(25));
-        assert!(said.ends_with(&format!("+2 {mana} each in 5 colours · +1 {violet} {mana}")), "{said}");
+        assert!(breakdown(25, 0, &[], &full).ends_with(&format!("+2 {mana} each in 5 colours · +1 {violet} {mana}")), "with no row, the words say it");
+        assert_eq!(breakdown(25, 0, &[], &[0; 6]), "25 min focused", "with the row up, the page passes no sigils, so the words don't repeat it (#1658)");
     }
 
     #[test]
