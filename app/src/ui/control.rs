@@ -764,7 +764,7 @@ impl<'a> Locket<'a> {
 
 /// A labelled locket's tap zone (#1552): as wide as its ring or its label (`label_w`) plus 4, so it stays clear of a
 /// neighbour such as Play; down to the label's foot.
-fn labelled_zone(c: Vec2, hit: f32, label_w: f32, m: f32) -> Rect {
+pub(crate) fn labelled_zone(c: Vec2, hit: f32, label_w: f32, m: f32) -> Rect {
     let mut zone = round_hit(c, hit.max(label_w / 2.0) + 4.0 * m);
     zone.h = c.y + hit + 32.0 * m - zone.y;
     zone

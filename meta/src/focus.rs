@@ -34,9 +34,10 @@ pub fn screen_window(from: u64, to: u64) -> (u64, u64) {
 /// The screen-on spans, in seconds, within a background gap [from, to] (#301). `log` is the phone's screen log, one
 /// "<unix ms> +" (on) or "<unix ms> -" (off) per line (`platform::screen_log`). The game drew a frame at `from` and
 /// draws again at `to`, so the screen starts on, and a gap with no lines was screen-on throughout; lines before `from`
-/// (`screen_window`) set the state it starts in.
-pub fn screen_on(log: &str, from: u64, to: u64) -> Vec<(u64, u64)> {
-    let (mut on, mut out) = (Some(from), vec![]);
+/// (`screen_window`) set the state it starts in. `awake`: the last frame's screen state; when it was off and the window
+/// holds no line before `from` (the screen slept over a minute before it), the gap starts off.
+pub fn screen_on(log: &str, from: u64, to: u64, awake: bool) -> Vec<(u64, u64)> {
+    let (mut on, mut out) = (awake.then_some(from), vec![]);
     for (ms, sign) in log.lines().filter_map(|l| l.split_once(' ')) {
         let Ok(ms) = ms.parse::<u64>() else { continue };
         let t = ((ms + 500) / 1000).clamp(from, to);
@@ -694,13 +695,17 @@ mod tests {
         let (a, b) = screen_window(last, to);
         let phone = [((last - 2) * 1000, '-'), (pickup * 1000, '+')];
         let log: String = phone.iter().filter(|&&(ms, _)| a <= ms && ms <= b).map(|(ms, c)| format!("{ms} {c}\n")).collect();
-        assert_eq!(screen_on(&log, last, to), vec![(pickup, to)], "only the pick-up is in hand");
+        assert_eq!(screen_on(&log, last, to, true), vec![(pickup, to)], "only the pick-up is in hand");
         let mut s = Session::start(T0, P); // 25 + 5
         s.close_away(last);
-        s.awake_away(&screen_on(&log, last, to));
+        s.awake_away(&screen_on(&log, last, to, true));
         assert_eq!((s.phase(to), s.awake_secs()), (Phase::Done, 0), "the face-down sleep ran the break out");
         // on, off, on again before the last frame: it starts on
-        assert_eq!(screen_on(&format!("{} -\n{} +\n", (last - 5) * 1000, (last - 1) * 1000), last, to), vec![(last, to)]);
+        assert_eq!(screen_on(&format!("{} -\n{} +\n", (last - 5) * 1000, (last - 1) * 1000), last, to, true), vec![(last, to)]);
+        // the screen slept over a minute before the last frame: the window is empty, and the last frame was off
+        let (pickup, to) = (last + 600, last + 610);
+        assert_eq!(screen_on(&format!("{} +\n", pickup * 1000), last, to, false), vec![(pickup, to)]);
+        assert_eq!(screen_on("", last, to, true), vec![(last, to)]);
     }
 
     #[test]
@@ -746,21 +751,21 @@ mod tests {
         let brk = T0 + 25 * 60;
         let (from, to) = (brk - 60, brk + 300);
         let log = format!("{} -\n{} +\n{} -\n", (brk - 30) * 1000, (brk + 60) * 1000, (brk + 180) * 1000);
-        let on = screen_on(&log, from, to);
+        let on = screen_on(&log, from, to, true);
         assert_eq!(on, vec![(from, brk - 30), (brk + 60, brk + 180)]);
         let mut s = Session::start(T0, P);
         s.awake_away(&on);
         assert_eq!(s.active_secs(to), 25 * 60 + 300 - 120, "two minutes of Shorts on the break don't count; the screen-off ones do");
         let mut s = Session::start(T0, P);
-        s.awake_away(&screen_on("", brk + 10, brk + 100));
+        s.awake_away(&screen_on("", brk + 10, brk + 100, true));
         assert_eq!(s.active_secs(brk + 100), 25 * 60 + 10, "a gap with no screen-off was screen-on throughout");
         let mut s = Session::start(T0, P);
-        s.awake_away(&screen_on("", brk - 100, brk - 10));
+        s.awake_away(&screen_on("", brk - 100, brk - 10, true));
         assert_eq!(s.active_secs(brk - 10), 25 * 60 - 10, "screen-on focus time in the background still counts (#105)");
         // screen-on after the break ran out is never counted: the break is Done and awake_s stays 0
         let end = brk + 5 * 60;
         let mut s = Session::start(T0, P);
-        s.awake_away(&screen_on(&format!("{} -\n{} +\n", brk * 1000, (end + 300) * 1000), brk, end + 600));
+        s.awake_away(&screen_on(&format!("{} -\n{} +\n", brk * 1000, (end + 300) * 1000), brk, end + 600, true));
         assert_eq!((s.awake_secs(), s.phase(end + 600)), (0, Phase::Done));
     }
 
@@ -770,7 +775,7 @@ mod tests {
         // launched 500 s into the break (it would be Done without the 4 min), the last wall time seen at its start; 4 min of that screen-on
         let mut s = Session::start(T0, P);
         s.close_away(brk);
-        s.awake_away(&screen_on(&format!("{} +\n{} -\n", brk * 1000, (brk + 240) * 1000), brk, brk + 500));
+        s.awake_away(&screen_on(&format!("{} +\n{} -\n", brk * 1000, (brk + 240) * 1000), brk, brk + 500, true));
         assert_eq!((s.phase(brk + 500), s.awake_secs()), (Phase::OnBreak, 240));
         // open spans survive a save and close at the last wall time seen
         let mut s = Session::start(T0, P);

@@ -902,7 +902,7 @@ pub fn watch_face_down(w: Watch<'_>) -> bool {
         (clock.down, _) = (false, face_down.stop());
         *missed_logged = false;
     }
-    for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms(clock.now, screens::focus_done::local_offset(clock.now)).len()) {
+    for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms(clock.now, screens::focus_done::local_offset(clock.now)).len(), clock.awake) {
         log::log(ev, &fields);
     }
     on_break
