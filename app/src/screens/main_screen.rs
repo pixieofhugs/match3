@@ -260,7 +260,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         None => screens::spell(jw, c, pr / 1.08, 10, 0, screens::Spell::Door, now, m), // its outer ring on the locket's
     });
     if let Some(f) = focus {
-        let hit = between_lockets(screens::focus_run::status_line(f, vec2(pc.x, pc.y + pr + 24.0 * m), 11.5 * m, m), fc.x, isle.x, m);
+        let hit = between_lockets(screens::focus_run::status_line(f, vec2(pc.x, pc.y + pr + 24.0 * m), 11.5 * m, m, isle.x - 49.0 * m), isle.x, m);
         if play.tapped || ui::control::tap(hit, None).tapped {
             ev = Some(Event::OpenFocus);
         }
@@ -270,10 +270,11 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     ev
 }
 
-/// The status line's tap box, trimmed to lie between the Focus and Isle locket zones (35 + 14 px each) so it never steals their taps.
-fn between_lockets(hit: Rect, focus_x: f32, isle_x: f32, m: f32) -> Rect {
-    let (l, r) = (hit.x.max(focus_x + 49.0 * m), hit.right().min(isle_x - 49.0 * m));
-    Rect::new(l, hit.y, (r - l).max(0.0), hit.h)
+/// The status line's tap box, trimmed to stop short of the Isle locket's zone (35 + 14 px) so it never steals its taps.
+/// The Focus locket's zone (y 529-645) sits above the line (y 708-756), so only the right edge needs it.
+fn between_lockets(hit: Rect, isle_x: f32, m: f32) -> Rect {
+    let r = hit.right().min(isle_x - 49.0 * m);
+    Rect::new(hit.x, hit.y, (r - hit.x).max(0.0), hit.h)
 }
 
 /// The dish wish's card, if one shows: a wake line (#1132) outranks it, and dishes wait for the kitchen.
@@ -696,11 +697,11 @@ mod tests {
     fn status_line_hit_clears_the_locket_zones() {
         let _serial = crate::ui::local::serial();
         use macroquad::prelude::{Rect, Vec2};
-        let [fc, isle, _] = MAIN_LOCKETS.map(|a| MAIN_PLAY + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT);
+        let [_, isle, _] = MAIN_LOCKETS.map(|a| MAIN_PLAY + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT);
         // the widest line seen: x 105-285 mock, around Play's centre
-        let hit = super::between_lockets(Rect::new(105.0, 708.0, 180.0, 48.0), fc.x, isle.x, 1.0);
-        assert!(hit.w > 100.0, "{hit:?}");
-        assert!(hit.x >= fc.x + 49.0 && hit.right() <= isle.x - 49.0, "the line's box reaches a locket zone: {hit:?}");
+        let hit = super::between_lockets(Rect::new(105.0, 708.0, 180.0, 48.0), isle.x, 1.0);
+        assert!(hit.w > 100.0 && hit.x == 105.0, "{hit:?}");
+        assert!(hit.right() <= isle.x - 49.0, "the line's box reaches a locket zone: {hit:?}");
     }
 
     #[test]

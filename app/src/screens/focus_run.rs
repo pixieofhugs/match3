@@ -288,12 +288,13 @@ pub fn status(save: &Save, now: u64) -> Option<Status> {
     Some(Status { say, waiting, n: s.stars(), lit: s.lit_stars(now) })
 }
 
-/// The status line centred on `at`: a moon (dim while waiting), the words, a chevron. Returns its tap box.
-pub fn status_line(st: &Status, at: Vec2, px: f32, m: f32) -> Rect {
+/// The status line centred on `at`, shifted left if it would end past `max_right`: a moon (dim while waiting), the words,
+/// a chevron. Returns its tap box.
+pub fn status_line(st: &Status, at: Vec2, px: f32, m: f32, max_right: f32) -> Rect {
     let pen = Style::Label.px(px);
     let (ic, gap) = (px * 0.95, 6.0 * m);
     let w = ic + gap + measure(pen, &st.say) + gap + ic;
-    let x = at.x - w / 2.0;
+    let x = (at.x - w / 2.0).min(max_right - w);
     let (moon, ink) = if st.waiting { (MOON_GLOW.with_alpha(0.35), SILVER.with_alpha(0.7)) } else { (MOON_GLOW, SILVER) };
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(x + ic / 2.0, at.y), ic, moon);
     text(pen.tint(ink), &st.say, vec2(x + ic + gap, at.y + 4.5 * m), 0.0);
@@ -311,7 +312,7 @@ pub fn pill(save: &Save, mode: Screen, now: u64) -> Option<Event> {
     let k = Mock::new();
     let r = k.r(105.0, 1.0, 180.0, 22.0);
     sv(r, 11.0 * k.m, k.m);
-    ui::control::tap(status_line(&st, r.center(), 11.0 * k.m, k.m), None).tapped.then_some(Event::ResumeFocus)
+    ui::control::tap(status_line(&st, r.center(), 11.0 * k.m, k.m, f32::INFINITY), None).tapped.then_some(Event::ResumeFocus)
 }
 
 /// First wander ever (#1477): after this many seconds away she says, once, how the spell grows.
