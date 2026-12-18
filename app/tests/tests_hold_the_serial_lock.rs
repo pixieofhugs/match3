@@ -1,4 +1,4 @@
-//! Guard (#1071): every `#[test]` in app/src starts by taking `ui::local::serial()`, since tests share every `Local`.
+//! Guard (#1071): every `#[test]` in an app/src file with a `Local` static starts by taking `ui::local::serial()`, since tests share every `Local`.
 #[allow(dead_code)] // this guard needs only `rs_files`
 mod scan;
 use scan::rs_files;
@@ -17,6 +17,10 @@ fn every_test_holds_the_serial_lock() {
     for f in &files {
         let name = f.strip_prefix(&src).unwrap().display().to_string();
         let text = fs::read_to_string(f).unwrap();
+        // a file with no `Local` static has nothing its tests could race on (#1699)
+        if !text.lines().any(|l| l.trim_start().trim_start_matches("pub ").starts_with("static ") && l.contains(": Local<")) {
+            continue;
+        }
         let lines: Vec<&str> = text.lines().collect();
         for (i, _) in lines.iter().enumerate().filter(|(_, l)| l.trim() == "#[test]") {
             let mut rest = lines[i + 1..].iter().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with("#["));

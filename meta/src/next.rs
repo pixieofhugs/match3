@@ -192,7 +192,7 @@ impl Save {
         out.extend(self.news().is_empty().then(|| wake::to_meet(self)).flatten().map(Step::See));
         // UNSTICK: something finished is blocking its loop
         let level = self.progress.level();
-        out.extend((self.kitchen_ready() && (self.kitchen.free(level).is_none() || !self.can_cook())).then_some(Step::Kitchen)); // a Cook collects it (#1665)
+        out.extend((self.kitchen_ready() && (self.kitchen.free(level).is_none() || !self.can_cook() || self.today.skipped(Step::Cook.kind()))).then_some(Step::Kitchen)); // a Cook collects it unless skipped (#1665, #1699)
         out.extend(g.ready_pot().filter(|_| wake::woken(self, Wake::Garden)).map(Step::Harvest));
         let table = wake::woken(self, Wake::Table) && g.energy < energy::FULL;
         out.extend((table && self.kitchen.dishes.iter().any(|&n| n > 0)).then_some(Step::Feed)); // a dish is finished; raw food is the kitchen's (#1665)
@@ -533,6 +533,20 @@ mod tests {
         assert_eq!(s.next_step(None), Step::Kitchen, "nothing cookable: the ready dish, not raw kale");
         s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
         assert_eq!(s.next_step(None), Step::Cook, "the Cook collects it");
+        s.today.tick(T0, 0, false);
+        s.today.skip(Step::Cook.kind());
+        s.today.skip(Step::Cook.kind());
+        assert_eq!(s.next_step(None), Step::Kitchen, "Cook is skipped today: no Cook will collect it (#1699)");
+    }
+
+    #[test]
+    fn kale_alone_names_amber_until_the_fire_is_paid() {
+        let mut s = ladder();
+        s.woke.retain(|&w| w != Wake::Study);
+        s.garden.food.push(Species::Kale);
+        assert_eq!(s.earn_colour(), Some(garden::AMBER), "one ingredient and no amber");
+        s.garden.mana[garden::AMBER as usize] = kitchen::fire_cost(1);
+        assert_eq!(s.next_step(None), Step::Cook);
     }
 
     #[test]
