@@ -1,5 +1,5 @@
 //! Guard (#601): a sparkle means magic is happening, something was just earned, or you are here.
-//! In `screens/`, `ui/` and `main.rs`, `sparkle(`/`twinkle(`/`sparkle_keep(` calls may not grow: `sparkles.allow` holds each file's count today,
+//! In `screens/`, `ui/`, `main.rs` and `play.rs`, `sparkle(`/`twinkle(`/`sparkle_keep(` calls may not grow: `sparkles.allow` holds each file's count today,
 //! as "file count" lines, and may only shrink.
 //! The starshine shard (`icon::shard`) is a different shape, solid gold, and means "starshine" only; it never stands in for a sparkle.
 #[allow(dead_code)] // this guard needs only `rs_files`
@@ -17,7 +17,7 @@ fn sparkles_mean_something() {
     for dir in ["screens", "ui"] {
         rs_files(&src.join(dir), &mut files);
     }
-    files.push(src.join("main.rs"));
+    files.extend(["main.rs", "play.rs"].map(|f| src.join(f)));
     let mut found = BTreeMap::new();
     for f in &files {
         let name = f.strip_prefix(&src).unwrap().display().to_string();

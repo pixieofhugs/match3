@@ -38,7 +38,7 @@ fn controls_stay_in_the_kit() {
             }
         }
         let n = raw_taps(&text);
-        if n > 0 && (name == "main.rs" || name.starts_with("screens/")) {
+        if n > 0 && (name == "main.rs" || name == "play.rs" || name.starts_with("screens/")) {
             found.insert(name, n);
         }
     }
