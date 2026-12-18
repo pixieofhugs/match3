@@ -2,108 +2,108 @@
 //! `cargo run --release -q -p coven-core --example levelpay > meta/src/level_pay.rs`
 //! What the Fair bot pays (the one that doesn't peek at refills, #773) on each level (50 games a level), for `sim`. The table comes from 50 games a level while levels.md uses 200, so win rates differ within noise.
 
-/// One level: its move limit, the bot's win percent, and over its wins the mean moves left, gems cleared per colour, and gems weighted by cascade step (`Purse::add_gems`).
-pub struct Pay { pub moves: u32, pub win_pct: u32, pub left: u32, pub cleared: [u32; 6], pub weighted: [f32; 6] }
+/// One level: its move limit, the bot's win percent, and over its wins the mean moves left, gems cleared per colour, gems weighted by cascade step (`Purse::add_gems`) on the board, and the finale's (`Purse::add_finale`).
+pub struct Pay { pub moves: u32, pub win_pct: u32, pub left: u32, pub cleared: [u32; 6], pub weighted: [f32; 6], pub finale: [f32; 6] }
 
 pub const LEVEL_PAY: &[Pay] = &[
-    Pay { moves: 20, win_pct: 100, left: 13, cleared: [15, 13, 13, 13, 15, 0], weighted: [32.0, 34.0, 34.5, 34.3, 34.3, 0.0] }, // 1
-    Pay { moves: 18, win_pct: 98, left: 10, cleared: [14, 14, 13, 16, 14, 0], weighted: [29.7, 31.4, 30.9, 30.4, 32.4, 0.0] }, // 2
-    Pay { moves: 22, win_pct: 100, left: 15, cleared: [12, 14, 16, 14, 13, 0], weighted: [32.8, 34.3, 32.7, 33.4, 34.5, 0.0] }, // 3
-    Pay { moves: 20, win_pct: 100, left: 12, cleared: [15, 15, 13, 16, 14, 0], weighted: [30.4, 33.1, 33.8, 32.7, 34.9, 0.0] }, // 4
-    Pay { moves: 22, win_pct: 100, left: 13, cleared: [15, 17, 17, 18, 19, 0], weighted: [37.5, 37.7, 38.2, 37.0, 36.5, 0.0] }, // 5
-    Pay { moves: 20, win_pct: 100, left: 8, cleared: [17, 18, 15, 16, 16, 0], weighted: [26.8, 28.3, 28.4, 28.6, 28.8, 0.0] }, // 6
-    Pay { moves: 22, win_pct: 100, left: 13, cleared: [18, 18, 19, 22, 19, 0], weighted: [40.1, 40.1, 40.2, 37.5, 41.1, 0.0] }, // 7
-    Pay { moves: 20, win_pct: 100, left: 9, cleared: [19, 18, 18, 18, 20, 0], weighted: [33.3, 35.7, 34.6, 34.8, 35.1, 0.0] }, // 8
-    Pay { moves: 20, win_pct: 100, left: 11, cleared: [52, 50, 52, 52, 0, 0], weighted: [98.9, 102.7, 99.5, 102.8, 0.0, 0.0] }, // 9
-    Pay { moves: 22, win_pct: 100, left: 13, cleared: [19, 21, 19, 22, 21, 0], weighted: [42.7, 41.1, 42.1, 41.0, 42.2, 0.0] }, // 10
-    Pay { moves: 22, win_pct: 100, left: 16, cleared: [13, 11, 10, 11, 10, 0], weighted: [29.4, 31.8, 30.8, 30.8, 31.7, 0.0] }, // 11
-    Pay { moves: 22, win_pct: 92, left: 9, cleared: [24, 24, 25, 25, 25, 0], weighted: [45.7, 44.2, 45.6, 45.2, 45.2, 0.0] }, // 12
-    Pay { moves: 22, win_pct: 98, left: 11, cleared: [21, 22, 22, 22, 23, 0], weighted: [43.4, 44.0, 43.4, 45.1, 46.5, 0.0] }, // 13
-    Pay { moves: 11, win_pct: 84, left: 3, cleared: [15, 16, 16, 19, 17, 0], weighted: [33.2, 34.4, 34.0, 33.7, 35.5, 0.0] }, // 14
-    Pay { moves: 22, win_pct: 100, left: 17, cleared: [14, 13, 14, 14, 0, 0], weighted: [34.5, 35.5, 37.3, 37.7, 0.0, 0.0] }, // 15
-    Pay { moves: 24, win_pct: 84, left: 9, cleared: [22, 24, 22, 22, 22, 0], weighted: [41.2, 41.7, 40.9, 42.8, 42.2, 0.0] }, // 16
-    Pay { moves: 22, win_pct: 100, left: 15, cleared: [10, 12, 11, 11, 13, 0], weighted: [28.8, 29.8, 30.3, 29.8, 29.1, 0.0] }, // 17
-    Pay { moves: 22, win_pct: 98, left: 11, cleared: [22, 24, 22, 24, 23, 0], weighted: [45.2, 45.9, 45.1, 45.0, 45.2, 0.0] }, // 18
-    Pay { moves: 20, win_pct: 84, left: 7, cleared: [36, 36, 36, 36, 37, 0], weighted: [61.0, 60.8, 60.2, 62.9, 62.1, 0.0] }, // 19
-    Pay { moves: 20, win_pct: 68, left: 7, cleared: [34, 33, 34, 34, 34, 0], weighted: [60.0, 58.1, 61.1, 62.1, 61.9, 0.0] }, // 20
-    Pay { moves: 22, win_pct: 100, left: 12, cleared: [42, 42, 41, 44, 0, 0], weighted: [85.7, 87.5, 87.4, 90.3, 0.0, 0.0] }, // 21
-    Pay { moves: 15, win_pct: 78, left: 6, cleared: [20, 20, 19, 20, 20, 0], weighted: [34.9, 36.3, 35.9, 37.1, 37.6, 0.0] }, // 22
-    Pay { moves: 30, win_pct: 78, left: 13, cleared: [20, 21, 21, 22, 21, 0], weighted: [37.3, 38.2, 37.7, 39.9, 37.3, 0.0] }, // 23
-    Pay { moves: 24, win_pct: 100, left: 16, cleared: [13, 16, 13, 14, 14, 0], weighted: [33.9, 34.5, 36.2, 35.7, 36.1, 0.0] }, // 24
-    Pay { moves: 16, win_pct: 88, left: 5, cleared: [20, 19, 18, 21, 19, 0], weighted: [39.5, 39.2, 37.3, 38.3, 40.4, 0.0] }, // 25
-    Pay { moves: 18, win_pct: 92, left: 7, cleared: [28, 29, 29, 28, 29, 0], weighted: [51.2, 51.0, 50.7, 50.7, 50.9, 0.0] }, // 26
-    Pay { moves: 31, win_pct: 82, left: 15, cleared: [31, 31, 31, 31, 32, 0], weighted: [50.6, 52.5, 52.3, 52.7, 55.2, 0.0] }, // 27
-    Pay { moves: 23, win_pct: 100, left: 18, cleared: [22, 21, 22, 22, 0, 0], weighted: [59.8, 59.2, 61.2, 62.9, 0.0, 0.0] }, // 28
-    Pay { moves: 22, win_pct: 58, left: 5, cleared: [46, 47, 46, 43, 46, 0], weighted: [75.0, 78.5, 74.9, 71.0, 76.1, 0.0] }, // 29
-    Pay { moves: 26, win_pct: 92, left: 12, cleared: [27, 29, 28, 29, 28, 0], weighted: [47.8, 48.0, 48.2, 48.5, 49.2, 0.0] }, // 30
-    Pay { moves: 30, win_pct: 98, left: 16, cleared: [31, 32, 32, 32, 32, 0], weighted: [55.2, 57.7, 55.7, 54.4, 55.7, 0.0] }, // 31
-    Pay { moves: 31, win_pct: 82, left: 10, cleared: [55, 55, 52, 55, 53, 0], weighted: [83.5, 83.7, 81.3, 83.5, 82.4, 0.0] }, // 32
-    Pay { moves: 36, win_pct: 78, left: 13, cleared: [40, 37, 39, 39, 39, 0], weighted: [60.8, 60.5, 60.1, 59.8, 60.5, 0.0] }, // 33
-    Pay { moves: 22, win_pct: 100, left: 14, cleared: [31, 31, 32, 33, 0, 0], weighted: [68.6, 68.6, 67.2, 70.2, 0.0, 0.0] }, // 34
-    Pay { moves: 37, win_pct: 88, left: 14, cleared: [68, 67, 65, 68, 67, 0], weighted: [106.1, 105.8, 102.7, 104.7, 104.8, 0.0] }, // 35
-    Pay { moves: 27, win_pct: 48, left: 3, cleared: [57, 56, 55, 54, 56, 0], weighted: [80.8, 77.9, 78.3, 76.9, 78.0, 0.0] }, // 36
-    Pay { moves: 22, win_pct: 100, left: 15, cleared: [11, 13, 12, 14, 13, 0], weighted: [31.6, 33.3, 32.2, 31.3, 32.8, 0.0] }, // 37
-    Pay { moves: 22, win_pct: 98, left: 12, cleared: [20, 20, 21, 21, 21, 0], weighted: [41.7, 41.6, 42.1, 42.3, 41.8, 0.0] }, // 38
-    Pay { moves: 18, win_pct: 90, left: 7, cleared: [29, 30, 30, 29, 30, 0], weighted: [55.0, 53.9, 52.7, 52.7, 53.4, 0.0] }, // 39
-    Pay { moves: 25, win_pct: 76, left: 8, cleared: [39, 39, 39, 38, 40, 0], weighted: [62.3, 62.9, 59.3, 61.8, 62.4, 0.0] }, // 40
-    Pay { moves: 22, win_pct: 100, left: 17, cleared: [15, 14, 13, 14, 0, 0], weighted: [34.6, 35.1, 36.3, 37.4, 0.0, 0.0] }, // 41
-    Pay { moves: 24, win_pct: 86, left: 11, cleared: [16, 20, 17, 17, 17, 0], weighted: [35.0, 35.4, 36.1, 35.8, 34.5, 0.0] }, // 42
-    Pay { moves: 32, win_pct: 96, left: 13, cleared: [40, 40, 39, 41, 40, 0], weighted: [64.4, 65.3, 64.4, 64.8, 64.2, 0.0] }, // 43
-    Pay { moves: 28, win_pct: 84, left: 9, cleared: [49, 51, 50, 49, 51, 0], weighted: [77.5, 79.6, 78.5, 78.2, 78.7, 0.0] }, // 44
-    Pay { moves: 27, win_pct: 70, left: 8, cleared: [73, 73, 72, 74, 74, 0], weighted: [116.1, 118.0, 116.3, 118.1, 112.8, 0.0] }, // 45
-    Pay { moves: 22, win_pct: 100, left: 17, cleared: [20, 21, 22, 21, 0, 0], weighted: [56.9, 58.4, 56.0, 61.4, 0.0, 0.0] }, // 46
-    Pay { moves: 46, win_pct: 86, left: 19, cleared: [46, 47, 45, 47, 45, 0], weighted: [70.6, 74.5, 72.6, 72.2, 71.5, 0.0] }, // 47
-    Pay { moves: 17, win_pct: 84, left: 6, cleared: [19, 21, 21, 19, 22, 0], weighted: [35.6, 37.9, 35.9, 37.5, 38.9, 0.0] }, // 48
-    Pay { moves: 36, win_pct: 96, left: 14, cleared: [98, 100, 99, 101, 0, 0], weighted: [160.0, 161.5, 162.3, 160.1, 0.0, 0.0] }, // 49
-    Pay { moves: 55, win_pct: 78, left: 16, cleared: [255, 257, 252, 253, 0, 0], weighted: [381.2, 384.7, 380.6, 378.6, 0.0, 0.0] }, // 50
-    Pay { moves: 55, win_pct: 78, left: 15, cleared: [258, 253, 256, 255, 0, 0], weighted: [397.0, 383.3, 391.8, 384.7, 0.0, 0.0] }, // 51
-    Pay { moves: 23, win_pct: 78, left: 7, cleared: [126, 129, 126, 127, 0, 0], weighted: [213.3, 216.6, 216.1, 213.6, 0.0, 0.0] }, // 52
-    Pay { moves: 40, win_pct: 96, left: 14, cleared: [75, 75, 74, 76, 0, 0], weighted: [107.3, 109.1, 108.3, 107.3, 0.0, 0.0] }, // 53
-    Pay { moves: 28, win_pct: 66, left: 8, cleared: [24, 23, 22, 23, 24, 25], weighted: [38.6, 39.2, 37.4, 39.0, 38.5, 41.7] }, // 54
-    Pay { moves: 22, win_pct: 100, left: 12, cleared: [16, 18, 18, 20, 20, 0], weighted: [39.0, 39.8, 39.8, 38.8, 38.7, 0.0] }, // 55
-    Pay { moves: 26, win_pct: 96, left: 16, cleared: [20, 20, 20, 20, 21, 0], weighted: [39.2, 41.0, 40.7, 41.8, 42.5, 0.0] }, // 56
-    Pay { moves: 21, win_pct: 84, left: 11, cleared: [23, 24, 24, 24, 24, 0], weighted: [47.2, 45.4, 47.1, 46.0, 48.0, 0.0] }, // 57
-    Pay { moves: 29, win_pct: 90, left: 10, cleared: [44, 45, 43, 45, 45, 0], weighted: [72.0, 75.7, 72.1, 75.1, 73.8, 0.0] }, // 58
-    Pay { moves: 59, win_pct: 94, left: 18, cleared: [205, 205, 205, 204, 0, 0], weighted: [291.1, 293.9, 288.3, 293.0, 0.0, 0.0] }, // 59
-    Pay { moves: 30, win_pct: 62, left: 7, cleared: [73, 75, 71, 71, 73, 0], weighted: [107.2, 112.9, 107.1, 106.4, 110.0, 0.0] }, // 60
-    Pay { moves: 22, win_pct: 98, left: 14, cleared: [34, 35, 34, 36, 0, 0], weighted: [76.5, 75.5, 72.8, 78.7, 0.0, 0.0] }, // 61
-    Pay { moves: 34, win_pct: 82, left: 18, cleared: [33, 35, 33, 32, 32, 0], weighted: [56.1, 59.8, 60.2, 58.4, 58.3, 0.0] }, // 62
-    Pay { moves: 36, win_pct: 84, left: 12, cleared: [70, 71, 70, 72, 0, 0], weighted: [108.0, 105.2, 107.3, 104.9, 0.0, 0.0] }, // 63
-    Pay { moves: 24, win_pct: 100, left: 18, cleared: [12, 13, 12, 11, 14, 0], weighted: [33.2, 33.0, 33.6, 32.6, 33.5, 0.0] }, // 64
-    Pay { moves: 13, win_pct: 88, left: 6, cleared: [16, 17, 15, 18, 17, 0], weighted: [36.0, 37.5, 33.8, 35.9, 38.4, 0.0] }, // 65
-    Pay { moves: 16, win_pct: 78, left: 6, cleared: [25, 27, 26, 26, 26, 0], weighted: [48.5, 49.3, 48.6, 47.9, 48.7, 0.0] }, // 66
-    Pay { moves: 22, win_pct: 100, left: 18, cleared: [13, 12, 12, 13, 0, 0], weighted: [32.8, 34.7, 34.5, 36.1, 0.0, 0.0] }, // 67
-    Pay { moves: 36, win_pct: 88, left: 14, cleared: [66, 68, 66, 67, 68, 0], weighted: [104.8, 106.5, 102.7, 106.5, 107.4, 0.0] }, // 68
-    Pay { moves: 16, win_pct: 48, left: 4, cleared: [37, 38, 36, 36, 37, 0], weighted: [65.4, 62.9, 61.9, 64.3, 64.3, 0.0] }, // 69
-    Pay { moves: 30, win_pct: 96, left: 10, cleared: [93, 94, 93, 95, 0, 0], weighted: [150.9, 148.5, 153.3, 153.9, 0.0, 0.0] }, // 70
-    Pay { moves: 61, win_pct: 70, left: 18, cleared: [158, 156, 154, 157, 0, 0], weighted: [219.6, 220.7, 216.0, 219.6, 0.0, 0.0] }, // 71
-    Pay { moves: 34, win_pct: 84, left: 13, cleared: [51, 51, 50, 51, 52, 0], weighted: [76.9, 80.0, 77.8, 81.0, 80.8, 0.0] }, // 72
-    Pay { moves: 26, win_pct: 100, left: 20, cleared: [12, 10, 9, 10, 9, 0], weighted: [28.3, 30.6, 29.4, 30.3, 30.5, 0.0] }, // 73
-    Pay { moves: 34, win_pct: 86, left: 16, cleared: [42, 44, 42, 43, 44, 0], weighted: [70.1, 71.5, 73.3, 71.7, 71.7, 0.0] }, // 74
-    Pay { moves: 22, win_pct: 88, left: 8, cleared: [35, 35, 35, 35, 35, 0], weighted: [62.4, 60.4, 58.7, 60.5, 63.5, 0.0] }, // 75
-    Pay { moves: 24, win_pct: 100, left: 20, cleared: [12, 12, 12, 14, 0, 0], weighted: [34.5, 35.4, 36.4, 35.5, 0.0, 0.0] }, // 76
-    Pay { moves: 36, win_pct: 58, left: 11, cleared: [82, 85, 82, 83, 85, 0], weighted: [124.2, 124.4, 124.7, 126.2, 126.3, 0.0] }, // 77
-    Pay { moves: 22, win_pct: 100, left: 18, cleared: [21, 22, 20, 21, 0, 0], weighted: [56.7, 56.3, 59.0, 62.1, 0.0, 0.0] }, // 78
-    Pay { moves: 36, win_pct: 72, left: 12, cleared: [65, 68, 67, 68, 66, 0], weighted: [99.3, 104.0, 102.1, 104.5, 99.5, 0.0] }, // 79
-    Pay { moves: 41, win_pct: 76, left: 9, cleared: [217, 218, 220, 218, 0, 0], weighted: [344.9, 344.6, 341.4, 344.3, 0.0, 0.0] }, // 80
-    Pay { moves: 24, win_pct: 100, left: 19, cleared: [26, 24, 25, 27, 0, 0], weighted: [63.3, 62.9, 63.3, 66.3, 0.0, 0.0] }, // 81
-    Pay { moves: 33, win_pct: 90, left: 16, cleared: [34, 35, 33, 33, 35, 0], weighted: [56.4, 55.1, 55.1, 54.8, 57.1, 0.0] }, // 82
-    Pay { moves: 40, win_pct: 82, left: 18, cleared: [24, 25, 25, 26, 24, 0], weighted: [36.2, 37.5, 37.5, 38.8, 36.5, 0.0] }, // 83
-    Pay { moves: 46, win_pct: 52, left: 16, cleared: [50, 52, 48, 50, 50, 51], weighted: [71.6, 74.0, 70.5, 73.1, 74.2, 72.9] }, // 84
-    Pay { moves: 43, win_pct: 94, left: 16, cleared: [80, 79, 80, 81, 0, 0], weighted: [114.6, 111.8, 113.6, 113.7, 0.0, 0.0] }, // 85
-    Pay { moves: 59, win_pct: 74, left: 28, cleared: [41, 42, 39, 41, 40, 0], weighted: [62.3, 64.3, 64.2, 62.8, 62.6, 0.0] }, // 86
-    Pay { moves: 42, win_pct: 92, left: 12, cleared: [72, 69, 69, 74, 0, 0], weighted: [102.5, 102.7, 101.6, 106.0, 0.0, 0.0] }, // 87
-    Pay { moves: 18, win_pct: 62, left: 6, cleared: [46, 47, 45, 45, 45, 0], weighted: [74.3, 75.7, 75.8, 75.7, 74.4, 0.0] }, // 88
-    Pay { moves: 22, win_pct: 100, left: 14, cleared: [41, 41, 41, 42, 0, 0], weighted: [87.1, 86.1, 84.9, 90.7, 0.0, 0.0] }, // 89
-    Pay { moves: 49, win_pct: 82, left: 17, cleared: [65, 64, 65, 64, 65, 0], weighted: [94.7, 92.1, 95.8, 93.9, 93.8, 0.0] }, // 90
-    Pay { moves: 22, win_pct: 100, left: 18, cleared: [23, 22, 22, 24, 0, 0], weighted: [61.8, 63.7, 63.0, 63.3, 0.0, 0.0] }, // 91
-    Pay { moves: 49, win_pct: 90, left: 11, cleared: [193, 194, 192, 191, 0, 0], weighted: [290.1, 284.1, 290.9, 287.3, 0.0, 0.0] }, // 92
-    Pay { moves: 36, win_pct: 56, left: 12, cleared: [39, 38, 40, 40, 41, 38], weighted: [62.4, 64.6, 65.1, 64.6, 67.8, 60.3] }, // 93
-    Pay { moves: 24, win_pct: 100, left: 20, cleared: [10, 11, 13, 12, 0, 0], weighted: [33.5, 32.6, 31.8, 35.1, 0.0, 0.0] }, // 94
-    Pay { moves: 40, win_pct: 86, left: 15, cleared: [45, 44, 45, 44, 45, 0], weighted: [67.4, 67.6, 67.9, 66.8, 66.8, 0.0] }, // 95
-    Pay { moves: 39, win_pct: 90, left: 10, cleared: [119, 121, 118, 119, 0, 0], weighted: [183.3, 183.8, 183.3, 180.6, 0.0, 0.0] }, // 96
-    Pay { moves: 38, win_pct: 68, left: 10, cleared: [61, 62, 60, 61, 61, 0], weighted: [87.6, 91.1, 90.2, 88.1, 87.3, 0.0] }, // 97
-    Pay { moves: 22, win_pct: 100, left: 13, cleared: [43, 43, 43, 46, 0, 0], weighted: [90.0, 87.7, 88.3, 92.4, 0.0, 0.0] }, // 98
-    Pay { moves: 78, win_pct: 88, left: 24, cleared: [215, 214, 213, 216, 0, 0], weighted: [295.9, 294.4, 290.6, 292.9, 0.0, 0.0] }, // 99
-    Pay { moves: 42, win_pct: 64, left: 13, cleared: [97, 98, 98, 101, 97, 0], weighted: [143.9, 144.9, 145.7, 147.7, 148.4, 0.0] }, // 100
+    Pay { moves: 20, win_pct: 100, left: 13, cleared: [15, 13, 13, 13, 15, 0], weighted: [16.5, 16.7, 16.7, 16.1, 17.3, 0.0], finale: [15.4, 17.3, 17.8, 18.2, 17.0, 0.0] }, // 1
+    Pay { moves: 18, win_pct: 98, left: 10, cleared: [14, 14, 13, 16, 14, 0], weighted: [16.4, 16.0, 15.4, 17.6, 17.3, 0.0], finale: [13.2, 15.4, 15.5, 12.9, 15.1, 0.0] }, // 2
+    Pay { moves: 22, win_pct: 100, left: 15, cleared: [12, 14, 16, 14, 13, 0], weighted: [14.5, 16.9, 18.2, 16.1, 16.3, 0.0], finale: [18.3, 17.4, 14.4, 17.2, 18.3, 0.0] }, // 3
+    Pay { moves: 20, win_pct: 100, left: 12, cleared: [15, 15, 13, 16, 14, 0], weighted: [16.8, 18.3, 16.4, 17.7, 17.1, 0.0], finale: [13.6, 14.9, 17.4, 14.9, 17.8, 0.0] }, // 4
+    Pay { moves: 22, win_pct: 100, left: 13, cleared: [15, 17, 17, 18, 19, 0], weighted: [18.0, 20.5, 21.0, 20.7, 21.2, 0.0], finale: [19.4, 17.2, 17.2, 16.2, 15.3, 0.0] }, // 5
+    Pay { moves: 20, win_pct: 100, left: 8, cleared: [17, 18, 15, 16, 16, 0], weighted: [18.1, 19.4, 17.6, 18.5, 18.7, 0.0], finale: [8.6, 9.0, 10.7, 10.0, 10.1, 0.0] }, // 6
+    Pay { moves: 22, win_pct: 100, left: 13, cleared: [18, 18, 19, 22, 19, 0], weighted: [22.0, 22.1, 22.2, 23.4, 22.6, 0.0], finale: [18.1, 18.1, 18.0, 14.2, 18.4, 0.0] }, // 7
+    Pay { moves: 20, win_pct: 100, left: 9, cleared: [19, 18, 18, 18, 20, 0], weighted: [20.7, 21.7, 21.2, 21.3, 22.3, 0.0], finale: [12.6, 14.0, 13.5, 13.5, 12.8, 0.0] }, // 8
+    Pay { moves: 20, win_pct: 100, left: 11, cleared: [52, 50, 52, 52, 0, 0], weighted: [68.8, 69.5, 69.1, 71.1, 0.0, 0.0], finale: [30.1, 33.1, 30.4, 31.7, 0.0, 0.0] }, // 9
+    Pay { moves: 22, win_pct: 100, left: 13, cleared: [19, 21, 19, 22, 21, 0], weighted: [23.4, 24.5, 24.0, 25.9, 24.6, 0.0], finale: [19.3, 16.6, 18.1, 15.1, 17.6, 0.0] }, // 10
+    Pay { moves: 22, win_pct: 100, left: 16, cleared: [13, 11, 10, 11, 10, 0], weighted: [14.2, 13.1, 12.4, 13.4, 12.4, 0.0], finale: [15.2, 18.6, 18.4, 17.5, 19.3, 0.0] }, // 11
+    Pay { moves: 22, win_pct: 92, left: 9, cleared: [24, 24, 25, 25, 25, 0], weighted: [28.3, 28.8, 30.0, 29.5, 29.7, 0.0], finale: [17.4, 15.4, 15.6, 15.7, 15.5, 0.0] }, // 12
+    Pay { moves: 22, win_pct: 98, left: 11, cleared: [21, 22, 22, 22, 23, 0], weighted: [25.5, 26.6, 25.5, 27.2, 28.3, 0.0], finale: [17.8, 17.4, 18.0, 17.9, 18.2, 0.0] }, // 13
+    Pay { moves: 11, win_pct: 84, left: 3, cleared: [15, 16, 16, 19, 17, 0], weighted: [18.9, 20.0, 20.5, 23.0, 21.8, 0.0], finale: [14.4, 14.3, 13.5, 10.7, 13.6, 0.0] }, // 14
+    Pay { moves: 22, win_pct: 100, left: 17, cleared: [14, 13, 14, 14, 0, 0], weighted: [17.3, 16.8, 18.6, 18.5, 0.0, 0.0], finale: [17.3, 18.6, 18.7, 19.2, 0.0, 0.0] }, // 15
+    Pay { moves: 24, win_pct: 84, left: 9, cleared: [22, 24, 22, 22, 22, 0], weighted: [25.2, 26.7, 25.2, 25.9, 25.6, 0.0], finale: [16.1, 15.0, 15.7, 16.9, 16.5, 0.0] }, // 16
+    Pay { moves: 22, win_pct: 100, left: 15, cleared: [10, 12, 11, 11, 13, 0], weighted: [12.0, 13.9, 12.8, 13.0, 14.6, 0.0], finale: [16.8, 15.9, 17.6, 16.8, 14.5, 0.0] }, // 17
+    Pay { moves: 22, win_pct: 98, left: 11, cleared: [22, 24, 22, 24, 23, 0], weighted: [26.3, 28.1, 26.9, 26.9, 27.2, 0.0], finale: [18.9, 17.9, 18.2, 18.1, 18.0, 0.0] }, // 18
+    Pay { moves: 20, win_pct: 84, left: 7, cleared: [36, 36, 36, 36, 37, 0], weighted: [43.7, 43.5, 44.6, 44.0, 45.7, 0.0], finale: [17.3, 17.3, 15.6, 18.9, 16.4, 0.0] }, // 19
+    Pay { moves: 20, win_pct: 68, left: 7, cleared: [34, 33, 34, 34, 34, 0], weighted: [40.9, 40.0, 41.7, 42.3, 42.5, 0.0], finale: [19.1, 18.1, 19.4, 19.9, 19.4, 0.0] }, // 20
+    Pay { moves: 22, win_pct: 100, left: 12, cleared: [42, 42, 41, 44, 0, 0], weighted: [56.0, 55.9, 54.4, 58.5, 0.0, 0.0], finale: [29.7, 31.6, 33.0, 31.8, 0.0, 0.0] }, // 21
+    Pay { moves: 15, win_pct: 78, left: 6, cleared: [20, 20, 19, 20, 20, 0], weighted: [23.5, 24.4, 22.8, 24.6, 25.4, 0.0], finale: [11.4, 11.9, 13.1, 12.5, 12.2, 0.0] }, // 22
+    Pay { moves: 30, win_pct: 78, left: 13, cleared: [20, 21, 21, 22, 21, 0], weighted: [22.6, 23.7, 22.8, 23.9, 23.3, 0.0], finale: [14.8, 14.5, 14.9, 16.1, 14.0, 0.0] }, // 23
+    Pay { moves: 24, win_pct: 100, left: 16, cleared: [13, 16, 13, 14, 14, 0], weighted: [16.1, 18.4, 15.9, 17.2, 17.2, 0.0], finale: [17.8, 16.1, 20.2, 18.5, 18.9, 0.0] }, // 24
+    Pay { moves: 16, win_pct: 88, left: 5, cleared: [20, 19, 18, 21, 19, 0], weighted: [24.4, 24.0, 22.1, 25.2, 24.0, 0.0], finale: [15.1, 15.2, 15.2, 13.1, 16.4, 0.0] }, // 25
+    Pay { moves: 18, win_pct: 92, left: 7, cleared: [28, 29, 29, 28, 29, 0], weighted: [34.2, 36.0, 35.0, 34.7, 36.1, 0.0], finale: [16.9, 14.9, 15.7, 16.0, 14.8, 0.0] }, // 26
+    Pay { moves: 31, win_pct: 82, left: 15, cleared: [31, 31, 31, 31, 32, 0], weighted: [35.9, 36.7, 37.7, 36.6, 39.8, 0.0], finale: [14.7, 15.9, 14.6, 16.1, 15.5, 0.0] }, // 27
+    Pay { moves: 23, win_pct: 100, left: 18, cleared: [22, 21, 22, 22, 0, 0], weighted: [29.2, 28.6, 30.8, 30.9, 0.0, 0.0], finale: [30.7, 30.6, 30.4, 32.0, 0.0, 0.0] }, // 28
+    Pay { moves: 22, win_pct: 58, left: 5, cleared: [46, 47, 46, 43, 46, 0], weighted: [57.5, 59.7, 56.6, 53.8, 57.9, 0.0], finale: [17.5, 18.8, 18.3, 17.2, 18.2, 0.0] }, // 29
+    Pay { moves: 26, win_pct: 92, left: 12, cleared: [27, 29, 28, 29, 28, 0], weighted: [32.3, 33.2, 33.4, 34.6, 33.9, 0.0], finale: [15.5, 14.8, 14.7, 13.9, 15.3, 0.0] }, // 30
+    Pay { moves: 30, win_pct: 98, left: 16, cleared: [31, 32, 32, 32, 32, 0], weighted: [35.7, 37.4, 36.9, 36.0, 37.6, 0.0], finale: [19.5, 20.3, 18.7, 18.4, 18.1, 0.0] }, // 31
+    Pay { moves: 31, win_pct: 82, left: 10, cleared: [55, 55, 52, 55, 53, 0], weighted: [66.7, 66.9, 63.3, 65.9, 64.5, 0.0], finale: [16.8, 16.9, 18.0, 17.6, 17.9, 0.0] }, // 32
+    Pay { moves: 36, win_pct: 78, left: 13, cleared: [40, 37, 39, 39, 39, 0], weighted: [44.1, 42.2, 44.6, 43.8, 44.1, 0.0], finale: [16.6, 18.4, 15.5, 16.0, 16.3, 0.0] }, // 33
+    Pay { moves: 22, win_pct: 100, left: 14, cleared: [31, 31, 32, 33, 0, 0], weighted: [39.8, 40.5, 40.1, 42.5, 0.0, 0.0], finale: [28.8, 28.1, 27.1, 27.6, 0.0, 0.0] }, // 34
+    Pay { moves: 37, win_pct: 88, left: 14, cleared: [68, 67, 65, 68, 67, 0], weighted: [81.6, 81.0, 78.7, 81.1, 79.9, 0.0], finale: [24.5, 24.8, 24.0, 23.5, 24.9, 0.0] }, // 35
+    Pay { moves: 27, win_pct: 48, left: 3, cleared: [57, 56, 55, 54, 56, 0], weighted: [68.7, 64.6, 65.7, 64.4, 66.8, 0.0], finale: [12.1, 13.3, 12.6, 12.5, 11.3, 0.0] }, // 36
+    Pay { moves: 22, win_pct: 100, left: 15, cleared: [11, 13, 12, 14, 13, 0], weighted: [13.6, 15.2, 14.8, 15.1, 15.7, 0.0], finale: [17.9, 18.1, 17.4, 16.2, 17.1, 0.0] }, // 37
+    Pay { moves: 22, win_pct: 98, left: 12, cleared: [20, 20, 21, 21, 21, 0], weighted: [24.9, 24.3, 25.4, 25.9, 25.0, 0.0], finale: [16.8, 17.2, 16.7, 16.3, 16.8, 0.0] }, // 38
+    Pay { moves: 18, win_pct: 90, left: 7, cleared: [29, 30, 30, 29, 30, 0], weighted: [36.3, 38.0, 36.6, 35.8, 36.8, 0.0], finale: [18.6, 16.0, 16.1, 16.9, 16.6, 0.0] }, // 39
+    Pay { moves: 25, win_pct: 76, left: 8, cleared: [39, 39, 39, 38, 40, 0], weighted: [47.2, 47.6, 45.1, 46.2, 47.3, 0.0], finale: [15.1, 15.3, 14.2, 15.6, 15.1, 0.0] }, // 40
+    Pay { moves: 22, win_pct: 100, left: 17, cleared: [15, 14, 13, 14, 0, 0], weighted: [18.1, 17.9, 17.3, 18.2, 0.0, 0.0], finale: [16.5, 17.2, 19.0, 19.2, 0.0, 0.0] }, // 41
+    Pay { moves: 24, win_pct: 86, left: 11, cleared: [16, 20, 17, 17, 17, 0], weighted: [18.4, 21.6, 19.6, 18.8, 18.9, 0.0], finale: [16.6, 13.8, 16.5, 17.0, 15.6, 0.0] }, // 42
+    Pay { moves: 32, win_pct: 96, left: 13, cleared: [40, 40, 39, 41, 40, 0], weighted: [48.2, 47.7, 46.7, 48.3, 47.4, 0.0], finale: [16.2, 17.6, 17.7, 16.5, 16.8, 0.0] }, // 43
+    Pay { moves: 28, win_pct: 84, left: 9, cleared: [49, 51, 50, 49, 51, 0], weighted: [60.2, 63.2, 61.0, 60.7, 61.6, 0.0], finale: [17.3, 16.4, 17.5, 17.5, 17.0, 0.0] }, // 44
+    Pay { moves: 27, win_pct: 70, left: 8, cleared: [73, 73, 72, 74, 74, 0], weighted: [93.8, 94.2, 92.0, 93.0, 92.9, 0.0], finale: [22.3, 23.8, 24.4, 25.0, 19.8, 0.0] }, // 45
+    Pay { moves: 22, win_pct: 100, left: 17, cleared: [20, 21, 22, 21, 0, 0], weighted: [27.1, 27.4, 28.4, 28.7, 0.0, 0.0], finale: [29.8, 30.9, 27.6, 32.7, 0.0, 0.0] }, // 46
+    Pay { moves: 46, win_pct: 86, left: 19, cleared: [46, 47, 45, 47, 45, 0], weighted: [52.4, 53.9, 52.4, 54.0, 52.2, 0.0], finale: [18.2, 20.6, 20.2, 18.1, 19.3, 0.0] }, // 47
+    Pay { moves: 17, win_pct: 84, left: 6, cleared: [19, 21, 21, 19, 22, 0], weighted: [22.0, 24.2, 24.1, 23.0, 25.9, 0.0], finale: [13.6, 13.6, 11.8, 14.5, 13.0, 0.0] }, // 48
+    Pay { moves: 36, win_pct: 96, left: 14, cleared: [98, 100, 99, 101, 0, 0], weighted: [128.3, 130.9, 131.6, 130.0, 0.0, 0.0], finale: [31.7, 30.5, 30.7, 30.1, 0.0, 0.0] }, // 49
+    Pay { moves: 55, win_pct: 78, left: 16, cleared: [255, 257, 252, 253, 0, 0], weighted: [342.8, 349.9, 342.4, 342.0, 0.0, 0.0], finale: [38.4, 34.8, 38.2, 36.6, 0.0, 0.0] }, // 50
+    Pay { moves: 55, win_pct: 78, left: 15, cleared: [258, 253, 256, 255, 0, 0], weighted: [354.4, 344.7, 350.6, 342.3, 0.0, 0.0], finale: [42.6, 38.7, 41.2, 42.4, 0.0, 0.0] }, // 51
+    Pay { moves: 23, win_pct: 78, left: 7, cleared: [126, 129, 126, 127, 0, 0], weighted: [179.2, 179.6, 179.2, 179.9, 0.0, 0.0], finale: [34.1, 37.0, 37.0, 33.8, 0.0, 0.0] }, // 52
+    Pay { moves: 40, win_pct: 96, left: 14, cleared: [75, 75, 74, 76, 0, 0], weighted: [90.7, 91.7, 90.7, 91.4, 0.0, 0.0], finale: [16.6, 17.4, 17.6, 15.8, 0.0, 0.0] }, // 53
+    Pay { moves: 28, win_pct: 66, left: 8, cleared: [24, 23, 22, 23, 24, 25], weighted: [27.4, 26.2, 23.9, 26.2, 26.8, 27.9], finale: [11.2, 13.0, 13.5, 12.8, 11.7, 13.8] }, // 54
+    Pay { moves: 22, win_pct: 100, left: 12, cleared: [16, 18, 18, 20, 20, 0], weighted: [19.6, 21.4, 21.4, 21.9, 22.2, 0.0], finale: [19.4, 18.4, 18.4, 16.8, 16.5, 0.0] }, // 55
+    Pay { moves: 26, win_pct: 96, left: 16, cleared: [20, 20, 20, 20, 21, 0], weighted: [23.4, 22.7, 22.5, 24.4, 25.1, 0.0], finale: [15.9, 18.3, 18.2, 17.5, 17.4, 0.0] }, // 56
+    Pay { moves: 21, win_pct: 84, left: 11, cleared: [23, 24, 24, 24, 24, 0], weighted: [27.3, 28.1, 28.1, 27.9, 28.8, 0.0], finale: [19.9, 17.3, 19.0, 18.1, 19.2, 0.0] }, // 57
+    Pay { moves: 29, win_pct: 90, left: 10, cleared: [44, 45, 43, 45, 45, 0], weighted: [50.9, 53.9, 51.5, 53.3, 53.6, 0.0], finale: [21.2, 21.9, 20.6, 21.8, 20.2, 0.0] }, // 58
+    Pay { moves: 59, win_pct: 94, left: 18, cleared: [205, 205, 205, 204, 0, 0], weighted: [262.2, 265.6, 260.2, 263.2, 0.0, 0.0], finale: [28.9, 28.3, 28.1, 29.8, 0.0, 0.0] }, // 59
+    Pay { moves: 30, win_pct: 62, left: 7, cleared: [73, 75, 71, 71, 73, 0], weighted: [88.7, 92.5, 87.3, 86.8, 90.3, 0.0], finale: [18.4, 20.4, 19.8, 19.6, 19.7, 0.0] }, // 60
+    Pay { moves: 22, win_pct: 98, left: 14, cleared: [34, 35, 34, 36, 0, 0], weighted: [44.2, 46.2, 42.9, 47.7, 0.0, 0.0], finale: [32.3, 29.3, 29.8, 31.1, 0.0, 0.0] }, // 61
+    Pay { moves: 34, win_pct: 82, left: 18, cleared: [33, 35, 33, 32, 32, 0], weighted: [36.9, 39.9, 38.5, 37.6, 36.7, 0.0], finale: [19.2, 19.9, 21.7, 20.8, 21.7, 0.0] }, // 62
+    Pay { moves: 36, win_pct: 84, left: 12, cleared: [70, 71, 70, 72, 0, 0], weighted: [87.2, 86.0, 86.7, 85.6, 0.0, 0.0], finale: [20.9, 19.2, 20.7, 19.3, 0.0, 0.0] }, // 63
+    Pay { moves: 24, win_pct: 100, left: 18, cleared: [12, 13, 12, 11, 14, 0], weighted: [14.5, 15.7, 15.1, 13.8, 15.9, 0.0], finale: [18.7, 17.2, 18.5, 18.8, 17.6, 0.0] }, // 64
+    Pay { moves: 13, win_pct: 88, left: 6, cleared: [16, 17, 15, 18, 17, 0], weighted: [19.1, 21.2, 19.2, 20.3, 21.4, 0.0], finale: [17.0, 16.2, 14.5, 15.6, 16.9, 0.0] }, // 65
+    Pay { moves: 16, win_pct: 78, left: 6, cleared: [25, 27, 26, 26, 26, 0], weighted: [30.7, 33.5, 32.7, 32.4, 31.8, 0.0], finale: [17.8, 15.8, 15.9, 15.5, 16.9, 0.0] }, // 66
+    Pay { moves: 22, win_pct: 100, left: 18, cleared: [13, 12, 12, 13, 0, 0], weighted: [15.7, 15.9, 15.4, 17.0, 0.0, 0.0], finale: [17.0, 18.8, 19.1, 19.1, 0.0, 0.0] }, // 67
+    Pay { moves: 36, win_pct: 88, left: 14, cleared: [66, 68, 66, 67, 68, 0], weighted: [81.4, 82.8, 79.5, 81.7, 83.9, 0.0], finale: [23.5, 23.8, 23.2, 24.8, 23.6, 0.0] }, // 68
+    Pay { moves: 16, win_pct: 48, left: 4, cleared: [37, 38, 36, 36, 37, 0], weighted: [46.1, 44.7, 43.9, 43.8, 45.0, 0.0], finale: [19.4, 18.2, 18.0, 20.5, 19.3, 0.0] }, // 69
+    Pay { moves: 30, win_pct: 96, left: 10, cleared: [93, 94, 93, 95, 0, 0], weighted: [120.5, 118.4, 122.6, 123.3, 0.0, 0.0], finale: [30.4, 30.1, 30.8, 30.6, 0.0, 0.0] }, // 70
+    Pay { moves: 61, win_pct: 70, left: 18, cleared: [158, 156, 154, 157, 0, 0], weighted: [192.3, 192.2, 189.6, 192.2, 0.0, 0.0], finale: [27.3, 28.5, 26.5, 27.4, 0.0, 0.0] }, // 71
+    Pay { moves: 34, win_pct: 84, left: 13, cleared: [51, 51, 50, 51, 52, 0], weighted: [59.8, 61.1, 59.9, 61.4, 62.1, 0.0], finale: [17.1, 19.0, 17.9, 19.6, 18.7, 0.0] }, // 72
+    Pay { moves: 26, win_pct: 100, left: 20, cleared: [12, 10, 9, 10, 9, 0], weighted: [13.4, 12.0, 10.8, 11.2, 10.8, 0.0], finale: [14.9, 18.6, 18.6, 19.1, 19.8, 0.0] }, // 73
+    Pay { moves: 34, win_pct: 86, left: 16, cleared: [42, 44, 42, 43, 44, 0], weighted: [49.7, 51.8, 50.8, 50.4, 51.5, 0.0], finale: [20.4, 19.7, 22.4, 21.4, 20.2, 0.0] }, // 74
+    Pay { moves: 22, win_pct: 88, left: 8, cleared: [35, 35, 35, 35, 35, 0], weighted: [43.1, 42.9, 41.4, 42.4, 44.1, 0.0], finale: [19.3, 17.4, 17.2, 18.1, 19.4, 0.0] }, // 75
+    Pay { moves: 24, win_pct: 100, left: 20, cleared: [12, 12, 12, 14, 0, 0], weighted: [15.1, 15.8, 15.5, 17.3, 0.0, 0.0], finale: [19.4, 19.6, 20.9, 18.3, 0.0, 0.0] }, // 76
+    Pay { moves: 36, win_pct: 58, left: 11, cleared: [82, 85, 82, 83, 85, 0], weighted: [100.6, 101.1, 99.6, 101.2, 103.0, 0.0], finale: [23.7, 23.3, 25.0, 25.0, 23.2, 0.0] }, // 77
+    Pay { moves: 22, win_pct: 100, left: 18, cleared: [21, 22, 20, 21, 0, 0], weighted: [26.9, 28.7, 27.0, 29.9, 0.0, 0.0], finale: [29.8, 27.6, 32.0, 32.2, 0.0, 0.0] }, // 78
+    Pay { moves: 36, win_pct: 72, left: 12, cleared: [65, 68, 67, 68, 66, 0], weighted: [77.3, 80.3, 80.2, 81.5, 76.8, 0.0], finale: [21.9, 23.7, 22.0, 23.0, 22.7, 0.0] }, // 79
+    Pay { moves: 41, win_pct: 76, left: 9, cleared: [217, 218, 220, 218, 0, 0], weighted: [303.8, 305.3, 302.7, 303.5, 0.0, 0.0], finale: [41.0, 39.3, 38.7, 40.8, 0.0, 0.0] }, // 80
+    Pay { moves: 24, win_pct: 100, left: 19, cleared: [26, 24, 25, 27, 0, 0], weighted: [33.5, 32.8, 34.3, 36.4, 0.0, 0.0], finale: [29.9, 30.1, 29.0, 29.9, 0.0, 0.0] }, // 81
+    Pay { moves: 33, win_pct: 90, left: 16, cleared: [34, 35, 33, 33, 35, 0], weighted: [38.6, 39.7, 38.7, 38.9, 40.9, 0.0], finale: [17.8, 15.4, 16.4, 15.9, 16.3, 0.0] }, // 82
+    Pay { moves: 40, win_pct: 82, left: 18, cleared: [24, 25, 25, 26, 24, 0], weighted: [27.1, 28.2, 27.3, 29.7, 26.8, 0.0], finale: [9.2, 9.2, 10.2, 9.1, 9.8, 0.0] }, // 83
+    Pay { moves: 46, win_pct: 52, left: 16, cleared: [50, 52, 48, 50, 50, 51], weighted: [56.8, 58.3, 54.1, 57.1, 56.9, 56.6], finale: [14.8, 15.7, 16.5, 16.0, 17.3, 16.4] }, // 84
+    Pay { moves: 43, win_pct: 94, left: 16, cleared: [80, 79, 80, 81, 0, 0], weighted: [99.2, 95.7, 97.2, 97.0, 0.0, 0.0], finale: [15.4, 16.1, 16.4, 16.8, 0.0, 0.0] }, // 85
+    Pay { moves: 59, win_pct: 74, left: 28, cleared: [41, 42, 39, 41, 40, 0], weighted: [44.8, 46.1, 43.7, 44.5, 44.9, 0.0], finale: [17.5, 18.2, 20.5, 18.2, 17.6, 0.0] }, // 86
+    Pay { moves: 42, win_pct: 92, left: 12, cleared: [72, 69, 69, 74, 0, 0], weighted: [83.4, 83.0, 80.3, 87.2, 0.0, 0.0], finale: [19.1, 19.7, 21.3, 18.8, 0.0, 0.0] }, // 87
+    Pay { moves: 18, win_pct: 62, left: 6, cleared: [46, 47, 45, 45, 45, 0], weighted: [56.0, 57.9, 56.5, 56.5, 56.5, 0.0], finale: [18.2, 17.7, 19.3, 19.3, 17.8, 0.0] }, // 88
+    Pay { moves: 22, win_pct: 100, left: 14, cleared: [41, 41, 41, 42, 0, 0], weighted: [55.6, 54.1, 52.2, 57.4, 0.0, 0.0], finale: [31.5, 32.0, 32.7, 33.3, 0.0, 0.0] }, // 89
+    Pay { moves: 49, win_pct: 82, left: 17, cleared: [65, 64, 65, 64, 65, 0], weighted: [75.4, 72.7, 75.1, 73.4, 75.9, 0.0], finale: [19.3, 19.4, 20.7, 20.5, 17.9, 0.0] }, // 90
+    Pay { moves: 22, win_pct: 100, left: 18, cleared: [23, 22, 22, 24, 0, 0], weighted: [31.0, 30.4, 31.3, 31.2, 0.0, 0.0], finale: [30.9, 33.2, 31.6, 32.1, 0.0, 0.0] }, // 91
+    Pay { moves: 49, win_pct: 90, left: 11, cleared: [193, 194, 192, 191, 0, 0], weighted: [256.1, 252.1, 257.0, 254.9, 0.0, 0.0], finale: [34.0, 32.1, 34.0, 32.3, 0.0, 0.0] }, // 92
+    Pay { moves: 36, win_pct: 56, left: 12, cleared: [39, 38, 40, 40, 41, 38], weighted: [45.2, 44.4, 47.2, 47.4, 48.9, 44.3], finale: [17.3, 20.2, 17.8, 17.2, 18.9, 15.9] }, // 93
+    Pay { moves: 24, win_pct: 100, left: 20, cleared: [10, 11, 13, 12, 0, 0], weighted: [13.1, 14.3, 15.2, 15.3, 0.0, 0.0], finale: [20.4, 18.2, 16.6, 19.7, 0.0, 0.0] }, // 94
+    Pay { moves: 40, win_pct: 86, left: 15, cleared: [45, 44, 45, 44, 45, 0], weighted: [51.2, 51.6, 52.1, 50.5, 52.1, 0.0], finale: [16.3, 16.1, 15.8, 16.4, 14.8, 0.0] }, // 95
+    Pay { moves: 39, win_pct: 90, left: 10, cleared: [119, 121, 118, 119, 0, 0], weighted: [148.7, 149.9, 148.2, 147.6, 0.0, 0.0], finale: [34.6, 33.8, 35.0, 33.0, 0.0, 0.0] }, // 96
+    Pay { moves: 38, win_pct: 68, left: 10, cleared: [61, 62, 60, 61, 61, 0], weighted: [71.6, 73.2, 71.0, 72.2, 70.6, 0.0], finale: [15.9, 17.9, 19.2, 15.9, 16.6, 0.0] }, // 97
+    Pay { moves: 22, win_pct: 100, left: 13, cleared: [43, 43, 43, 46, 0, 0], weighted: [57.8, 56.6, 57.4, 62.5, 0.0, 0.0], finale: [32.3, 31.0, 30.9, 29.9, 0.0, 0.0] }, // 98
+    Pay { moves: 78, win_pct: 88, left: 24, cleared: [215, 214, 213, 216, 0, 0], weighted: [268.7, 267.5, 263.8, 265.6, 0.0, 0.0], finale: [27.2, 26.9, 26.8, 27.3, 0.0, 0.0] }, // 99
+    Pay { moves: 42, win_pct: 64, left: 13, cleared: [97, 98, 98, 101, 97, 0], weighted: [118.3, 117.2, 118.5, 121.4, 120.0, 0.0], finale: [25.6, 27.7, 27.2, 26.3, 28.4, 0.0] }, // 100
 ];

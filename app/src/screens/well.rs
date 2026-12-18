@@ -63,6 +63,13 @@ fn silhouette(p: Prize, c: Vec2, r: f32, col: Color, m: f32) {
     }
 }
 
+/// The odds lockets with their x: a tier with no odds yet (decor, until an animal lives) gets no locket, and the rest space evenly over 63..327.
+fn locket_xs(odds: [(Tier, u32); 4]) -> Vec<(Tier, u32, f32)> {
+    let odds: Vec<_> = odds.into_iter().filter(|&(_, pct)| pct > 0).collect();
+    let gap = 264.0 / (odds.len().max(2) - 1) as f32;
+    odds.into_iter().enumerate().map(|(i, (t, pct))| (t, pct, 63.0 + i as f32 * gap)).collect()
+}
+
 /// The room: the odds garland, the well, the wish plate. The cart's header and starshine chip are already drawn.
 pub fn draw(kit: &Kit, k: &Mock, save: &mut Save) {
     let Kit { jw, store, .. } = *kit;
@@ -77,11 +84,7 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save) {
     let sag = |x: f32| 170.0 + 20.0 * (PI * (x - 24.0) / 342.0).sin();
     let swag: Vec<Vec2> = (0..=24).map(|i| k.p(24.0 + i as f32 * 342.0 / 24.0, sag(24.0 + i as f32 * 342.0 / 24.0))).collect();
     light(&swag, 1.0, SILVER, 0.7, m);
-    // a tier with no odds yet (decor, until an animal lives) gets no locket, and the rest space evenly
-    let odds: Vec<_> = save.well_odds().into_iter().filter(|&(_, pct)| pct > 0).collect();
-    let gap = 264.0 / (odds.len().max(2) - 1) as f32; // 63..327, as four sat at 88 apart
-    for (i, (tier, pct)) in odds.into_iter().enumerate() {
-        let x = 63.0 + i as f32 * gap;
+    for (tier, pct, x) in locket_xs(save.well_odds()) {
         let c = k.p(x, sag(x) + 27.0);
         light(&[k.p(x, sag(x)), c - vec2(0.0, 21.0 * m)], 1.0, SILVER, 0.5, m);
         let gem = if tier == Tier::Rarest { Gem::SUN } else { Gem::VIOLET };
@@ -208,5 +211,19 @@ mod tests {
         for p in [Prize::Record(10), Prize::Outfit(2), Prize::Decor(coven_meta::barn::Animal::Hen, coven_meta::barn::Decor::Rug)] {
             assert!(!name_of(p).is_empty());
         }
+    }
+
+    #[test]
+    fn the_lockets_hide_zero_odds_and_space_evenly() {
+        let _serial = crate::ui::local::serial();
+        let mut odds = coven_meta::shop::ODDS;
+        let xs = |o| locket_xs(o).into_iter().map(|(t, _, x)| (t, x)).collect::<Vec<_>>();
+        let with = xs(odds);
+        assert_eq!(with.iter().map(|l| l.1).collect::<Vec<_>>(), [63.0, 151.0, 239.0, 327.0]);
+        odds[0].1 += odds[1].1;
+        odds[1].1 = 0; // no animal: decor folds into record
+        let without = xs(odds);
+        assert_eq!(without.iter().map(|l| l.1).collect::<Vec<_>>(), [63.0, 195.0, 327.0]);
+        assert!(without.iter().all(|l| l.0 != Tier::Decor));
     }
 }

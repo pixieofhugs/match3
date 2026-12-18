@@ -513,7 +513,7 @@ pub fn lint_report(shot: &str) {
 const LINT_SLACK: f32 = 2.0;
 const LINT_MARGIN: f32 = 4.0;
 
-/// The clashes among `rects`: text over other text by more than `LINT_SLACK` in both axes, and text past the screen's `LINT_MARGIN`.
+/// The clashes among `rects`: text over other text by more than `LINT_SLACK` in both axes, and text past the screen's left or right `LINT_MARGIN`.
 pub(crate) fn lint_findings(rects: &[(Rect, String)], screen: Vec2) -> Vec<String> {
     let mut out = Vec::new();
     for (i, (a, an)) in rects.iter().enumerate() {
@@ -523,7 +523,8 @@ pub(crate) fn lint_findings(rects: &[(Rect, String)], screen: Vec2) -> Vec<Strin
                 out.push(format!("a=\"{an}\" b=\"{bn}\" px={:.0}", ox.min(oy)));
             }
         }
-        let past = (LINT_MARGIN - a.x).max(a.right() - (screen.x - LINT_MARGIN)).max(LINT_MARGIN - a.y).max(a.bottom() - (screen.y - LINT_MARGIN));
+        // left and right only: a scroll area clips text at the top and bottom on purpose (#1520)
+        let past = (LINT_MARGIN - a.x).max(a.right() - (screen.x - LINT_MARGIN));
         if past > 0.0 {
             out.push(format!("a=\"{an}\" b=edge px={past:.0}"));
         }
@@ -783,6 +784,8 @@ mod tests {
         assert_eq!(lint_findings(&hit, screen), ["a=\"a\" b=\"b\" px=8"]);
         let edge = [r(320.0, 100.0, 38.0, 12.0, "10013")];
         assert_eq!(lint_findings(&edge, screen), ["a=\"10013\" b=edge px=2"]);
+        let scrolled = [r(10.0, 790.0, 50.0, 12.0, "later page"), r(10.0, -6.0, 50.0, 12.0, "earlier page")];
+        assert!(lint_findings(&scrolled, screen).is_empty()); // a scroll area's clipped rows are not spills
     }
 
     #[test]

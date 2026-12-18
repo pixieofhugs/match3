@@ -64,12 +64,13 @@ pub fn step_plate(save: &coven_meta::Save, step: coven_meta::next::Step) -> (Str
         Barn => ("collect eggs and more".to_string(), Event::OpenBarn),
         Caves => ("collect from the caves".to_string(), Event::OpenCaves),
         See(Wake::Charms) => ("come see your journeys".to_string(), Event::OpenCharms),
-        See(w) => (format!("come see {}", match w { Wake::House => "the kitchen", Wake::Cart => "the moth cart", Wake::Table => "the tea table", Wake::Study => "the study", Wake::Records => "the records", Wake::Wardrobe => "the wardrobe", _ => "the caves" }), Event::OpenIsle),
+        See(w) => (format!("come see {}", match w { Wake::House => "the kitchen", Wake::Cart => "the moth cart", Wake::Table => "the tea table", Wake::Study => super::coop_study::THE_STUDY_NAME, Wake::Records => "the records", Wake::Wardrobe => "the wardrobe", _ => "the caves" }), Event::OpenIsle),
         Cook => (save.cook_dish().map_or("cook".to_string(), |d| format!("cook {}", d.name())), Event::OpenKitchen),
         // shortcut: FeedAnimals (#1548) isn't built, so Light stands in for it
         Light => ("light a lantern".to_string(), Event::OpenBarn),
         Sow => ("plant in the caves".to_string(), Event::OpenCaves),
         Study => (save.study_to_start().map_or("study".to_string(), |s| format!("study the {}", super::coop_study::title(s))), Event::OpenResearch),
+        Build => (save.build_place().map_or("build".to_string(), |s| format!("build the {}", super::coop_study::title(s))), Event::OpenResearch),
     }
 }
 
@@ -419,7 +420,7 @@ fn place(jw: &Jewels, (name, x, y, sc): Spot, u: f32, s: &coven_meta::Save, ev: 
         _ => (x, y + 26.0, 86.0),
     };
     let a = ease((u - 0.4) / 0.6);
-    let shown_name = match name { MOTH => "the moth tailor", "research" => "lab", "record player" => "records", "table" => "tea table", _ => name };
+    let shown_name = match name { MOTH => "the moth tailor", "research" => super::coop_study::STUDY_NAME, "record player" => "records", "table" => "tea table", _ => name };
     let label = |y, size, line: &str, col| {
         let p = k.p(tx, y);
         if line.is_empty() { return; }
@@ -684,8 +685,8 @@ mod tests {
         s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
         s.met = s.woke.clone();
         s.told_news();
-        s.garden.food.push(coven_meta::garden::Species::Kale);
-        s.garden.mana[coven_meta::garden::AMBER as usize] = coven_meta::kitchen::fire_cost(1);
+        s.garden.food.extend([coven_meta::garden::Species::Kale, coven_meta::garden::Species::Corn]);
+        s.garden.mana[coven_meta::garden::AMBER as usize] = coven_meta::kitchen::fire_cost(2);
         s.progress.xp = coven_meta::xp::xp_for(8);
         s.told_news();
         let (label, ev) = step_plate(&s, Step::Cook);
@@ -702,7 +703,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         use crate::screen::{next, Screen};
         use coven_meta::next::Step::*;
-        for step in [Cook, Light, Sow, Study] {
+        for step in [Cook, Light, Sow, Study, Build] {
             let ev = step_plate(&coven_meta::Save::new(), step).1;
             for from in [Screen::FocusDone, Screen::BreakOver, Screen::Win] {
                 assert_ne!(next(from, ev, false).0, from, "{step:?} from {from:?}");

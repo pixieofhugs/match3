@@ -218,7 +218,7 @@ knobs! {
 
 /// Every `SIGILS_*` knob that changes the save or a screen's pinned state, applied once before the first frame (#1104).
 /// Each is a no-op without a numeric `SIGILS_BANK`, so a real save is never touched. Returns the seed a won level shows.
-pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64, kitchen: &mut screens::kitchen::KitchenUi) -> Option<coven_meta::garden::Species> {
+pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64, kitchen: &mut screens::kitchen::KitchenUi, garden: &mut screens::garden::GardenUi) -> Option<coven_meta::garden::Species> {
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
     let num = |v: &Option<String>| v.as_deref().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
     if let Some(n) = num(&dev().xp) {
@@ -334,7 +334,7 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     }
     // desktop testing (with SIGILS_BLOOM): SIGILS_HARVEST=ms holds the Garden's harvest moment that many ms in
     if let Some(ms) = num(&dev().harvest).filter(|_| test_run) {
-        screens::garden::pin_moment(&mut save.garden, ms as f32 / 1000.0);
+        garden.pin_moment(&mut save.garden, ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_SCREEN=garden): SIGILS_REVEAL=ms holds the first-harvest recipe reveal that many ms in (#866)
     if let Some(ms) = num(&dev().reveal) {

@@ -70,6 +70,7 @@ pub struct Draw<'a> {
     pub gift_preview: &'a mut Option<screens::feed::parcel::Preview>,
     pub feed_pick: &'a mut screens::feed::FeedPick,
     pub kitchen: &'a mut screens::kitchen::KitchenUi,
+    pub garden: &'a mut screens::garden::GardenUi,
     pub barn_home: &'a mut screens::barn::homecoming::Homecoming,
     pub herb: &'a mut [usize; 2],
     pub gift: &'a mut bool,
@@ -85,7 +86,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, kitchen, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -218,7 +219,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             SHOWN.set(shown);
             if let (Some(preview), Some(frame)) = (&gift_preview, gift) { preview.draw(frame, jw, me); }
         }
-        Screen::GardenPlace => evs.extend(screens::garden::draw(kit, save)),
+        Screen::GardenPlace => evs.extend(screens::garden::draw(kit, garden, save)),
         Screen::BarnPlace => {
             evs.extend(screens::barn::draw(kit, save, barn_home));
         }
@@ -442,6 +443,7 @@ pub struct Apply<'a> {
     pub me: &'a mut coven_meta::copy::Bumbleina,
     pub focus_pick: &'a mut screens::focus_setup::FocusPick,
     pub kitchen: &'a mut screens::kitchen::KitchenUi,
+    pub garden: &'a mut screens::garden::GardenUi,
     pub pl: &'a mut Play,
     pub save: &'a mut coven_meta::Save,
     pub store: &'a store::Store,
@@ -469,7 +471,7 @@ fn redeal(effect: Effect, from: Screen, pl: &mut Play, save: &mut coven_meta::Sa
 
 /// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
 pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
-    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, pl, save, store, clock, levels, playing, music } = f;
+    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, pl, save, store, clock, levels, playing, music } = f;
     let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
     let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
     let locked = clock.play_locked(save);
@@ -493,13 +495,13 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
     };
     // route is Fn, so the plot is picked here; "come and see" shows the first bloom
     if let Some(pot) = evs.iter().find_map(|e| if let Event::OpenPotBloom(p) = *e { Some(p) } else { None }) {
-        screens::garden::show(&save.garden, Some(pot));
+        garden.show(&save.garden, Some(pot));
     } else if evs.contains(&Event::OpenBloom) {
-        screens::garden::show(&save.garden, None);
+        garden.show(&save.garden, None);
     }
     // planting opens the Garden's seed tray on an empty plot (#656): Win's won seed first, else her wish
     if evs.contains(&Event::OpenPot) {
-        screens::garden::plant_next(if mode == Screen::Win { paid_seed } else { save.tray_lead() });
+        garden.plant_next(if mode == Screen::Win { paid_seed } else { save.tray_lead() });
     }
     // the wish card's button: its Plant opens the tray with the wished seed first (#694, #656)
     if screens::marked_go() {
@@ -510,6 +512,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
     if is_key_pressed(KeyCode::Back) && !(matches!(mode, Screen::FocusSetup | Screen::BreakOver) && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && screens::jars::back()) && !(mode == Screen::MothCart && (screens::starlight::back() || screens::moth::back())) && !(mode == Screen::Settings && screens::settings::back()) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
         evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
     }
+    flow.garden_busy = garden.busy();
     if let Some((to, effects)) = flow.step(mode, exit_dt(flow, get_frame_time()), evs, card, route) {
         land_gift(&mut gift, &mut gift_restarts, mode, &effects); // any other new board is never the gift
         for e in effects {
@@ -578,7 +581,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
                 store.write(save);
             }
             if from.last() != Some(&Screen::GardenPlace) {
-                screens::garden::open();
+                garden.open();
                 log::log("nav", &format!("garden_reached_from={mode:?}"));
                 garden_since = clock.now;
             }
@@ -902,7 +905,7 @@ pub fn watch_face_down(w: Watch<'_>) -> bool {
         (clock.down, _) = (false, face_down.stop());
         *missed_logged = false;
     }
-    for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms(clock.now, screens::focus_done::local_offset(clock.now)).len()) {
+    for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms(clock.now, screens::focus_done::local_offset(clock.now)).len(), clock.awake) {
         log::log(ev, &fields);
     }
     on_break

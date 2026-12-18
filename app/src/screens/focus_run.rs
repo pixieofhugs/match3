@@ -74,6 +74,9 @@ pub struct Clock {
     pub down: bool,
     /// The phone woke mid-break after the cast (#301): the nightlight shows instead of any screen until the break is done.
     pub woke: bool,
+    /// The screen is interactive this frame and last frame: read once per frame, since it is a JNI call.
+    pub awake: bool,
+    was_awake: bool,
 }
 
 /// Some background gap this session had no screen log (no usage access), so `awake_s` is unknown (#1019); `Life` clears it on `focus_start`.
@@ -97,7 +100,7 @@ impl Clock {
     pub fn new() -> Clock {
         let r = miniquad::date::now();
         let sub = utils::register_input_subscriber();
-        Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, prev: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, break_out: false, front: Front(true), sub, down: false, woke: false }
+        Clock { now: r as u64, real0: r, scale: 1.0, skip: 0.0, last: r as u64, prev: r as u64, saved: None, bells: (None, None), phase: None, ran_out: false, break_out: false, front: Front(true), sub, down: false, woke: false, awake: true, was_awake: true }
     }
 
     /// A relaunch: the dead process's gap since `t` (the save's last wall time seen) is a background gap, so the next tick judges it (#1022).
@@ -115,6 +118,7 @@ impl Clock {
     /// screen: while the game is in front only it pays (#105). True when the session changed, so the save needs writing.
     pub fn tick(&mut self, save: &mut Save, desktop: bool, circle: bool) -> bool {
         let real = miniquad::date::now();
+        (self.was_awake, self.awake) = (self.awake, crate::platform::screen_interactive());
         if desktop && is_key_pressed(KeyCode::F) {
             self.scale = if self.scale == 1.0 { 60.0 } else { 1.0 };
         }
@@ -139,12 +143,12 @@ impl Clock {
                 let log = crate::platform::screen_log(a, b);
                 SCREEN_UNKNOWN.fetch_or(log.is_none(), std::sync::atomic::Ordering::Relaxed); // sticky until the next focus_start
                 if let Some(log) = log {
-                    s.awake_away(&focus::screen_on(&log, last, self.now));
+                    s.awake_away(&focus::screen_on(&log, last, self.now, self.was_awake));
                 }
             }
             s.look(self.now, looking(self.front.0, circle, self.down));
             // the break counts only off the phone; picking it back up after the cast wakes the nightlight (#301)
-            let opened = s.rest(self.now, self.front.0 && crate::platform::screen_interactive() && !self.down);
+            let opened = s.rest(self.now, self.front.0 && self.awake && !self.down);
             let cast = s.bonus.as_ref().is_some_and(|b| !b.roll_due);
             self.woke = s.phase(self.now) == Phase::OnBreak && (self.woke || opened && cast);
             // the usage log only when a finished minute needs judging: once a minute, and on coming back
