@@ -6,7 +6,6 @@ use super::sweep::{self, Sweep};
 use super::*;
 use crate::plants::{Plants, Stage};
 use crate::store::Store;
-use crate::ui::local::Local;
 use coven_meta::caves::{self, Caves, Melt, CRYSTAL_NOOKS, NOOKS};
 use coven_meta::garden::Species;
 use coven_meta::garden::{Bud, Crystal, POUR, PURPLE};
@@ -21,62 +20,77 @@ const MAGIC_END: f32 = 4.0;
 const USES: &str = "charm bench";
 const USE_AT: (f32, f32) = (286.0, 262.0);
 
-/// A melt into mana in progress (#444): (when it began, mana deposited). It outlives the crystal's
-/// moment until `MELT_END`, when the header returns to violet.
-static MELT: Local<Option<(f64, Melt)>> = Local::new(None);
 /// The melt moment's clock (seconds in, counting `CHOOSE`): the forge rises, the pour starts at 60% of the crystal's
 /// moment, the last mote lands at `LAND`, and the colour counter returns at `MELT_END`.
 const POUR_AT: f32 = 2.9;
 const MOTES: usize = 5;
 const LAND: f32 = POUR_AT + 0.12 * (MOTES - 1) as f32 + 0.8;
 const MELT_END: f32 = 5.4;
-/// The chosen diamond nook waits, still ripe, until a mana locket is tapped.
-static DIAMOND: Local<Option<usize>> = Local::new(None);
 
 /// A crystal's magic moment running: (when, its nook, the crystal, the charm it made).
 type Running = (f64, usize, Crystal, usize);
 
-static PICK: Local<usize> = Local::new(0);
-static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
-static MOMENT: Local<Option<Running>> = Local::new(None);
 /// Mushrooms picked, flying into the pantry.
-static CROPS: Local<Vec<PickedCrop>> = Local::new(Vec::new());
-static SWEEPING: Local<bool> = Local::new(false);
-static HELPING: Local<bool> = Local::new(false);
-static HELPED: Local<Vec<(usize, f64)>> = Local::new(Vec::new());
-static SWEEP: Local<Option<Sweep>> = Local::new(None);
-static LIFTED: Local<Option<usize>> = Local::new(None);
 // A second press on the raised crystal can be swished towards either workstation.
-static LIFT_PRESS: Local<Option<(Vec2, Vec2)>> = Local::new(None);
-static PLANTED: Local<Option<(f64, usize, Vec2)>> = Local::new(None);
 /// The screen just opened: the first frame picks the first nook with something ready.
-static FRESH: Local<bool> = Local::new(false);
-/// A fresh visit releases any finger or lifted crystal still in the cave.
-pub fn open(held: Option<f32>) {
-    CLOCK.with_borrow_mut(|c| c.open(held));
-    FRESH.set(true);
-    DIAMOND.set(None);
-    SWEEP.set(None);
-    SWEEPING.set(false);
-    HELPED.with_borrow_mut(Vec::clear);
-    LIFTED.set(None);
-    LIFT_PRESS.set(None);
-    PLANTED.set(None);
+/// The Caves' screen state, owned by main and handed in each frame (#1107).
+pub struct CavesUi {
+    /// A melt into mana in progress (#444): (when it began, mana deposited). It outlives the crystal's
+    /// moment until `MELT_END`, when the header returns to violet.
+    melt: Option<(f64, Melt)>,
+    /// The chosen diamond nook waits, still ripe, until a mana locket is tapped.
+    diamond: Option<usize>,
+    pick: usize,
+    clock: PlaceClock,
+    moment: Option<Running>,
+    /// Mushrooms picked, flying into the pantry.
+    crops: Vec<PickedCrop>,
+    sweeping: bool,
+    helping: bool,
+    helped: Vec<(usize, f64)>,
+    sweep: Option<Sweep>,
+    lifted: Option<usize>,
+    /// A second press on the raised crystal can be swished towards either workstation.
+    lift_press: Option<(Vec2, Vec2)>,
+    planted: Option<(f64, usize, Vec2)>,
+    /// The screen just opened: the first frame picks the first nook with something ready.
+    fresh: bool,
+}
+
+impl Default for CavesUi {
+    fn default() -> Self {
+        Self { melt: None, diamond: None, pick: 0, clock: PlaceClock::new(), moment: None, crops: Vec::new(), sweeping: false, helping: false, helped: Vec::new(), sweep: None, lifted: None, lift_press: None, planted: None, fresh: false }
+    }
+}
+
+impl CavesUi {
+    /// A fresh visit releases any finger or lifted crystal still in the cave.
+    pub fn open(&mut self, held: Option<f32>) {
+        self.clock.open(held);
+        self.fresh = true;
+        self.diamond = None;
+        self.sweep = None;
+        self.sweeping = false;
+        self.helped.clear();
+        self.lifted = None;
+        self.lift_press = None;
+        self.planted = None;
+    }
+
+    /// Desktop testing: holds the magic moment `t` seconds in, to shoot it.
+    pub fn pin_moment(&mut self, t: f32) {
+        self.clock.pin(t);
+    }
+
+    /// Desktop testing: the pinned moment is a melt of the first crystal (one violet pour) rather than the bench.
+    pub fn pin_melt(&mut self, save: &Save) {
+        self.melt = Some((f64::MAX, Melt { colour: PURPLE, paid: POUR, before: save.garden.mana[VIOLET], shimmer: false }));
+    }
 }
 
 /// The nook to open on: the first with something ready (a grown crystal or a bloomed mushroom), else `last`.
 fn first_ready(c: &Caves, last: usize) -> usize {
     (0..NOOKS).find(|&i| c.ready(i)).unwrap_or(last)
-}
-
-/// Desktop testing: holds the magic moment `t` seconds in, to shoot it.
-pub fn pin_moment(t: f32) {
-    CLOCK.with_borrow_mut(|c| c.pin(t));
-}
-
-/// Desktop testing: the pinned moment is a melt of the first crystal (one violet pour) rather than the bench.
-pub fn pin_melt(save: &Save) {
-    MELT.set(Some((f64::MAX, Melt { colour: PURPLE, paid: POUR, before: save.garden.mana[VIOLET], shimmer: false })));
 }
 
 /// The glow a nook gives off: its crystal's colour, mint for mushrooms, violet when empty.
@@ -121,15 +135,15 @@ fn nook_note(save: &Save, i: usize) -> String {
 }
 
 /// The magic moment running, as (seconds in, its nook, the crystal, the charm it made).
-fn moment(save: &Save, pick: usize) -> Option<(f32, usize, Crystal, usize)> {
-    if let Some(t) = CLOCK.with_borrow(|c| c.pinned) {
-        let Some(Bud::Crystal(c)) = save.caves.nooks[pick].bud else { return None };
-        return Some((t, pick, c, caves::charm_of(c)));
+fn moment(ui: &mut CavesUi, save: &Save) -> Option<(f32, usize, Crystal, usize)> {
+    if let Some(t) = ui.clock.pinned {
+        let Some(Bud::Crystal(c)) = save.caves.nooks[ui.pick].bud else { return None };
+        return Some((t, ui.pick, c, caves::charm_of(c)));
     }
-    let (start, i, bud, charm) = MOMENT.get()?;
+    let (start, i, bud, charm) = ui.moment?;
     let t = (get_time() - start) as f32 + CHOOSE;
     if t >= MAGIC_END {
-        MOMENT.set(None);
+        ui.moment = None;
         return None;
     }
     Some((t, i, bud, charm))
@@ -204,7 +218,7 @@ fn spore_packet(art: [&Plants; 3], c: Vec2, m: f32, seed: Species) {
     text(Style::Handwriting.px(10.0 * m).fit("spores", 31.0 * m).tint(INK), "spores", c + vec2(-3.0 * m, 18.0 * m), 0.5);
 }
 
-fn spore_tray(save: &mut Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], store: &Store, idle: bool) -> Option<Event> {
+fn spore_tray(ui: &mut CavesUi, save: &mut Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], store: &Store, idle: bool) -> Option<Event> {
     let spores: Vec<_> = Species::ALL.into_iter().filter(|s| s.grows_in_caves() && save.garden.seeds.contains(s)).collect();
     let mana = save.garden.mana[VIOLET];
     let slots = 1 + spores.len();
@@ -241,8 +255,8 @@ fn spore_tray(save: &mut Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], store: 
             TrayAction::Planted(nook) => {
                 sfx::play("pour-mana");
                 store.write(save);
-                PLANTED.set(Some((get_time(), nook, source)));
-                PICK.set(nook);
+                ui.planted = Some((get_time(), nook, source));
+                ui.pick = nook;
             }
             TrayAction::Open(event) => {
                 crate::log::log("plate_refused", "reason=short_on_pour");
@@ -315,32 +329,32 @@ fn stations(jw: &Jewels, k: &Mock, lifted: Option<Crystal>, charms: bool) {
     }
 }
 
-fn use_lifted(save: &mut Save, store: &Store, k: &Mock, i: usize, press: bool) {
+fn use_lifted(ui: &mut CavesUi, save: &mut Save, store: &Store, k: &Mock, i: usize, press: bool) {
     let pointer = pointer();
     let (pos, travel) = if press {
         if pointer.distance(k.p(195.0, 281.0)) < 37.0 * k.m {
-            LIFT_PRESS.set(Some((pointer, pointer)));
+            ui.lift_press = Some((pointer, pointer));
             return;
         }
         (pointer, None)
     } else {
-        let Some((from, last)) = LIFT_PRESS.get() else { return };
+        let Some((from, last)) = ui.lift_press else { return };
         if sweep::finger_down() {
-            LIFT_PRESS.set(Some((from, pointer)));
+            ui.lift_press = Some((from, pointer));
             return;
         }
-        LIFT_PRESS.set(None);
+        ui.lift_press = None;
         (last, Some(last - from))
     };
-    LIFTED.set(None);
+    ui.lifted = None;
     let Some(Bud::Crystal(c)) = save.caves.nooks[i].bud else { return };
     match use_station(save, i, station_at(k, pos, travel)) {
-        Some(CrystalUse::Choose) => DIAMOND.set(Some(i)),
-        Some(CrystalUse::Melt(melt)) => finish_melt(save, store, i, c, melt),
+        Some(CrystalUse::Choose) => ui.diamond = Some(i),
+        Some(CrystalUse::Melt(melt)) => finish_melt(ui, save, store, i, c, melt),
         Some(CrystalUse::Charm(charm, shimmer)) => {
             reveal_shimmer(save, shimmer);
             store.write(save);
-            MOMENT.set(Some((get_time(), i, c, charm)));
+            ui.moment = Some((get_time(), i, c, charm));
         }
         Some(CrystalUse::Refused) => {
             let reason = refusal(save, c);
@@ -355,18 +369,19 @@ fn use_lifted(save: &mut Save, store: &Store, k: &Mock, i: usize, press: bool) {
     }
 }
 
-fn finish_melt(save: &Save, store: &Store, i: usize, crystal: Crystal, melt: Melt) {
+fn finish_melt(ui: &mut CavesUi, save: &Save, store: &Store, i: usize, crystal: Crystal, melt: Melt) {
     reveal_shimmer(save, melt.shimmer);
     crate::log::log("melt", &format!("crystal={crystal:?} colour={} paid={} shimmer={}", colour_name(melt.colour), melt.paid, melt.shimmer));
     store.write(save);
-    MELT.set(Some((get_time(), melt)));
-    MOMENT.set(Some((get_time(), i, crystal, caves::charm_of(crystal))));
+    ui.melt = Some((get_time(), melt));
+    ui.moment = Some((get_time(), i, crystal, caves::charm_of(crystal)));
 }
 
 /// Only the back locket and six colour lockets take input while the diamond is waiting.
-fn diamond_choice(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, art: [&Plants; 3], i: usize, now: f32) {
+fn diamond_choice(ui: &mut CavesUi, save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, art: [&Plants; 3], i: usize) {
+    let now = get_time() as f32;
     if header(jw, k, "moon forge", true, None) {
-        DIAMOND.set(None);
+        ui.diamond = None;
         return;
     }
     let big = k.r(52.0, 100.0, 286.0, 430.0);
@@ -377,43 +392,43 @@ fn diamond_choice(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, art: [&
         let at = k.p(91.0 + 104.0 * (colour % 3) as f32, 632.0 + 100.0 * (colour / 3) as f32);
         let tap = Locket::new(at, 26.0 * k.m, colour as usize).label(colour_name(colour)).draw(jw, &|c| jw.draw(colour, c, 16.0 * k.m, now, 0, Pose::default())).tapped;
         if tap {
-            DIAMOND.set(None);
+            ui.diamond = None;
             if let Some(melt) = save.melt_crystal(i, colour) {
-                finish_melt(save, store, i, Crystal::Diamond, melt);
+                finish_melt(ui, save, store, i, Crystal::Diamond, melt);
             }
             return;
         }
     }
 }
 
-fn nook_input(save: &mut Save, store: &Store, k: &Mock, press: bool) -> Option<Event> {
+fn nook_input(ui: &mut CavesUi, save: &mut Save, store: &Store, k: &Mock, press: bool) -> Option<Event> {
     let pos = pointer();
-    let mut sweep = SWEEP.take();
+    let mut sweep = ui.sweep.take();
     if let Some(i) = nook_at(k, pos).filter(|_| press && sweep.is_none()) {
-        PICK.set(i);
-        HELPING.set(save.caves.can_help(i, &save.garden));
+        ui.pick = i;
+        ui.helping = save.caves.can_help(i, &save.garden);
     }
-    let help = HELPING.get();
+    let help = ui.helping;
     let eligible: [bool; NOOKS] = std::array::from_fn(|i| if help { save.caves.can_help(i, &save.garden) } else { i >= CRYSTAL_NOOKS && save.caves.ready(i) });
     let over = |p| nook_at(k, p).filter(|&i| eligible[i]);
     let f = sweep::drive(&mut sweep, press, pos, sweep::finger_down(), 77.0 * k.m, over, |i| {
         if help {
             if save.caves.help(i, &mut save.garden) {
-                HELPED.with_borrow_mut(|v| v.push((i, get_time())));
+                ui.helped.push((i, get_time()));
                 sfx::play("pour-mana");
                 store.write(save);
             }
         } else {
-            pick_mushroom(save, store, i, nook_seat(k, i) - vec2(0.0, 18.0 * k.m), 50.0);
+            pick_mushroom(ui, save, store, i, nook_seat(k, i) - vec2(0.0, 18.0 * k.m), 50.0);
         }
         true
     });
     if f.began && help {
-        HELPED.with_borrow_mut(Vec::clear);
+        ui.helped.clear();
     }
     if f.lifted == Some(true) {
         if help {
-            let n = HELPED.with_borrow(Vec::len);
+            let n = ui.helped.len();
             if n > 0 {
                 crate::log::log("rush", &format!("n={n} via=sweep"));
             }
@@ -424,18 +439,18 @@ fn nook_input(save: &mut Save, store: &Store, k: &Mock, press: bool) -> Option<E
         }
     }
     if f.lifted == Some(false) {
-        let i = PICK.get();
+        let i = ui.pick;
         if help {
             why_not(&nook_note(save, i));
         } else {
-            pick_mushroom(save, store, i, nook_seat(k, i) - vec2(0.0, 18.0 * k.m), 50.0);
+            pick_mushroom(ui, save, store, i, nook_seat(k, i) - vec2(0.0, 18.0 * k.m), 50.0);
         }
     }
-    SWEEP.set(sweep);
-    SWEEPING.set(f.active);
+    ui.sweep = sweep;
+    ui.sweeping = f.active;
     if let Some(i) = nook_at(k, pos).filter(|&i| press && !eligible[i]) {
         if save.caves.ready(i) {
-            LIFTED.set(Some(i));
+            ui.lifted = Some(i);
         } else {
             let has_seed = i < CRYSTAL_NOOKS || save.garden.seeds.iter().any(|s| s.grows_in_caves());
             if short_on_pour(has_seed, save.garden.mana[VIOLET]) && open_nook(save, i >= CRYSTAL_NOOKS, Some(i)) == Some(i) {
@@ -460,7 +475,7 @@ fn short_on_pour(has_seed: bool, violet: u32) -> bool {
     has_seed && violet < POUR
 }
 
-fn draw_nooks(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], moving: Option<(f32, usize, Crystal, usize)>) {
+fn draw_nooks(ui: &CavesUi, save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], moving: Option<(f32, usize, Crystal, usize)>) {
     let m = k.m;
     for i in 0..NOOKS {
         let seat = nook_seat(k, i);
@@ -478,10 +493,10 @@ fn draw_nooks(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], moving: Opt
             }
             continue;
         };
-        let floating = LIFTED.get() == Some(i) || moving.is_some_and(|(t, j, ..)| i == j && t < 3.0);
+        let floating = ui.lifted == Some(i) || moving.is_some_and(|(t, j, ..)| i == j && t < 3.0);
         let at = if floating {
             dash_seat(seat, m, LAMP);
-            k.p(195.0, 303.0) + LIFT_PRESS.get().map_or(Vec2::ZERO, |(from, last)| last - from)
+            k.p(195.0, 303.0) + ui.lift_press.map_or(Vec2::ZERO, |(from, last)| last - from)
         } else {
             seat
         };
@@ -491,12 +506,12 @@ fn draw_nooks(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], moving: Opt
             jewel::sparkle(at + vec2(22.0, -34.0) * m, 5.0 * m, 0.0, SILVER);
         }
         let st = if floating { Stage::Bloom } else { stage(&save.caves, i) };
-        let landing = PLANTED.get().filter(|&(start, j, _)| j == i && get_time() - start < 0.75 && !motion::reduced());
+        let landing = ui.planted.filter(|&(start, j, _)| j == i && get_time() - start < 0.75 && !motion::reduced());
         let scale = landing.map_or(1.0, |(start, _, _)| pop((get_time() - start) as f32, 0.42, 0.28));
         if scale > 0.0 {
             grown(art, bud, st, at, scale * super::cup::bloom_h_fit(art, bud, height * m, 55.0 * m));
         }
-        if let Some((_, start)) = HELPED.with_borrow(|v| v.iter().find(|&&(j, _)| j == i).copied()) {
+        if let Some((_, start)) = ui.helped.iter().find(|&&(j, _)| j == i).copied() {
             let u = (get_time() - start) as f32;
             if u < 1.0 {
                 text(
@@ -510,9 +525,9 @@ fn draw_nooks(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], moving: Opt
     }
 }
 
-fn draw_planting(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3]) {
+fn draw_planting(ui: &CavesUi, save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3]) {
     let m = k.m;
-    if let Some((start, i, from)) = PLANTED.get() {
+    if let Some((start, i, from)) = ui.planted {
         let t = (get_time() - start) as f32;
         if t < 1.8 {
             let to = nook_seat(k, i);
@@ -540,13 +555,13 @@ fn draw_planting(save: &Save, jw: &Jewels, k: &Mock, art: [&Plants; 3]) {
     }
 }
 
-pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut CavesUi, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, art, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let e = CLOCK.with_borrow(PlaceClock::elapsed);
-    if FRESH.take() {
-        PICK.set(first_ready(&save.caves, PICK.get()));
+    let e = ui.clock.elapsed();
+    if std::mem::take(&mut ui.fresh) {
+        ui.pick = first_ready(&save.caves, ui.pick);
         let locked = save
             .caves
             .nooks
@@ -558,15 +573,15 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
             crate::log::log("crystal_ready_locked", &format!("n={locked}"));
         }
     }
-    if let Some(i) = DIAMOND.get() {
-        diamond_choice(save, store, jw, &k, art, i, now);
+    if let Some(i) = ui.diamond {
+        diamond_choice(ui, save, store, jw, &k, art, i);
         return None;
     }
-    let mut moving = moment(save, PICK.get());
-    let mut melting = melt_t();
-    let revealing = super::recipe_reveal::showing() && !SWEEPING.get() && CROPS.with_borrow(Vec::is_empty);
+    let mut moving = moment(ui, save);
+    let mut melting = melt_t(ui);
+    let revealing = super::recipe_reveal::showing() && !ui.sweeping && ui.crops.is_empty();
     let idle = moving.is_none() && melting.is_none() && !revealing;
-    let lifted = LIFTED.get();
+    let lifted = ui.lifted;
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     let counter = melting.map_or((PURPLE, save.garden.mana[VIOLET]), |(t, melt)| (melt.colour, forge_count(t, melt.before, melt.paid)));
     let mut ev = header(jw, &k, "the caves", true, Some(counter)).then_some(Event::Back);
@@ -575,31 +590,31 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     cave(jw, &k, big, if motion::reduced() { 0.0 } else { now });
     let press = idle && crate::pressed();
     if let Some(i) = lifted {
-        use_lifted(save, store, &k, i, press);
-        moving = moment(save, PICK.get());
-        melting = melt_t();
+        use_lifted(ui, save, store, &k, i, press);
+        moving = moment(ui, save);
+        melting = melt_t(ui);
         ev = None;
     } else if idle {
-        ev = nook_input(save, store, &k, press).or(ev);
+        ev = nook_input(ui, save, store, &k, press).or(ev);
     }
-    let crystal = LIFTED.get().and_then(|i| save.caves.nooks[i].bud).and_then(|b| if let Bud::Crystal(c) = b { Some(c) } else { None });
+    let crystal = ui.lifted.and_then(|i| save.caves.nooks[i].bud).and_then(|b| if let Bud::Crystal(c) = b { Some(c) } else { None });
     let ripe = save.caves.nooks.iter().enumerate().any(|(i, n)| save.caves.ready(i) && matches!(n.bud, Some(Bud::Crystal(c)) if caves::charm_for(c, &save.satchel.unlocked).is_some()));
     stations(jw, &k, crystal, ripe);
-    draw_nooks(save, jw, &k, art, moving);
-    if idle && !save.swiped && !SWEEPING.get() && crystal.is_none() && !motion::reduced() {
+    draw_nooks(ui, save, jw, &k, art, moving);
+    if idle && !save.swiped && !ui.sweeping && crystal.is_none() && !motion::reduced() {
         let spots: Vec<_> = (CRYSTAL_NOOKS..NOOKS).filter(|&i| save.caves.ready(i)).map(|i| nook_seat(&k, i) - vec2(0.0, 20.0 * m)).collect();
         place::ghost(jw, &spots, e, m, now);
     }
     if let Some(c) = crystal {
         text(Style::Label.px(14.0 * m).tint(SILVER), &format!("{} · swish it to the forge or the bench", bud_name(Bud::Crystal(c))), k.p(195.0, 556.0), 0.5);
     } else {
-        draw_planting(save, jw, &k, art);
+        draw_planting(ui, save, jw, &k, art);
     }
     let actions = idle && lifted.is_none() && crystal.is_none();
     stage::part(2, k.r(0.0, 580.0, 390.0, 111.0));
-    ev = spore_tray(save, jw, &k, art, store, actions).or(ev);
+    ev = spore_tray(ui, save, jw, &k, art, store, actions).or(ev);
     let pantry = k.p(350.0, 629.0);
-    if CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, coven_meta::wake::woken(save, coven_meta::wake::Wake::Table).then_some(save.garden.food.len()), None, m)) && actions {
+    if draw_harvests(&mut ui.crops, jw, art, pantry, coven_meta::wake::woken(save, coven_meta::wake::Wake::Table).then_some(save.garden.food.len()), None, m) && actions {
         ev = Some(Event::OpenFeed);
     }
     stage::part(3, k.r(8.0, 699.0, 374.0, 123.0));
@@ -637,11 +652,11 @@ fn reveal_shimmer(save: &Save, shimmer: bool) {
 }
 
 /// The melt's clock and what it pays, while it runs: (seconds in, mana deposited).
-fn melt_t() -> Option<(f32, Melt)> {
-    let (start, melt) = MELT.get()?;
-    let t = CLOCK.with_borrow(|c| c.pinned).unwrap_or((get_time() - start) as f32 + CHOOSE);
-    if t >= MELT_END && CLOCK.with_borrow(|c| c.pinned).is_none() {
-        MELT.set(None);
+fn melt_t(ui: &mut CavesUi) -> Option<(f32, Melt)> {
+    let (start, melt) = ui.melt?;
+    let t = ui.clock.pinned.unwrap_or((get_time() - start) as f32 + CHOOSE);
+    if t >= MELT_END && ui.clock.pinned.is_none() {
+        ui.melt = None;
         return None;
     }
     Some((t, melt))
@@ -685,15 +700,14 @@ fn refusal(save: &Save, c: Crystal) -> &'static str {
 }
 
 /// Picks the ripe mushroom in nook `i` and sends it flying from `from` into the pantry.
-fn pick_mushroom(save: &mut Save, store: &Store, i: usize, from: Vec2, height: f32) {
+fn pick_mushroom(ui: &mut CavesUi, save: &mut Save, store: &Store, i: usize, from: Vec2, height: f32) {
     if let Some(s) = save.caves.pick(i, &mut save.garden) {
         super::garden::teach(save, Bud::Plant(s));
         store.write(save);
-        CROPS.with_borrow_mut(|v| {
-            PickedCrop::record(v, Bud::Plant(s), from, height);
-            let pop = if v.len() <= 1 { "pop-1" } else { "pop-2" };
-            PickedCrop::pop_last(v, pop); // plays as it lifts, like the sweep (#1265)
-        });
+        let v = &mut ui.crops;
+        PickedCrop::record(v, Bud::Plant(s), from, height);
+        let pop = if v.len() <= 1 { "pop-1" } else { "pop-2" };
+        PickedCrop::pop_last(v, pop); // plays as it lifts, like the sweep (#1265)
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
     }
 }

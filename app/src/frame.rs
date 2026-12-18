@@ -71,6 +71,7 @@ pub struct Draw<'a> {
     pub feed_pick: &'a mut screens::feed::FeedPick,
     pub kitchen: &'a mut screens::kitchen::KitchenUi,
     pub garden: &'a mut screens::garden::GardenUi,
+    pub caves: &'a mut screens::caves::CavesUi,
     pub barn_home: &'a mut screens::barn::homecoming::Homecoming,
     pub herb: &'a mut [usize; 2],
     pub gift: &'a mut bool,
@@ -86,7 +87,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, caves, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -223,7 +224,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         Screen::BarnPlace => {
             evs.extend(screens::barn::draw(kit, save, barn_home));
         }
-        Screen::CavesPlace => evs.extend(screens::caves::draw(kit, save)),
+        Screen::CavesPlace => evs.extend(screens::caves::draw(kit, caves, save)),
         Screen::Research => evs.extend(screens::coop_study::draw(kit, save)),
         Screen::Isle => evs.extend(screens::house_map::draw(save, jw)),
         Screen::MothCart => evs.extend(screens::moth::draw(kit, me, save, today(clock.now))),
@@ -444,6 +445,7 @@ pub struct Apply<'a> {
     pub focus_pick: &'a mut screens::focus_setup::FocusPick,
     pub kitchen: &'a mut screens::kitchen::KitchenUi,
     pub garden: &'a mut screens::garden::GardenUi,
+    pub caves: &'a mut screens::caves::CavesUi,
     pub pl: &'a mut Play,
     pub save: &'a mut coven_meta::Save,
     pub store: &'a store::Store,
@@ -471,7 +473,7 @@ fn redeal(effect: Effect, from: Screen, pl: &mut Play, save: &mut coven_meta::Sa
 
 /// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
 pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
-    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, pl, save, store, clock, levels, playing, music } = f;
+    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, caves, pl, save, store, clock, levels, playing, music } = f;
     let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
     let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
     let locked = clock.play_locked(save);
@@ -602,7 +604,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             screens::barn::open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) }, save.barn.due());
         }
         if to == Screen::CavesPlace && mode != to {
-            screens::caves::open(page_pin());
+            caves.open(page_pin());
         }
         if to == Screen::Feed && mode != to {
             log::log("feed_open", &format!("food_held={}", screens::feed::food_held(save)));
