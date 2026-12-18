@@ -328,7 +328,8 @@ fn crown_lines(mana: &[u32; 6], open: [bool; 6]) -> Vec<String> {
     let job = ["luck for gifts", "lights the kitchen fire", "lights a lantern", "waters and pours", "studies new places", "wakes the caves' nooks"];
     let mut lines = vec![format!("your {}", screens::MANA)];
     lines.extend((0..6).filter(|&c| open[c]).map(|c| format!("{} {} · {}", screens::colour_name(c as u8), mana[c], job[c])));
-    lines.push("a challenge or a focus seal makes more ✨".to_string());
+    let rose_only = (1..6).all(|c| !open[c]); // the board pays no rose (#1610)
+    lines.push(format!("{}a focus seal makes more ✨", if rose_only { "" } else { "a challenge or " }));
     lines
 }
 

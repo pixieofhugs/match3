@@ -2960,6 +2960,7 @@ mod tests {
         want.add_gems(low, 2, 1);
         want.add_gems(coven_meta::garden::SKY, 1, 1);
         assert_eq!(purse, want, "two rose gems pay the lowest colour; rose gets nothing");
+        assert_eq!(purse.fraction(ROSE as usize), 0.0, "so the crown's rose socket never fills");
         assert_eq!(wild(ROSE as usize, low), low as usize);
         assert_eq!(wild(GREEN as usize, low), GREEN as usize);
     }
