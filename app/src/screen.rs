@@ -357,11 +357,13 @@ pub struct Flow {
     pub from_page: bool,
     /// The Garden is mid sweep or a crop is flying; set by the frame before `step` (#719).
     pub garden_busy: bool,
+    /// She tapped the held plate and the screen is leaving; `change_plate` reads it on landing (#1688).
+    pub took_plate: bool,
 }
 
 impl Flow {
     pub const fn new() -> Flow {
-        Flow { since: 0.0, going: None, from_page: false, garden_busy: false }
+        Flow { since: 0.0, going: None, from_page: false, garden_busy: false, took_plate: false }
     }
     pub fn shown(&self, mode: Screen) -> Shown {
         shown(mode.motion(), self.since, self.going.is_some(), self.from_page)

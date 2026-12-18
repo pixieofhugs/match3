@@ -513,7 +513,9 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
     }
     flow.garden_busy = garden.busy();
-    screens::house_map::note_tap(save, &evs);
+    if flow.going.is_none() {
+        flow.took_plate = screens::house_map::plate_tapped(save, &evs); // a tap that doesn't move the screen is forgotten next frame
+    }
     if let Some((to, effects)) = flow.step(mode, exit_dt(flow, get_frame_time()), evs, card, route) {
         land_gift(&mut gift, &mut gift_restarts, mode, &effects); // any other new board is never the gift
         for e in effects {
@@ -664,7 +666,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
                 store.write(save);
             }
         }
-        if to != mode && change_plate(save, mode, to) {
+        if to != mode && change_plate(save, mode, to, std::mem::take(&mut flow.took_plate)) {
             store.write(save);
         }
         if visits_place(to) {
@@ -681,9 +683,8 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
 
 /// Leaving `mode` for `to` (#1633): the step its big plate held counts as a chore when taken, and leaving a plate twice a day
 /// rests its kind; entering a place's door meets it (the journeys are met on the Charms page). True when the save changed.
-fn change_plate(save: &mut coven_meta::Save, mode: Screen, to: Screen) -> bool {
+fn change_plate(save: &mut coven_meta::Save, mode: Screen, to: Screen, took: bool) -> bool {
     let mut changed = false;
-    let took = screens::house_map::took_plate();
     if let Some(step) = screens::house_map::release().filter(|&s| s != coven_meta::next::Step::Play) {
         if took {
             save.chore_taken(step);
@@ -741,43 +742,43 @@ mod loop_tests {
         assert_eq!(s.win_step(), Step::Plant);
         for _ in 0..2 {
             assert_eq!(screens::win::plate_step(&s, 10), Step::Play);
-            change_plate(&mut s, Screen::Win, Screen::LevelStart);
+            change_plate(&mut s, Screen::Win, Screen::LevelStart, false);
         }
         assert!(!s.today.skipped(Step::Plant.kind()), "a step she never saw is no skip");
         // the plate held Cook: leaving for the next board twice rests it; taking it is a chore
         for _ in 0..2 {
             show(Step::Cook);
-            change_plate(&mut s, Screen::Win, Screen::LevelStart);
+            change_plate(&mut s, Screen::Win, Screen::LevelStart, false);
         }
         assert!(s.today.skipped(Step::Cook.kind()));
         show(Step::Kitchen);
-        screens::house_map::note_tap(&s, &[screen::Event::OpenKitchen]);
-        change_plate(&mut s, Screen::Win, Screen::KitchenPlace);
+        let took = screens::house_map::plate_tapped(&s, &[screen::Event::OpenKitchen]);
+        change_plate(&mut s, Screen::Win, Screen::KitchenPlace, took);
         assert_eq!(s.chores_in_row, 1);
         assert!(!s.today.skipped(Step::Kitchen.kind()));
         // FocusDone showing a woken place in the held Barn's stead holds Play: off to the break counts nothing
         for _ in 0..2 {
             show(Step::Barn);
             show(Step::Play);
-            change_plate(&mut s, Screen::FocusDone, Screen::BreakOver);
+            change_plate(&mut s, Screen::FocusDone, Screen::BreakOver, false);
         }
         assert!(!s.today.skipped(Step::Barn.kind()));
         // the break ending lands on BreakOver: the plate held at arrival (under the seal) is no skip
         for _ in 0..2 {
             show(Step::Barn);
-            change_plate(&mut s, Screen::FocusDone, Screen::BreakOver);
+            change_plate(&mut s, Screen::FocusDone, Screen::BreakOver, false);
         }
         assert!(!s.today.skipped(Step::Barn.kind()));
         // leaving a live FocusDone plate some other way (home) still counts
         for _ in 0..2 {
             show(Step::Barn);
-            change_plate(&mut s, Screen::FocusDone, Screen::Main);
+            change_plate(&mut s, Screen::FocusDone, Screen::Main, false);
         }
         assert!(s.today.skipped(Step::Barn.kind()) && s.chores_in_row == 1);
         // the Isle holds nothing; its kitchen door meets the House
         s.met.clear();
         s.woke.push(Wake::House);
-        assert!(change_plate(&mut s, Screen::Isle, Screen::KitchenPlace));
+        assert!(change_plate(&mut s, Screen::Isle, Screen::KitchenPlace, false));
         assert!(s.met.contains(&Wake::House));
     }
 
@@ -785,22 +786,22 @@ mod loop_tests {
     fn the_lantern_route_and_a_due_card_still_count_the_tapped_plate() {
         let _serial = crate::ui::local::serial();
         use coven_meta::next::Step;
-        use screens::house_map::{note_tap, release, show};
+        use screens::house_map::{plate_tapped, release, show};
         use screen::Event;
         release();
         let mut s = coven_meta::Save::new();
         // Main holds Cook and lights the Isle: the lantern counts nothing, the Isle holds Cook, its kitchen door counts one
         show(Step::Cook);
-        note_tap(&s, &[Event::OpenIsle]);
-        change_plate(&mut s, Screen::Main, Screen::Isle);
+        let took = plate_tapped(&s, &[Event::OpenIsle]);
+        change_plate(&mut s, Screen::Main, Screen::Isle, took);
         assert_eq!(s.chores_in_row, 0);
-        note_tap(&s, &[Event::OpenKitchen]);
-        change_plate(&mut s, Screen::Isle, Screen::KitchenPlace);
+        let took = plate_tapped(&s, &[Event::OpenKitchen]);
+        change_plate(&mut s, Screen::Isle, Screen::KitchenPlace, took);
         assert_eq!(s.chores_in_row, 1);
         // Win's harvest tapped as the break runs out lands on BreakOver: a chore, no skip
         show(Step::Harvest(0));
-        note_tap(&s, &[Event::OpenPotBloom(0)]);
-        change_plate(&mut s, Screen::Win, Screen::BreakOver);
+        let took = plate_tapped(&s, &[Event::OpenPotBloom(0)]);
+        change_plate(&mut s, Screen::Win, Screen::BreakOver, took);
         assert_eq!(s.chores_in_row, 2);
         assert!(!s.today.skipped(Step::Harvest(0).kind()));
     }
