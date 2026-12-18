@@ -381,7 +381,7 @@ fn offer_at(i: usize, n: usize) -> (f32, f32) {
 /// The journey offer's lockets and "not now" (#1085): one locket per open journey (a tap opens its card, #1466), or the next charm of a
 /// started one. Beginning a journey the garland lacks room for turns a tap into "is one a habit now?", the garland's
 /// charms the choices, until every charm of it fits (#1465); a step never asks.
-fn journey_offer(ui: &mut FocusDoneUi, save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &Mock, offer: &Offer, day: u64) -> Option<Event> {
+fn journey_offer(ui: &mut FocusDoneUi, journeys: &mut super::journeys::JourneysUi, save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &Mock, offer: &Offer, day: u64) -> Option<Event> {
     let (m, asking) = (k.m, ui.asking);
     let opts: Vec<(Journey, coven_meta::body_charm::BodyCharm, String)> = match offer {
         Offer::Open(js) => js.iter().filter_map(|&j| Some((j, save.body_charms.charm_for(j)?, j.name().to_string()))).collect(),
@@ -408,7 +408,7 @@ fn journey_offer(ui: &mut FocusDoneUi, save: &mut Save, store: &crate::store::St
         }
     }
     if let (Offer::Open(_), None, Some(j)) = (offer, asking, chose) {
-        super::journeys::open_card(j); // a tap shows the path's card; Begin lives there (#1466)
+        super::journeys::open_card(journeys, j); // a tap shows the path's card; Begin lives there (#1466)
         return Some(Event::OpenCharms);
     }
     let log_offer = |name: &str, took: u8, kind: &str| crate::log::log("charm_offer", &format!("kind={kind} name={} took={took}", name.replace(' ', "_")));
@@ -442,7 +442,7 @@ fn journey_offer(ui: &mut FocusDoneUi, save: &mut Save, store: &crate::store::St
 /// phone, her body charms (one suggested, a new one each break), "lay me face-down" and the break's moons. No Play,
 /// Garden or Focus again here: the break is off the phone.
 #[allow(clippy::too_many_arguments)]
-fn cue(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &Jewels, bee: crate::chibi::Art, wake_now: bool) -> Option<Event> {
+fn cue(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharmsUi, journeys: &mut super::journeys::JourneysUi, save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &Jewels, bee: crate::chibi::Art, wake_now: bool) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     let s = save.focus.as_ref()?;
@@ -510,7 +510,7 @@ fn cue(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharmsUi, s
         ui::control::hand(super::body_charms::charm_at(&k, CHARMS_Y, charms.len(), suggest) + vec2(20.0 * m, 14.0 * m + bob), 30.0 * m);
     }
     charms_ui.rises(jw, m);
-    let go = offer.as_ref().and_then(|o| journey_offer(ui, save, store, jw, &k, o, day)); // above the face-down handoff, which stays
+    let go = offer.as_ref().and_then(|o| journey_offer(ui, journeys, save, store, jw, &k, o, day)); // above the face-down handoff, which stays
     let dy = if offer.is_some() { OFFER_DY } else { 0.0 };
     icon::lay_down(k.p(195.0, 672.0 + dy), m, t);
     text(Style::Label.px(14.0 * m).tint(SILVER), "lay me face-down", k.p(195.0, 736.0 + dy), 0.5);
@@ -544,7 +544,7 @@ fn reveal_playing(due: bool, skipped: bool, reduced: bool, clock: f32) -> bool {
     due && !skipped && !reduced && clock < REVEAL_SECS
 }
 
-pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharmsUi, kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, wake_now: bool) -> Option<Event> {
+pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharmsUi, journeys: &mut super::journeys::JourneysUi, kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, wake_now: bool) -> Option<Event> {
     let Kit { store, jw, bee, art } = *kit;
     // after the cast (#301): the break begins with the cue, and once it has run out, the welcome back
     let s = save.focus.as_ref().filter(|s| s.bonus.as_ref().is_some_and(|b| !b.roll_due)); // cast, or no seal to cast
@@ -554,11 +554,11 @@ pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharms
             house_map::show(Step::Play); // the break is off the phone: the arrival's plate (under the seal) was never live (#1633)
             if let Some(j) = save.body_charms.journeys.ending.filter(|_| !wake_now && save.news().is_empty()) {
                 let again = save.body_charms.journeys.done.iter().any(|d| d.0 == j && d.1 > 1);
-                return super::journey_end::draw(kit, save, j, again, coven_meta::bonus::day(at, local_offset(at))); // the constellation completes (#1470)
+                return super::journey_end::draw(kit, journeys, save, j, again, coven_meta::bonus::day(at, local_offset(at))); // the constellation completes (#1470)
             }
             super::journey_end::START.set(None); // the ending was not shown: a break that ran out mid-ending leaves no clock (#1561)
             let total = paid(Some(s), &b, b.roll.unwrap_or(0));
-            return cue(ui, charms_ui, save, store, at, total, jw, bee, wake_now);
+            return cue(ui, charms_ui, journeys, save, store, at, total, jw, bee, wake_now);
         }
         if s.break_over(at) && !s.welcomed {
             taught(save);

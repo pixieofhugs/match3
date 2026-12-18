@@ -4,14 +4,21 @@
 use super::*;
 use crate::chibi::Act;
 use crate::frame::Kit;
-use crate::ui::local::Local;
 use coven_meta::Save;
 use coven_meta::body_charm::{Active, BodyCharm, BodyCharms, Journey, JOURNEYS};
 use std::f32::consts::{PI, TAU};
 use ui::control::{self, BodyLocket, Link, Lit, Plate};
 
-/// The journey whose card is open.
-static CARD: Local<Option<Journey>> = Local::new(None);
+/// The screen's own state, owned by main and handed in each frame (#1722).
+#[derive(Default)]
+pub struct JourneysUi {
+    /// The journey whose card is open.
+    card: Option<Journey>,
+    /// The vow being made on its card.
+    vow: Option<Vow>,
+    /// A constellation settling into its spot: which journey, and when it began.
+    settle: Option<(Journey, f32)>,
+}
 
 /// The vow being made on `j`'s card (#1467): how full the held breath is, the charm to graduate when it fills, and,
 /// once it has, when it did and the first charm that joined the garland.
@@ -22,23 +29,21 @@ struct Vow {
     joined: Option<(f64, BodyCharm)>,
 }
 
-static VOW: Local<Option<Vow>> = Local::new(None);
-
 /// Opens `j`'s card the next time the page draws (FocusDone's "a new path!" offer, #1466).
-pub fn open_card(j: Journey) {
-    CARD.set(Some(j));
+pub fn open_card(ui: &mut JourneysUi, j: Journey) {
+    ui.card = Some(j);
     super::charms::show_journeys_tab(); // the card is only drawn on the journeys tab
 }
 
 /// The open card, if any.
-pub fn card() -> Option<Journey> {
-    CARD.get()
+pub fn card(ui: &JourneysUi) -> Option<Journey> {
+    ui.card
 }
 
 /// Clears the open card on the way out.
-pub fn leave() {
-    CARD.set(None);
-    VOW.set(None);
+pub fn leave(ui: &mut JourneysUi) {
+    ui.card = None;
+    ui.vow = None;
 }
 
 /// How a journey stands in the sky.
@@ -320,14 +325,12 @@ pub fn icon(jw: &Jewels, b: &BodyCharms, j: Journey, c: Vec2, size: f32, t: f32)
 /// Each journey's own spot in Main's sky (mock px x, y, side), in `Journey` order: clear of her thought cloud, the way
 /// home, her, the journal and the lockets, so the sky fills like a sticker book (#1480).
 pub const MAIN_SPOTS: [(f32, f32, f32); 6] = [(162.0, 117.0, 60.0), (228.0, 117.0, 60.0), (322.0, 162.0, 60.0), (322.0, 228.0, 60.0), (92.0, 466.0, 60.0), (20.0, 466.0, 60.0)];
-/// A constellation settling into its spot: which journey, and when it began.
-static SETTLE: Local<Option<(Journey, f32)>> = Local::new(None);
 const SETTLE_SECS: f32 = 3.6;
 
 /// Main is shown: a journey just finished for the first time starts settling into its spot, once.
-pub fn begin_settle(js: &mut coven_meta::body_charm::Journeys, now: f32) {
+pub fn begin_settle(ui: &mut JourneysUi, js: &mut coven_meta::body_charm::Journeys, now: f32) {
     if let Some(j) = js.pending_settle.take() {
-        SETTLE.set(Some((j, now)));
+        ui.settle = Some((j, now));
     }
 }
 
@@ -340,9 +343,9 @@ fn spot_rect(k: &Mock, j: Journey) -> Rect {
 }
 
 /// Main's sky behind her: done journeys in soft gold, the active one faint with its lit stars gold. Decoration only.
-pub fn main_sky(jw: &Jewels, k: &Mock, save: &Save, t: f32) {
+pub fn main_sky(ui: &JourneysUi, jw: &Jewels, k: &Mock, save: &Save, t: f32) {
     let m = k.m;
-    let settling = SETTLE.get().filter(|s| !motion::reduced() && t - s.1 < SETTLE_SECS); // reduced motion: straight to the settled sky
+    let settling = ui.settle.filter(|s| !motion::reduced() && t - s.1 < SETTLE_SECS); // reduced motion: straight to the settled sky
     for j in JOURNEYS {
         let (mode, lit) = status(&save.body_charms, j);
         let b = spot_rect(k, j);
@@ -371,7 +374,7 @@ pub fn main_sky(jw: &Jewels, k: &Mock, save: &Save, t: f32) {
 }
 
 /// The sky tab: every journey she can walk, two to a row. A tap opens its card. `live` is false under a card.
-pub fn sky(jw: &Jewels, k: &Mock, save: &Save, t: f32, calm: bool, live: bool) {
+pub fn sky(ui: &mut JourneysUi, jw: &Jewels, k: &Mock, save: &Save, t: f32, calm: bool, live: bool) {
     let m = k.m;
     let level = save.progress.level();
     let b = &save.body_charms;
@@ -394,7 +397,7 @@ pub fn sky(jw: &Jewels, k: &Mock, save: &Save, t: f32, calm: bool, live: bool) {
         text(Style::Handwriting.px(19.0 * m).tint(if mode == Mode::Open { SILVER_PALE } else { STAR_GOLD }), j.name(), k.p(cx, top + 142.0), 0.5);
         text(Style::Small.px(11.5 * m).tint(tint), &sub, k.p(cx, top + 160.0), 0.5);
         if live && control::tap(k.r(cx - 90.0, top, 180.0, 175.0), None).tapped {
-            CARD.set(Some(j));
+            ui.card = Some(j);
         }
     }
 }
@@ -408,12 +411,12 @@ fn step_names(j: Journey) -> [String; 5] {
 
 /// `j`'s card: its goal, its picture with each step named, the charms it brings, and Begin or what the journey is
 /// doing. True to close it.
-pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: f32) -> bool {
+pub fn card_view(kit: &Kit, ui: &mut JourneysUi, k: &Mock, save: &mut Save, j: Journey, now: u64, t: f32) -> bool {
     let Kit { store, jw, .. } = *kit;
     let m = k.m;
     let day = coven_meta::bonus::day(now, focus_done::local_offset(now));
-    if let Some(v) = VOW.with_borrow(|v| v.clone()) {
-        return vow_view(kit, k, save, j, day, v, t);
+    if let Some(v) = ui.vow.clone() {
+        return vow_view(kit, ui, k, save, j, day, v, t);
     }
     scrim(jw, k);
     let panel = k.r(18.0, 96.0, 354.0, 704.0);
@@ -445,7 +448,7 @@ pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: 
         Card::Begin | Card::WalkAgain => {
             let label = if card_state(&save.body_charms, j) == Card::Begin { "begin this path" } else { "walk it again" };
             if Plate::new(plate, label, 2).draw(jw).tapped {
-                VOW.set(Some(Vow { fill: 0.0, grad: None, joined: None }));
+                ui.vow = Some(Vow { fill: 0.0, grad: None, joined: None });
             }
         }
         Card::CarryOn => changed = Plate::new(plate, "carry on", 2).draw(jw).tapped && save.body_charms.resume(j),
@@ -468,7 +471,7 @@ pub fn card_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, now: u64, t: 
                 if BodyLocket::new(at, 17.0 * m, c).lit(Lit::Suggested).draw(jw).tapped {
                     if save.body_charms.clone().begin(j, day, Some(&c.name)).is_some() {
                         // this one makes room: the vow comes next, and it graduates only once the vow is made
-                        VOW.set(Some(Vow { fill: 0.0, grad: Some(c.name.clone()), joined: None }));
+                        ui.vow = Some(Vow { fill: 0.0, grad: Some(c.name.clone()), joined: None });
                         continue;
                     }
                     let learned = save.body_charms.journeys.learned.len();
@@ -505,7 +508,7 @@ fn make_vow(save: &mut Save, j: Journey, day: u64, fill: f32, grad: Option<&str>
 
 /// The vow: hold the star, her cloud says the promise; when the ring is full the journey begins, star 1 lights and the
 /// first charm flies to the garland. Always false (it hands back to the card); "not yet" or the back arrow leave it unmade.
-fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: Vow, t: f32) -> bool {
+fn vow_view(kit: &Kit, ui: &mut JourneysUi, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: Vow, t: f32) -> bool {
     let Kit { store, jw, bee, .. } = *kit;
     let m = k.m;
     let calm = motion::reduced();
@@ -558,7 +561,7 @@ fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: V
     // the breath is full: begin the journey now, so a closed app keeps it
     if v.fill >= 1.0 && !made {
         let Some(ch) = make_vow(save, j, day, v.fill, v.grad.as_deref()) else {
-            VOW.set(None);
+            ui.vow = None;
             return false;
         };
         v.joined = Some((get_time(), ch));
@@ -598,10 +601,10 @@ fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: V
     let (sw, sh) = (screen_width(), screen_height());
     let outside = outside_rects(panel, sw, sh).into_iter().any(|r| control::tap(r, None).tapped);
     let not_yet = !made && Link::new("not yet", k.p(195.0, 782.0), 14.0 * m, 0.5).draw().tapped; // gone once the vow is made
-    if leaves_vow(made, not_yet, outside) {
+    if leaves_vow(ui, made, not_yet, outside) {
         return false;
     }
-    VOW.set((!done).then_some(v));
+    ui.vow = (!done).then_some(v);
     false
 }
 
@@ -611,10 +614,10 @@ fn outside_rects(panel: Rect, sw: f32, sh: f32) -> [Rect; 2] {
 }
 
 /// "not yet" or a tap off the panel drops a vow that is not made; a made one stays to finish its flight.
-fn leaves_vow(made: bool, not_yet: bool, outside: bool) -> bool {
+fn leaves_vow(ui: &mut JourneysUi, made: bool, not_yet: bool, outside: bool) -> bool {
     let left = !made && (not_yet || outside);
     if left {
-        VOW.set(None);
+        ui.vow = None;
     }
     left
 }
@@ -626,7 +629,6 @@ mod tests {
 
     #[test]
     fn main_sky_spots_clear_everything_else_on_main() {
-        let _serial = crate::ui::local::serial();
         let spots: Vec<Rect> = MAIN_SPOTS.iter().map(|&(x, y, s)| Rect::new(x, y, s, s)).collect();
         let tap = |c: Vec2, r: f32| Rect::new(c.x - r, c.y - r, 2.0 * r, 2.0 * r); // a circle's box
         let mut taken = vec![
@@ -655,18 +657,16 @@ mod tests {
 
     #[test]
     fn a_finished_journey_settles_once() {
-        let _serial = crate::ui::local::serial();
         let mut js = BodyCharms::default().journeys;
         js.pending_settle = Some(Journey::Rest);
-        begin_settle(&mut js, 5.0);
-        begin_settle(&mut js, 9.0); // a repeat must not restart it
-        assert_eq!((js.pending_settle, SETTLE.get()), (None, Some((Journey::Rest, 5.0))));
-        SETTLE.set(None);
+        let mut ui = JourneysUi::default();
+        begin_settle(&mut ui, &mut js, 5.0);
+        begin_settle(&mut ui, &mut js, 9.0); // a repeat must not restart it
+        assert_eq!((js.pending_settle, ui.settle), (None, Some((Journey::Rest, 5.0))));
     }
 
     #[test]
     fn a_full_hold_makes_the_vow_and_a_partial_one_does_not() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::default();
         save.body_charms.pause(); // the default Body journey steps aside
         save.body_charms.garland.truncate(2); // room for a whole journey
@@ -696,7 +696,6 @@ mod tests {
 
     #[test]
     fn a_card_offers_what_its_journey_can_do() {
-        let _serial = crate::ui::local::serial();
         let mut b = BodyCharms::default(); // Body is active
         assert_eq!(card_state(&b, Journey::Body), Card::OnPath);
         assert_eq!(card_state(&b, Journey::People), Card::OneAtATime, "Begin is off while another path is active");
@@ -723,7 +722,6 @@ mod tests {
 
     #[test]
     fn begun_steps_light_and_every_figure_has_its_five_stars() {
-        let _serial = crate::ui::local::serial();
         let b = begun(Journey::Move);
         assert_eq!(status(&b, Journey::Move), (Mode::Active, [true, false, true, false, false]));
         // Body is vowed at the first focus (#1469); an unvowed Body (a new save) shows its vow star dark
@@ -738,7 +736,6 @@ mod tests {
 
     #[test]
     fn taps_above_and_below_the_panel_are_outside_and_inside_is_not() {
-        let _serial = crate::ui::local::serial();
         let hits = |p: Vec2| outside_rects(Rect::new(20.0, 100.0, 350.0, 500.0), 390.0, 844.0).iter().any(|r| r.contains(p));
         assert!(hits(vec2(195.0, 50.0)) && hits(vec2(195.0, 700.0)));
         assert!(!hits(vec2(195.0, 300.0)));
@@ -746,20 +743,16 @@ mod tests {
 
     #[test]
     fn an_outside_tap_drops_an_unmade_vow_and_keeps_a_made_one() {
-        let _serial = crate::ui::local::serial();
         // the tap geometry needs a window (control::tap reads the screen size), so this is the decision after it
         let vow = |joined| Vow { fill: 0.0, grad: None, joined };
-        CARD.set(Some(Journey::Move));
-        VOW.set(Some(vow(None)));
-        assert!(!leaves_vow(false, false, false), "no tap, no leave");
-        assert!(VOW.with_borrow(|v| v.is_some()));
-        assert!(leaves_vow(false, false, true));
-        assert!(VOW.with_borrow(|v| v.is_none()), "the unmade vow is dropped");
-        assert_eq!(CARD.get(), Some(Journey::Move), "the card stays");
-        VOW.set(Some(vow(Some((0.0, BodyCharm::new("x", coven_meta::body_charm::Glyph::Star, 0))))));
-        assert!(!leaves_vow(true, true, true));
-        assert!(VOW.with_borrow(|v| v.is_some()), "a made vow is kept");
-        CARD.set(None);
-        VOW.set(None);
+        let mut ui = JourneysUi { card: Some(Journey::Move), vow: Some(vow(None)), settle: None };
+        assert!(!leaves_vow(&mut ui, false, false, false), "no tap, no leave");
+        assert!(ui.vow.is_some());
+        assert!(leaves_vow(&mut ui, false, false, true));
+        assert!(ui.vow.is_none(), "the unmade vow is dropped");
+        assert_eq!(ui.card, Some(Journey::Move), "the card stays");
+        ui.vow = Some(vow(Some((0.0, BodyCharm::new("x", coven_meta::body_charm::Glyph::Star, 0)))));
+        assert!(!leaves_vow(&mut ui, true, true, true));
+        assert!(ui.vow.is_some(), "a made vow is kept");
     }
 }

@@ -32,20 +32,20 @@ fn line(first: bool) -> [String; 2] {
 
 /// A tap on the plate (`taken`) or "not now" (`close`): the ending is over and its clock cleared; "not now" also rests
 /// the offers; the plate opens the next journey's card.
-fn answer(save: &mut Save, taken: bool, close: bool, next: Option<Journey>, day: u64) -> Option<Event> {
+fn answer(journeys: &mut journeys::JourneysUi, save: &mut Save, taken: bool, close: bool, next: Option<Journey>, day: u64) -> Option<Event> {
     save.body_charms.journeys.ending = None;
     if close {
         save.body_charms.rest_offers(day); // "not now" answers today's offer too, so the cue doesn't ask again
     }
     START.set(None);
     let n = next.filter(|_| taken)?;
-    journeys::open_card(n);
+    journeys::open_card(journeys, n);
     Some(Event::OpenCharms)
 }
 
 /// Draws the ending of `j` over the break (`again`: it was walked before). Done when she taps; the plate offers the
 /// next open journey's card (`Event::OpenCharms`) once, "not now" closes and rests the offers for a week (a break that runs out clears the clock, in focus_done).
-pub fn draw(kit: &Kit, save: &mut Save, j: Journey, again: bool, day: u64) -> Option<Event> {
+pub fn draw(kit: &Kit, journeys: &mut journeys::JourneysUi, save: &mut Save, j: Journey, again: bool, day: u64) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     let (k, now) = (Mock::new(), get_time());
     let m = k.m;
@@ -102,7 +102,7 @@ pub fn draw(kit: &Kit, save: &mut Save, j: Journey, again: bool, day: u64) -> Op
         let taken = Plate::new(plate, label, 2).draw(jw).tapped;
         let close = next.is_some() && Link::new("not now", k.p(195.0, 810.0), 14.0 * m, 0.5).draw().tapped;
         if taken || close {
-            go = answer(save, taken, close, next, day);
+            go = answer(journeys, save, taken, close, next, day);
             store.write(save);
         }
     }
@@ -132,15 +132,15 @@ mod tests {
             save
         };
         let mut save = ending();
-        assert!(matches!(answer(&mut save, true, false, Some(j), 40), Some(Event::OpenCharms)), "pick our next stars");
+        assert!(matches!(answer(&mut Default::default(), &mut save, true, false, Some(j), 40), Some(Event::OpenCharms)), "pick our next stars");
         assert!(save.body_charms.journeys.ending.is_none() && START.get().is_none());
         assert!(!save.body_charms.resting(40), "the plate leaves the offers be");
         let mut save = ending();
-        assert!(answer(&mut save, false, true, Some(j), 40).is_none(), "not now just closes");
+        assert!(answer(&mut Default::default(), &mut save, false, true, Some(j), 40).is_none(), "not now just closes");
         assert!(save.body_charms.journeys.ending.is_none() && START.get().is_none());
         assert!(save.body_charms.resting(40), "not now rests the offers");
         let mut save = ending();
-        assert!(answer(&mut save, true, false, None, 40).is_none(), "lovely!");
+        assert!(answer(&mut Default::default(), &mut save, true, false, None, 40).is_none(), "lovely!");
         assert!(save.body_charms.journeys.ending.is_none() && START.get().is_none());
     }
 }

@@ -78,6 +78,7 @@ pub struct Draw<'a> {
     pub moth: &'a mut screens::moth::MothUi,
     pub jars: &'a mut screens::jars::JarsUi,
     pub journal: &'a mut screens::journal::JournalUi,
+    pub journeys: &'a mut screens::journeys::JourneysUi,
     pub charms_ui: &'a mut screens::body_charms::BodyCharmsUi,
     pub run_ui: &'a mut screens::focus_run::FocusRunUi,
     pub focus_ui: &'a mut screens::focus_setup::FocusSetupUi,
@@ -97,7 +98,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, journal, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, journal, journeys, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -137,10 +138,10 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 (me.fill(lines.recall(today)).replace("{answer}", &short), short)
             });
             let ask = save.can_answer(today) && save.journal_declined != Some(today);
-            screens::journeys::begin_settle(&mut save.body_charms.journeys, get_time() as f32);
+            screens::journeys::begin_settle(journeys, &mut save.body_charms.journeys, get_time() as f32);
             // the exit check-in's cloud (#1453) takes the taps under it before Main does: nothing on Main answers through it
             let feel = screens::feel::on_main(save, clock.now);
-            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), screens::house_map::held(save, false, Some(clock.now)), ask, recall.as_ref().map(|(l, a)| (l.as_str(), a.as_str())), save, &screens::wish(me, lines, save), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref()));
+            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), screens::house_map::held(save, false, Some(clock.now)), ask, recall.as_ref().map(|(l, a)| (l.as_str(), a.as_str())), save, &screens::wish(me, lines, save), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref(), journeys));
             screens::reunion::bunny(save.reunion.mess);
             if let Some(cloud) = feel {
                 screens::feel::draw(&Mock::new(), kit.jw, kit.store, save, cloud, clock.now);
@@ -225,7 +226,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             evs.extend(screens::focus_run::draw(kit, run_ui, charms_ui, save, clock.now, bell_on, me))
         }
         Screen::FocusDone => {
-            evs.extend(screens::focus_done::draw(focus_done, charms_ui, kit, save, clock.now, me, fresh.is_some()));
+            evs.extend(screens::focus_done::draw(focus_done, charms_ui, journeys, kit, save, clock.now, me, fresh.is_some()));
         }
         Screen::Feed => {
             let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));
@@ -252,7 +253,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             let today = today(clock.now);
             evs.extend(screens::journal::draw(kit, journal, me, save, lines, today))
         }
-        Screen::Charms => evs.extend(screens::charms::draw(kit, save, clock.now)),
+        Screen::Charms => evs.extend(screens::charms::draw(kit, journeys, save, clock.now)),
         Screen::Reunion => evs.extend(screens::reunion::draw(kit, me, save)),
         Screen::Create => {
             evs.extend(screens::create::draw(kit, me, save));
@@ -466,6 +467,7 @@ pub struct Apply<'a> {
     pub moth: &'a mut screens::moth::MothUi,
     pub jars: &'a mut screens::jars::JarsUi,
     pub journal: &'a mut screens::journal::JournalUi,
+    pub journeys: &'a mut screens::journeys::JourneysUi,
     pub charms_ui: &'a mut screens::body_charms::BodyCharmsUi,
     pub pl: &'a mut Play,
     pub save: &'a mut coven_meta::Save,
@@ -494,7 +496,7 @@ fn redeal(effect: Effect, from: Screen, pl: &mut Play, save: &mut coven_meta::Sa
 
 /// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
 pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
-    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, caves, barn, moth, jars, journal, charms_ui, pl, save, store, clock, levels, playing, music } = f;
+    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, caves, barn, moth, jars, journal, journeys, charms_ui, pl, save, store, clock, levels, playing, music } = f;
     let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
     let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
     let locked = clock.play_locked(save);
@@ -591,7 +593,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             screens::apps::leave();
         }
         if mode == Screen::Charms && to != mode {
-            screens::charms::leave(to);
+            screens::charms::leave(to, journeys);
         }
         if mode == Screen::BodyCharms && to != mode {
             charms_ui.stop_typing();

@@ -104,9 +104,9 @@ fn locket_target(p: Vec2, r: f32, m: f32) -> Rect {
 }
 
 /// Clears the open card on the way out.
-pub fn leave(to: Screen) {
+pub fn leave(to: Screen, journeys: &mut journeys::JourneysUi) {
     OPEN.set(None);
-    journeys::leave();
+    journeys::leave(journeys);
     if to != Screen::BodyCharms {
         TAB.set(0); // "add a charm" comes back to the tab it left
     }
@@ -139,7 +139,7 @@ fn rings(save: &Save) -> (Vec<&Item>, Vec<&Item>) {
     (inner, outer)
 }
 
-pub fn draw(kit: &Kit, save: &mut Save, now: u64) -> Option<Event> {
+pub fn draw(kit: &Kit, jui: &mut journeys::JourneysUi, save: &mut Save, now: u64) -> Option<Event> {
     let Kit { jw, bee, .. } = *kit;
     let k = Mock::new();
     let m = k.m;
@@ -157,7 +157,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64) -> Option<Event> {
     let mut ev = header(jw, &k, if tab == 0 { "your journeys" } else { "your magic" }, true, None).then_some(Event::Back);
 
     // the tabs: the night sky of journeys, or her magic orb
-    let open_card = journeys::card();
+    let open_card = journeys::card(jui);
     if let Some(i) = Segmented::new(k.r(90.0, 76.0, 210.0, 46.0), &["journeys", "charms"], tab).draw().filter(|_| open_card.is_none() && card.is_none()) {
         TAB.set(i);
     }
@@ -167,11 +167,11 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64) -> Option<Event> {
             kit.store.write(save);
         }
         stage::part(1, k.r(0.0, 70.0, 390.0, 770.0));
-        journeys::sky(jw, &k, save, t, calm, open_card.is_none());
+        journeys::sky(jui, jw, &k, save, t, calm, open_card.is_none());
         if let Some(j) = open_card {
             stage::part(3, k.r(0.0, 0.0, 390.0, 844.0));
-            if journeys::card_view(kit, &k, save, j, now, t) {
-                journeys::leave();
+            if journeys::card_view(kit, jui, &k, save, j, now, t) {
+                journeys::leave(jui);
             }
             return None;
         }

@@ -38,12 +38,12 @@ fn dawn(played: u32) {
 /// The top bar has the mana crown: sockets for each colour with a job, filled toward its next spend; tap opens "your
 /// mana" (#1505).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<(&str, &str)>, save: &coven_meta::Save, wish: &str, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>, focus: Option<&screens::focus_run::Status>) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<(&str, &str)>, save: &coven_meta::Save, wish: &str, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>, focus: Option<&screens::focus_run::Status>, journeys: &screens::journeys::JourneysUi) -> Option<Event> {
     let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     dawn(save.today.played_min());
-    screens::journeys::main_sky(jw, &k, save, now);
+    screens::journeys::main_sky(journeys, jw, &k, save, now);
     let mut ev = None;
     let woken = |w: Wake| wake::woken(save, w);
     let line = wake.and_then(Wake::line);
