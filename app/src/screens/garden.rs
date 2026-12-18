@@ -190,19 +190,19 @@ fn rare(b: Bud) -> bool {
 }
 
 /// The first harvest (or Caves pick) of a crop teaches a recipe (#866): its reveal waits for the crops to land.
-pub(super) fn teach(save: &mut Save, bud: Bud) {
+pub(super) fn teach(reveal: &mut super::recipe_reveal::RecipeRevealUi, save: &mut Save, bud: Bud) {
     if let Bud::Plant(s) = bud {
         if let Some(d) = save.reveal_harvest(s) {
-            super::recipe_reveal::push(s, d);
+            super::recipe_reveal::push(reveal, s, d);
         }
     }
 }
 
 /// Picks plot `i` into the pantry and sends its crop flying from `from`; the bed, portrait, sweep and keep tray share it.
-fn harvest(ui: &mut GardenUi, save: &mut Save, store: &Store, i: usize, from: Vec2, height: f32) -> bool {
+fn harvest(ui: &mut GardenUi, reveal: &mut super::recipe_reveal::RecipeRevealUi, save: &mut Save, store: &Store, i: usize, from: Vec2, height: f32) -> bool {
     let shimmer = needs_look(&save.garden, i);
     let Some(bud) = save.garden.harvest(i) else { return false };
-    teach(save, bud);
+    teach(reveal, save, bud);
     crate::log::log("harvest", &format!("shimmer={0} kept=0 revealed={0}", shimmer as u8));
     store.write(save);
     crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
@@ -406,7 +406,7 @@ fn plot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
     })
 }
 
-pub fn draw(kit: &Kit, ui: &mut GardenUi, pu: &mut PlaceUi, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut GardenUi, pu: &mut PlaceUi, reveal: &mut super::recipe_reveal::RecipeRevealUi, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, art, .. } = *kit;
     if !save.garden.visited {
         save.garden.visited = true;
@@ -419,7 +419,7 @@ pub fn draw(kit: &Kit, ui: &mut GardenUi, pu: &mut PlaceUi, save: &mut Save) -> 
     let level = save.progress.level();
     let n = save.garden.pots.len();
     // a reveal waits for the sweep and the crops' landing, then holds the screen till a tap
-    let revealing = super::recipe_reveal::showing() && !ui.busy();
+    let revealing = super::recipe_reveal::showing(reveal) && !ui.busy();
     let idle = !revealing;
     let pick = ui.pick.min(n.saturating_sub(1));
     let mut ev = None;
@@ -511,7 +511,7 @@ pub fn draw(kit: &Kit, ui: &mut GardenUi, pu: &mut PlaceUi, save: &mut Save) -> 
                     }
                     Act::Harvest => {
                         let (from, h) = crop_from(i);
-                        harvest(ui, save, store, i, from, h);
+                        harvest(ui, reveal, save, store, i, from, h);
                     }
                     Act::Look => ui.pick = i, // a shimmer bloom: its keep tray shows
                     Act::Plant => {} // the seed tray under the bed is the answer (#656)
@@ -549,7 +549,7 @@ pub fn draw(kit: &Kit, ui: &mut GardenUi, pu: &mut PlaceUi, save: &mut Save) -> 
             match kind {
                 Picks::Harvest => {
                     let (from, h) = crop_from(i);
-                    harvest(ui, save, store, i, from, h);
+                    harvest(ui, reveal, save, store, i, from, h);
                 }
                 Picks::Water if save.garden.water(i) => {
                     crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
@@ -599,7 +599,7 @@ pub fn draw(kit: &Kit, ui: &mut GardenUi, pu: &mut PlaceUi, save: &mut Save) -> 
         ev = seed_tray(kit, ui, save, &k, &spots, target, e).or(ev);
     }
     if keep {
-        keep_tray(kit, ui, save, &k, target, pick, e);
+        keep_tray(kit, ui, reveal, save, &k, target, pick, e);
     }
     let growing = views.iter().any(|v| v.bud.is_some() && !v.bloomed);
     if let (true, Some(label), false) = (growing, Act::Focus.label(), tray || keep) {
@@ -628,7 +628,7 @@ pub fn draw(kit: &Kit, ui: &mut GardenUi, pu: &mut PlaceUi, save: &mut Save) -> 
     }
     planted_puffs(ui, jw, art, &spots, m);
     if revealing {
-        super::recipe_reveal::draw(jw, &k, art, pantry);
+        super::recipe_reveal::draw(reveal, jw, &k, art, pantry);
         return None;
     }
     ev
@@ -1236,7 +1236,7 @@ pub(crate) fn packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: f32, seed: cove
 
 /// The keep tray, where the plate sits while the picked plot holds a shimmer bloom: a swish up (or a tap) on "keep it"
 /// puts it on the shelf for good, on "to the pantry" eats it, as any harvest does (#656 style).
-fn keep_tray(kit: &Kit, ui: &mut GardenUi, save: &mut Save, k: &Mock, target: Rect, pick: usize, e: f32) {
+fn keep_tray(kit: &Kit, ui: &mut GardenUi, reveal: &mut super::recipe_reveal::RecipeRevealUi, save: &mut Save, k: &Mock, target: Rect, pick: usize, e: f32) {
     let Kit { store, jw, art, .. } = *kit;
     let m = k.m;
     let Some(bud) = save.garden.pots.get(pick).copied().flatten() else { return };
@@ -1264,7 +1264,7 @@ fn keep_tray(kit: &Kit, ui: &mut GardenUi, save: &mut Save, k: &Mock, target: Re
         }
         kept
     } else {
-        harvest(ui, save, store, pick, from, 50.0)
+        harvest(ui, reveal, save, store, pick, from, 50.0)
     };
     if !took {
         super::swish::float_home(i, from);

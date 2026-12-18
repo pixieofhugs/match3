@@ -5,7 +5,6 @@
 use super::place::{ease, pop};
 use super::*;
 use crate::plants::Plants;
-use crate::ui::local::Local;
 use crate::ui::motion;
 use coven_meta::garden::Species;
 use coven_meta::kitchen::Dish;
@@ -16,33 +15,43 @@ const FLY_LEN: f32 = 0.8;
 /// A tap this soon after it opens is the harvest's own and doesn't close it.
 const GUARD: f32 = 0.4;
 
-/// The reveals waiting, oldest first: the first one shows once the harvest settles.
-static QUEUE: Local<Vec<(Species, Dish)>> = Local::new(Vec::new());
-/// When the first one began (negative: not yet).
-static START: Local<f64> = Local::new(-1.0);
-/// Desktop testing: the reveal held `t` seconds in.
-static PINNED: Local<Option<f32>> = Local::new(None);
+/// The reveal's own state, owned by main and handed in each frame (#1722). The Garden and the Caves both harvest into
+/// it and both draw it, so neither owns it.
+pub struct RecipeRevealUi {
+    /// The reveals waiting, oldest first: the first one shows once the harvest settles.
+    queue: Vec<(Species, Dish)>,
+    /// When the first one began (negative: not yet).
+    start: f64,
+    /// Desktop testing: the reveal held `t` seconds in.
+    pinned: Option<f32>,
+}
+
+impl Default for RecipeRevealUi {
+    fn default() -> Self {
+        Self { queue: Vec::new(), start: -1.0, pinned: None }
+    }
+}
 
 /// A first harvest of `s` taught `d`.
-pub fn push(s: Species, d: Dish) {
-    QUEUE.with_borrow_mut(|q| q.push((s, d)));
+pub fn push(ui: &mut RecipeRevealUi, s: Species, d: Dish) {
+    ui.queue.push((s, d));
 }
 
 /// Desktop testing: holds the reveal of `s`'s recipe `d` `t` seconds in, to shoot it.
-pub fn pin(t: f32, s: Species, d: Dish) {
-    PINNED.set(Some(t));
-    push(s, d);
+pub fn pin(ui: &mut RecipeRevealUi, t: f32, s: Species, d: Dish) {
+    ui.pinned = Some(t);
+    push(ui, s, d);
 }
 
 /// Whether a reveal is waiting or playing.
-pub fn showing() -> bool {
-    QUEUE.with_borrow(|q| !q.is_empty())
+pub fn showing(ui: &RecipeRevealUi) -> bool {
+    !ui.queue.is_empty()
 }
 
 /// Ends the reveal at the front of the queue.
-fn next() {
-    QUEUE.with_borrow_mut(|q| _ = q.remove(0));
-    START.set(-1.0);
+fn next(ui: &mut RecipeRevealUi) {
+    ui.queue.remove(0);
+    ui.start = -1.0;
 }
 
 /// What a tap `t` seconds in does: skips ahead to the page's flight (the new `t`), or None to close it. Under reduced
@@ -52,26 +61,26 @@ fn tap(t: f32, still: bool) -> Option<f32> {
 }
 
 /// Draws the front of the queue over the screen and handles its taps.
-pub fn draw(jw: &Jewels, k: &Mock, art: [&Plants; 3], pantry: Vec2) {
-    let Some((_, d)) = QUEUE.with_borrow(|q| q.first().copied()) else { return };
-    if START.get() < 0.0 {
-        START.set(get_time());
+pub fn draw(ui: &mut RecipeRevealUi, jw: &Jewels, k: &Mock, art: [&Plants; 3], pantry: Vec2) {
+    let Some((_, d)) = ui.queue.first().copied() else { return };
+    if ui.start < 0.0 {
+        ui.start = get_time();
     }
     let (m, now) = (k.m, get_time() as f32);
-    let t = PINNED.get().unwrap_or_else(|| (get_time() - START.get()) as f32);
+    let t = ui.pinned.unwrap_or_else(|| (get_time() - ui.start) as f32);
     let still = motion::reduced();
     let fly = if still { f32::INFINITY } else { FLY_AT };
-    let live = PINNED.get().is_none();
+    let live = ui.pinned.is_none();
     if live && t > GUARD && ui::control::any_tap() {
         ui::control::claim_press();
         match tap(t, still) {
-            Some(at) => START.set(get_time() - at as f64),
-            None => next(),
+            Some(at) => ui.start = get_time() - at as f64,
+            None => next(ui),
         }
         return;
     }
     if live && !still && t >= FLY_AT + FLY_LEN {
-        return next();
+        return next(ui);
     }
     let dim = ease(t / 0.3) * if t >= fly { 1.0 - ease((t - fly) / FLY_LEN) } else { 1.0 };
     draw_rectangle(0.0, 0.0, screen_width(), screen_height(), fade(SCRIM, 0.8 * dim));
@@ -146,15 +155,14 @@ mod tests {
 
     #[test]
     fn a_tap_skips_to_the_flight_then_closes_and_under_reduced_motion_closes_at_once() {
-        let _serial = crate::ui::local::serial();
-        QUEUE.with_borrow_mut(Vec::clear);
+        let mut ui = RecipeRevealUi::default();
         assert_eq!(tap(1.0, false), Some(FLY_AT), "moving: the first tap skips to the page's flight");
         assert_eq!(tap(FLY_AT + 0.1, false), None, "moving: a tap in the flight closes it");
         assert_eq!(tap(1.0, true), None, "reduced motion: a tap closes the still picture");
-        push(Species::Corn, Dish::CornChowder);
-        assert!(showing());
-        next();
-        assert!(!showing(), "closed: it does not come back (the save marked it taught when it was queued)");
-        assert!(START.get() < 0.0);
+        push(&mut ui, Species::Corn, Dish::CornChowder);
+        assert!(showing(&ui));
+        next(&mut ui);
+        assert!(!showing(&ui), "closed: it does not come back (the save marked it taught when it was queued)");
+        assert!(ui.start < 0.0);
     }
 }

@@ -219,7 +219,7 @@ knobs! {
 /// Every `SIGILS_*` knob that changes the save or a screen's pinned state, applied once before the first frame (#1104).
 /// Each is a no-op without a numeric `SIGILS_BANK`, so a real save is never touched. Returns the seed a won level shows.
 #[allow(clippy::too_many_arguments)] // one &mut per screen state (#1107)
-pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64, kitchen: &mut screens::kitchen::KitchenUi, garden: &mut screens::garden::GardenUi, caves: &mut screens::caves::CavesUi, barn: &mut screens::barn::BarnUi) -> Option<coven_meta::garden::Species> {
+pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64, kitchen: &mut screens::kitchen::KitchenUi, garden: &mut screens::garden::GardenUi, caves: &mut screens::caves::CavesUi, barn: &mut screens::barn::BarnUi, reveal: &mut screens::recipe_reveal::RecipeRevealUi) -> Option<coven_meta::garden::Species> {
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
     let num = |v: &Option<String>| v.as_deref().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
     if let Some(n) = num(&dev().xp) {
@@ -341,7 +341,7 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
     if let Some(ms) = num(&dev().reveal) {
         let s = coven_meta::garden::Species::Corn;
         if let Some(d) = coven_meta::kitchen::Kitchen::default().reveal_for(s, save.progress.level(), save.built_barn(), save.caves_built(), |_| false) {
-            screens::recipe_reveal::pin(ms as f32 / 1000.0, s, d);
+            screens::recipe_reveal::pin(reveal, ms as f32 / 1000.0, s, d);
         }
     }
     // desktop testing (with SIGILS_BANK): SIGILS_BARN=n lights every awake animal's lantern (adding the sun it costs)

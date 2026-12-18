@@ -81,6 +81,7 @@ pub struct Draw<'a> {
     pub journeys: &'a mut screens::journeys::JourneysUi,
     pub charms: &'a mut screens::charms::CharmsUi,
     pub starlight: &'a mut screens::starlight::StarlightUi,
+    pub reveal: &'a mut screens::recipe_reveal::RecipeRevealUi,
     pub charms_ui: &'a mut screens::body_charms::BodyCharmsUi,
     pub run_ui: &'a mut screens::focus_run::FocusRunUi,
     pub focus_ui: &'a mut screens::focus_setup::FocusSetupUi,
@@ -100,7 +101,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, journal, journeys, charms, starlight, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, journal, journeys, charms, starlight, reveal, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -239,11 +240,11 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             SHOWN.set(shown);
             if let (Some(preview), Some(frame)) = (&gift_preview, gift) { preview.draw(frame, jw, me); }
         }
-        Screen::GardenPlace => evs.extend(screens::garden::draw(kit, garden, place, save)),
+        Screen::GardenPlace => evs.extend(screens::garden::draw(kit, garden, place, reveal, save)),
         Screen::BarnPlace => {
             evs.extend(screens::barn::draw(kit, barn, jars, place, save, barn_home));
         }
-        Screen::CavesPlace => evs.extend(screens::caves::draw(kit, caves, save)),
+        Screen::CavesPlace => evs.extend(screens::caves::draw(kit, caves, reveal, save)),
         Screen::Research => evs.extend(screens::coop_study::draw(kit, save)),
         Screen::Isle => evs.extend(screens::house_map::draw(save, jw)),
         Screen::MothCart => evs.extend(screens::moth::draw(kit, moth, jars, starlight, me, save, today(clock.now), screens::wardrobe::take_fetch())),

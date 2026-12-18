@@ -240,6 +240,7 @@ async fn main() {
     let mut journeys = screens::journeys::JourneysUi::default();
     let mut charms = screens::charms::CharmsUi::default();
     let mut starlight = screens::starlight::StarlightUi::default();
+    let mut reveal = screens::recipe_reveal::RecipeRevealUi::default();
     let mut charms_ui = screens::body_charms::BodyCharmsUi::default();
     let mut run_ui = screens::focus_run::FocusRunUi::default();
     let mut focus_ui = screens::focus_setup::FocusSetupUi::default();
@@ -264,7 +265,7 @@ async fn main() {
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
     let shift = dev().day.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run).unwrap_or(0);
     let today = |now: u64| coven_meta::today::day(now, screens::focus_done::local_offset(now)) + shift;
-    let test_seed = dev::seed_save(&mut save, test_run, clock.now, &lines, &today, &mut kitchen, &mut garden, &mut caves, &mut barn);
+    let test_seed = dev::seed_save(&mut save, test_run, clock.now, &lines, &today, &mut kitchen, &mut garden, &mut caves, &mut barn, &mut reveal);
     let stay_awake = test_run && dev().r#break.as_deref() == Some("cue");
     // desktop testing: K (or SIGILS_PLANTS=1|2|3|4) previews every plant, then every crystal, then every mushroom, in their three stages, then the garden teacups
     let mut show_plants: usize = dev().plants.clone().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
@@ -359,7 +360,7 @@ async fn main() {
                 fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page,
                 access: &mut access, bell: &mut bell, recent: &recent, labels: &labels,
                 focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview,
-                feed_pick: &mut feed_pick, feed_ui: &mut feed_ui, kitchen: &mut kitchen, garden: &mut garden, place: &mut place, caves: &mut caves, barn: &mut barn, moth: &mut moth, jars: &mut jars, journal: &mut journal, journeys: &mut journeys, charms: &mut charms, starlight: &mut starlight, charms_ui: &mut charms_ui, run_ui: &mut run_ui, focus_ui: &mut focus_ui, focus_done: &mut focus_done, barn_home: &mut barn_home, herb: &mut herb,
+                feed_pick: &mut feed_pick, feed_ui: &mut feed_ui, kitchen: &mut kitchen, garden: &mut garden, place: &mut place, caves: &mut caves, barn: &mut barn, moth: &mut moth, jars: &mut jars, journal: &mut journal, journeys: &mut journeys, charms: &mut charms, starlight: &mut starlight, reveal: &mut reveal, charms_ui: &mut charms_ui, run_ui: &mut run_ui, focus_ui: &mut focus_ui, focus_done: &mut focus_done, barn_home: &mut barn_home, herb: &mut herb,
                 gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl,
             },
             evs,
