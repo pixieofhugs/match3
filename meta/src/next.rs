@@ -40,11 +40,11 @@ impl Step {
         !matches!(self, Step::Play | Step::See(_))
     }
 
-    /// The step's kind, whatever pot it names: what "skipped twice today" counts.
+    /// The step's kind, whatever pot it names: what "skipped twice today" counts. Each `See` has its own (#1689); 1 is retired.
     pub fn kind(self) -> u8 {
         use Step::*;
         match self {
-            Play => 0, See(_) => 1, Kitchen => 2, Harvest(_) => 3, Plant => 4, Feed => 5, Barn => 6, Caves => 7, Cook => 8, Light => 9, Sow => 10, Study => 11, Build => 12,
+            Play => 0, See(w) => 13 + w as u8, Kitchen => 2, Harvest(_) => 3, Plant => 4, Feed => 5, Barn => 6, Caves => 7, Cook => 8, Light => 9, Sow => 10, Study => 11, Build => 12,
         }
     }
 }
@@ -409,6 +409,17 @@ mod tests {
         assert_eq!(s.next_step(None), Step::See(Wake::Charms));
         wake::meet(&mut s, Wake::Charms);
         assert_eq!(s.next_step(None), Step::Play);
+    }
+
+    #[test]
+    fn skipping_one_see_twice_leaves_the_next_places_meet() {
+        let mut s = ladder();
+        s.met = vec![Wake::House];
+        s.woke.push(Wake::Charms);
+        for _ in 0..2 {
+            s.today.skip(Step::See(Wake::Charms).kind());
+        }
+        assert_eq!(s.next_step(None), Step::See(Wake::Study));
     }
 
     #[test]
