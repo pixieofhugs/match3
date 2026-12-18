@@ -498,6 +498,13 @@ fn pantry_shelf(ui: &mut KitchenUi, jw: &Jewels, k: &Mock, art: [&Plants; 3], sa
     ui.drag = drag;
 }
 
+/// Circle prop `i` (`barn::prop`) `w` wide, centred on `x` with its bottom edge at `bottom`.
+fn prop(i: usize, x: f32, bottom: f32, w: f32) {
+    let t = super::barn::prop(i);
+    let h = w * t.height() / t.width();
+    draw_texture_ex(&t, x - w / 2.0, bottom - h, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+}
+
 fn range(k: &Mock, lit: usize, working: bool) {
     let m = k.m;
     rrect_fill(k.r(60.0, 434.0, 270.0, 92.0), 7.0 * m, |u| mix(STOVE_TOP, STOVE_LOW, u));
@@ -507,10 +514,7 @@ fn range(k: &Mock, lit: usize, working: bool) {
         draw_circle(c.x, c.y, 6.0 * m, if i < lit { BRASS } else { DIM_VIOLET });
         draw_line(c.x, c.y, c.x + 2.0 * m, c.y - 4.0 * m, 1.5 * m, OVEN_DARK);
     }
-    rrect_fill(k.r(117.0, 478.0, 156.0, 37.0), 9.0 * m, |_| BRASS_LO);
-    rrect_fill(k.r(119.0, 480.0, 152.0, 33.0), 8.0 * m, |u| mix(OVEN_DARK, STOVE_LOW, u));
-    let handle = k.r(150.0, 474.0, 90.0, 4.0);
-    rrect_fill(handle, 2.0 * m, |u| mix(BRASS_HI, BRASS_LO, u));
+    prop(super::barn::prop::STOVE, k.p(195.0, 0.0).x, k.p(0.0, 517.0).y, 84.0 * m); // under the burners: the oven front
     let heat = if working { FIRE } else { DIM_VIOLET };
     for j in 0..14 {
         let arch = |n: usize| {
@@ -546,11 +550,13 @@ fn burner(kit: &Kit, k: &Mock, i: usize, save: &Save, lit: usize, picks: Picks, 
     if ready {
         jw.glow(pc, 57.0 * m, fade(BUTTER, 0.45 + 0.1 * (now * 2.0).cos()));
     }
-    let rim = if picks.iter().any(Option::is_some) { COPPER_SMALL } else { POT_EMPTY };
-    pot_on_flames(pc, m, rim, |j| {
+    flame_ring(pc, m, |j| {
         let lit = j < count || j == 0 && lid_t.is_some_and(|t| (FIRE_AT..FIRE_AT + 0.6).contains(&t));
         (if !lit { DIM_VIOLET } else if ready { BUTTER } else { FIRE }, 1.0)
     });
+    // bubbling while a dish cooks, else resting with the lid on; both share a width and a bottom, so nothing shifts
+    let bubbling = b.dish.is_some() && !ready;
+    prop(super::barn::prop::POT + bubbling as usize, pc.x, pc.y + 31.0 * m, 80.0 * m);
     for (j, ing) in picks.into_iter().flatten().enumerate() {
         ingredient(art, ing, pc + vec2(-18.0 + 18.0 * j as f32, -6.0 + (now * 1.7 + j as f32).sin() * 1.2) * m, 24.0 * m);
     }
@@ -575,19 +581,6 @@ fn burner(kit: &Kit, k: &Mock, i: usize, save: &Save, lit: usize, picks: Picks, 
     }
     if ready {
         jewel::sparkle(pc + vec2(24.0, -48.0) * m, 6.0 * m, 0.0, BUTTER);
-    }
-    if !ready && (b.dish.is_some() || !mix.is_empty()) {
-        let height = if b.dish.is_none() { 43.0 } else { lid_t.map_or(0.0, |t| 43.0 * (1.0 - ease(t / 0.28))) };
-        let lc = pc - vec2(0.0, height * m);
-        if height > 0.0 {
-            jw.glow(lc, 38.0 * m, fade(THREAD_PINK, 0.45));
-            for sign in [-1.0, 1.0] {
-                jewel::sparkle(lc + vec2(sign * 29.0, -7.0) * m, 5.0 * m, 0.0, BUTTER);
-            }
-        }
-        draw_ellipse(lc.x, lc.y, 32.0 * m, 5.0 * m, 0.0, LID);
-        draw_ellipse(lc.x, lc.y - 3.0 * m, 25.0 * m, 7.0 * m, 0.0, LID_TOP);
-        draw_poly(lc.x, lc.y - 11.0 * m, 5, 4.0 * m, -90.0, GLOW_GOLD);
     }
 }
 
@@ -1102,9 +1095,14 @@ pub(super) fn pot_body(pc: Vec2, pw: f32, ph: f32, m: f32) {
 
 /// The pot body and its ring of 12 flames, shared by the Kitchen burner and Main's cooking pot. `flame(j)` is a flame's colour and height scale.
 fn pot_on_flames(pc: Vec2, s: f32, rim: Color, flame: impl Fn(usize) -> (Color, f32)) {
-    let foot = pc + vec2(0.0, 36.0 * s);
     pot_body(pc, 63.0 * s, 31.0 * s, 0.68 * s);
     draw_ellipse(pc.x, pc.y, 29.0 * s, 4.5 * s, 0.0, rim);
+    flame_ring(pc, s, flame);
+}
+
+/// The ring of 12 flames round the foot of a pot whose rim is at `pc`.
+fn flame_ring(pc: Vec2, s: f32, flame: impl Fn(usize) -> (Color, f32)) {
+    let foot = pc + vec2(0.0, 36.0 * s);
     for j in 0..12 {
         let a = j as f32 * TAU / 12.0;
         let p = foot + vec2(a.cos() * 31.0, a.sin() * 5.0) * s;
@@ -1201,6 +1199,10 @@ fn kitchen_wall(jw: &Jewels, k: &Mock, r: Rect, now: f32) {
         draw_rectangle(jar.x + 2.0 * m, jar.y - 4.0 * m, jar.w - 4.0 * m, 4.0 * m, JAR_LID);
         draw_line(jar.x + 4.0 * m, jar.y + 4.0 * m, jar.x + 4.0 * m, jar.bottom() - 4.0 * m, 1.6 * m, fade(WHITE, 0.6));
     }
+    // the apron on a brass hook, right of the shelf
+    let hook = k.p(309.0, 236.0);
+    draw_ellipse(hook.x, hook.y, 3.0 * m, 3.0 * m, 0.0, BRASS);
+    prop(super::barn::prop::APRON, hook.x, hook.y + 63.0 * m, 40.0 * m);
     place::hero_frame(jw, &pts, AMBER_GEM, m, now);
 }
 
