@@ -82,6 +82,7 @@ pub struct Draw<'a> {
     pub charms: &'a mut screens::charms::CharmsUi,
     pub starlight: &'a mut screens::starlight::StarlightUi,
     pub reveal: &'a mut screens::recipe_reveal::RecipeRevealUi,
+    pub records_ui: &'a mut screens::records::RecordsUi,
     pub charms_ui: &'a mut screens::body_charms::BodyCharmsUi,
     pub run_ui: &'a mut screens::focus_run::FocusRunUi,
     pub focus_ui: &'a mut screens::focus_setup::FocusSetupUi,
@@ -101,7 +102,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, journal, journeys, charms, starlight, reveal, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, journal, journeys, charms, starlight, reveal, records_ui, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -249,7 +250,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         Screen::Isle => evs.extend(screens::house_map::draw(save, jw)),
         Screen::MothCart => evs.extend(screens::moth::draw(kit, moth, jars, starlight, me, save, today(clock.now), screens::wardrobe::take_fetch())),
         Screen::Wardrobe => evs.extend(screens::wardrobe::draw(kit, me, save)),
-        Screen::Records => evs.extend(screens::records::draw(kit, save)),
+        Screen::Records => evs.extend(screens::records::draw(kit, records_ui, save)),
         Screen::KitchenPlace => evs.extend(screens::kitchen::draw(kit, kitchen, save, clock.now)),
         Screen::Herbarium => evs.extend(screens::herbarium::draw(kit, herb, &save.garden, &save.barn, save.research.learned(coven_meta::research::Study::BarnPlans), save.progress.level())),
         Screen::Journal => {
@@ -994,16 +995,17 @@ pub struct Music<'a> {
     pub music: &'a mut [Option<audio::Sound>; TRACKS.len()],
     pub turns: &'a mut Turns,
     pub moth: &'a screens::moth::MothUi,
+    pub records_ui: &'a screens::records::RecordsUi,
 }
 
 /// Picks the track this screen wants, swaps to it, warms the next one and drops the ones no longer needed.
 pub async fn music(m: Music<'_>) {
-    let Music { mode, board, test_run, idx, save, flow, levels, playing: playing_r, music, turns, moth } = m;
+    let Music { mode, board, test_run, idx, save, flow, levels, playing: playing_r, music, turns, moth, records_ui } = m;
     let mut playing = *playing_r;
     let music_on = save.sounds[0] && !test_run;
     let taste = moth.listening().filter(|_| mode == Screen::MothCart); // a record's 30 s taste at the moth tailor (#913)
     let want = music_on.then(|| match mode {
-        Screen::Records => screens::records::platter(&save.records), // the room plays the record on its platter (#852)
+        Screen::Records => screens::records::platter(records_ui, &save.records), // the room plays the record on its platter (#852)
         _ => taste.unwrap_or_else(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, turns, &save.records)),
     });
     if want != playing {

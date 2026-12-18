@@ -6,7 +6,6 @@
 use crate::frame::Kit;
 use crate::dev::dev;
 use super::*;
-use crate::ui::local::Local;
 use crate::ui::light::{arc, dot, ease, light, ring};
 use coven_meta::records::{Records, PLACES};
 use coven_meta::Save;
@@ -46,11 +45,16 @@ pub(super) const RECORDS: [(usize, &str, usize, usize); 18] = [
     (coven_meta::records::BOARD_8, "storm dance", STORM, Gem::VIOLET), // legacy owners only
 ];
 
-/// The picked place and its latest sleeve drop.
-static PLACE: Local<usize> = Local::new(0);
-static DROP: Local<Option<RecordDrop>> = Local::new(None);
-/// The stack disc she has picked (its track), waiting for the plate.
-static PICK: Local<Option<usize>> = Local::new(None);
+/// The screen's own state, owned by main and handed in each frame (#1722). Main's music reads `place` too.
+#[derive(Default)]
+pub struct RecordsUi {
+    /// The picked place.
+    place: usize,
+    /// Its latest sleeve drop.
+    drop: Option<RecordDrop>,
+    /// The stack disc she has picked (its track), waiting for the plate.
+    pick: Option<usize>,
+}
 
 const CLEAR: f32 = 0.18;
 const CONTACT: f32 = 0.48;
@@ -80,8 +84,8 @@ pub(super) fn record(slot: usize) -> (usize, &'static str, usize, usize) {
 }
 
 /// The track on the platter: the top of the picked place's stack. The room plays it.
-pub fn platter(r: &Records) -> usize {
-    r.stack(PLACE.get()).last().copied().unwrap_or(0)
+pub fn platter(ui: &RecordsUi, r: &Records) -> usize {
+    r.stack(ui.place).last().copied().unwrap_or(0)
 }
 
 /// A cover picture, drawn in light about `c` at `s` per mock px.
@@ -293,7 +297,7 @@ fn disc_step(r: &mut Records, place: usize, pick: &mut Option<usize>, tapped: Op
 }
 
 /// The record player. Adding or taking off a record saves at once.
-pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut RecordsUi, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -303,7 +307,7 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
 
     // where it plays: Main's own lockets, smaller (the House for home, Play's spell for levels, the hourglass for focus)
     stage::part(1, k.r(8.0, 84.0, 374.0, 70.0));
-    let mut place = dev().role.clone().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse().ok()).unwrap_or(PLACE.get()).min(2);
+    let mut place = dev().role.clone().filter(|_| crate::store::test_bank().is_some()).and_then(|v| v.parse().ok()).unwrap_or(ui.place).min(2);
     let lr = 25.0 * m;
     let sm = lr / 35.0;
     for (i, label) in PLACES.into_iter().enumerate() {
@@ -325,9 +329,9 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
             place = i;
         }
     }
-    if place != PLACE.replace(place) {
-        DROP.set(None);
-        PICK.set(None);
+    if place != std::mem::replace(&mut ui.place, place) {
+        ui.drop = None;
+        ui.pick = None;
     }
 
     // the player: the plinth, the record on the platter dropping in when it's new, the spindle, the tonearm
@@ -335,8 +339,8 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     let (pc, pr) = (px(176.0, 358.0), 100.0 * m);
     plinth(jw, &k, pc, pr, now);
     let stack = save.records.stack(place).to_vec();
-    let top = platter(&save.records);
-    let drop = DROP.get().filter(|d| d.place == place && d.record == top && !motion::reduced());
+    let top = platter(ui, &save.records);
+    let drop = ui.drop.filter(|d| d.place == place && d.record == top && !motion::reduced());
     let t = drop.map_or(f32::INFINITY, |d| (get_time() - d.started) as f32);
     let swing = drop.map_or(0.0, |d| arm_swing(t, d.arm_from));
     if let Some(d) = drop.filter(|_| t < CONTACT) {
@@ -365,7 +369,7 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     // what's playing, and the stack as small discs showing their covers (the playing one glows gold). Tap one to pick
     // it: it lifts and its name and cover show here; only the plate under it takes it off
     let n = stack.len();
-    let picked = PICK.get().filter(|s| n > 1 && stack.contains(s));
+    let picked = ui.pick.filter(|s| n > 1 && stack.contains(s));
     let shown = picked.unwrap_or(top);
     text(Style::Heading.px(22.0 * m).tint(WHITE), record(shown).1, px(195.0, 548.0), 0.5);
     if picked.is_some() {
@@ -407,14 +411,14 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     });
     let mut pick = picked;
     if let Some(gone) = disc_step(&mut save.records, place, &mut pick, tapped, plate_tapped) {
-        DROP.set(None);
+        ui.drop = None;
         store.write(save);
         // the removed record flies back down to its sleeve in the tray (the swish-up in reverse)
         if let (Some(i), Some(j)) = (RECORDS.iter().position(|r| r.0 == gone), at) {
             swish::float_home(i, px(slot_x(j), 616.0));
         }
     }
-    PICK.set(pick);
+    ui.pick = pick;
 
     // the tray: every record she has; swish one up onto the platter and it joins this place's turns, playing now
     let target = Rect::new(pc.x - 150.0 * m, pc.y - 150.0 * m, 300.0 * m, 300.0 * m);
@@ -432,7 +436,7 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     } else if let Some(i) = used {
         save.records.add(place, tray[i].0);
         store.write(save);
-        DROP.set(Some(RecordDrop { place, previous: top, record: tray[i].0, started: get_time(), arm_from: swing }));
+        ui.drop = Some(RecordDrop { place, previous: top, record: tray[i].0, started: get_time(), arm_from: swing });
     }
     back.then_some(Event::Back)
 }
@@ -443,7 +447,6 @@ mod tests {
 
     #[test]
     fn arm_clears_the_platter_and_waits_for_contact() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(arm_swing(0.0, 0.4), 0.4);
         assert!(arm_swing(CLEAR / 2.0, 0.4) > 0.4);
         assert_eq!(arm_swing(CLEAR, 0.0), 1.0);
@@ -453,7 +456,6 @@ mod tests {
 
     #[test]
     fn each_rune_is_in_its_box_with_one_gold_accent() {
-        let _serial = crate::ui::local::serial();
         for (i, strokes) in super::super::runes::RUNES.iter().enumerate() {
             assert!(strokes.iter().any(|s| s.0), "rune {i} has a gold stroke");
             assert!(strokes.iter().all(|s| s.1.len() >= 2 && s.1.iter().all(|&(x, y)| x.abs() <= 18.0 && y.abs() <= 18.0)), "rune {i} stays near its -16..16 box");
@@ -462,7 +464,6 @@ mod tests {
 
     #[test]
     fn a_tap_picks_a_disc_and_only_the_plate_takes_it_off() {
-        let _serial = crate::ui::local::serial();
         let mut r = Records::default();
         let before = r.stack(0).to_vec();
         let mut pick = None;
@@ -477,7 +478,6 @@ mod tests {
 
     #[test]
     fn every_track_in_a_stack_is_one_record() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(RECORDS.last().unwrap().0, coven_meta::records::BOARD_8, "the tray hides this last sleeve for new players");
         let r = Records::default();
         let mut tracks: Vec<usize> = (0..3).flat_map(|p| r.stack(p).to_vec()).collect();
@@ -490,6 +490,6 @@ mod tests {
         names.sort();
         names.dedup();
         assert_eq!(names.len(), RECORDS.len(), "names are unique");
-        assert_eq!(platter(&r), *r.stack(0).last().unwrap(), "the room plays the top of the picked place's stack");
+        assert_eq!(platter(&RecordsUi::default(), &r), *r.stack(0).last().unwrap(), "the room plays the top of the picked place's stack");
     }
 }

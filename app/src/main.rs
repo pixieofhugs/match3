@@ -241,6 +241,7 @@ async fn main() {
     let mut charms = screens::charms::CharmsUi::default();
     let mut starlight = screens::starlight::StarlightUi::default();
     let mut reveal = screens::recipe_reveal::RecipeRevealUi::default();
+    let mut records_ui = screens::records::RecordsUi::default();
     let mut charms_ui = screens::body_charms::BodyCharmsUi::default();
     let mut run_ui = screens::focus_run::FocusRunUi::default();
     let mut focus_ui = screens::focus_setup::FocusSetupUi::default();
@@ -360,7 +361,7 @@ async fn main() {
                 fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page,
                 access: &mut access, bell: &mut bell, recent: &recent, labels: &labels,
                 focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview,
-                feed_pick: &mut feed_pick, feed_ui: &mut feed_ui, kitchen: &mut kitchen, garden: &mut garden, place: &mut place, caves: &mut caves, barn: &mut barn, moth: &mut moth, jars: &mut jars, journal: &mut journal, journeys: &mut journeys, charms: &mut charms, starlight: &mut starlight, reveal: &mut reveal, charms_ui: &mut charms_ui, run_ui: &mut run_ui, focus_ui: &mut focus_ui, focus_done: &mut focus_done, barn_home: &mut barn_home, herb: &mut herb,
+                feed_pick: &mut feed_pick, feed_ui: &mut feed_ui, kitchen: &mut kitchen, garden: &mut garden, place: &mut place, caves: &mut caves, barn: &mut barn, moth: &mut moth, jars: &mut jars, journal: &mut journal, journeys: &mut journeys, charms: &mut charms, starlight: &mut starlight, reveal: &mut reveal, records_ui: &mut records_ui, charms_ui: &mut charms_ui, run_ui: &mut run_ui, focus_ui: &mut focus_ui, focus_done: &mut focus_done, barn_home: &mut barn_home, herb: &mut herb,
                 gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl,
             },
             evs,
@@ -383,7 +384,7 @@ async fn main() {
                 log::log("dead_tap", &fields);
             }
         }
-        frame::music(frame::Music { mode, board: over_board(mode), test_run, idx, save: &save, flow: &flow, levels: &levels, playing: &mut playing, music: &mut music, turns: &mut turns, moth: &moth }).await;
+        frame::music(frame::Music { mode, board: over_board(mode), test_run, idx, save: &save, flow: &flow, levels: &levels, playing: &mut playing, music: &mut music, turns: &mut turns, moth: &moth, records_ui: &records_ui }).await;
         if TICK.replace(false) {
             sfx::play("ui-tap");
         }
