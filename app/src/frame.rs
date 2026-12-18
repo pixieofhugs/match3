@@ -938,6 +938,13 @@ pub fn watch_face_down(w: Watch<'_>) -> bool {
     for (ev, fields) in life.step(save.focus.as_ref(), clock.now, clock.down, coven_meta::focus::backgrounded(clock.prev, clock.now), touching, save.session_charms(clock.now, screens::focus_done::local_offset(clock.now)).len(), clock.awake) {
         log::log(ev, &fields);
     }
+    if in_session && mode != Screen::FocusSetup {
+        // the one answer to "is she on the phone?" (#1645): one line per transition
+        let p = coven_meta::presence::presence(coven_meta::presence::Sig { screen: Some(clock.awake), game_front: clock.front(), face_down: clock.down });
+        if let Some(line) = life.presence(p) {
+            log::log("presence", &line);
+        }
+    }
     on_break
 }
 

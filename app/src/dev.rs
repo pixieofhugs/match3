@@ -500,7 +500,7 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
         let rested = v.strip_prefix("rest:").and_then(|n| n.parse::<u64>().ok()).unwrap_or(50).min(180);
         let ago = if v == "back" { 18 * 60 + 30 } else { 15 * 60 + 10 + rested };
         let mut s = coven_meta::focus::Session::start(now - ago, coven_meta::focus::PRESETS[0]);
-        s.awake.push((now - 20, now - 10)); // ten seconds of the break spent awake
+        s.spans.push((now - 20, now - 10, coven_meta::presence::Presence::On(coven_meta::presence::Why::Game))); // ten seconds of the break spent awake
         s.recalc(now, &mut save.bank, &[]);
         save.focus = Some(s);
         screens::focus_done::settle(save, now);
