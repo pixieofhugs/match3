@@ -355,11 +355,13 @@ pub struct Flow {
     pub going: Option<(Screen, Vec<Effect>)>,
     /// The screen came in from a page or sheet (see `shown`).
     pub from_page: bool,
+    /// The Garden is mid sweep or a crop is flying; set by the frame before `step` (#719).
+    pub garden_busy: bool,
 }
 
 impl Flow {
     pub const fn new() -> Flow {
-        Flow { since: 0.0, going: None, from_page: false }
+        Flow { since: 0.0, going: None, from_page: false, garden_busy: false }
     }
     pub fn shown(&self, mode: Screen) -> Shown {
         shown(mode.motion(), self.since, self.going.is_some(), self.from_page)
@@ -384,7 +386,7 @@ impl Flow {
                 break;
             }
         }
-        let held = mode == Screen::GardenPlace && crate::screens::garden::busy(); // a harvest moment or sweep plays out first (#719)
+        let held = mode == Screen::GardenPlace && self.garden_busy; // a harvest moment or sweep plays out first (#719)
         if self.going.is_none() && !busy && !held && !self.arriving(mode) && mode != Screen::FocusDone && card(mode, due) != mode {
             (self.going, self.since) = (Some((card(mode, due), vec![])), 0.0);
         }

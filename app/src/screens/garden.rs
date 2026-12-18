@@ -6,7 +6,6 @@ use crate::frame::Kit;
 use crate::dev::dev;
 use crate::ui::motion;
 use super::place::{self, ease, pop, PlaceClock};
-use crate::ui::local::Local;
 use crate::ui::state::NEVER;
 use super::*;
 use crate::plants::{Plants, Stage};
@@ -37,55 +36,71 @@ pub(super) struct PickedCrop {
 /// How long after the one before a crop lifts, so a sweep's crops fly one after another.
 const CROP_GAP: f64 = 0.08;
 
-/// The plot whose keep tray shows (a shimmer bloom waiting for its choice), and that "come and see" opened on.
-static PICK: Local<usize> = Local::new(0);
-static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
-static CROPS: Local<Vec<PickedCrop>> = Local::new(Vec::new());
-/// The finger's sweep along the bed, from its press to its release.
-static SWEEP: Local<Option<Sweep>> = Local::new(None);
-/// What the bed sweep running does, fixed by the plot it started on (#719).
-static PICKS: Local<Picks> = Local::new(Picks::Harvest);
-/// Plots just watered by a sweep, for their "+5 min": (when, plot).
-static WATERED: Local<Vec<(f64, usize)>> = Local::new(Vec::new());
-/// When a plot was last tapped (it presses down for 80 ms) and when it last had nothing to do (it wiggles), with its plot.
-static PRESSED: Local<(f64, usize)> = Local::new((NEVER, 0));
-static WIGGLED: Local<(f64, usize)> = Local::new((NEVER, 0));
-/// Seeds just planted, flying into the soil and then puffing.
-static PLANTED: Local<Vec<Planted>> = Local::new(Vec::new());
-/// The seed another screen asked to plant, first in the tray until one is planted.
-static LEAD: Local<Option<Species>> = Local::new(None);
+/// The Garden's screen state, owned by main and handed in each frame (#1107).
+pub struct GardenUi {
+    /// The plot whose keep tray shows (a shimmer bloom waiting for its choice), and that "come and see" opened on.
+    pick: usize,
+    clock: PlaceClock,
+    crops: Vec<PickedCrop>,
+    /// The finger's sweep along the bed, from its press to its release.
+    sweep: Option<Sweep>,
+    /// What the bed sweep running does, fixed by the plot it started on (#719).
+    picks: Picks,
+    /// Plots just watered by a sweep, for their "+5 min": (when, plot).
+    watered: Vec<(f64, usize)>,
+    /// When a plot was last tapped (it presses down for 80 ms) and when it last had nothing to do (it wiggles), with its plot.
+    pressed: (f64, usize),
+    wiggled: (f64, usize),
+    /// Seeds just planted, flying into the soil and then puffing.
+    planted: Vec<Planted>,
+    /// The seed another screen asked to plant, first in the tray until one is planted.
+    lead: Option<Species>,
+}
 
-/// Planting asked for from another screen (Win's "plant <crop>", the wish card, an empty plot): the tray shows
-/// whenever a plot is empty, with `seed` first in it.
-pub fn plant_next(seed: Option<Species>) {
-    LEAD.set(seed);
+impl Default for GardenUi {
+    fn default() -> Self {
+        Self { pick: 0, clock: PlaceClock::new(), crops: Vec::new(), sweep: None, picks: Picks::Harvest, watered: Vec::new(), pressed: (NEVER, 0), wiggled: (NEVER, 0), planted: Vec::new(), lead: None }
+    }
+}
+
+impl GardenUi {
+    /// Planting asked for from another screen (Win's "plant <crop>", the wish card, an empty plot): the tray shows
+    /// whenever a plot is empty, with `seed` first in it.
+    pub fn plant_next(&mut self, seed: Option<Species>) {
+        self.lead = seed;
+    }
+
+    /// "Come and see": the Garden opens on plot `pot`, or on the first unseen bloom when none is asked for. That plot
+    /// (`pick`) shows its keep tray if it is a shimmer bloom, and its ripe glow burns brighter.
+    pub fn show(&mut self, g: &Garden, pot: Option<usize>) {
+        if let Some(i) = pot.or_else(|| first_look(g)) {
+            self.pick = i;
+        }
+    }
+
+    /// The Garden is opening: its lockets bloom in and its plant pops in from now.
+    pub fn open(&mut self) {
+        self.sweep = None;
+        self.clock.open(None);
+    }
+
+    /// Desktop testing: picks plot 0 and holds its flight `t` seconds in, to shoot it.
+    pub fn pin_moment(&mut self, g: &mut Garden, t: f32) {
+        if let Some(bud) = g.harvest(0) {
+            PickedCrop::record(&mut self.crops, bud, Mock::new().p(195.0, 360.0), 150.0);
+            self.clock.pin(t);
+        }
+    }
+
+    /// Whether the Garden is mid sweep or a crop is still flying, so a due card waits for it (#719).
+    pub fn busy(&self) -> bool {
+        self.sweep.is_some() || !self.crops.is_empty()
+    }
 }
 
 /// The plot "come and see" opens on: the first unseen bloom, else the first bloom.
 fn first_look(g: &Garden) -> Option<usize> {
     g.blooms.iter().find(|b| !b.seen).or(g.blooms.first()).map(|b| b.pot)
-}
-
-/// "Come and see": the Garden opens on plot `pot`, or on the first unseen bloom when none is asked for. That plot
-/// (`PICK`) shows its keep tray if it is a shimmer bloom, and its ripe glow burns brighter.
-pub fn show(g: &Garden, pot: Option<usize>) {
-    if let Some(i) = pot.or_else(|| first_look(g)) {
-        PICK.set(i);
-    }
-}
-
-/// The Garden is opening: its lockets bloom in and its plant pops in from now.
-pub fn open() {
-    SWEEP.set(None);
-    CLOCK.with_borrow_mut(|c| c.open(None));
-}
-
-/// Desktop testing: picks plot 0 and holds its flight `t` seconds in, to shoot it.
-pub fn pin_moment(g: &mut Garden, t: f32) {
-    if let Some(bud) = g.harvest(0) {
-        CROPS.with_borrow_mut(|v| PickedCrop::record(v, bud, Mock::new().p(195.0, 360.0), 150.0));
-        CLOCK.with_borrow_mut(|c| c.pin(t));
-    }
 }
 
 /// Closing a sheet returns to the screen that opened it (`from.last()`); the Garden's own back returns to the Pause, BankEmpty, Feed or Kitchen that opened it, the Kitchen's to the Barn.
@@ -184,19 +199,18 @@ pub(super) fn teach(save: &mut Save, bud: Bud) {
 }
 
 /// Picks plot `i` into the pantry and sends its crop flying from `from`; the bed, portrait, sweep and keep tray share it.
-fn harvest(save: &mut Save, store: &Store, i: usize, from: Vec2, height: f32) -> bool {
+fn harvest(ui: &mut GardenUi, save: &mut Save, store: &Store, i: usize, from: Vec2, height: f32) -> bool {
     let shimmer = needs_look(&save.garden, i);
     let Some(bud) = save.garden.harvest(i) else { return false };
     teach(save, bud);
     crate::log::log("harvest", &format!("shimmer={0} kept=0 revealed={0}", shimmer as u8));
     store.write(save);
     crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
-    CROPS.with_borrow_mut(|v| {
-        PickedCrop::record(v, bud, from, height);
-        // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
-        let pop = if rare(bud) { "bloom-reveal" } else if v.len() > 1 { "pop-2" } else { "pop-1" };
-        PickedCrop::pop_last(v, pop);
-    });
+    let v = &mut ui.crops;
+    PickedCrop::record(v, bud, from, height);
+    // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
+    let pop = if rare(bud) { "bloom-reveal" } else if v.len() > 1 { "pop-2" } else { "pop-1" };
+    PickedCrop::pop_last(v, pop);
     true
 }
 
@@ -245,11 +259,6 @@ fn sweep_counts(g: &Garden, i: usize, k: Picks) -> bool {
         Picks::Harvest => sweepable(g, i),
         Picks::Look => needs_look(g, i),
     }
-}
-
-/// Whether the Garden is mid sweep or a crop is still flying, so a due card waits for it (#719).
-pub fn busy() -> bool {
-    SWEEP.with_borrow(Option::is_some) || CROPS.with_borrow(|v| !v.is_empty())
 }
 
 /// What the picked plot's main action is: the hero tap or the sweep does it, the plate only for a plant or a focus (#701, #768).
@@ -397,7 +406,7 @@ fn plot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
     })
 }
 
-pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut GardenUi, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, art, .. } = *kit;
     if !save.garden.visited {
         save.garden.visited = true;
@@ -406,13 +415,13 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
 
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let e = CLOCK.with_borrow(PlaceClock::elapsed);
+    let e = ui.clock.elapsed();
     let level = save.progress.level();
     let n = save.garden.pots.len();
     // a reveal waits for the sweep and the crops' landing, then holds the screen till a tap
-    let revealing = super::recipe_reveal::showing() && !busy();
+    let revealing = super::recipe_reveal::showing() && !ui.busy();
     let idle = !revealing;
-    let pick = PICK.get().min(n.saturating_sub(1));
+    let pick = ui.pick.min(n.saturating_sub(1));
     let mut ev = None;
     if see(&mut save.garden) {
         store.write(save); // the bed shows every plot, and showing a bloom is seeing it (#1124)
@@ -431,7 +440,7 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     let spots = bed_plots(n, bed, m);
     let target = Rect::new(bed.x - 130.0 * m, bed.y - 170.0 * m, 260.0 * m, 200.0 * m);
     // a seed still flying in leaves its plot looking empty: the sprout waits for the dive
-    let flying = in_flight(save.sounds[2]);
+    let flying = in_flight(ui, save.sounds[2]);
     let plot_now = |g: &Garden, i: usize| if flying.contains(&i) { Plot { bud: None, bloomed: false, frac: 0.0 } } else { plot(g, i) };
     let views: Vec<View> = (0..n)
         .map(|i| {
@@ -443,12 +452,12 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
                 bud: p.bud,
                 bloomed: p.bloomed,
                 stage: p.stage(),
-                planting: PLANTED.with_borrow(|v| v.iter().find(|q| q.pot == i).map(|q| age(q.t) as f32)),
-                watered: WATERED.with_borrow(|v| v.iter().rev().find(|(_, j)| *j == i).map(|(at, _)| (get_time() - at) as f32)),
+                planting: ui.planted.iter().find(|q| q.pot == i).map(|q| age(q.t) as f32),
+                watered: ui.watered.iter().rev().find(|(_, j)| *j == i).map(|(at, _)| (get_time() - at) as f32),
             }
         })
         .collect();
-    hero(kit, &k, big, &views, e, now);
+    hero(ui, kit, &k, big, &views, e, now);
     // a ripe plot glows; the one "come and see" opened on glows more, and a new bloom wears a gold sticker (#592)
     let body = |i: usize| spots[i].0 - vec2(0.0, 45.0 * spots[i].1 * m);
     for v in views.iter().filter(|v| v.bloomed) {
@@ -474,14 +483,14 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     let crop_from = |i: usize| (body(i), 80.0 * spots[i].1);
     if idle {
         // a slow rub on a plot pets it (#1250): hearts, a squash, a thirsty plant is watered, and its shimmer roll is doubled today
-        if let Some(i) = place::rub(pointer(), sweep::finger_down(), SWEEP.with_borrow(|s| s.as_ref().is_some_and(Sweep::sweeping)), 80.0 * m, |p| plot_at(&spots, p, m)) {
-            SWEEP.set(None); // a rub is no sweep
+        if let Some(i) = place::rub(pointer(), sweep::finger_down(), ui.sweep.as_ref().is_some_and(Sweep::sweeping), 80.0 * m, |p| plot_at(&spots, p, m)) {
+            ui.sweep = None; // a rub is no sweep
             let loved = save.garden.pet(i, place::today());
             let watered = save.garden.water(i);
             if watered {
                 crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
                 sfx::play("pour-mana");
-                WATERED.with_borrow_mut(|w| w.push((get_time(), i)));
+                ui.watered.push((get_time(), i));
             }
             place::pet(i, heart_at(i), save.sounds[2]);
             sfx::play(sfx::PET_PLANT);
@@ -494,17 +503,17 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
         if let Some(i) = under {
             let card = plot_card(&save.garden, i, &plot_now(&save.garden, i));
             if crate::ui::control::tap_or_hold(plot_box(spots[i], m), None, Some(&card)).tapped && !place::petted() {
-                PRESSED.set((get_time(), i));
+                ui.pressed = (get_time(), i);
                 match act(&save.garden, i) {
                     Act::Focus => {
-                        WIGGLED.set((get_time(), i)); // nothing to do but wait: show how long
+                        ui.wiggled = (get_time(), i); // nothing to do but wait: show how long
                         why_not(&card);
                     }
                     Act::Harvest => {
                         let (from, h) = crop_from(i);
-                        harvest(save, store, i, from, h);
+                        harvest(ui, save, store, i, from, h);
                     }
-                    Act::Look => PICK.set(i), // a shimmer bloom: its keep tray shows
+                    Act::Look => ui.pick = i, // a shimmer bloom: its keep tray shows
                     Act::Plant => {} // the seed tray under the bed is the answer (#656)
                 }
             }
@@ -515,12 +524,12 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     stage::part(2, k.r(8.0, 606.0, 374.0, 96.0));
     let sleeping = coven_meta::xp::next_pot_level(level);
     let cell = 80.0 * m;
-    let mut sweep = SWEEP.take();
+    let mut sweep = ui.sweep.take();
     let press = idle && crate::pressed();
     if sweep.is_none() && press {
-        PICKS.set(plot_at(&spots, pointer(), m).and_then(|i| picks(&save.garden, i)).unwrap_or(Picks::Harvest));
+        ui.picks = plot_at(&spots, pointer(), m).and_then(|i| picks(&save.garden, i)).unwrap_or(Picks::Harvest);
     }
-    let kind = PICKS.get();
+    let kind = ui.picks;
     let counts: Vec<bool> = (0..n).map(|i| sweep_counts(&save.garden, i, kind)).collect();
     let started = sweep.is_some();
     let over = |p: Vec2| sweep_over(&spots, p, m, started, &counts);
@@ -530,7 +539,7 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
                 return true; // crossed, but nothing to do there
             }
             if kind == Picks::Look {
-                PICK.set(i); // the sweep began on a bloom that needs a look: its keep tray shows
+                ui.pick = i; // the sweep began on a bloom that needs a look: its keep tray shows
                 if !save.swiped {
                     save.swiped = true; // no lift frame follows, so the ghost hint would replay
                     store.write(save);
@@ -540,12 +549,12 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
             match kind {
                 Picks::Harvest => {
                     let (from, h) = crop_from(i);
-                    harvest(save, store, i, from, h);
+                    harvest(ui, save, store, i, from, h);
                 }
                 Picks::Water if save.garden.water(i) => {
                     crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
                     sfx::play("pour-mana");
-                    WATERED.with_borrow_mut(|w| w.push((get_time(), i)));
+                    ui.watered.push((get_time(), i));
                     store.write(save);
                 }
                 _ => {}
@@ -554,10 +563,10 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
         })
     };
     if f.began {
-        WATERED.with_borrow_mut(Vec::clear);
+        ui.watered.clear();
     }
     if f.lifted == Some(true) {
-        let n = WATERED.with_borrow(Vec::len);
+        let n = ui.watered.len();
         if n > 0 {
             crate::log::log("rush", &format!("n={n} via=sweep"));
         }
@@ -566,17 +575,17 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
         save.swiped = true;
         store.write(save); // the hint must not replay if she is killed before some later write
     }
-    SWEEP.set(sweep);
+    ui.sweep = sweep;
     place::hearts(m);
-    place::first_tap(CLOCK.with_borrow(|c| c.open), spots.iter().map(|&(c, sc)| (c - vec2(0.0, 40.0 * sc * m), 40.0 * sc * m)), m);
+    place::first_tap(ui.clock.open, spots.iter().map(|&(c, sc)| (c - vec2(0.0, 40.0 * sc * m), 40.0 * sc * m)), m);
     if let (Some(lv), grow) = (sleeping, pop(e, 0.55, 0.35)) {
         if grow > 0.0 {
             place::sleeping(jw, k.p(195.0, 630.0), 22.0 * m * grow, &format!("level {lv}"), true, &format!("this plot is napping till level {lv} \u{2728}"), m);
         }
     }
 
-    if idle && !f.active && intro_shows(save) {
-        intro(kit, &k, save, &spots, e);
+    if idle && !f.active && intro_shows(save, ui.lead) {
+        intro(kit, &k, save, ui.lead, &spots, e);
     }
     if !save.swiped && idle && !f.active {
         let ripe: Vec<Vec2> = (0..n).filter(|&i| sweepable(&save.garden, i) || needs_look(&save.garden, i)).map(body).collect();
@@ -587,10 +596,10 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
     let (tray, keep) = trays(&save.garden, pick);
     let (tray, keep) = (idle && tray, idle && keep);
     if tray {
-        ev = seed_tray(kit, save, &k, &spots, target, e).or(ev);
+        ev = seed_tray(kit, ui, save, &k, &spots, target, e).or(ev);
     }
     if keep {
-        keep_tray(kit, save, &k, target, pick, e);
+        keep_tray(kit, ui, save, &k, target, pick, e);
     }
     let growing = views.iter().any(|v| v.bud.is_some() && !v.bloomed);
     if let (true, Some(label), false) = (growing, Act::Focus.label(), tray || keep) {
@@ -606,18 +615,18 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
             ev = Some(Event::OpenHerbarium);
         }
         place::caption(hc, 21.0 * m, "herbarium", true, 1.0, m);
-        let pinned = CLOCK.with_borrow(|c| c.pinned);
-        if CROPS.with_borrow_mut(|v| draw_harvests(v, jw, art, pantry, coven_meta::wake::woken(save, coven_meta::wake::Wake::Table).then_some(save.garden.food.len()), pinned, m)) {
+        let pinned = ui.clock.pinned;
+        if draw_harvests(&mut ui.crops, jw, art, pantry, coven_meta::wake::woken(save, coven_meta::wake::Wake::Table).then_some(save.garden.food.len()), pinned, m) {
             ev = Some(Event::OpenFeed);
         }
     }
-    for (at, i) in WATERED.with_borrow(|w| w.clone()) {
+    for (at, i) in ui.watered.clone() {
         let u = (get_time() - at) as f32 / 0.9;
         if (0.0..1.0).contains(&u) {
             text(Style::Body.px(15.0 * m).tint(fade(BUTTER, 1.0 - u * u)), &format!("+{} min", coven_meta::garden::WATER_MIN), body(i) + vec2(0.0, -(34.0 + 26.0 * ease(u)) * m), 0.5);
         }
     }
-    planted_puffs(jw, art, &spots, m);
+    planted_puffs(ui, jw, art, &spots, m);
     if revealing {
         super::recipe_reveal::draw(jw, &k, art, pantry);
         return None;
@@ -788,7 +797,7 @@ pub(super) fn garden_moon(jw: &Jewels, moon: Vec2, m: f32) {
 
 /// The hero: a night garden inside the arch. Sky, the far isles with the castle, the wide cloud-isle bed with its little
 /// fence, every plot's plant, fireflies and the rain cloud. Only the plants, the cloud and the fireflies move.
-fn hero(kit: &Kit, k: &Mock, r: Rect, views: &[View], e: f32, now: f32) {
+fn hero(ui: &GardenUi, kit: &Kit, k: &Mock, r: Rect, views: &[View], e: f32, now: f32) {
     let Kit { jw, bee, art, .. } = *kit;
     let m = k.m;
     let pts = lancet_pts(r);
@@ -895,9 +904,9 @@ fn hero(kit: &Kit, k: &Mock, r: Rect, views: &[View], e: f32, now: f32) {
         draw_ellipse(c.x, c.y, 36.0 * sc * m, 9.0 * sc * m, 0.0, SOIL_DEEP);
         draw_ellipse(c.x, c.y - m, 33.0 * sc * m, 7.0 * sc * m, 0.0, SOIL);
         let arrive = pop(e, 0.45 + 0.08 * v.i as f32, 0.45);
-        let wu = ((get_time() - WIGGLED.get().0) / 0.4) as f32;
-        let wiggle = if WIGGLED.get().1 == v.i && (0.0..1.0).contains(&wu) { (wu * TAU * 3.0).sin() * 5.0 * m * (1.0 - wu) } else { 0.0 };
-        let press = if PRESSED.get().1 == v.i && get_time() - PRESSED.get().0 < 0.08 { 0.96 } else { 1.0 }; // a plot is a button (#701)
+        let wu = ((get_time() - ui.wiggled.0) / 0.4) as f32;
+        let wiggle = if ui.wiggled.1 == v.i && (0.0..1.0).contains(&wu) { (wu * TAU * 3.0).sin() * 5.0 * m * (1.0 - wu) } else { 0.0 };
+        let press = if ui.pressed.1 == v.i && get_time() - ui.pressed.0 < 0.08 { 0.96 } else { 1.0 }; // a plot is a button (#701)
         let press = press * (1.0 - place::pet_squash(v.i)); // a pet squashes its plant
         // Hold on the planted seed for a beat before the rain starts.
         let drop_age = v.planting.map(|t| t - RAIN_START).or(v.watered).filter(|t| (0.0..WATER_END).contains(t));
@@ -1008,13 +1017,13 @@ fn toss(over: Option<usize>, empty: &[bool]) -> Toss {
 
 /// Plants `seed` in plot `pot` with the green mana: the plot named, never the first empty one.
 /// False, with the why-not line, when the plot is taken or the mana is short.
-fn plant_in(save: &mut Save, pot: usize, seed: Species) -> bool {
+fn plant_in(ui: &mut GardenUi, save: &mut Save, pot: usize, seed: Species) -> bool {
     let level = save.progress.level();
     if save.garden.pour_at(pot, Some(seed), GREEN, 0, level).is_none() {
         why_not(&if save.garden.pots.get(pot).is_some_and(Option::is_some) { "this plot is growing already \u{2728}".to_string() } else { needs_mana(seed.rarity().pour(), GREEN) });
         return false;
     }
-    LEAD.set(None);
+    ui.lead = None;
     // a plant ends the intro even when it leaves no seed or plot for `intro()` to run and mark it (the caller writes the save)
     coven_meta::tutorial::seen(save, INTRO);
     true
@@ -1030,21 +1039,20 @@ fn age(t: f64) -> f64 {
 
 /// Plots whose seed is still flying in, so their sprout waits; a seed reaching the soil this frame pops in, with its
 /// sound and the Pick buzz.
-fn in_flight(buzz: bool) -> Vec<usize> {
-    PLANTED.with_borrow_mut(|v| {
-        v.retain(|p| age(p.t) < f64::from((SEED_LAND + PUFF).max(RAIN_START + WATER_END)));
-        for p in v.iter_mut().filter(|p| !p.landed && age(p.t) >= f64::from(SEED_LAND)) {
-            p.landed = true;
-            sfx::play("pop-1");
-            crate::platform::buzz(buzz, crate::platform::Buzz::Pick);
-        }
-        v.iter().filter(|p| !p.landed).map(|p| p.pot).collect()
-    })
+fn in_flight(ui: &mut GardenUi, buzz: bool) -> Vec<usize> {
+    let v = &mut ui.planted;
+    v.retain(|p| age(p.t) < f64::from((SEED_LAND + PUFF).max(RAIN_START + WATER_END)));
+    for p in v.iter_mut().filter(|p| !p.landed && age(p.t) >= f64::from(SEED_LAND)) {
+        p.landed = true;
+        sfx::play("pop-1");
+        crate::platform::buzz(buzz, crate::platform::Buzz::Pick);
+    }
+    v.iter().filter(|p| !p.landed).map(|p| p.pot).collect()
 }
 
 /// The seeds to offer, one packet per species with its count: the seed asked for, her wish, a found recipe's missing
 /// ingredient, then the rest in the order found. (wish, recipe) say which mark a packet wears.
-fn tray_seeds(save: &Save) -> Vec<(Species, usize, bool, bool)> {
+fn tray_seeds(save: &Save, lead: Option<Species>) -> Vec<(Species, usize, bool, bool)> {
     use coven_meta::kitchen::Ingredient;
     let mut v: Vec<(Species, usize, bool, bool)> = vec![];
     for &s in save.garden.seeds.iter().filter(|s| !s.grows_in_caves()) {
@@ -1056,7 +1064,7 @@ fn tray_seeds(save: &Save) -> Vec<(Species, usize, bool, bool)> {
             }
         }
     }
-    v.sort_by_key(|e| (LEAD.get() != Some(e.0), !e.2, !e.3));
+    v.sort_by_key(|e| (lead != Some(e.0), !e.2, !e.3));
     v
 }
 
@@ -1078,10 +1086,10 @@ fn tray_packet(kit: &Kit, c: Vec2, s: Species, n: usize, wish: bool, recipe: boo
 /// The seed tray (#656), where the plate sits while any plot is empty: `swish::tray_at` with every let-go used. A swish
 /// up on a packet plants it in the first empty plot, a drag let go over an empty plot plants it there, a tap plants it
 /// in the first empty plot, and a sideways move turns the shelf's page.
-fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target: Rect, e: f32) -> Option<Event> {
+fn seed_tray(kit: &Kit, ui: &mut GardenUi, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target: Rect, e: f32) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let m = k.m;
-    let seeds = tray_seeds(save);
+    let seeds = tray_seeds(save, ui.lead);
     if seeds.is_empty() {
         let s = "no seeds yet! win a challenge to find one \u{2728}";
         // fitted to x 12..232, clear of the herbarium locket at 243 (#901)
@@ -1127,9 +1135,9 @@ fn seed_tray(kit: &Kit, save: &mut Save, k: &Mock, spots: &[(Vec2, f32)], target
     let s = seeds[i].0;
     let over = near(from).filter(|_| lifted);
     match toss(over, &empty) {
-        Toss::Plant(pot) if plant_in(save, pot, s) => {
+        Toss::Plant(pot) if plant_in(ui, save, pot, s) => {
             crate::log::log("plant", &format!("via={} aimed={}", if lifted { "swish" } else { "tap" }, over.is_some_and(|o| o == pot) as u8));
-            PLANTED.with_borrow_mut(|p| p.push(Planted { t: get_time(), pot, seed: s, from, landed: false }));
+            ui.planted.push(Planted { t: get_time(), pot, seed: s, from, landed: false });
             store.write(save);
         }
         Toss::Home => {
@@ -1164,14 +1172,14 @@ fn packet_caption(s: Species, mint: u32) -> String {
 const INTRO: &str = "garden:intro";
 
 /// Whether the first-visit intro is on: not yet seen, a seed in the tray and an empty plot to put it in.
-fn intro_shows(save: &Save) -> bool {
-    coven_meta::tutorial::due(save, INTRO) && !tray_seeds(save).is_empty() && save.garden.pots.iter().any(Option::is_none)
-        && !all_asleep(&tray_seeds(save), save.garden.mana[GREEN as usize])
+fn intro_shows(save: &Save, lead: Option<Species>) -> bool {
+    coven_meta::tutorial::due(save, INTRO) && !tray_seeds(save, lead).is_empty() && save.garden.pots.iter().any(Option::is_none)
+        && !all_asleep(&tray_seeds(save, lead), save.garden.mana[GREEN as usize])
 }
 
 /// The first-visit intro (#1431): a ghost hand swishes the first seed up from the tray into the first empty plot, under one
 /// caption. It is done for good once she plants anything, or after it has played a few times.
-fn intro(kit: &Kit, k: &Mock, save: &mut Save, spots: &[(Vec2, f32)], e: f32) {
+fn intro(kit: &Kit, k: &Mock, save: &mut Save, lead: Option<Species>, spots: &[(Vec2, f32)], e: f32) {
     let m = k.m;
     if e > 14.0 {
         coven_meta::tutorial::seen(save, INTRO);
@@ -1181,7 +1189,7 @@ fn intro(kit: &Kit, k: &Mock, save: &mut Save, spots: &[(Vec2, f32)], e: f32) {
     let s = coven_meta::copy::wake::GARDEN_INTRO;
     text(Style::Label.px(14.0 * m).fit(s, 350.0 * m).tint(LABEL), s, k.p(195.0, 692.0), 0.5);
     let Some(pot) = save.garden.pots.iter().position(Option::is_none) else { return };
-    let (n, pitch) = (tray_seeds(save).len() as f32, 78.0 * m);
+    let (n, pitch) = (tray_seeds(save, lead).len() as f32, 78.0 * m);
     let from = k.p(9.0, 752.0) + vec2(((232.0 * m - n * pitch) / 2.0).max(0.0) + pitch / 2.0, 0.0);
     let to = spots[pot].0 - vec2(0.0, 40.0 * spots[pot].1 * m);
     if let Some(u) = place::ghost_at(e).filter(|_| !motion::reduced()) {
@@ -1227,7 +1235,7 @@ pub(crate) fn packet(jw: &Jewels, art: [&Plants; 3], c: Vec2, s: f32, seed: cove
 
 /// The keep tray, where the plate sits while the picked plot holds a shimmer bloom: a swish up (or a tap) on "keep it"
 /// puts it on the shelf for good, on "to the pantry" eats it, as any harvest does (#656 style).
-fn keep_tray(kit: &Kit, save: &mut Save, k: &Mock, target: Rect, pick: usize, e: f32) {
+fn keep_tray(kit: &Kit, ui: &mut GardenUi, save: &mut Save, k: &Mock, target: Rect, pick: usize, e: f32) {
     let Kit { store, jw, art, .. } = *kit;
     let m = k.m;
     let Some(bud) = save.garden.pots.get(pick).copied().flatten() else { return };
@@ -1255,7 +1263,7 @@ fn keep_tray(kit: &Kit, save: &mut Save, k: &Mock, target: Rect, pick: usize, e:
         }
         kept
     } else {
-        harvest(save, store, pick, from, 50.0)
+        harvest(ui, save, store, pick, from, 50.0)
     };
     if !took {
         super::swish::float_home(i, from);
@@ -1263,9 +1271,9 @@ fn keep_tray(kit: &Kit, save: &mut Save, k: &Mock, target: Rect, pick: usize, e:
 }
 
 /// Follow the printed packet to the left of its plot, then follow one kernel from its open seam to the soil.
-fn planted_puffs(jw: &Jewels, art: [&Plants; 3], spots: &[(Vec2, f32)], m: f32) {
+fn planted_puffs(ui: &GardenUi, jw: &Jewels, art: [&Plants; 3], spots: &[(Vec2, f32)], m: f32) {
     let scale = 0.62 * m;
-    for p in PLANTED.with_borrow(|v| v.clone()) {
+    for p in ui.planted.iter() {
         let Some(&(bed, _)) = spots.get(p.pot) else { continue };
         let packet = bed + vec2(-50.0, -78.0) * m;
         let seam = packet + vec2(10.0, -46.0) * scale;
@@ -1317,18 +1325,18 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut save = Save::fresh();
         save.garden.pots = vec![None, None];
-        assert!(!intro_shows(&save), "no seed in the tray, nothing to swish");
+        assert!(!intro_shows(&save, None), "no seed in the tray, nothing to swish");
         save.garden.seeds.push(Species::Kale);
-        assert!(!intro_shows(&save), "every packet asleep: the plate is the only lesson");
+        assert!(!intro_shows(&save, None), "every packet asleep: the plate is the only lesson");
         save.garden.mana[GREEN as usize] = 10;
-        assert!(intro_shows(&save));
+        assert!(intro_shows(&save, None));
         coven_meta::tutorial::seen(&mut save, INTRO);
-        assert!(!intro_shows(&save), "seen once, never again");
+        assert!(!intro_shows(&save, None), "seen once, never again");
         let mut save = Save::from_json(&save.to_json()).unwrap();
-        assert!(!intro_shows(&save), "it survives the save");
+        assert!(!intro_shows(&save, None), "it survives the save");
         coven_meta::tutorial::set(&mut save, false);
         coven_meta::tutorial::set(&mut save, true);
-        assert!(intro_shows(&save), "the tutorial switch brings it back");
+        assert!(intro_shows(&save, None), "the tutorial switch brings it back");
     }
 
     #[test]
@@ -1338,8 +1346,8 @@ mod tests {
         save.garden.pots = vec![None];
         save.garden.seeds = vec![Species::Kale];
         save.garden.mana[GREEN as usize] = 10;
-        assert!(intro_shows(&save));
-        assert!(plant_in(&mut save, 0, Species::Kale));
+        assert!(intro_shows(&save, None));
+        assert!(plant_in(&mut GardenUi::default(), &mut save, 0, Species::Kale));
         assert!(!coven_meta::tutorial::due(&save, INTRO), "no seed or plot left, but the intro is still done");
     }
 
@@ -1753,7 +1761,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         let mut save = Save { garden: Garden { pots: vec![None, Some(Bud::Plant(Species::Kale)), None], seeds: vec![Species::Corn], ..Default::default() }, ..Default::default() };
         save.garden.mana[GREEN as usize] = 10;
-        assert!(plant_in(&mut save, 2, Species::Corn));
+        assert!(plant_in(&mut GardenUi::default(), &mut save, 2, Species::Corn));
         assert_eq!((save.garden.pots[0], save.garden.pots[2]), (None, Some(Bud::Plant(Species::Corn))));
         // three swishes fill an empty bed left to right with no taps between
         let mut save = Save { garden: Garden { pots: vec![None; 3], seeds: vec![Species::Corn; 3], ..Default::default() }, ..Default::default() };
@@ -1761,7 +1769,7 @@ mod tests {
         for want in 0..3 {
             let empty: Vec<bool> = save.garden.pots.iter().map(Option::is_none).collect();
             assert_eq!(toss(None, &empty), Toss::Plant(want));
-            assert!(plant_in(&mut save, want, Species::Corn));
+            assert!(plant_in(&mut GardenUi::default(), &mut save, want, Species::Corn));
         }
         assert!(save.garden.pots.iter().all(Option::is_some));
         assert_eq!(toss(None, &[false; 3]), Toss::Home);
@@ -1771,10 +1779,10 @@ mod tests {
     fn win_s_plant_locket_opens_an_empty_plot_with_its_seed_first() {
         let _serial = crate::ui::local::serial();
         let save = Save { garden: Garden { pots: vec![Some(Bud::Plant(Species::Kale)), None], seeds: vec![Species::Kale, Species::Corn, Species::Corn], ..Default::default() }, ..Default::default() };
-        plant_next(Some(Species::Corn));
-        let tray = tray_seeds(&save);
+        let mut ui = GardenUi::default();
+        ui.plant_next(Some(Species::Corn));
+        let tray = tray_seeds(&save, ui.lead);
         assert_eq!(tray.iter().map(|e| (e.0, e.1)).collect::<Vec<_>>(), [(Species::Corn, 2), (Species::Kale, 1)], "one packet per seed, the asked one first");
-        LEAD.set(None);
     }
 
     #[test]
@@ -1794,8 +1802,8 @@ mod tests {
         let mut save = Save { garden: Garden { seeds: vec![Species::Kale, Species::Pumpkin, Species::Corn], ..Default::default() }, ..Default::default() };
         save.kitchen.book = vec![coven_meta::kitchen::Dish::PumpkinSoup];
         save.want = Some(Species::Corn);
-        LEAD.set(None);
-        let flags = |s: &Save| tray_seeds(s).iter().map(|e| (e.0, e.2, e.3)).collect::<Vec<_>>();
+        let ui = GardenUi::default();
+        let flags = |s: &Save| tray_seeds(s, ui.lead).iter().map(|e| (e.0, e.2, e.3)).collect::<Vec<_>>();
         assert_eq!(flags(&save), [(Species::Corn, true, false), (Species::Pumpkin, false, true), (Species::Kale, false, false)]);
         // a pumpkin already in the pantry is not missing
         save.garden.food.push(Species::Pumpkin);
