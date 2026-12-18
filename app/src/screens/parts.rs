@@ -296,6 +296,20 @@ pub fn waning_moons(at: Vec2, n: usize, left: u64, gap: f32, m: f32) {
     }
 }
 
+/// The comet's frozen star count: the run it was frozen for, and the count. Kept a `Local`: FocusRun and Onboard both
+/// draw the charging spell, so no one screen owns it.
+static COMET: Local<(i64, usize)> = Local::new((-1, 0));
+
+/// The star count the comet runs for: frozen at each wrap, so a new star never makes it jump mid-run. A shorter session (fewer stars) takes over at once, so the comet never runs over unlit stars.
+fn comet_lit(t: f32, lit: usize) -> usize {
+    let run = (t / 12.0) as i64;
+    let (r, l) = COMET.get();
+    if r != run || l < 2 || lit < l {
+        COMET.set((run, lit));
+    }
+    COMET.get().1
+}
+
 /// What the spell circle is doing (#600). It is one piece on every screen that shows it, drawn only by `spell`.
 #[derive(Clone, Copy)]
 pub enum Spell<'a> {
@@ -478,7 +492,7 @@ pub fn spell(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, state: Spell,
     }
     if charging && lit >= 2 {
         // a comet of light runs the woven path, start to newest star, every 12s
-        let (s, env) = super::focus_run::comet(t, super::focus_run::comet_lit(t, lit));
+        let (s, env) = super::focus_run::comet(t, comet_lit(t, lit));
         let p = star(s as usize).lerp(star(s as usize + 1), s.fract());
         jw.glow(p, 14.0 * su, SPARK_BLUE.with_alpha(0.8 * env));
         jewel::sparkle(p, 5.0 * su, 45.0, fade(WHITE, env));
@@ -905,5 +919,19 @@ mod spell_tests {
             .collect();
         edges.sort_unstable();
         assert_eq!(edges, [(0, 2), (0, 4), (1, 3), (1, 5), (2, 4), (3, 5)]);
+    }
+}
+
+#[cfg(test)]
+mod comet_lit_tests {
+    use super::comet_lit;
+
+    #[test]
+    fn a_new_star_waits_for_the_wrap_but_a_shorter_session_does_not() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(comet_lit(1.0, 5), 5);
+        assert_eq!(comet_lit(2.0, 6), 5, "a new star never makes the comet jump mid-run");
+        assert_eq!(comet_lit(13.0, 6), 6, "it takes the new star at the wrap");
+        assert_eq!(comet_lit(14.0, 3), 3, "a shorter session started mid-run drops at once");
     }
 }

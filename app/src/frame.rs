@@ -78,6 +78,7 @@ pub struct Draw<'a> {
     pub moth: &'a mut screens::moth::MothUi,
     pub jars: &'a mut screens::jars::JarsUi,
     pub charms_ui: &'a mut screens::body_charms::BodyCharmsUi,
+    pub run_ui: &'a mut screens::focus_run::FocusRunUi,
     pub focus_ui: &'a mut screens::focus_setup::FocusSetupUi,
     pub focus_done: &'a mut screens::focus_done::FocusDoneUi,
     pub barn_home: &'a mut screens::barn::homecoming::Homecoming,
@@ -95,7 +96,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, charms_ui, focus_ui, focus_done, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -174,7 +175,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             let (bell_offer, mood) = (save.bell_offer, save.mood.clone());
             let ev = screens::focus_setup::draw(kit, focus_ui, focus_pick, save, clock.now, granted, labels);
             if let Some(paid) = focus_ui.take_seal() {
-                screens::focus_run::note_seal(charms_ui, paid); // Begin paid the old seal: FocusRun's pill shows it
+                run_ui.note_seal(charms_ui, paid); // Begin paid the old seal: FocusRun's pill shows it
             }
             if save.mood != mood {
                 store.write(save); // her answer and her pick survive a kill before Begin (#1472)
@@ -194,7 +195,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 face_down.stop();
                 let begin = screens::focus_setup::flip_begin(focus_ui, focus_pick, save, clock.now);
                 if let Some(paid) = focus_ui.take_seal() {
-                    screens::focus_run::note_seal(charms_ui, paid);
+                    run_ui.note_seal(charms_ui, paid);
                 }
                 screens::shelf_sheet::reset(); // a static: it must not be open on the next visit
                 platform::buzz(save.sounds[2], platform::Buzz::Fire);
@@ -220,7 +221,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         }
         Screen::FocusRun => {
             let bell_on = bell.check(get_time(), platform::notifications_allowed);
-            evs.extend(screens::focus_run::draw(kit, charms_ui, save, clock.now, bell_on, me))
+            evs.extend(screens::focus_run::draw(kit, run_ui, charms_ui, save, clock.now, bell_on, me))
         }
         Screen::FocusDone => {
             evs.extend(screens::focus_done::draw(focus_done, charms_ui, kit, save, clock.now, me, fresh.is_some()));

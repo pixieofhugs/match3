@@ -869,7 +869,6 @@ mod tests {
 
     #[test]
     fn begin_with_the_spell_picked_makes_the_session_the_setting_up_spell() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.body_charms.journeys.active = None;
         save.take_journey(coven_meta::body_charm::Journey::People, 5, Some("walk")).unwrap();
@@ -881,7 +880,6 @@ mod tests {
 
     #[test]
     fn the_flip_listens_for_a_fresh_save_and_ticks_the_face_down_job() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.facedown = false;
         let mut pick = FocusPick { minutes: SPELL_MINS, ..Default::default() };
@@ -897,7 +895,6 @@ mod tests {
 
     #[test]
     fn a_pill_tapped_off_after_the_vow_starts_a_plain_focus() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.vow_body(0);
         let mut pick = FocusPick::from_save(&save);
@@ -909,7 +906,6 @@ mod tests {
 
     #[test]
     fn a_kill_in_the_bell_dialogs_keeps_the_pill_as_she_left_it() {
-        let _serial = crate::ui::local::serial();
         for lit in [true, false] {
             let mut save = Save::new();
             save.vow_body(0);
@@ -944,7 +940,6 @@ mod tests {
 
     #[test]
     fn a_fresh_save_that_taps_plain_begin_still_gets_bodys_setting_up_spell() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         assert!(save.vow_asked());
         let mut pick = FocusPick { minutes: SPELL_MINS, ..Default::default() };
@@ -990,7 +985,6 @@ mod tests {
 
     #[test]
     fn returning_from_android_starts_the_saved_begin_once() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.bell_offer = Some(BellOffer::Waiting { minutes: 35, attune: None, day: 0, spell: false });
         let mut restored = Save::from_json(&save.to_json()).unwrap();
@@ -1050,7 +1044,6 @@ mod tests {
 
     #[test]
     fn begin_after_a_pour_marks_the_rune_line_seen() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::fresh();
         assert!(save.luck.roll_perfect(0));
         save.woke.push(Wake::Runes);

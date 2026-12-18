@@ -2,7 +2,6 @@
 //! screen (peeking at the garden keeps the session going, though only the circle pays) and Main's way back.
 use crate::frame::Kit;
 use super::*;
-use crate::ui::local::Local;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use coven_meta::focus::{self, Phase, Session};
 use coven_meta::presence::{presence, Presence, Sig};
@@ -14,19 +13,36 @@ pub fn wandered(n: u32) -> String {
     format!("{n} minute{} wandered", if n == 1 { "" } else { "s" })
 }
 
-static SEAL: Local<Option<(u32, [u32; 6], f64)>> = Local::new(None);
+/// The screen's own state, owned by main and handed in each frame (#1722).
+pub struct FocusRunUi {
+    /// What Begin paid from the old session's seal, and when (`note_seal`): the pill shows it for a few seconds.
+    seal: Option<(u32, [u32; 6], f64)>,
+    /// The star count last frame and when it last went up (see `minute_age`).
+    lit: (usize, f64),
+    /// Star motes in flight (#1468): where a ticked job's checkbox was, and when.
+    motes: Vec<(Vec2, f64)>,
+}
+
+impl Default for FocusRunUi {
+    fn default() -> Self {
+        Self { seal: None, lit: (usize::MAX, 0.0), motes: Vec::new() }
+    }
+}
+
 const SEAL_SECS: f64 = 5.0;
 const SEAL_FADE: f64 = 0.6; // the pill fades out over its last this-many seconds
 
-/// What Begin just paid from the old session's seal; FocusRun's top pill shows it for a few seconds.
-/// Its sigil mana flies from the pill into Main's crown (#1505).
-pub fn note_seal(charms_ui: &mut super::body_charms::BodyCharmsUi, paid: Option<(u32, [u32; 6])>) {
-    LAST_CARE.store(usize::MAX, Ordering::Relaxed); // a new session logs its first care line again
-    SEAL.set(paid.map(|(n, mana)| (n, mana, get_time())));
-    if let Some((_, mana)) = paid {
-        let from = Mock::new().p(280.0, 62.0); // under the pill, not over its words (#1628)
-        for (i, (g, n)) in win::mana_stamps(mana).into_iter().enumerate() {
-            charms_ui.fly(g as usize, from, format!("+{n}"), 0.6 + 0.15 * i as f64, true); // after the pill's first read
+impl FocusRunUi {
+    /// What Begin just paid from the old session's seal; FocusRun's top pill shows it for a few seconds.
+    /// Its sigil mana flies from the pill into Main's crown (#1505).
+    pub fn note_seal(&mut self, charms_ui: &mut super::body_charms::BodyCharmsUi, paid: Option<(u32, [u32; 6])>) {
+        LAST_CARE.store(usize::MAX, Ordering::Relaxed); // a new session logs its first care line again
+        self.seal = paid.map(|(n, mana)| (n, mana, get_time()));
+        if let Some((_, mana)) = paid {
+            let from = Mock::new().p(280.0, 62.0); // under the pill, not over its words (#1628)
+            for (i, (g, n)) in win::mana_stamps(mana).into_iter().enumerate() {
+                charms_ui.fly(g as usize, from, format!("+{n}"), 0.6 + 0.15 * i as f64, true); // after the pill's first read
+            }
         }
     }
 }
@@ -339,7 +355,7 @@ pub fn first_wander(save: &mut Save, now: u64) -> bool {
     away && !told
 }
 
-pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta::copy::Bumbleina) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut FocusRunUi, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta::copy::Bumbleina) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     let Some(s) = save.focus.as_ref() else { return Some(Event::Back) };
     if s.phase(now) != Phase::Focusing {
@@ -357,7 +373,7 @@ pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &
     }
     // the header's back is the peek at the garden: the session keeps running (#594)
     let mut ev = header(jw, &k, "", true, None).then_some(Event::Back);
-    if let Some((line, a)) = seal_line(SEAL.get(), get_time()) {
+    if let Some((line, a)) = seal_line(ui.seal, get_time()) {
         notice(k.r(184.0, 21.0, 194.0, 32.0), &line, a);
     }
     text(Style::Small.px(11.0 * m).tint(LABEL), "t h e   m a g i c   i s", vec2(k.p(195.0, 0.0).x, k.p(0.0, 77.0).y), 0.5);
@@ -367,7 +383,7 @@ pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &
 
     // the circle: rings, one distinct star node per minute, woven as they light; the six gems; the focus-mana orb
     let c = k.p(195.0, 300.0);
-    let age = minute_age(lit, get_time()); // seconds since the newest star lit: each minute is a little moment
+    let age = minute_age(ui, lit, get_time()); // seconds since the newest star lit: each minute is a little moment
     let (clock, paid) = (clock_text(s.focus_secs.saturating_sub(s.active_secs(now))), format!("+{} moves", coven_meta::focus::moves_for(s.paid_min, s.rate)));
     let attune = s.attune.map(usize::from);
     spell(jw, c, 150.0 * m, n, lit, Spell::Charging { age, orb: Some((&clock, &paid)), tint: attune }, t, m);
@@ -451,7 +467,7 @@ pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &
     if let Some(yes) = sky {
         crate::sky::answer(save, store, yes);
     }
-    spell_slip(jw, &k, save);
+    spell_slip(ui, jw, &k, save);
     let Some(s) = save.focus.as_mut() else { return ev };
     // pause / resume and end early: round lockets like Main's
     let pause = Locket::new(k.p(118.0, 752.0), 30.0 * m, Gem::SKY).label(if paused { "resume" } else { "pause" });
@@ -498,20 +514,6 @@ pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &
     ev
 }
 
-static LIT: Local<(usize, f64)> = Local::new((usize::MAX, 0.0));
-
-static COMET: Local<(i64, usize)> = Local::new((-1, 0));
-
-/// The star count the comet runs for: frozen at each wrap, so a new star never makes it jump mid-run. A shorter session (fewer stars) takes over at once, so the comet never runs over unlit stars.
-pub(super) fn comet_lit(t: f32, lit: usize) -> usize {
-    let run = (t / 12.0) as i64;
-    let (r, l) = COMET.get();
-    if r != run || l < 2 || lit < l {
-        COMET.set((run, lit));
-    }
-    COMET.get().1
-}
-
 /// Comet position along the path (in stars) and its brightness at time `t`; it fades at both ends of the run.
 pub(super) fn comet(t: f32, lit: usize) -> (f32, f32) {
     let u = (t / 12.0).fract();
@@ -519,12 +521,12 @@ pub(super) fn comet(t: f32, lit: usize) -> (f32, f32) {
 }
 
 /// Seconds since `lit` last went up. The first open of the app doesn't count as a new star (nor does a smaller `lit`), so it doesn't replay the moment; re-entering this screen later does not reset it.
-fn minute_age(lit: usize, now: f64) -> f32 {
-    let (was, _) = LIT.get();
+fn minute_age(ui: &mut FocusRunUi, lit: usize, now: f64) -> f32 {
+    let (was, _) = ui.lit;
     if lit != was {
-        LIT.set((lit, if was == usize::MAX || lit < was { now - 10.0 } else { now }));
+        ui.lit = (lit, if was == usize::MAX || lit < was { now - 10.0 } else { now });
     }
-    (now - LIT.get().1) as f32
+    (now - ui.lit.1) as f32
 }
 
 /// What `tick` passes `Session::look`: in front, off the circle, and not face down (face down is never looking, #1030).
@@ -552,7 +554,6 @@ mod status_tests {
 
     #[test]
     fn the_pill_says_focusing_with_the_phone_down_and_waiting_once_she_wanders() {
-        let _serial = crate::ui::local::serial();
         let (a, b) = (status(&run(false), 1_000_120).unwrap(), status(&run(true), 1_000_120).unwrap());
         assert!(a.say.starts_with("focusing · ") && !a.waiting);
         assert_eq!((b.say.as_str(), b.waiting), ("focus waiting · back", true));
@@ -560,7 +561,6 @@ mod status_tests {
 
     #[test]
     fn the_pill_stays_off_screens_a_spell_never_runs_over() {
-        let _serial = crate::ui::local::serial();
         let save = run(false);
         for s in [Screen::Reunion, Screen::Home, Screen::Create, Screen::Onboard(crate::screen::Beat::Sky)] {
             assert!(pill(&save, s, 1_000_120).is_none());
@@ -569,7 +569,6 @@ mod status_tests {
 
     #[test]
     fn the_first_wander_line_fires_once_after_twenty_seconds() {
-        let _serial = crate::ui::local::serial();
         let mut save = run(true);
         assert!(!first_wander(&mut save, 1_000_110), "not yet");
         assert!(first_wander(&mut save, 1_000_125));
@@ -583,14 +582,12 @@ mod seal_line_tests {
 
     #[test]
     fn every_care_charm_is_a_real_body_charm() {
-        let _serial = crate::ui::local::serial();
         let known: Vec<String> = coven_meta::body_charm::defaults().into_iter().chain(coven_meta::body_charm::shelf(&[])).map(|c| c.name).collect();
         assert!(CARE_CHARM.iter().all(|n| n.is_empty() || known.iter().any(|k| k == n)));
     }
 
     #[test]
     fn seal_shows_for_five_seconds_then_fades() {
-        let _serial = crate::ui::local::serial();
         let seal = (40, [2, 2, 0, 0, 0, 0], 10.0);
         assert_eq!(seal_line(Some(seal), 11.0), Some(("+40 moves · +2 rose +2 amber from your last cast".to_string(), 1.0)));
         assert_eq!(seal_line(Some((40, [2; 6], 10.0)), 11.0).unwrap().0, "+40 moves · +mana in 6 colours from your last cast".replace("+mana", &format!("+{}", super::MANA)));
@@ -603,15 +600,15 @@ mod seal_line_tests {
 
 #[cfg(test)]
 mod minute_age_tests {
-    use super::minute_age;
+    use super::{minute_age, FocusRunUi};
 
     #[test]
     fn only_a_new_star_is_a_moment() {
-        let _serial = crate::ui::local::serial();
-        assert!(minute_age(5, 100.0) >= 10.0); // opening the screen doesn't replay the last star
-        assert_eq!(minute_age(6, 200.0), 0.0); // a star lit just now
-        assert_eq!(minute_age(6, 201.5), 1.5);
-        assert!(minute_age(4, 300.0) >= 10.0); // a new session's fewer stars aren't a moment either
+        let ui = &mut FocusRunUi::default();
+        assert!(minute_age(ui, 5, 100.0) >= 10.0); // opening the screen doesn't replay the last star
+        assert_eq!(minute_age(ui, 6, 200.0), 0.0); // a star lit just now
+        assert_eq!(minute_age(ui, 6, 201.5), 1.5);
+        assert!(minute_age(ui, 4, 300.0) >= 10.0); // a new session's fewer stars aren't a moment either
     }
 }
 
@@ -620,23 +617,8 @@ mod comet_tests {
     use super::*;
     #[test]
     fn comet_fades_across_the_wrap() {
-        let _serial = crate::ui::local::serial();
         let at = |u: f64| comet(36.0 + 12.0 * u as f32, 5).1;
         assert!((at(0.99) - at(0.0)).abs() < 0.05 && (at(0.01) - at(0.0)).abs() < 0.05);
-    }
-}
-
-#[cfg(test)]
-mod comet_lit_tests {
-    use super::comet_lit;
-
-    #[test]
-    fn a_new_star_waits_for_the_wrap_but_a_shorter_session_does_not() {
-        let _serial = crate::ui::local::serial();
-        assert_eq!(comet_lit(1.0, 5), 5);
-        assert_eq!(comet_lit(2.0, 6), 5, "a new star never makes the comet jump mid-run");
-        assert_eq!(comet_lit(13.0, 6), 6, "it takes the new star at the wrap");
-        assert_eq!(comet_lit(14.0, 3), 3, "a shorter session started mid-run drops at once");
     }
 }
 
@@ -646,7 +628,6 @@ mod pick_line_tests {
 
     #[test]
     fn spell_and_care_alternate_every_90s() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(pick_line(0, 0, "s"), ("s", None));
         assert_eq!(pick_line(89, 0, "s"), ("s", None));
         assert_eq!(pick_line(90, 0, "s"), (CARE[0], Some(0)));
@@ -658,7 +639,6 @@ mod pick_line_tests {
 
     #[test]
     fn a_later_start_begins_on_another_care_line() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(pick_line(90, 360, "s").1, Some(2), "a start 360 s later skips two lines");
         assert_eq!(pick_line(90, 360, "s"), pick_line(90, 360, "x"), "same session, same line");
         let first: std::collections::HashSet<_> = (0..CARE.len() as u64).map(|i| pick_line(90, i * 180, "s").1).collect();
@@ -672,7 +652,6 @@ mod cloud_rows_tests {
 
     #[test]
     fn every_line_fits_the_cloud() {
-        let _serial = crate::ui::local::serial();
         // shortcut: 8 px a char stands in for Speech at 15 px (real fonts need a GL context). Measured from the font files: the widest hand, Hi Melody, runs 6.9 px a char on average and 7.8 on its widest line; re-measure if a hand is swapped
         let width = |t: &str| t.chars().count() as f32 * 8.0;
         for line in CARE.iter().map(|s| s.to_string()).chain(spell_lines()).chain(["resting a moment~".into()]).chain(coven_meta::task_lines::all().map(String::from))
@@ -684,7 +663,6 @@ mod cloud_rows_tests {
 
     #[test]
     fn a_wide_task_name_is_cut_inside_the_orb() {
-        let _serial = crate::ui::local::serial();
         let width = |t: &str| t.chars().count() as f32 * 7.0; // shortcut: flat advance stands in for the font (no window in tests)
         assert_eq!(cut_to("walk", width, 60.0), "walk");
         for name in ["WWWWWWWWWW", "Feed_the_dragons_now", "a b c d e f g h i j"] {
@@ -706,7 +684,6 @@ mod looking_tests {
 
     #[test]
     fn face_down_in_front_while_focusing_opens_no_away_span() {
-        let _serial = crate::ui::local::serial();
         let mut s = Session::start(1_000_000, coven_meta::focus::DEFAULT_PRESET);
         s.look(1_000_060, looking(true, false, true));
         assert_eq!(s.away_since, None);
@@ -722,7 +699,6 @@ mod guard_tests {
 
     #[test]
     fn before_the_ward_wakes_a_seeded_apps_foreground_is_not_blocked() {
-        let _serial = crate::ui::local::serial();
         let apps = seed();
         let ward = coven_meta::wake::woken(&coven_meta::Save::fresh(), coven_meta::wake::Wake::Ward); // a ladder save, Ward unwoken
         assert!(!ward);
@@ -733,14 +709,12 @@ mod guard_tests {
     }
 }
 
-/// Star motes in flight (#1468): where a ticked job's checkbox was, and when.
-static MOTES: Local<Vec<(Vec2, f64)>> = Local::new(Vec::new());
 const MOTE_SECS: f64 = 1.2;
 
 /// The setting-up spell's checklist (#1468): the active journey's setup jobs on a slip of paper under the circle. A tap
 /// ticks one and a star mote flies up to star 2 of the journey's figure; unticked jobs are fine, the session's end lights star 2.
 /// #1469 hook: the face-down job (the journey's last) is where "turn me over" would tick itself.
-fn spell_slip(jw: &Jewels, k: &Mock, save: &mut Save) {
+fn spell_slip(ui: &mut FocusRunUi, jw: &Jewels, k: &Mock, save: &mut Save) {
     let (m, t) = (k.m, get_time() as f32);
     let (Some(mask), Some(a)) = (save.focus.as_ref().and_then(|s| s.spell), save.body_charms.journeys.active) else { return };
     let jobs = a.journey.setup();
@@ -778,7 +752,7 @@ fn spell_slip(jw: &Jewels, k: &Mock, save: &mut Save) {
         if ui::control::tap(row, None).tapped {
             new_mask ^= 1 << i;
             if new_mask & (1 << i) != 0 {
-                MOTES.with_borrow_mut(|v| v.push((c, get_time())));
+                ui.motes.push((c, get_time()));
             }
         }
     }
@@ -788,9 +762,9 @@ fn spell_slip(jw: &Jewels, k: &Mock, save: &mut Save) {
         }
     }
     let secs = |at: f64| ((get_time() - at) / MOTE_SECS) as f32;
-    MOTES.with_borrow_mut(|v| v.retain(|&(_, at)| secs(at) < 1.0));
-    MOTES.with_borrow(|v| {
-        for &(from, at) in v {
+    ui.motes.retain(|&(_, at)| secs(at) < 1.0);
+    {
+        for &(from, at) in &ui.motes {
             let u = secs(at);
             // a curl up the left side to the star; a little trail lags behind the mote
             let at_u = |u: f32| {
@@ -812,7 +786,7 @@ fn spell_slip(jw: &Jewels, k: &Mock, save: &mut Save) {
                 }
             }
         }
-    });
+    }
     // the next star breathes
     jewel::sparkle(vec2(r.right() - 6.0 * m, r.y + 5.0 * m), (6.0 + 1.5 * (t * 2.4).sin()) * m, t * 20.0, STAR_GOLD);
 }
