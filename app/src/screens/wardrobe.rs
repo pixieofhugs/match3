@@ -49,6 +49,13 @@ const LINE: usize = Gem::SKY;
 
 /// What she wore before the last change, and when it began (for the doors).
 static CHANGE: Local<(usize, f64)> = Local::new((0, f64::NEG_INFINITY));
+/// A locked outfit the moth tailor's cart was offered for; the cart's next fresh entry tries it on (shortcut: an unused offer lingers until then).
+static FETCH: Local<Option<usize>> = Local::new(None);
+
+/// The outfit offered to the cart, once.
+pub fn take_fetch() -> Option<usize> {
+    FETCH.take()
+}
 
 /// The stars of a constellation laid over her silhouette, in a rect's unit square, and the threads between them.
 pub(super) const STARS: [(f32, f32); 9] = [(0.5, 0.12), (0.32, 0.28), (0.68, 0.27), (0.5, 0.42), (0.24, 0.55), (0.76, 0.56), (0.5, 0.66), (0.36, 0.9), (0.64, 0.9)];
@@ -319,7 +326,13 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
     });
     match used {
         Some(i) if OUTFITS[i].1.is_none() => why_not("still being sewn \u{2728} coming later"),
-        Some(i) if !save.owns_outfit(i as u8) => why_not_go(super::moth::outfit_hint_for(save, i), super::moth::outfit_go(save, i), "swap-back"),
+        Some(i) if !save.owns_outfit(i as u8) => {
+            let go = super::moth::outfit_go(save, i);
+            if go.is_some() {
+                FETCH.set(Some(i));
+            }
+            why_not_go(super::moth::outfit_hint_for(save, i), go, "swap-back")
+        }
         // a new drop waits until the doors have opened
         Some(i) if i != wear && since > DONE => {
             CHANGE.set((wear, get_time()));
