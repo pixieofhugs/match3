@@ -24,6 +24,18 @@ pub(crate) enum Setting {
     /// The mood check-in switch (#1472).
     Mood,
 }
+/// The credits panel is open (#1580): local to Settings, not a `Screen`.
+static CREDITS_OPEN: Local<bool> = Local::new(false);
+/// What is credited, and under which licence: weather data, fonts (app/fonts) and audio (app/audio/LICENCES.md).
+const CREDITS: &[(&str, &str)] = &[
+    ("weather by Open-Meteo.com", "CC BY 4.0"),
+    ("fonts: Gochi Hand, Grandstander, Hi Melody, Mystery Quest", "SIL Open Font License 1.1"),
+    ("font: Schoolbell", "Apache License 2.0"),
+    ("music: ACE-Step 1.5 XL", "MIT"),
+    ("sounds: Stable Audio Open 1.0, Stable Audio 3", "Stability AI Community License"),
+    ("chimes: MuseScore General soundfont", "MIT"),
+];
+
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with her bust.
 /// `deep`: the last focus mode (#899); `apps_on`: apps switched on in its list (the block-list, or deep's allow-list).
 #[allow(clippy::too_many_arguments)]
@@ -31,6 +43,18 @@ pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm:
     let Kit { jw, bee, .. } = *kit;
     use Setting::*;
     let k = Mock::new();
+    if CREDITS_OPEN.get() {
+        if header(jw, &k, "credits", true, None) {
+            CREDITS_OPEN.set(false);
+        }
+        sv(k.r(16.0, 90.0, 358.0, CREDITS.len() as f32 * 56.0 + 12.0), 18.0 * k.m, k.m);
+        for (i, (what, who)) in CREDITS.iter().enumerate() {
+            let y = 118.0 + i as f32 * 56.0;
+            text(Style::Body.px(15.0 * k.m).tint(CREAM), what, vec2(k.p(32.0, 0.0).x, k.p(0.0, y).y), 0.0);
+            text(Style::Caption.px(13.0 * k.m).tint(SILVER), who, vec2(k.p(32.0, 0.0).x, k.p(0.0, y + 22.0).y), 0.0);
+        }
+        return None;
+    }
     let (m, now) = (k.m, get_time() as f32);
     let mut ev = header(jw, &k, "settings", true, None).then_some(Event::Back);
 
@@ -101,9 +125,22 @@ pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm:
 
     screens::section_head(jw, &k, 607.0, 2, "About", now);
     rows(632.0, 2, &[("play stats", Stats), ("weather peek", Sky), ("tutorial", Tutorial), ("calm pages", Calm)], &mut ev, tutorial, calm, facedown, mood, sky);
-    let fy = k.p(0.0, 827.0).y; // Focus grew mood (#1472); About traded unbuilt credits for weather peek (#1473); two footer lines, credits under the version (#1580)
+    let pill = k.r(298.0, 818.0, 76.0, 24.0);
+    Pill::secondary(pill, "credits").scale(0.5).paint();
+    if control::tap(pill, None).tapped {
+        CREDITS_OPEN.set(true);
+    }
+    let fy = k.p(0.0, 834.0).y; // Focus grew mood (#1472); About traded unbuilt credits for weather peek (#1473), so the footer stays
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 14.0 * m, MOON_GLOW);
     text(Style::Caption.px(13.0 * m).tint(LABEL), &format!("starshine sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
-    text(Style::Caption.px(12.0 * m).tint(LABEL), "weather by Open-Meteo.com (CC BY 4.0)", vec2(k.p(195.0, 0.0).x, fy + 15.0 * m), 0.5);
     ev
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn credits_name_open_meteo_under_cc_by() {
+        let _serial = crate::ui::local::serial();
+        assert!(super::CREDITS.iter().any(|(what, who)| what.contains("Open-Meteo.com") && who.contains("CC BY 4.0")));
+    }
 }
