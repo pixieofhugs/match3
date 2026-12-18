@@ -64,11 +64,11 @@ pub(in crate::screens) fn picture(d: Decor, c: Vec2, s: f32) {
 }
 
 /// The tray, with the starshine chip: swish a decor up into the stall to buy it for `a`.
-pub(super) fn tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, a: Animal) {
+pub(super) fn tray(jars: &mut super::super::jars::JarsUi, save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, a: Animal) {
     let m = k.m;
     let chip = control::starshine_chip(jw, k.p(195.0, 86.0), m, save.starshine, 0.0, 1.0);
     if control::tap(chip, None).tapped {
-        super::super::jars::open("chip");
+        jars.open("chip");
     }
     let owned = save.barn.decor[a as usize];
     let afford = save.starshine >= DECOR_PRICE;
@@ -98,7 +98,7 @@ pub(super) fn tray(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: R
             crate::log::log("barn_decor", &format!("animal={} decor={}", a.name(), d.name()));
         }
         Err(Lack::Short) => {
-            super::super::jars::open("short");
+            jars.open("short");
             swish::float_home(i, from);
         }
         Err(_) => swish::float_home(i, from),

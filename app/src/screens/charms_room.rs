@@ -32,7 +32,7 @@ fn hook_x(hook: usize, hooks: usize) -> f32 {
 /// Where each of `count` small charms sits on a card, relative to its middle (mock px).
 const FAN: [(f32, f32); 3] = [(-15.0, -12.0), (15.0, -4.0), (-2.0, 16.0)];
 
-pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64, back: bool) -> Option<Event> {
+pub fn draw(jars: &mut super::jars::JarsUi, kit: &Kit, k: &Mock, save: &mut Save, day: u64, back: bool) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let (m, now) = (k.m, get_time());
     let stock = shop::week_stock(shop::week_no(day), &save.satchel.unlocked);
@@ -100,7 +100,7 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64, back: bool) -> Optio
         let plate = k.r(19.0, 729.0, 352.0, 60.0);
         if Plate::new(plate, &format!("light it \u{b7} {price}"), Gem::SUN).draw(jw).tapped {
             match save.buy_hook(day, hook) {
-                Err(Lack::Short(_)) => super::jars::open("short"), // the way to more starshine (#1433)
+                Err(Lack::Short(_)) => jars.open("short"), // the way to more starshine (#1433)
                 Ok(item) => {
                     FLY.set(Some((now, item, k.p(hook_x(hook, stock.len()), CARD.2 + CARD.1 / 2.0))));
                     store.write(save);
