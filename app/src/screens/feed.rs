@@ -75,8 +75,6 @@ struct Fed {
     gift: bool,
     wish: bool,
 }
-static FED: Local<Option<Fed>> = Local::new(None);
-static PREV_T: Local<f32> = Local::new(0.0);
 /// A bowl held down (#617): its index, where the press began, where the finger is, and whether the food is lifted out.
 #[derive(Clone, Copy)]
 struct Hold {
@@ -85,9 +83,20 @@ struct Hold {
     at: Vec2,
     lifted: bool,
 }
-static HOLD: Local<Option<Hold>> = Local::new(None);
-/// A food let go off her, floating home: its bowl, where it was let go, and when.
-static HOME: Local<Option<(usize, Vec2, f64)>> = Local::new(None);
+/// The screen's own state, owned by main and handed in each frame (#1722). Kept apart from `FeedPick`, which is Copy,
+/// rides into the tour's `Picks` and says what she chose; none of this should ride along.
+#[derive(Default)]
+pub struct FeedUi {
+    /// The feeding in flight.
+    fed: Option<Fed>,
+    /// The seconds into it last frame, so the star's light fires on one frame.
+    prev_t: f32,
+    /// The bowl held down.
+    hold: Option<Hold>,
+    /// A food let go off her, floating home: its bowl, where it was let go, and when.
+    home: Option<(usize, Vec2, f64)>,
+}
+/// Whether the finger was down last frame. Kept a `Local`: Feed, Kitchen and Swish all read it through `hand`, so no one screen owns it.
 static WAS_DOWN: Local<bool> = Local::new(false);
 /// How far the finger must move to carry a food instead of tapping it: about 0.3 of a board cell, in mockup px.
 const CARRY_PX: f32 = 14.0;
@@ -191,7 +200,7 @@ pub fn energy_popover(save: &Save, me: &Bumbleina, at: Vec2, button: bool) {
 }
 
 /// `pick` is kept by the caller.
-pub fn draw(kit: &Kit, pick: &mut FeedPick, save: &mut Save, me: &Bumbleina, lines: &Lines, gift: Option<parcel::Frame>) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut FeedUi, pick: &mut FeedPick, save: &mut Save, me: &Bumbleina, lines: &Lines, gift: Option<parcel::Frame>) -> Option<Event> {
     let Kit { store, jw, bee, art } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -207,7 +216,7 @@ pub fn draw(kit: &Kit, pick: &mut FeedPick, save: &mut Save, me: &Bumbleina, lin
     pick.food = pick.food.min(pantry.len().saturating_sub(1));
     let chosen = pantry.get(pick.food).map(|p| p.0);
     let (press, down, pos, made_up) = hand(&k);
-    let (mut hold, home) = (HOLD.get(), HOME.get());
+    let (mut hold, home) = (ui.hold, ui.home);
 
     let back = header(jw, &k, "feed", true, None);
     // Bumbleina snacking over the tea table, saying one thing in her cloud; her wish hangs under it as a tag. It starts
@@ -215,11 +224,11 @@ pub fn draw(kit: &Kit, pick: &mut FeedPick, save: &mut Save, me: &Bumbleina, lin
     jw.glow(k.p(200.0, 157.0), 130.0 * m, GLOW_LAVENDER.with_alpha(0.3));
     let her = k.r(125.0, 76.0, 150.0, 170.0);
     let wished = chosen.is_some_and(|f| f.wished(save.wish()));
-    let fed = FED.get().map(|f| (f, (get_time() - f.at) as f32)).filter(|f| f.1 < DONE);
+    let fed = ui.fed.map(|f| (f, (get_time() - f.at) as f32)).filter(|f| f.1 < DONE);
     let (lids, cheek) = fed.map_or((0.0, 0.0), |(_, t)| bite(t, motion::reduced()));
     let mouth = chibi::feed::draw(bee, k.r(125.0, 83.5, 150.0, 147.0), gift.map_or(lids, |g| g.blink()), cheek);
     // the frame its light lands on the star (a wish lights nothing)
-    let prev = PREV_T.replace(fed.map_or(0.0, |f| f.1)); // the same clock as `t`, so one frame fires it
+    let prev = std::mem::replace(&mut ui.prev_t, fed.map_or(0.0, |f| f.1)); // the same clock as `t`, so one frame fires it
     if fed.is_some_and(|(f, t)| !f.wish && prev < TO_STAR && t >= TO_STAR) {
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Star);
     }
@@ -351,7 +360,7 @@ pub fn draw(kit: &Kit, pick: &mut FeedPick, save: &mut Save, me: &Bumbleina, lin
             let p = from.lerp(rest, u * u * (3.0 - 2.0 * u)) - vec2(0.0, 30.0 * m * (u * std::f32::consts::PI).sin());
             draw_food(art, s, p, (80.0 - 6.0 * u) * m, true);
             if u >= 1.0 {
-                HOME.set(None);
+                ui.home = None;
             }
         }
         if crop {
@@ -398,7 +407,7 @@ pub fn draw(kit: &Kit, pick: &mut FeedPick, save: &mut Save, me: &Bumbleina, lin
         text(Style::Caption.px(12.0 * m).tint(TAG_INK), &format!("+{}", chosen.map_or(WANT_MOVES, Food::pays)), vec2(coin.x, coin.y + 4.0 * m), 0.5);
     }
     match chosen {
-        Some(s) if feed_tap => feed_on(pick, save, store, s, wished, chosen_bowl),
+        Some(s) if feed_tap => feed_on(ui, pick, save, store, s, wished, chosen_bowl),
         _ => {}
     }
     // carrying (#617): a press on a bowl that goes up past CARRY_PX lifts the food and it follows the finger
@@ -419,16 +428,16 @@ pub fn draw(kit: &Kit, pick: &mut FeedPick, save: &mut Save, me: &Bumbleina, lin
             if let (true, Some(&(s, _))) = (h.lifted, pantry.get(h.i)) {
                 if her.contains(h.at) {
                     // shortcut: no landing buzz yet; #618 adds the shared buzz table and wires Feed's
-                    feed_on(pick, save, store, s, s.wished(save.wish()), h.at);
+                    feed_on(ui, pick, save, store, s, s.wished(save.wish()), h.at);
                 } else {
-                    HOME.set(Some((h.i, h.at - vec2(0.0, 26.0 * m), get_time())));
+                    ui.home = Some((h.i, h.at - vec2(0.0, 26.0 * m), get_time()));
                 }
             }
         } else if hold.is_some() {
             hold = Some(h);
         }
     }
-    HOLD.set(hold);
+    ui.hold = hold;
     if let Some((h, &(s, _))) = hold.filter(|h| h.lifted).and_then(|h| Some((h, pantry.get(h.i)?))) {
         let near = her.contains(h.at);
         jw.glow(her.center(), (200.0 + 12.0 * (now * 4.0).sin() + if near { 24.0 } else { 0.0 }) * m, GLOW_FEED.with_alpha(if near { 1.0 } else { 0.8 }));
@@ -457,7 +466,8 @@ fn grows_plate(pantry_len: usize, picked: bool) -> bool {
 }
 
 /// Feeds `s` (Give when it is her wish) from `bowl`: the plate's press and a bowl dropped on her both come here.
-fn feed_on(pick: &mut FeedPick, save: &mut Save, store: &Store, s: Food, wished: bool, bowl: Vec2) {
+#[allow(clippy::too_many_arguments)] // plus the screen's state (#1722)
+fn feed_on(ui: &mut FeedUi, pick: &mut FeedPick, save: &mut Save, store: &Store, s: Food, wished: bool, bowl: Vec2) {
     on_fed(pick);
     let before = save.garden.energy as usize;
     let fed = match s {
@@ -473,8 +483,8 @@ fn feed_on(pick: &mut FeedPick, save: &mut Save, store: &Store, s: Food, wished:
         TICK.set(false); // in place of the button tick
     }
     let gift = matches!(pick.said, Some(Said::Gift(_)));
-    PREV_T.set(0.0);
-    FED.set(Some(Fed { at: get_time(), bowl, star: before, n: if gift { FULL - before as u32 } else if wished { s.stars() } else { save.garden.energy.saturating_sub(before as u32) }, food: s, gift, wish: wished }));
+    ui.prev_t = 0.0;
+    ui.fed = Some(Fed { at: get_time(), bowl, star: before, n: if gift { FULL - before as u32 } else if wished { s.stars() } else { save.garden.energy.saturating_sub(before as u32) }, food: s, gift, wish: wished });
     store.write(save);
 }
 
