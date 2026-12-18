@@ -669,6 +669,24 @@ fn burner_gestures(
     None
 }
 
+/// The kitchen's big plate. "cook" carries `Event::OpenKitchen`: it acts here, it never leaves (#1682).
+fn plate(save: &Save, recipe: Option<Dish>, picked: &[Ingredient], level: u32, moving: bool) -> Option<(String, usize, Event)> {
+    if let Some(play) = recipe.and_then(|_| amber_plate(save, picked, level)) {
+        Some((play.0, Gem::AMBER, play.1))
+    } else if save.kitchen.free(level).is_none() && !(0..kitchen::burners(level)).any(|i| save.kitchen.ready(i)) {
+        Some(("focus".into(), Gem::SKY, Event::OpenFocus))
+    } else if save.kitchen.free(level).is_some() && pantry_bare(save) && recipe.is_none() {
+        Some(("to the garden".into(), Gem::MINT, Event::OpenGarden))
+    } else if let (None, false, Some(d), Some(_)) = (recipe, moving, save.cook_dish(), save.kitchen.free(level)) {
+        Some((format!("cook {}", d.name()), Gem::AMBER, Event::OpenKitchen))
+    } else if recipe.is_none() && !moving {
+        // the kitchen's own job is done: the next step in the Isle, else back to play (#1633)
+        super::house_map::place_plate(save, Event::OpenKitchen).map(|(label, ev)| (label, if ev == Event::OpenLevel { Gem::ROSE } else { Gem::MINT }, ev))
+    } else {
+        None
+    }
+}
+
 fn stove(ui: &mut KitchenUi, kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Event> {
     let Kit { store, jw, bee, art } = *kit;
     let (m, now) = (k.m, get_time() as f32);
@@ -731,21 +749,14 @@ fn stove(ui: &mut KitchenUi, kit: &Kit, save: &mut Save, k: &Mock, level: u32, e
         ev = Some(Event::OpenFeed);
     }
     stage::part(3, k.r(4.0, 710.0, 382.0, 115.0));
-    let plate = if let Some(play) = recipe.and_then(|_| amber_plate(save, &picked, level)) {
-        Some((play.0, Gem::AMBER, play.1))
-    } else if save.kitchen.free(level).is_none() && !(0..lit).any(|i| save.kitchen.ready(i)) {
-        Some(("focus".into(), Gem::SKY, Event::OpenFocus))
-    } else if save.kitchen.free(level).is_some() && pantry_bare(save) && recipe.is_none() {
-        Some(("to the garden".into(), Gem::MINT, Event::OpenGarden))
-    } else if recipe.is_none() && !moving.is_some() {
-        // the kitchen's own job is done: the next step in the Isle, else back to play (#1633)
-        super::house_map::place_plate(save, Event::OpenKitchen).map(|(label, ev)| (label, if ev == Event::OpenLevel { Gem::ROSE } else { Gem::MINT }, ev))
-    } else {
-        None
-    };
+    let plate = plate(save, recipe, &picked, level, moving.is_some());
     if let Some((label, gem, event)) = plate {
         if place::plate_w(jw, k, &label, gem, e, 350.0, State::Normal) {
-            ev = Some(event);
+            // the cook plate acts in place: swish the dish's ingredients into the free pot, the lid cooks (#1682)
+            match save.cook_dish().filter(|_| event == Event::OpenKitchen) {
+                Some(d) => d.ingredients().iter().for_each(|&ing| add_ingredient(ui, save, level, ing, k.p(195.0, 629.0), None)),
+                None => ev = Some(event),
+            }
         }
     }
     for (i, d, mix, at) in &servings {
@@ -1503,6 +1514,20 @@ mod tests {
         assert!(!pantry_bare(&save), "one pumpkin roasts (#1330)");
         save.garden.food.push(Pumpkin);
         assert!(!pantry_bare(&save));
+    }
+
+    #[test]
+    fn a_free_pot_and_a_payable_dish_make_the_plate_say_cook_not_feed() {
+        let _serial = crate::ui::local::serial();
+        let mut save = Save::default();
+        save.woke.push(coven_meta::wake::Wake::Table);
+        save.met.push(coven_meta::wake::Wake::Table);
+        save.garden.food.push(Kale);
+        save.garden.mana[AMBER_GEM] = kitchen::fire_cost(1);
+        save.garden.energy = 0;
+        let (label, _, ev) = plate(&save, None, &[], 1, false).expect("a plate");
+        assert!(label.starts_with("cook"), "{label}");
+        assert_ne!(ev, Event::OpenFeed);
     }
 
     #[test]
