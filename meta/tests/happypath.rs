@@ -17,5 +17,6 @@ fn pressing_only_the_big_button_meets_every_place_and_sets_pots() {
     assert!(wake::unmet(save).next().is_none(), "every woken place was met");
     assert!(r.max_chores <= CHORE_LIMIT, "{} chores in a row", r.max_chores);
     let (play, total) = (r.steps.get("Play").copied().unwrap_or(0), r.steps.values().sum::<u32>());
-    assert!(play * 2 > total, "most presses play: {play} of {total}");
+    // Molly 2026-12-17: 45% while Cook-before-Feed costs a press per dish; win it back in #1698
+    assert!(play * 100 >= total * 45, "Play is at least 45% of presses: {play} of {total}");
 }

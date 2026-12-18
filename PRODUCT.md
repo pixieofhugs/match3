@@ -110,7 +110,7 @@ Don't ship to stores until it's fun for Molly after lots of self-testing (resear
   - Match the colour for the job you want to do. Body charms (§6) also earn mana of their colour.
 - **Level rewards:**
   - Each cleared gem fills its colour in the HUD mana pouch (#1247), including gems cleared by powers, except rose, which is wild and fills the lowest working colour (`Save::lowest_colour`, #1610). Every 28 gems of one colour earn 1 mana. The first cascade step counts at 1×, the second at 1.25×, the third at 1.5×, up to a cap of 2×.
-  - At level end she keeps every whole mana in the pouch, rounded down per colour, even on a loss. On a win she also gets one seed. Each move left at the win stays in the bank (#853) and throws a spare spark that turns a gem into a clearer; the finale's clears pay into the pouch at the normal gem rate, and nothing else (#1513).
+  - At level end she keeps every whole mana in the pouch, rounded down per colour, even on a loss. On a win she also gets one seed. Each move left at the win stays in the bank (#853) and throws a spare spark that turns a gem into a clearer; the finale's clears pay into the pouch at 17 gems a mana (`FINALE_GEMS_PER_MANA`, #1611), and nothing else (#1513).
   - Seeds are drawn from unlocked species, weighted toward ones missing from the herbarium.
 - **Seed rarity:** 4 tiers, **common · dewy · starlit · moonkissed** (placeholder names, kept separate from the praise ladder). Rarity belongs to the species.
   - Rare seeds come from effort: labelled hard levels give better odds, the full-session bonus can roll a rarer seed, and Bumbleina's full-energy gift is a charm (#436), or a starlit-or-better seed before any charm unlocks.

@@ -260,7 +260,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         None => screens::spell(jw, c, pr / 1.08, 10, 0, screens::Spell::Door, now, m), // its outer ring on the locket's
     });
     if let Some(f) = focus {
-        let hit = between_lockets(screens::focus_run::status_line(f, vec2(pc.x, pc.y + pr + 24.0 * m), 11.5 * m, m, isle.x - 49.0 * m), isle.x, m);
+        let hit = between_lockets(screens::focus_run::status_line(f, vec2(pc.x, pc.y + pr + 24.0 * m), 11.5 * m, m, isle_zone_x(isle.x, m)), isle.x, m);
         if play.tapped || ui::control::tap(hit, None).tapped {
             ev = Some(Event::OpenFocus);
         }
@@ -270,10 +270,15 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     ev
 }
 
-/// The status line's tap box, trimmed to stop short of the Isle locket's zone (35 + 14 px) so it never steals its taps.
+/// The left edge of the Isle locket's labelled tap zone (its 35 px ring, or its short label, plus 4: 39 px out).
+fn isle_zone_x(isle_x: f32, m: f32) -> f32 {
+    ui::control::labelled_zone(vec2(isle_x, 0.0), 35.0 * m, 0.0, m).x
+}
+
+/// The status line's tap box, trimmed to stop short of the Isle locket's zone so it never steals its taps.
 /// The Focus locket's zone (y 529-645) sits above the line (y 708-756), so only the right edge needs it.
 fn between_lockets(hit: Rect, isle_x: f32, m: f32) -> Rect {
-    let r = hit.right().min(isle_x - 49.0 * m);
+    let r = hit.right().min(isle_zone_x(isle_x, m));
     Rect::new(hit.x, hit.y, (r - hit.x).max(0.0), hit.h)
 }
 
@@ -543,7 +548,7 @@ mod tests {
         let (x, y, w, h) = MAIN_NOTE_DISH;
         let journal = Rect::new(MAIN_JOURNAL.0 - 40.0, MAIN_JOURNAL.1 - 45.0, 80.0, 100.0);
         let cart = MAIN_PLAY - vec2(0.0, MAIN_ORBIT);
-        let shop = Rect::new(cart.x - 40.0, cart.y - 40.0, 80.0, 80.0); // a labelled locket's tap square, r 26 + 14
+        let shop = crate::ui::control::labelled_zone(cart, 26.0, 0.0, 1.0); // its ring and label's tap zone (r 26 + 4)
         let (pc, s) = pot_at(Rect::new(MAIN_HER.0, MAIN_HER.1, MAIN_HER.2, MAIN_HER.3));
         let pot = Rect::new(pc.x - 38.0 * s, pc.y - 16.0 * s, 76.0 * s, 56.0 * s); // handle to handle, the lid to the flames
         for lines in 1..=4 { // "i have a question for you in the journal!" wraps to 4
@@ -694,6 +699,29 @@ mod tests {
     }
 
     #[test]
+    fn the_labelled_locket_zones_do_not_overlap() {
+        let _serial = crate::ui::local::serial();
+        use crate::ui::{control::labelled_zone, text::measure_offscreen};
+        use macroquad::prelude::Vec2;
+        let small = |s: &str| measure_offscreen(Style::CharmLabel, 14.0, s);
+        let [focus, isle, journey] = MAIN_LOCKETS.map(|a| MAIN_PLAY + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT);
+        let shop = MAIN_PLAY - vec2(0.0, MAIN_ORBIT);
+        let zones = [
+            labelled_zone(focus, 35.0, small("focus"), 1.0),
+            labelled_zone(isle, 35.0, small("isle"), 1.0),
+            labelled_zone(journey, 35.0, small("journey"), 1.0),
+            labelled_zone(shop, 26.0, small("shop"), 1.0),
+            labelled_zone(MAIN_PLAY, 62.0, measure_offscreen(Style::CharmLabel, 16.0, "play \u{b7} Challenge 100"), 1.0),
+        ];
+        assert_eq!((zones[0].w, zones[3].w), (78.0, 60.0), "39 and 30 px out");
+        for (i, a) in zones.iter().enumerate() {
+            for b in &zones[i + 1..] {
+                assert!(!a.overlaps(b), "{a:?} overlaps {b:?}");
+            }
+        }
+    }
+
+    #[test]
     fn status_line_hit_clears_the_locket_zones() {
         let _serial = crate::ui::local::serial();
         use macroquad::prelude::{Rect, Vec2};
@@ -701,7 +729,7 @@ mod tests {
         // the widest line seen: x 105-285 mock, around Play's centre
         let hit = super::between_lockets(Rect::new(105.0, 708.0, 180.0, 48.0), isle.x, 1.0);
         assert!(hit.w > 100.0 && hit.x == 105.0, "{hit:?}");
-        assert!(hit.right() <= isle.x - 49.0, "the line's box reaches a locket zone: {hit:?}");
+        assert!(hit.right() <= super::isle_zone_x(isle.x, 1.0), "the line's box reaches a locket zone: {hit:?}");
     }
 
     #[test]

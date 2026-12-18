@@ -596,13 +596,18 @@ fn vow_view(kit: &Kit, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: V
     let say = k.r(36.0, 650.0, 224.0, 70.0);
     cloud(k, say, &[line], say.y + 20.0 * m, her_face().unwrap_or(her.center()));
     let (sw, sh) = (screen_width(), screen_height());
-    let outside = control::tap(Rect::new(0.0, 0.0, sw, panel.y), None).tapped || control::tap(Rect::new(0.0, panel.bottom(), sw, sh - panel.bottom()), None).tapped;
+    let outside = outside_rects(panel, sw, sh).into_iter().any(|r| control::tap(r, None).tapped);
     let not_yet = !made && Link::new("not yet", k.p(195.0, 782.0), 14.0 * m, 0.5).draw().tapped; // gone once the vow is made
     if leaves_vow(made, not_yet, outside) {
         return false;
     }
     VOW.set((!done).then_some(v));
     false
+}
+
+/// The screen above and below the panel: a tap there is "off the panel".
+fn outside_rects(panel: Rect, sw: f32, sh: f32) -> [Rect; 2] {
+    [Rect::new(0.0, 0.0, sw, panel.y), Rect::new(0.0, panel.bottom(), sw, sh - panel.bottom())]
 }
 
 /// "not yet" or a tap off the panel drops a vow that is not made; a made one stays to finish its flight.
@@ -729,6 +734,14 @@ mod tests {
             assert!(s.windows(2).all(|w| w[0].0 < w[1].0), "{j:?} stars run in order");
             assert!(s.iter().all(|x| (-0.05..=1.05).contains(&shape(j, x.0).x) && (-0.05..=1.05).contains(&shape(j, x.0).y)), "{j:?} stays in its box");
         }
+    }
+
+    #[test]
+    fn taps_above_and_below_the_panel_are_outside_and_inside_is_not() {
+        let _serial = crate::ui::local::serial();
+        let hits = |p: Vec2| outside_rects(Rect::new(20.0, 100.0, 350.0, 500.0), 390.0, 844.0).iter().any(|r| r.contains(p));
+        assert!(hits(vec2(195.0, 50.0)) && hits(vec2(195.0, 700.0)));
+        assert!(!hits(vec2(195.0, 300.0)));
     }
 
     #[test]
