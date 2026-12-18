@@ -2,6 +2,7 @@
 //! No clock here: every call takes `now` (plain seconds), so the dev clock (F) can speed a session up by moving its start back.
 //! Time that counts is "active" time: wall time minus paused spans. Focus runs first, then the break.
 use crate::MoveBank;
+use crate::presence::{Presence, Why};
 use serde::{Deserialize, Serialize};
 
 /// The focus running out by itself between two frames: it was focusing and now isn't, and the player didn't stop it (#70).
@@ -111,12 +112,19 @@ pub struct Session {
     /// Start of the away span in progress. Saved, so a relaunch's tick closes it at the last wall time seen (#1022).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away_since: Option<u64>,
-    /// Closed break spans, (from, to), with the phone awake (#301): the break counts only off the phone, so these don't.
+    /// Saves from before #1645 only: closed break spans with the phone awake. Read as `On` spans, never written now.
     #[serde(default)]
     pub awake: Vec<(u64, u64)>,
-    /// Start of the awake span in progress. Saved, like `away_since`.
+    /// Saves from before #1645 only: the awake span in progress, closed by `close_away`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub awake_since: Option<u64>,
+    /// Closed presence spans of the break, (from, to, presence) (#1645): the break counts only while she is not `On` the phone.
+    /// Written on each transition, on pause and from the OS log after a gap, so a kill or an install can't change the result.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spans: Vec<(u64, u64, Presence)>,
+    /// The presence span in progress, from when it began. Saved, so a relaunch closes it at the last wall time seen (#1022).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<(u64, Presence)>,
     /// The break's welcome-back spell was cast (#301): one per break.
     #[serde(default)]
     pub welcomed: bool,
@@ -171,6 +179,8 @@ impl Session {
             away_since: None,
             awake: vec![],
             awake_since: None,
+            spans: vec![],
+            since: None,
             welcomed: false,
             charms: vec![],
             task: None,
@@ -189,8 +199,9 @@ impl Session {
         if let Some(a) = self.paused_since {
             paused += now.saturating_sub(a);
         }
-        let open = self.awake_since.map(|a| (a, now));
-        paused += self.awake.iter().chain(&open).map(|&(a, b)| b.min(now).saturating_sub(a.min(now))).sum::<u64>();
+        let open = self.since.filter(|(_, p)| p.is_on()).map(|(a, _)| (a, now));
+        let old = self.awake_since.map(|a| (a, now));
+        paused += self.on_spans().chain(open).chain(old).map(|(a, b)| b.min(now).saturating_sub(a.min(now))).sum::<u64>();
         now.saturating_sub(self.start).saturating_sub(paused)
     }
 
@@ -275,38 +286,67 @@ impl Session {
         }
     }
 
-    /// Call every frame (#301): `awake` is the phone in hand (the game in front and not face down). On the break
-    /// those spans don't count, so the break runs only off the phone; nothing resets. True when a span opened.
-    pub fn rest(&mut self, now: u64, awake: bool) -> bool {
-        match (awake && self.phase(now) == Phase::OnBreak, self.awake_since) {
-            (true, None) => {
-                self.awake_since = Some(now);
-                return true;
-            }
-            (false, Some(a)) => {
-                self.awake.push((a, now));
-                self.awake_since = None;
-            }
-            _ => {}
-        }
-        false
+    /// The closed spans with the phone in hand: the break doesn't run through them.
+    fn on_spans(&self) -> impl Iterator<Item = (u64, u64)> + '_ {
+        self.spans.iter().filter(|s| s.2.is_on()).map(|&(a, b, _)| (a, b)).chain(self.awake.iter().copied())
     }
 
-    /// The screen was on in another app while the game was backgrounded (#301): those spans of the break don't
-    /// count either. `on` is chronological and after every span already held (`screen_on` of the gap).
-    pub fn awake_away(&mut self, on: &[(u64, u64)]) {
-        for &(a, b) in on {
-            let act = self.active_secs(a);
-            let from = a + self.focus_secs.saturating_sub(act); // focus time in the gap still counts
-            if from < b && self.phase(from) == Phase::OnBreak {
-                self.awake.push((from, b));
-            }
+    /// Call every frame (#301, #1645) with `presence` of the signals. Only the break is tracked, and not while paused: a
+    /// transition closes the span in progress and opens the next. Off and Unknown let the break run, On holds it (nothing resets).
+    /// True when the phone just came on.
+    pub fn note(&mut self, now: u64, p: Presence) -> bool {
+        let want = (self.phase(now) == Phase::OnBreak && !self.is_paused()).then_some(p);
+        let was = self.since;
+        if was.map(|(_, q)| q) == want {
+            return false;
         }
+        self.close_presence(now);
+        self.since = want.map(|p| (now, p));
+        want.is_some_and(Presence::is_on) && !was.is_some_and(|(_, q)| q.is_on())
+    }
+
+    /// Writes the span in progress as closed at `at`.
+    fn close_presence(&mut self, at: u64) {
+        if let Some((a, p)) = self.since.take() {
+            self.store(a, at.max(a), p);
+        }
+    }
+
+    /// Stores a closed span, cut to the break: before it, or once the break has run out, nothing counts (focus time in the
+    /// background still counts, #105; screen-on after the break ended is never held). An off-phone span ends where the break does.
+    fn store(&mut self, a: u64, b: u64, p: Presence) {
+        let a = a.max(self.wall(self.focus_secs));
+        if b <= a || self.phase(a) != Phase::OnBreak {
+            return;
+        }
+        let b = if p.is_on() { b } else { b.min(a + (self.focus_secs + self.break_secs).saturating_sub(self.active_secs(a))) };
+        self.spans.push((a, b, p));
+    }
+
+    /// Fills the gap [last, now] while the process was away or dead from the OS screen log (#1645): screen-on is another app
+    /// (On), screen-off is asleep (Off), and no log at all is Unknown (generous). Call after `close_away(last)`, before the frame logic.
+    pub fn fill_gap(&mut self, last: u64, now: u64, log: Option<&str>, was_awake: bool) {
+        if self.is_paused() {
+            return;
+        }
+        let Some(log) = log else { return self.store(last, now, Presence::Unknown) };
+        let mut at = last;
+        for (a, b) in screen_on(log, last, now, was_awake) {
+            self.store(at, a, Presence::Off(Why::ScreenSleep));
+            self.store(a, b, Presence::On(Why::App));
+            at = b;
+        }
+        self.store(at, now, Presence::Off(Why::ScreenSleep));
     }
 
     /// Seconds of the break spent with the phone awake (#1019).
     pub fn awake_secs(&self) -> u64 {
-        self.awake.iter().map(|&(a, b)| b.saturating_sub(a)).sum()
+        self.on_spans().map(|(a, b)| b.saturating_sub(a)).sum()
+    }
+
+    /// Some gap of the break had no screen log, so `awake_secs` is a floor (#1019).
+    pub fn screen_unknown(&self) -> bool {
+        self.spans.iter().any(|s| s.2 == Presence::Unknown)
     }
 
     /// Fraction of the planned break actually spent resting, frozen at return.
@@ -317,19 +357,20 @@ impl Session {
 
     /// "i'm back early" (#301): the break ends where it is, as if it had run out.
     pub fn end_break(&mut self, now: u64) {
+        self.close_presence(now);
         self.planned_break_secs.get_or_insert(self.break_secs);
         self.break_secs = self.active_secs(now).saturating_sub(self.focus_secs).min(self.break_secs);
-        self.rest(now, false);
     }
 
-    /// Closes the open away span at `at`, the last frame before the app was backgrounded (#105).
+    /// Closes the open spans at `at`, the last frame before the app was backgrounded (#105).
     pub fn close_away(&mut self, at: u64) {
         if let Some(a) = self.away_since.take() {
             self.away.push((a, at.max(a)));
         }
         if let Some(a) = self.awake_since.take() {
-            self.awake.push((a, at.max(a)));
+            self.store(a, at.max(a), Presence::On(Why::Game));
         }
+        self.close_presence(at);
     }
 
     /// When the phone's two bells should ring (#106): (focus end, break end). A pause, stop or finish cancels them.
@@ -364,12 +405,20 @@ impl Session {
             back(a);
             back(b);
         }
+        for (a, b, _) in &mut self.spans {
+            back(a);
+            back(b);
+        }
+        if let Some((a, _)) = &mut self.since {
+            back(a);
+        }
         for t in [&mut self.paused_since, &mut self.ended, &mut self.away_since, &mut self.awake_since].into_iter().flatten() {
             back(t);
         }
     }
 
     pub fn pause(&mut self, now: u64) {
+        self.close_presence(now);
         if self.paused_since.is_none() && self.ended.is_none() {
             self.paused_since = Some(now.max(self.start));
         }
@@ -391,6 +440,10 @@ impl Session {
 mod tests {
     use super::*;
     use crate::{wander, Save};
+    use crate::presence::{Presence, Why};
+
+    const ON: Presence = Presence::On(Why::Game);
+    const OFF: Presence = Presence::Off(Why::FaceDown);
 
     const T0: u64 = 1_000_000;
     const P: Preset = DEFAULT_PRESET;
@@ -673,18 +726,18 @@ mod tests {
     fn the_break_counts_only_off_the_phone_and_back_early_ends_it() {
         let mut s = Session::start(T0, P); // 25 + 5
         let brk = T0 + 25 * 60;
-        assert!(!s.rest(brk - 10, true), "focus time is never held");
-        assert!(s.rest(brk, true), "the phone is in hand as the break begins");
+        assert!(!s.note(brk - 10, ON), "focus time is never held");
+        assert!(s.note(brk, ON), "the phone is in hand as the break begins");
         assert_eq!(s.active_secs(brk + 600), 25 * 60, "ten minutes looking at the phone: the break waits");
         assert_eq!(s.phase(brk + 600), Phase::OnBreak);
         s.close_away(brk + 600); // she put it down
         assert_eq!(s.active_secs(brk + 720), 25 * 60 + 120, "two minutes off the phone count");
-        assert!(s.rest(brk + 720, true), "woken mid-break");
+        assert!(s.note(brk + 720, ON), "woken mid-break");
         assert_eq!(s.bells(brk + 730).1, Some(brk + 730 + 180), "the break bell still rings three minutes after she lays it down");
         s.end_break(brk + 730);
         assert_eq!(s.phase(brk + 730), Phase::Done);
         assert!(s.break_over(brk + 730), "back early is a finished break");
-        assert!(!s.rest(brk + 740, true), "nothing held after the break");
+        assert!(!s.note(brk + 740, ON), "nothing held after the break");
     }
 
     #[test]
@@ -698,7 +751,7 @@ mod tests {
         assert_eq!(screen_on(&log, last, to, true), vec![(pickup, to)], "only the pick-up is in hand");
         let mut s = Session::start(T0, P); // 25 + 5
         s.close_away(last);
-        s.awake_away(&screen_on(&log, last, to, true));
+        s.fill_gap(last, to, Some(&log), true);
         assert_eq!((s.phase(to), s.awake_secs()), (Phase::Done, 0), "the face-down sleep ran the break out");
         // on, off, on again before the last frame: it starts on
         assert_eq!(screen_on(&format!("{} -\n{} +\n", (last - 5) * 1000, (last - 1) * 1000), last, to, true), vec![(last, to)]);
@@ -714,7 +767,7 @@ mod tests {
         let start = T0 + s.focus_secs;
         let half = start + s.break_secs / 2;
         assert_eq!(s.rested_fraction(start), 0.0);
-        assert!(s.rest(half, true));
+        assert!(s.note(half, ON));
         assert_eq!(s.rested_fraction(half + 20), 0.5);
 
         let mut early = s.clone();
@@ -722,7 +775,7 @@ mod tests {
         let loaded: Session = serde_json::from_str(&serde_json::to_string(&early).unwrap()).unwrap();
         assert_eq!(loaded.rested_fraction(half + 500), 0.5);
 
-        s.rest(half + 20, false);
+        s.note(half + 20, OFF);
         let end = start + s.break_secs + 20;
         assert!(s.rested_fraction(end - 1) < 1.0);
         assert_eq!((s.phase(end), s.rested_fraction(end)), (Phase::Done, 1.0));
@@ -742,7 +795,7 @@ mod tests {
         let mut s = Session::start(T0, P);
         s.bonus = Some(crate::bonus::Bonus { roll_due: true, ..Default::default() });
         let brk = T0 + 25 * 60;
-        s.rest(brk, false); // face down, seal unbroken
+        s.note(brk, OFF); // face down, seal unbroken
         assert_eq!(s.active_secs(brk + 120), 25 * 60 + 120, "the break counts");
     }
 
@@ -751,21 +804,20 @@ mod tests {
         let brk = T0 + 25 * 60;
         let (from, to) = (brk - 60, brk + 300);
         let log = format!("{} -\n{} +\n{} -\n", (brk - 30) * 1000, (brk + 60) * 1000, (brk + 180) * 1000);
-        let on = screen_on(&log, from, to, true);
-        assert_eq!(on, vec![(from, brk - 30), (brk + 60, brk + 180)]);
+        assert_eq!(screen_on(&log, from, to, true), vec![(from, brk - 30), (brk + 60, brk + 180)]);
         let mut s = Session::start(T0, P);
-        s.awake_away(&on);
+        s.fill_gap(from, to, Some(&log), true);
         assert_eq!(s.active_secs(to), 25 * 60 + 300 - 120, "two minutes of Shorts on the break don't count; the screen-off ones do");
         let mut s = Session::start(T0, P);
-        s.awake_away(&screen_on("", brk + 10, brk + 100, true));
+        s.fill_gap(brk + 10, brk + 100, Some(""), true);
         assert_eq!(s.active_secs(brk + 100), 25 * 60 + 10, "a gap with no screen-off was screen-on throughout");
         let mut s = Session::start(T0, P);
-        s.awake_away(&screen_on("", brk - 100, brk - 10, true));
+        s.fill_gap(brk - 100, brk - 10, Some(""), true);
         assert_eq!(s.active_secs(brk - 10), 25 * 60 - 10, "screen-on focus time in the background still counts (#105)");
         // screen-on after the break ran out is never counted: the break is Done and awake_s stays 0
         let end = brk + 5 * 60;
         let mut s = Session::start(T0, P);
-        s.awake_away(&screen_on(&format!("{} -\n{} +\n", brk * 1000, (end + 300) * 1000), brk, end + 600, true));
+        s.fill_gap(brk, end + 600, Some(&format!("{} -\n{} +\n", brk * 1000, (end + 300) * 1000)), true);
         assert_eq!((s.awake_secs(), s.phase(end + 600)), (0, Phase::Done));
     }
 
@@ -775,15 +827,50 @@ mod tests {
         // launched 500 s into the break (it would be Done without the 4 min), the last wall time seen at its start; 4 min of that screen-on
         let mut s = Session::start(T0, P);
         s.close_away(brk);
-        s.awake_away(&screen_on(&format!("{} +\n{} -\n", brk * 1000, (brk + 240) * 1000), brk, brk + 500, true));
+        s.fill_gap(brk, brk + 500, Some(&format!("{} +\n{} -\n", brk * 1000, (brk + 240) * 1000)), true);
         assert_eq!((s.phase(brk + 500), s.awake_secs()), (Phase::OnBreak, 240));
         // open spans survive a save and close at the last wall time seen
         let mut s = Session::start(T0, P);
-        s.awake_since = Some(brk);
+        s.since = Some((brk, ON));
         let mut s: Session = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-        assert_eq!(s.awake_since, Some(brk));
+        assert_eq!(s.since, Some((brk, ON)));
         s.close_away(brk + 30);
-        assert_eq!((s.awake, s.awake_since), (vec![(brk, brk + 30)], None));
+        assert_eq!((s.spans, s.since), (vec![(brk, brk + 30, ON)], None));
+    }
+
+    #[test]
+    fn a_save_from_before_presence_spans_still_loads_and_counts() {
+        // #1645: `awake` / `awake_since` were the spans; they still hold the break, and a relaunch closes the open one
+        let brk = T0 + 25 * 60;
+        let mut s = Session::start(T0, P);
+        let mut v = serde_json::to_value(&s).unwrap();
+        v["awake"] = serde_json::json!([[brk, brk + 60]]);
+        v["awake_since"] = serde_json::json!(brk + 100);
+        v.as_object_mut().unwrap().remove("spans");
+        v.as_object_mut().unwrap().remove("since");
+        s = serde_json::from_value(v).unwrap();
+        assert_eq!((s.spans.len(), s.since), (0, None));
+        assert_eq!(s.active_secs(brk + 160), 25 * 60 + 40, "160 s of break, 60 closed and 60 open awake");
+        s.close_away(brk + 130);
+        assert_eq!((s.awake_secs(), s.spans.len(), s.awake_since), (90, 1, None));
+    }
+
+    #[test]
+    fn unknown_counts_as_off_the_phone_and_marks_the_floor() {
+        let brk = T0 + 25 * 60;
+        let mut s = Session::start(T0, P);
+        s.fill_gap(brk, brk + 120, None, true);
+        assert_eq!((s.active_secs(brk + 120), s.awake_secs(), s.screen_unknown()), (25 * 60 + 120, 0, true));
+    }
+
+    #[test]
+    fn pausing_closes_the_presence_span() {
+        let brk = T0 + 25 * 60;
+        let mut s = Session::start(T0, P);
+        s.note(brk, ON);
+        s.pause(brk + 30);
+        assert_eq!((s.spans.clone(), s.since), (vec![(brk, brk + 30, ON)], None));
+        assert!(!s.note(brk + 40, ON), "nothing is tracked while paused");
     }
 
     #[test]
