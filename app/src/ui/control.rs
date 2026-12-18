@@ -1082,21 +1082,22 @@ impl<'a> BodyLocket<'a> {
             Lit::Idle => (None, fade(SILVER, 0.75), 0.7),
         };
         crate::screens::locket(jw, c, r, m, a, glow, false);
-        let initial: String = charm.name.chars().take(1).collect();
+        let initial: String = charm.label().chars().take(1).collect();
         icon::body(charm.glyph, &initial, c, r * 1.4, col, *lit != Lit::Idle);
         if *lit == Lit::Done {
             jewel::sparkle(c + vec2(r * 0.7, -r * 0.7), 8.0 * m * (0.8 + 0.2 * (t * 3.0 + c.x).sin()), 0.0, STAR_GOLD);
         }
         if !label.is_empty() {
             let pen = Style::Label.px(12.5 * m).tint(if *lit == Lit::Done { STAR_GOLD } else { SILVER });
-            let width = column.map_or(2.0 * r + 36.0 * m, |w| w - 4.0 * m);
+            let width = column.map_or(2.0 * r + 36.0 * m, |w| w - 2.0 * m);
             let base = c + vec2(0.0, r + 17.0 * m);
-            if column.is_some() && label.contains(' ') && measure(pen, label) > width {
-                for (i, line) in wrap(pen, label, width).iter().enumerate() {
-                    text(pen, line, base + vec2(0.0, i as f32 * 14.0 * m), 0.5);
+            match (column.is_some() && measure(pen, label) > width).then(|| crate::ui::text::wrap_whole(pen, label, width, 2)).flatten() {
+                Some((ls, wrapped)) => {
+                    for (i, line) in ls.iter().enumerate() {
+                        text(wrapped, line, base + vec2(0.0, i as f32 * 14.0 * m), 0.5);
+                    }
                 }
-            } else {
-                text(pen.fit(label, width), label, base, 0.5);
+                None => text(pen.fit(label, width), label, base, 0.5),
             }
         }
         if *count > 0 {

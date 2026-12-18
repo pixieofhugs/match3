@@ -102,7 +102,10 @@ pub fn row_at(jw: &Jewels, k: &Mock, y: f32, level: bool, charms: &[BodyCharm], 
         let at = hook + vec2((t * 1.1 + j as f32).sin() * 1.5 * m, 46.0 * m);
         let at = if level { vec2(at.x, k.p(0.0, y + 46.0).y) } else { at };
         let l = label(j);
-        if BodyLocket::new(at, 24.0 * m, c).hook(hook).lit(look(j)).label(&l).count(count(j)).draw(jw).tapped {
+        let locket = BodyLocket::new(at, 24.0 * m, c).hook(hook).lit(look(j)).label(&l).count(count(j));
+        // level rows (FocusRun) keep one line at the locket's own width: a second line would hit its "wandered" line
+        let locket = if level { locket } else { locket.column(330.0 / charms.len() as f32 * m) };
+        if locket.draw(jw).tapped {
             hit = Some((j, at));
         }
     }
@@ -194,7 +197,7 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
         for (j, c) in learned.iter().rev().take(5).enumerate() {
             let at = k.p(140.0 + 54.0 * j as f32, 388.0);
             jewel::sparkle(at, 9.0 * m, 0.0, STAR_GOLD);
-            text(Style::Small.px(10.0 * m).fit(&c.name, 50.0 * m).tint(STAR_GOLD), &c.name, vec2(at.x, at.y + 15.0 * m), 0.5);
+            text(Style::Small.px(10.0 * m).fit(c.label(), 50.0 * m).tint(STAR_GOLD), c.label(), vec2(at.x, at.y + 15.0 * m), 0.5);
             if control::tap(Rect::new(at.x - 25.0 * m, at.y - 14.0 * m, 50.0 * m, 34.0 * m), None).tapped {
                 if save.relearn(&c.name) {
                     store.write(save);

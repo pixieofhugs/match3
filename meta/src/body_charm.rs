@@ -155,7 +155,7 @@ impl BodyCharm {
             "stretch" => "stretched",
             "breathe" => "breathed",
             "walk" => "walked",
-            "eat something" => "eaten in the last 3 hours?",
+            "eat something" => "ate in the last 3h?",
             _ => self.label(),
         }
     }
@@ -938,7 +938,7 @@ mod journey_tests {
         assert_eq!(names[2], ["after I wake: water", "after I wake: brush teeth", "after I wake: open the curtains"]);
         assert!(JOURNEYS.iter().all(|j| j.charms().len() == 3 && (3..=5).contains(&j.setup().len()) && !j.vow().is_empty() && !j.goal().is_empty()));
         assert_eq!(Journey::Body.setup()[2], "turn me face-down");
-        assert_eq!(BodyCharm::new("eat something", Glyph::Plate, 3).past(), "eaten in the last 3 hours?");
+        assert_eq!(BodyCharm::new("eat something", Glyph::Plate, 3).past(), "ate in the last 3h?");
     }
 
     #[test]
