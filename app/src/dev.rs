@@ -218,7 +218,8 @@ knobs! {
 
 /// Every `SIGILS_*` knob that changes the save or a screen's pinned state, applied once before the first frame (#1104).
 /// Each is a no-op without a numeric `SIGILS_BANK`, so a real save is never touched. Returns the seed a won level shows.
-pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64, kitchen: &mut screens::kitchen::KitchenUi, garden: &mut screens::garden::GardenUi) -> Option<coven_meta::garden::Species> {
+#[allow(clippy::too_many_arguments)] // one &mut per screen state (#1107)
+pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64, kitchen: &mut screens::kitchen::KitchenUi, garden: &mut screens::garden::GardenUi, barn: &mut screens::barn::BarnUi) -> Option<coven_meta::garden::Species> {
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
     let num = |v: &Option<String>| v.as_deref().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
     if let Some(n) = num(&dev().xp) {
@@ -372,14 +373,14 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
         }
     }
     if let Some(v) = dev().barn.as_deref().filter(|_| test_run) {
-        screens::barn::seed_golden(save, v); // SIGILS_BARN=golden|egg|hatch|shimmer-chick
+        screens::barn::seed_golden(barn, save, v); // SIGILS_BARN=golden|egg|hatch|shimmer-chick
     }
     // SIGILS_BARN=build|fill|built|arrive sets the cow stall to that saved step and opens its view
     if let Some(a) = dev().barn.clone().filter(|_| test_run).and_then(|v| screens::barn::homecoming::seed(save, &v)) {
-        screens::barn::show_home(a);
+        barn.show_home(a);
     }
     if let Some(ms) = num(&dev().collect).filter(|_| test_run) {
-        screens::barn::pin_moment(save, ms as f32 / 1000.0);
+        barn.pin_moment(save, ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_BANK): SIGILS_CAVES=n fills every nook (adding the violet and mushroom seeds it
     // costs), credits n focus minutes and wakes the satchel so the bench has its charms; SIGILS_MAGIC=ms holds the
