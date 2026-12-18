@@ -294,7 +294,7 @@ fn stations(jw: &Jewels, k: &Mock, lifted: Option<Crystal>, charms: bool) {
     // both bench pictures are one table on different canvases: line their table tops up (y 135 of 397, 58 of 318)
     let (bw, bench_art, top) = (74.0 * m, super::barn::prop(super::barn::prop::BENCH + charms as usize), if charms { 58.0 } else { 135.0 });
     let h = bench_art.height() * (bw / bench_art.width());
-    draw_texture_ex(&bench_art, bench.x - bw / 2.0, bench.y + 9.0 * m - top * bw / 431.0, WHITE, DrawTextureParams { dest_size: Some(vec2(bw, h)), ..Default::default() });
+    draw_texture_ex(&bench_art, bench.x - bw / 2.0, bench.y + 9.0 * m - top * bw / bench_art.width(), WHITE, DrawTextureParams { dest_size: Some(vec2(bw, h)), ..Default::default() });
     if lifted.is_some() {
         ui::light::dot(forge - vec2(0.0, 6.0 * m), 2.0 * m, LAMP);
     }

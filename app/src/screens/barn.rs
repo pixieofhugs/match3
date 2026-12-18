@@ -415,11 +415,13 @@ fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option
         let s = save.barn.stall(a);
         let reaction = pickup_age(a).filter(|&t| !crate::ui::motion::reduced() && t < 0.46);
         let press = place::press(pressed_at, wiggles && pressed_i == i);
-        let dressed = picked == Some(i) && s.lit > 0;
-        stall(jw, spots[i], lantern_at(&spots, i, m), m, a, &save.barn, s, reaction, press, dressed, pop(e, 0.45 + 0.1 * i as f32, 0.45), place::pet_squash(i), now);
+        stall(jw, spots[i], lantern_at(&spots, i, m), m, a, &save.barn, s, reaction, press, pop(e, 0.45 + 0.1 * i as f32, 0.45), place::pet_squash(i), now);
         if a == Animal::Hen {
             nest(jw, spots[i], m, &save.barn, offer, now);
         }
+    }
+    for (i, &a) in awake.iter().enumerate() {
+        name_tag(spots[i], m, &save.barn, a, picked == Some(i) && save.barn.stall(a).lit > 0); // over every stall: a front panel covers the back row's tags (#1696)
     }
     place::hero_frame(jw, &lancet_pts(big), SUN as usize, m, now);
 
@@ -609,9 +611,9 @@ fn lights(k: &Mock, now: f32) {
 }
 
 /// One stall on the floor: its decor, its lantern with the ring of focus minutes, the animal (it dips and hops on
-/// a collection `t` seconds ago), its basket and its name (on a plum tag while the decor tray dresses it, `dressed`).
+/// a collection `t` seconds ago) and its basket. Its name is `name_tag`, drawn after every stall.
 #[allow(clippy::too_many_arguments)]
-fn stall(jw: &Jewels, spot: (Vec2, f32), lc: Vec2, m: f32, who: Animal, barn: &Barn, s: Stall, t: Option<f32>, (press, wiggle): (f32, f32), dressed: bool, arrive: f32, pet: f32, now: f32) {
+fn stall(jw: &Jewels, spot: (Vec2, f32), lc: Vec2, m: f32, who: Animal, barn: &Barn, s: Stall, t: Option<f32>, (press, wiggle): (f32, f32), arrive: f32, pet: f32, now: f32) {
     let (foot, u) = (spot.0, spot.1 * m);
     let (w, h) = (124.0 * u, 124.0 * u * 392.0 / 433.0);
     draw_texture_ex(&prop(prop::STALL), foot.x - w / 2.0, foot.y + 4.0 * u - h, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
@@ -627,6 +629,11 @@ fn stall(jw: &Jewels, spot: (Vec2, f32), lc: Vec2, m: f32, who: Animal, barn: &B
     draw_ellipse(at.x, at.y - 4.0 * u, 46.0 * u * (1.0 - hop / 60.0), 8.0 * u, 0.0, fade(BLACK, 0.22));
     beast(who, barn.shimmered(who), at - vec2(0.0, hop * u), 86.0 * u * press * arrive, squash, breath, arrive.min(1.0));
     basket(basket_at(spot, m), who, s.basket, t, 0.78 * u);
+}
+
+/// The stall's name under its animal, on a plum tag while the decor tray dresses it (`dressed`).
+fn name_tag(spot: (Vec2, f32), m: f32, barn: &Barn, who: Animal, dressed: bool) {
+    let (foot, u) = (spot.0, spot.1 * m);
     let who_name = name(barn, who);
     let style = Style::Caption.px(12.0 * m).fit(who_name, 104.0 * m);
     let tag = vec2(foot.x, foot.y + 26.0 * u);
@@ -735,7 +742,9 @@ pub(super) fn preview_decor(jw: &Jewels, k: &Mock, barn: &Barn, who: Animal, try
     if let Some(d) = try_on { dressed.decor[who as usize][d as usize] = true; }
     let room = k.r(65.0, 422.0, 260.0, 237.0);
     stall_back(jw, room, 1.0, true, k.m, now);
-    stall(jw, (k.p(195.0, 610.0), 1.26), k.p(219.0, 527.0), k.m, who, &dressed, barn.stall(who), None, (1.0, 0.0), true, 1.0, 0.0, now);
+    let spot = (k.p(195.0, 610.0), 1.26);
+    stall(jw, spot, k.p(219.0, 527.0), k.m, who, &dressed, barn.stall(who), None, (1.0, 0.0), 1.0, 0.0, now);
+    name_tag(spot, k.m, &dressed, who, true);
 }
 
 /// The single-stall wall, with its lantern and window.
