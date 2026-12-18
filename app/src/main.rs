@@ -235,6 +235,9 @@ async fn main() {
     let mut place = screens::place::PlaceUi::default();
     let mut caves = screens::caves::CavesUi::default();
     let mut moth = screens::moth::MothUi::default();
+    let mut jars = screens::jars::JarsUi::default();
+    let mut charms_ui = screens::body_charms::BodyCharmsUi::default();
+    let mut run_ui = screens::focus_run::FocusRunUi::default();
     let mut focus_ui = screens::focus_setup::FocusSetupUi::default();
     let mut focus_done = screens::focus_done::FocusDoneUi::default();
     let mut life = log::Life::new(settled);
@@ -352,13 +355,13 @@ async fn main() {
                 fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page,
                 access: &mut access, bell: &mut bell, recent: &recent, labels: &labels,
                 focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview,
-                feed_pick: &mut feed_pick, feed_ui: &mut feed_ui, kitchen: &mut kitchen, garden: &mut garden, place: &mut place, caves: &mut caves, barn: &mut barn, moth: &mut moth, focus_ui: &mut focus_ui, focus_done: &mut focus_done, barn_home: &mut barn_home, herb: &mut herb,
+                feed_pick: &mut feed_pick, feed_ui: &mut feed_ui, kitchen: &mut kitchen, garden: &mut garden, place: &mut place, caves: &mut caves, barn: &mut barn, moth: &mut moth, jars: &mut jars, charms_ui: &mut charms_ui, run_ui: &mut run_ui, focus_ui: &mut focus_ui, focus_done: &mut focus_done, barn_home: &mut barn_home, herb: &mut herb,
                 gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl,
             },
             evs,
         );
         frame::apply_effects(
-            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, focus_pick: &mut focus_pick, kitchen: &mut kitchen, garden: &mut garden, caves: &mut caves, barn: &mut barn, moth: &mut moth, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
+            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, focus_pick: &mut focus_pick, kitchen: &mut kitchen, garden: &mut garden, caves: &mut caves, barn: &mut barn, moth: &mut moth, jars: &mut jars, charms_ui: &mut charms_ui, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
             evs,
         )
         .await;

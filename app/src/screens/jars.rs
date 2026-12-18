@@ -6,7 +6,6 @@ use super::*;
 use crate::frame::Kit;
 use crate::ui::frame::{dotted, rrect_fill, rrect_points, sv};
 use crate::ui::light::{arc, ease, light};
-use crate::ui::local::Local;
 use coven_meta::Save;
 use std::f32::consts::{PI, TAU};
 
@@ -43,56 +42,55 @@ const POUR: f32 = 0.45;
 const MOTES: usize = 10;
 const END: f32 = 3.2;
 
-static OPEN: Local<bool> = Local::new(false);
-static PICK: Local<Option<usize>> = Local::new(None);
-/// When the press on the plate began (while it rests there).
-static HOLD: Local<Option<f64>> = Local::new(None);
-/// The thank-you in progress: when it began and which jar.
-static THANKS: Local<Option<(f64, usize)>> = Local::new(None);
-
-pub fn is_open() -> bool {
-    OPEN.get()
+/// The jars' own state, owned by main and handed in each frame (#1722): the panel is shared by the moth cart and the barn.
+#[derive(Default)]
+pub struct JarsUi {
+    open: bool,
+    pick: Option<usize>,
+    /// When the press on the plate began (while it rests there).
+    hold: Option<f64>,
+    /// The thank-you in progress: when it began and which jar.
+    thanks: Option<(f64, usize)>,
 }
 
-/// Opens the jars panel, from `from` (a log word: what sent her).
-pub fn open(from: &str) {
-    OPEN.set(true);
-    PICK.set(None);
-    HOLD.set(None);
-    THANKS.set(None);
-    crate::log::log("jars_open", &format!("from={from}"));
-}
-
-pub fn close() {
-    OPEN.set(false);
-    PICK.set(None);
-    HOLD.set(None);
-    THANKS.set(None);
-}
-
-/// Android back over the cart or barn: the slip closes first, then the panel (or a thank-you). False when nothing was open.
-pub fn back() -> bool {
-    if !OPEN.get() {
-        return false;
+impl JarsUi {
+    pub fn is_open(&self) -> bool {
+        self.open
     }
-    if PICK.get().is_some() {
-        PICK.set(None);
-        HOLD.set(None);
-    } else {
-        close();
+
+    /// Opens the jars panel, from `from` (a log word: what sent her).
+    pub fn open(&mut self, from: &str) {
+        *self = Self { open: true, ..Self::default() };
+        crate::log::log("jars_open", &format!("from={from}"));
     }
-    true
-}
 
-/// Lets go of the plate (a slip another page drew has closed or bought).
-pub(super) fn unhold() {
-    HOLD.set(None);
-}
+    pub fn close(&mut self) {
+        *self = Self::default();
+    }
 
-/// The jars never outlive a visit: arriving afresh at the cart or barn finds them shut.
-pub fn arrive(from: Screen, to: Screen) {
-    if from != to && matches!(to, Screen::MothCart | Screen::BarnPlace) {
-        close();
+    /// Android back over the cart or barn: the slip closes first, then the panel (or a thank-you). False when nothing was open.
+    pub fn back(&mut self) -> bool {
+        if !self.open {
+            return false;
+        }
+        if self.pick.is_some() {
+            (self.pick, self.hold) = (None, None);
+        } else {
+            self.close();
+        }
+        true
+    }
+
+    /// Lets go of the plate (a slip another page drew has closed or bought).
+    pub(super) fn unhold(&mut self) {
+        self.hold = None;
+    }
+
+    /// The jars never outlive a visit: arriving afresh at the cart or barn finds them shut.
+    pub fn arrive(&mut self, from: Screen, to: Screen) {
+        if from != to && matches!(to, Screen::MothCart | Screen::BarnPlace) {
+            self.close();
+        }
     }
 }
 
@@ -147,13 +145,13 @@ fn jar(jw: &Jewels, base: Vec2, h: f32, shards: usize, fill: f32, lift: Vec2, m:
 }
 
 /// The panel: title, four jars on two shelves, each with its cream price tag. Tapping one picks it for the slip.
-fn shelves(kit: &Kit, k: &Mock) {
+fn shelves(ui: &mut JarsUi, kit: &Kit, k: &Mock) {
     let (jw, m) = (kit.jw, k.m);
     sv(k.r(18.0, 150.0, 354.0, 560.0), 22.0 * m, m);
     text(Style::PopupTitle.px(34.0 * m).tint(WHITE), STARSHINE_NAME, k.p(195.0, 196.0), 0.5);
     icon::shard(k.p(195.0, 244.0), 13.0 * m, true, 1.0);
     if RoundButton::close(k.p(350.0, 172.0)).draw(jw).tapped {
-        return close();
+        return ui.close();
     }
     for (i, item) in JARS.iter().enumerate() {
         let (h, n) = SIZE[i];
@@ -171,7 +169,7 @@ fn shelves(kit: &Kit, k: &Mock) {
         icon::shard(vec2(x + 6.0 * m, k.p(0.0, base + 42.0).y), 6.0 * m, false, 1.0);
         text_mid(pen, &num, vec2(x + 18.0 * m, k.p(0.0, base + 42.0).y), 0.0);
         if control::tap(k.r(cx - 72.0, base - h - 6.0, 144.0, h + 56.0), None).tapped {
-            PICK.set(Some(i));
+            ui.pick = Some(i);
         }
     }
 }
@@ -186,7 +184,7 @@ pub(super) enum Slip {
 
 /// The pretend checkout for any `item`: a cream paper slip with its name, `art` (drawn standing on a base point, given a
 /// height), what she gets and the price, and a plate to hold for a second. Never a copy of a store's sheet.
-pub(super) fn slip(kit: &Kit, k: &Mock, item: &Item, title: &str, art: &dyn Fn(Vec2, f32)) -> Slip {
+pub(super) fn slip(ui: &mut JarsUi, kit: &Kit, k: &Mock, item: &Item, title: &str, art: &dyn Fn(Vec2, f32)) -> Slip {
     let (jw, m, now) = (kit.jw, k.m, get_time());
     // the paper sits tilted −1.5° (#1378); its writing stays straight
     let paper = k.r(40.0, 250.0, 310.0, 380.0);
@@ -216,8 +214,8 @@ pub(super) fn slip(kit: &Kit, k: &Mock, item: &Item, title: &str, art: &dyn Fn(V
     // a quick press only shows the plate empty: the ring is the way to buy
     let plate = k.r(20.0, 672.0, 350.0, 52.0);
     control::asleep(true, || Plate::new(plate, "hold to buy", Gem::SUN).draw(jw));
-    let (start, fill, done) = hold_step(HOLD.get(), control::pressing(plate), now);
-    HOLD.set(start);
+    let (start, fill, done) = hold_step(ui.hold, control::pressing(plate), now);
+    ui.hold = start;
     if fill > 0.0 {
         let c = vec2(plate.x + plate.h / 2.0, plate.center().y);
         light(&arc(c, plate.h * 0.42, plate.h * 0.42, -PI / 2.0, -PI / 2.0 + TAU, 40), fill, PINK, 1.0, m);
@@ -268,37 +266,36 @@ fn thanks(kit: &Kit, k: &Mock, save: &Save, i: usize, t: f32, chip: Vec2) {
 }
 
 /// The overlay, drawn after the page it opened over (`chip` is that page's starshine chip, screen px). Call only while `is_open`.
-pub fn draw(kit: &Kit, save: &mut Save, chip: Vec2) {
+pub fn draw(ui: &mut JarsUi, kit: &Kit, save: &mut Save, chip: Vec2) {
     let (k, now) = (Mock::new(), get_time());
-    if let Some((t0, i)) = THANKS.get() {
+    if let Some((t0, i)) = ui.thanks {
         let t = (now - t0) as f32;
         backdrop(SCRIM.with_alpha(1.0));
         thanks(kit, &k, save, i, t, chip);
         if t >= END || (t > 1.0 && control::any_tap()) {
-            close();
+            ui.close();
         }
         return;
     }
-    backdrop(SCRIM.with_alpha(if PICK.get().is_some() { 0.97 } else { 0.78 }));
-    let Some(i) = PICK.get() else { return shelves(kit, &k) };
+    backdrop(SCRIM.with_alpha(if ui.pick.is_some() { 0.97 } else { 0.78 }));
+    let Some(i) = ui.pick else { return shelves(ui, kit, &k) };
     let item = &JARS[i];
     let (h, n) = SIZE[i];
-    let slip = slip(kit, &k, item, &format!("{} of {STARSHINE_NAME}", item.name), &|base, hh| jar(kit.jw, base, hh * (0.8 + 0.2 * h / 135.0), n, 1.0, Vec2::ZERO, k.m));
-    if settle(save, slip, i, now) {
+    let slip = slip(ui, kit, &k, item, &format!("{} of {STARSHINE_NAME}", item.name), &|base, hh| jar(kit.jw, base, hh * (0.8 + 0.2 * h / 135.0), n, 1.0, Vec2::ZERO, k.m));
+    if settle(ui, save, slip, i, now) {
         kit.store.write(save);
     }
 }
 
 /// What a slip frame does to the jars: Closed shuts the slip; Bought grants once and starts the thank-you. True when the save changed.
-fn settle(save: &mut Save, slip: Slip, i: usize, now: f64) -> bool {
+fn settle(ui: &mut JarsUi, save: &mut Save, slip: Slip, i: usize, now: f64) -> bool {
     if slip == Slip::Open {
         return false;
     }
-    PICK.set(None);
-    HOLD.set(None);
+    (ui.pick, ui.hold) = (None, None);
     if slip == Slip::Bought {
         grant(save, &JARS[i]);
-        THANKS.set(Some((now, i)));
+        ui.thanks = Some((now, i));
     }
     slip == Slip::Bought
 }
@@ -324,45 +321,44 @@ mod tests {
 
     #[test]
     fn one_bought_slip_grants_once_and_the_next_frame_grants_nothing() {
-        let _serial = crate::ui::local::serial();
+        let mut ui = JarsUi::default();
         let mut save = Save::new();
-        open("test");
-        PICK.set(Some(0));
-        assert!(settle(&mut save, Slip::Bought, 0, 1.0));
-        assert_eq!((save.starshine, PICK.get(), THANKS.get()), (JARS[0].starshine, None, Some((1.0, 0))));
-        assert!(!settle(&mut save, Slip::Open, 0, 1.1), "the thank-you frames draw no slip");
+        ui.open("test");
+        ui.pick = Some(0);
+        assert!(settle(&mut ui, &mut save, Slip::Bought, 0, 1.0));
+        assert_eq!((save.starshine, ui.pick, ui.thanks), (JARS[0].starshine, None, Some((1.0, 0))));
+        assert!(!settle(&mut ui, &mut save, Slip::Open, 0, 1.1), "the thank-you frames draw no slip");
         assert_eq!(save.starshine, JARS[0].starshine);
-        close();
+        ui.close();
     }
 
     #[test]
     fn back_closes_the_slip_then_the_jars() {
-        let _serial = crate::ui::local::serial();
-        open("test");
-        PICK.set(Some(1));
-        assert!(back());
-        assert!(is_open() && PICK.get().is_none(), "the slip goes first");
-        assert!(back());
-        assert!(!is_open());
-        assert!(!back(), "nothing left: the page's own back");
+        let mut ui = JarsUi::default();
+        ui.open("test");
+        ui.pick = Some(1);
+        assert!(ui.back());
+        assert!(ui.is_open() && ui.pick.is_none(), "the slip goes first");
+        assert!(ui.back());
+        assert!(!ui.is_open());
+        assert!(!ui.back(), "nothing left: the page's own back");
     }
 
     #[test]
     fn arriving_afresh_at_the_cart_or_barn_finds_the_jars_shut() {
-        let _serial = crate::ui::local::serial();
+        let mut ui = JarsUi::default();
         for to in [Screen::MothCart, Screen::BarnPlace] {
-            open("test");
-            PICK.set(Some(2));
-            arrive(to, to);
-            assert!(is_open(), "staying on the page keeps them");
-            arrive(Screen::Isle, to);
-            assert!(!is_open() && PICK.get().is_none() && HOLD.get().is_none() && THANKS.get().is_none());
+            ui.open("test");
+            ui.pick = Some(2);
+            ui.arrive(to, to);
+            assert!(ui.is_open(), "staying on the page keeps them");
+            ui.arrive(Screen::Isle, to);
+            assert!(!ui.is_open() && ui.pick.is_none() && ui.hold.is_none() && ui.thanks.is_none());
         }
     }
 
     #[test]
     fn holding_the_plate_for_a_second_grants_the_jar_and_letting_go_early_grants_nothing() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         assert!(!hold(&mut save, 55), "0.9 s then lift");
         assert_eq!(hold_step(Some(0.0), false, 0.9), (None, 0.0, false), "the ring empties");

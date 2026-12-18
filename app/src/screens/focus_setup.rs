@@ -138,11 +138,20 @@ pub struct FocusSetupUi {
     waited: f32,
     /// Seconds the winding dial has not yet spent on a minute (see `glide`).
     acc: f32,
+    /// What Begin just paid from the old session's seal, until main hands it to FocusRun (`take_seal`, #1722).
+    sealed: Option<Option<(u32, [u32; 6])>>,
 }
 
 impl Default for FocusSetupUi {
     fn default() -> Self {
-        Self { tray: false, attune: None, ward_in: None, socks: (([false; 6], -9.0), [-9.0; 6]), waited: 0.0, acc: 0.0 }
+        Self { tray: false, attune: None, ward_in: None, socks: (([false; 6], -9.0), [-9.0; 6]), waited: 0.0, acc: 0.0, sealed: None }
+    }
+}
+
+impl FocusSetupUi {
+    /// The seal a Begin paid this frame (`Some` once per Begin, its payout inside), for `focus_run::note_seal`.
+    pub fn take_seal(&mut self) -> Option<Option<(u32, [u32; 6])>> {
+        self.sealed.take()
     }
 }
 
@@ -788,7 +797,7 @@ pub fn leave(pick: &mut FocusPick, save: &mut Save) {
 fn start_picked(ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>) -> Option<Event> {
     leave(pick, save);
     pick.bell = BellGate::Idle;
-    begin(save, pick.minutes, at);
+    begin(ui, save, pick.minutes, at);
     if std::mem::take(&mut pick.spell) {
         save.begin_spell();
     }
@@ -816,9 +825,9 @@ pub fn flip_begin(ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, 
 }
 
 /// Starts the picked session (Begin, or face-down). Pays an unbroken seal from the last session first; FocusRun shows the amount.
-pub fn begin(save: &mut Save, n: u32, at: u64) {
+pub fn begin(ui: &mut FocusSetupUi, save: &mut Save, n: u32, at: u64) {
     save.set_day(coven_meta::bonus::day(at, super::focus_done::local_offset(at))); // the day may have turned since launch (#906)
-    focus_run::note_seal(save.begin(at, preset(n)));
+    ui.sealed = Some(save.begin(at, preset(n)));
 }
 
 /// One frame of the socket pops: a socket that lights since last frame starts its pop at `now`, unless she just came
@@ -860,7 +869,6 @@ mod tests {
 
     #[test]
     fn begin_with_the_spell_picked_makes_the_session_the_setting_up_spell() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.body_charms.journeys.active = None;
         save.take_journey(coven_meta::body_charm::Journey::People, 5, Some("walk")).unwrap();
@@ -872,7 +880,6 @@ mod tests {
 
     #[test]
     fn the_flip_listens_for_a_fresh_save_and_ticks_the_face_down_job() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.facedown = false;
         let mut pick = FocusPick { minutes: SPELL_MINS, ..Default::default() };
@@ -888,7 +895,6 @@ mod tests {
 
     #[test]
     fn a_pill_tapped_off_after_the_vow_starts_a_plain_focus() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.vow_body(0);
         let mut pick = FocusPick::from_save(&save);
@@ -900,7 +906,6 @@ mod tests {
 
     #[test]
     fn a_kill_in_the_bell_dialogs_keeps_the_pill_as_she_left_it() {
-        let _serial = crate::ui::local::serial();
         for lit in [true, false] {
             let mut save = Save::new();
             save.vow_body(0);
@@ -935,7 +940,6 @@ mod tests {
 
     #[test]
     fn a_fresh_save_that_taps_plain_begin_still_gets_bodys_setting_up_spell() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         assert!(save.vow_asked());
         let mut pick = FocusPick { minutes: SPELL_MINS, ..Default::default() };
@@ -981,7 +985,6 @@ mod tests {
 
     #[test]
     fn returning_from_android_starts_the_saved_begin_once() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.bell_offer = Some(BellOffer::Waiting { minutes: 35, attune: None, day: 0, spell: false });
         let mut restored = Save::from_json(&save.to_json()).unwrap();
@@ -1041,7 +1044,6 @@ mod tests {
 
     #[test]
     fn begin_after_a_pour_marks_the_rune_line_seen() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::fresh();
         assert!(save.luck.roll_perfect(0));
         save.woke.push(Wake::Runes);

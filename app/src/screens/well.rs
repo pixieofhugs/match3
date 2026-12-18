@@ -71,7 +71,7 @@ fn locket_xs(odds: [(Tier, u32); 4]) -> Vec<(Tier, u32, f32)> {
 }
 
 /// The room: the odds garland, the well, the wish plate. The cart's header and starshine chip are already drawn.
-pub fn draw(kit: &Kit, k: &Mock, save: &mut Save) {
+pub fn draw(jars: &mut super::jars::JarsUi, kit: &Kit, k: &Mock, save: &mut Save) {
     let Kit { jw, store, .. } = *kit;
     let (m, now) = (k.m, get_time());
     if now - SEEN.replace(now) > 2.0 {
@@ -195,7 +195,7 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save) {
                 WISHED.set(Some((get_time(), w)));
                 store.write(save);
             }
-            Err(_) => super::jars::open("short"), // the way to more starshine (#1433)
+            Err(_) => jars.open("short"), // the way to more starshine (#1433)
         }
     }
 }

@@ -102,10 +102,10 @@ impl MothUi {
     }
 
     /// Android back closes a set's checkout slip. False when it was not open.
-    pub fn back(&mut self) -> bool {
+    pub fn back(&mut self, jars: &mut super::jars::JarsUi) -> bool {
         let was = self.slip.take().is_some();
         if was {
-            super::jars::unhold();
+            jars.unhold();
         }
         was
     }
@@ -279,7 +279,7 @@ fn decor_homes(save: &Save) -> Vec<coven_meta::barn::Animal> {
 }
 
 /// The same four decorations as the barn tray; try each in a specific stall before buying it there.
-fn decor(kit: &Kit, ui: &mut MothUi, k: &Mock, save: &mut Save, rotation: u64) {
+fn decor(jars: &mut super::jars::JarsUi, kit: &Kit, ui: &mut MothUi, k: &Mock, save: &mut Save, rotation: u64) {
     use coven_meta::barn::{Animal, Barn, Decor, DECOR_PRICE};
     let Kit { jw, store, .. } = *kit;
     let homes = decor_homes(save);
@@ -332,7 +332,7 @@ fn decor(kit: &Kit, ui: &mut MothUi, k: &Mock, save: &mut Save, rotation: u64) {
         if resp.tapped && Barn::buy_decor(save, a, d).is_ok() {
             store.write(save);
         } else if resp.tapped {
-            super::jars::open("short");
+            jars.open("short");
         }
     }
 }
@@ -356,19 +356,19 @@ pub(super) fn outfit_hint(save: &Save) -> &'static str {
     if shop::cart_open(save) { "the moth tailor sells it: find his cart on the isle ✨" } else { "the moth tailor will bring it when his shop opens ✨" }
 }
 /// The cart, with the starshine jars over it when they are open (#1378): the cart's taps sleep under them.
-pub fn draw(kit: &Kit, ui: &mut MothUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
-    let open = super::jars::is_open();
+pub fn draw(kit: &Kit, ui: &mut MothUi, jars: &mut super::jars::JarsUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
+    let open = jars.is_open();
     let paying = super::starlight::paying();
     let slipping = ui.slip;
-    let ev = control::asleep(open || paying || slipping.is_some(), || cart(kit, ui, me, save, day, wanted));
+    let ev = control::asleep(open || paying || slipping.is_some(), || cart(kit, ui, jars, me, save, day, wanted));
     if paying {
-        super::starlight::checkout(kit, save);
+        super::starlight::checkout(jars, kit, save);
     }
     if let Some(i) = slipping {
-        set_checkout(kit, ui, me, save, i);
+        set_checkout(kit, ui, jars, me, save, i);
     }
     if open {
-        super::jars::draw(kit, save, Mock::new().p(336.0, 45.0));
+        super::jars::draw(jars, kit, save, Mock::new().p(336.0, 45.0));
     }
     ev
 }
@@ -378,7 +378,7 @@ fn wanted_tab(save: &Save, it: Option<usize>) -> usize {
     if it.is_some_and(|it| shop::SETS.iter().any(|s| s.outfit as usize == it)) && shop::tab_sleeps(save, 3).is_none() { 3 } else { 0 }
 }
 
-fn cart(kit: &Kit, ui: &mut MothUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
+fn cart(kit: &Kit, ui: &mut MothUi, jars: &mut super::jars::JarsUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -386,7 +386,7 @@ fn cart(kit: &Kit, ui: &mut MothUi, me: &mut Bumbleina, save: &mut Save, day: u6
         ui.room = CartRoom::DressUp;
         ui.home = 0;
         ui.reset(0); // she came in afresh
-        ui.back(); // a slip left open by another route shuts
+        ui.back(jars); // a slip left open by another route shuts
         ui.reset(wanted_tab(save, wanted));
         if let Some(it) = wanted.filter(|it| shop::outfit_stock(shop::visit_no(day)).contains(it)) {
             ui.tried = Some(it);
@@ -400,7 +400,7 @@ fn cart(kit: &Kit, ui: &mut MothUi, me: &mut Bumbleina, save: &mut Save, day: u6
     };
     let balance = control::starshine_chip(jw, k.p(336.0, 45.0), m, save.starshine + owed, 0.0, 1.0);
     if control::tap(balance, None).tapped {
-        super::jars::open("chip");
+        jars.open("chip");
     }
     let rotation = rotate(ui, day);
     for (i, room) in CartRoom::ALL.into_iter().enumerate() {
@@ -412,14 +412,14 @@ fn cart(kit: &Kit, ui: &mut MothUi, me: &mut Bumbleina, save: &mut Save, day: u6
         }
     }
     if ui.room == CartRoom::Well {
-        super::well::draw(kit, &k, save);
+        super::well::draw(jars, kit, &k, save);
         return back.then_some(Event::Back);
     }
     let waiting = match ui.room {
         CartRoom::DressUp | CartRoom::Well => None,
         // no charm is shown before it unlocks (#1131): one quiet line till the first one wakes
         CartRoom::Charms if !save.satchel.unlocked.contains(&true) => Some("charms are coming"),
-        CartRoom::Charms => return super::charms_room::draw(kit, &k, save, day, back),
+        CartRoom::Charms => return super::charms_room::draw(jars, kit, &k, save, day, back),
         CartRoom::Starlight => return super::starlight::draw(kit, &k, save, day).or_else(|| back.then_some(Event::Back)),
     };
     if let Some(line) = waiting {
@@ -442,7 +442,7 @@ fn cart(kit: &Kit, ui: &mut MothUi, me: &mut Bumbleina, save: &mut Save, day: u6
         return back.then_some(Event::Back);
     }
     if tab == 2 {
-        decor(kit, ui, &k, save, rotation);
+        decor(jars, kit, ui, &k, save, rotation);
         return back.then_some(Event::Back);
     }
     if tab == 3 {
@@ -581,7 +581,7 @@ fn cart(kit: &Kit, ui: &mut MothUi, me: &mut Bumbleina, save: &mut Save, day: u6
         let pen = Style::Ribbon.px(17.0 * plate.h / 52.0).tint(SILVER_PALE);
         group(vec2((left + right) / 2.0, plate.center().y), "buy", price, pen, 1.0);
         if resp.tapped && short {
-            super::jars::open("short"); // the way to more starshine (#1433)
+            jars.open("short"); // the way to more starshine (#1433)
         } else if resp.tapped {
             let done = if tab == 0 { buy_outfit(me, save, it) } else { save.buy_record(it) };
             if done.is_ok() {
@@ -680,14 +680,14 @@ fn sets(kit: &Kit, ui: &mut MothUi, k: &Mock, save: &Save) {
 }
 
 /// A set's pretend checkout over the cart: hold the plate and the three pieces are hers, the outfit already on her.
-fn set_checkout(kit: &Kit, ui: &mut MothUi, me: &mut Bumbleina, save: &mut Save, i: usize) {
+fn set_checkout(kit: &Kit, ui: &mut MothUi, jars: &mut super::jars::JarsUi, me: &mut Bumbleina, save: &mut Save, i: usize) {
     let k = Mock::new();
     backdrop(SCRIM.with_alpha(0.97));
-    match super::jars::slip(kit, &k, &super::jars::SET_ITEMS[i], &format!("{} set", shop::SETS[i].name), &|base, h| set_art(kit.jw, i, base, h, k.m)) {
+    match super::jars::slip(jars, kit, &k, &super::jars::SET_ITEMS[i], &format!("{} set", shop::SETS[i].name), &|base, h| set_art(kit.jw, i, base, h, k.m)) {
         super::jars::Slip::Open => {}
-        super::jars::Slip::Closed => { ui.back(); }
+        super::jars::Slip::Closed => { ui.back(jars); }
         super::jars::Slip::Bought => {
-            ui.back();
+            ui.back(jars);
             if save.buy_set(i).is_ok() {
                 super::jars::grant(save, &super::jars::SET_ITEMS[i]);
                 put_on(me, save, shop::SETS[i].outfit as usize);

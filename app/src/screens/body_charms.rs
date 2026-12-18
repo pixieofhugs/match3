@@ -2,7 +2,6 @@
 //! her cloud's line for it, and the editor Settings opens ("your charms").
 use crate::frame::Kit;
 use super::*;
-use crate::ui::local::Local;
 use coven_meta::body_charm::{self, BodyCharm, Glyph, Part, MAX};
 use coven_meta::Save;
 use ui::control::{BodyLocket, Lit};
@@ -14,15 +13,26 @@ const FULL: &str = "your garland is full! drag one off first";
 /// Why a hook won't take a charm while the active journey still needs it (#1465).
 const SAVED: &str = "this hook is saved for your journey ✨";
 
-/// The gains in the air: the gem, where it left, when, its label, and whether it flies into Main's crown (#1505) or rises.
-static RISES: Local<Vec<Rise>> = Local::new(Vec::new());
 type Rise = (usize, Vec2, f64, String, bool);
-/// Her cloud's line for the last tap, and when.
-static SAID: Local<Option<([String; 2], f64)>> = Local::new(None);
-/// The editor's garland charm under a finger, and when the press began (a hold lifts it).
-static HELD: Local<Option<(usize, f64)>> = Local::new(None);
-/// The editor's new charm: its name, its mana, whether the name is being typed, its icon and its part of the day (#1471).
-static DRAFT: Local<(String, usize, bool, Glyph, Option<Part>)> = Local::new((String::new(), 0, false, Glyph::Initial, None));
+
+/// The screen's own state, owned by main and handed in each frame (#1722). FocusRun, FocusDone and BreakOver share its
+/// "+1" rises and her line, so they take it too.
+pub struct BodyCharmsUi {
+    /// The gains in the air: the gem, where it left, when, its label, and whether it flies into Main's crown (#1505) or rises.
+    rises: Vec<Rise>,
+    /// Her cloud's line for the last tap, and when.
+    said: Option<([String; 2], f64)>,
+    /// The editor's garland charm under a finger, and when the press began (a hold lifts it).
+    held: Option<(usize, f64)>,
+    /// The editor's new charm: its name, its mana, whether the name is being typed, its icon and its part of the day (#1471).
+    draft: (String, usize, bool, Glyph, Option<Part>),
+}
+
+impl Default for BodyCharmsUi {
+    fn default() -> Self {
+        Self { rises: Vec::new(), said: None, held: None, draft: (String::new(), 0, false, Glyph::Initial, None) }
+    }
+}
 
 /// Her cloud's two lines for a tap of `c`: a cheer, then what it paid ("♡" when `paid` is false).
 pub fn cheer(c: &BodyCharm, paid: bool) -> [String; 2] {
@@ -40,33 +50,33 @@ pub fn cheer(c: &BodyCharm, paid: bool) -> [String; 2] {
 }
 
 /// Logs `c` for today, pays its +1, starts the "+1" rising from `at` and sets her line; saves.
-pub fn log(save: &mut Save, store: &crate::store::Store, c: &BodyCharm, at: Vec2, now: u64) {
+pub fn log(ui: &mut BodyCharmsUi, save: &mut Save, store: &crate::store::Store, c: &BodyCharm, at: Vec2, now: u64) {
     let paid = save.log_charm(c, now, focus_done::local_offset(now), true);
     store.write(save);
     crate::log::log("body_charm", &format!("name={} gem={}", c.name.replace(' ', "_"), c.gem));
-    fly(c.gem as usize, at, if paid { "+1" } else { "♡" }.into(), 0.0, paid);
-    SAID.set(Some((cheer(c, paid), get_time())));
+    ui.fly(c.gem as usize, at, if paid { "+1" } else { "♡" }.into(), 0.0, paid);
+    ui.said = Some((cheer(c, paid), get_time()));
 }
 
-/// Starts `label` and the colour's gem from `at`, `delay` seconds from now. With `to_crown` it flies into the six-socket
-/// crown at the top of Main (#1505); else it rises.
-pub fn fly(gem: usize, at: Vec2, label: String, delay: f64, to_crown: bool) {
-    RISES.with_borrow_mut(|r| r.push((gem % 6, at, get_time() + delay, label, to_crown)));
-}
+impl BodyCharmsUi {
+    /// Starts `label` and the colour's gem from `at`, `delay` seconds from now. With `to_crown` it flies into the six-socket
+    /// crown at the top of Main (#1505); else it rises.
+    pub fn fly(&mut self, gem: usize, at: Vec2, label: String, delay: f64, to_crown: bool) {
+        self.rises.push((gem % 6, at, get_time() + delay, label, to_crown));
+    }
 
-/// Her line for the last tap, while it shows.
-pub fn said() -> Option<[String; 2]> {
-    SAID.with_borrow(|s| s.as_ref().filter(|(_, at)| get_time() - at < SAID_SECS).map(|(l, _)| l.clone()))
-}
+    /// Her line for the last tap, while it shows.
+    pub fn said(&self) -> Option<[String; 2]> {
+        self.said.as_ref().filter(|(_, at)| get_time() - at < SAID_SECS).map(|(l, _)| l.clone())
+    }
 
-/// The gains in the air: the label in gold with the colour's rune and its light, either rising 70 px off a charm and fading
-/// (a "♡"), or flying into Main's crown, whose spot lights as each lands.
-pub fn rises(jw: &Jewels, m: f32) {
-    let (now, t) = (get_time(), get_time() as f32);
-    RISES.with_borrow_mut(|r| r.retain(|r| now - r.2 < RISE_SECS));
-    let crown = Mock::new().p(main_screen::CROWN.0, main_screen::CROWN.1);
-    RISES.with_borrow(|r| {
-        for (gem, from, at, label, flies) in r.iter().filter(|r| r.2 <= now).map(|(g, f, a, l, y)| (*g, *f, *a, l, *y)) {
+    /// The gains in the air: the label in gold with the colour's rune and its light, either rising 70 px off a charm and fading
+    /// (a "♡"), or flying into Main's crown, whose spot lights as each lands.
+    pub fn rises(&mut self, jw: &Jewels, m: f32) {
+        let (now, t) = (get_time(), get_time() as f32);
+        self.rises.retain(|r| now - r.2 < RISE_SECS);
+        let crown = Mock::new().p(main_screen::CROWN.0, main_screen::CROWN.1);
+        for (gem, from, at, label, flies) in self.rises.iter().filter(|r| r.2 <= now).map(|(g, f, a, l, y)| (*g, *f, *a, l, *y)) {
             let u = ((now - at) / RISE_SECS) as f32;
             let p = if flies { from.lerp(crown, u * u) } else { from + vec2(0.0, -70.0 * m * (1.0 - (1.0 - u).powi(2))) };
             let a = if flies { (u * 8.0).min(1.0) * (1.0 - u * u * u) } else { (1.0 - u).min(u * 6.0).clamp(0.0, 1.0) };
@@ -77,7 +87,21 @@ pub fn rises(jw: &Jewels, m: f32) {
                 jw.glow(crown, 26.0 * m * (u - 0.7) / 0.3, fade(LIGHT[gem], 1.8 * (1.0 - u)));
             }
         }
-    });
+    }
+
+    /// Starts or stops typing the new charm's name; on Android that shows or hides the soft keyboard.
+    fn type_name(&mut self, on: bool) {
+        self.draft.2 = on;
+        #[cfg(target_os = "android")]
+        macroquad::miniquad::window::show_keyboard(on);
+    }
+
+    /// Stops typing (hides the soft keyboard), for any way out of the editor.
+    pub fn stop_typing(&mut self) {
+        if self.draft.2 {
+            self.type_name(false);
+        }
+    }
 }
 
 /// `charms` hung from a garland across the screen at mock y `y` (sag 22, evenly spaced), each 46 below its hook.
@@ -112,24 +136,10 @@ pub fn row_at(jw: &Jewels, k: &Mock, y: f32, level: bool, charms: &[BodyCharm], 
     hit
 }
 
-/// Starts or stops typing the new charm's name; on Android that shows or hides the soft keyboard.
-fn type_name(on: bool) {
-    DRAFT.with_borrow_mut(|d| d.2 = on);
-    #[cfg(target_os = "android")]
-    macroquad::miniquad::window::show_keyboard(on);
-}
-
-/// Stops typing (hides the soft keyboard), for any way out of the editor.
-pub fn stop_typing() {
-    if DRAFT.with_borrow(|d| d.2) {
-        type_name(false);
-    }
-}
-
 /// "your charms" (#301), from Settings: her garland (hold one to move it, drag it off to take it down), the shelf of
 /// more charms (a tap hangs it), and a card to write a new one with its mana.
 /// `for_list`: opened from FocusSetup's tray, so a charm made here also goes on the break list.
-pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut BodyCharmsUi, save: &mut Save, for_list: bool) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time());
@@ -139,10 +149,10 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
     let spot = |j: usize| gp((j as f32 + 0.5) / MAX as f32);
     let garland_len = save.body_charms.garland.len();
     // a hold lifts a charm: it follows the finger, and lands on the hook nearest where it lets go, or comes off below
-    let held = HELD.get();
+    let held = ui.held;
     let lifted = held.filter(|&(_, at)| now - at > 0.35).map(|(j, _)| j);
     if let Some((j, _)) = held.filter(|_| !sweep::finger_down()) {
-        HELD.set(None);
+        ui.held = None;
         let p = pointer();
         if lifted.is_some() && j < garland_len {
             let g = &mut save.body_charms.garland;
@@ -165,7 +175,7 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
             Some(c) if lifted == Some(j) => _ = BodyLocket::new(pointer(), 22.0 * m, c).lit(Lit::Suggested).label("").draw(jw),
             Some(c) => {
                 if BodyLocket::new(at, 22.0 * m, c).hook(hook).column(52.0 * m).lit(Lit::Suggested).draw(jw).tapped {
-                    HELD.set(Some((j, now)));
+                    ui.held = Some((j, now));
                 }
             }
             None => {
@@ -216,15 +226,15 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
     let hint = Style::Small.px(11.0 * m).tint(fade(PLUM, 0.75));
     text(hint, "name it", k.p(52.0, 466.0), 0.0);
     dotted(&[k.p(52.0, 500.0), k.p(338.0, 500.0)], 6.0 * m, 0.6 * m, fade(PLUM, 0.4));
-    let (mut name, mut gem, typing, mut glyph, mut part) = DRAFT.with_borrow(|d| d.clone());
+    let (mut name, mut gem, typing, mut glyph, mut part) = ui.draft.clone();
     let pen = Style::Speech.px(18.0 * m).tint(INK);
     if typing && super::create::keys_into(&mut name, |t| t.chars().count() <= 18 && measure(pen, t) <= 270.0 * m) {
-        type_name(false);
+        ui.type_name(false);
     }
     text(pen, &name, k.p(56.0, 494.0), 0.0);
     let caret = k.p(56.0, 494.0) + vec2(measure(pen, &name) + 3.0 * m, 0.0);
     if TextField::new(k.r(44.0, 470.0, 302.0, 34.0), typing, caret, 18.0 * m).ink(INK).draw().tapped {
-        type_name(true);
+        ui.type_name(true);
     }
     text(hint, &format!("its {MANA}"), k.p(52.0, 528.0), 0.0);
     for g in 0..6 {
@@ -246,7 +256,7 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
     if Locket::new(k.p(286.0, 670.0), 26.0 * m, 0).ring(false).draw(jw, &|c| icon::draw(Icon::Tick, c, 22.0 * m, WHITE)).tapped && hang(save, store, new, for_list) {
         name.clear();
         (glyph, part) = (Glyph::Initial, None);
-        type_name(false);
+        ui.type_name(false);
     }
     // every icon on the tray below, a row to swipe; a tap picks one
     let none = Rect::new(0.0, 0.0, 0.0, 0.0);
@@ -260,7 +270,7 @@ pub fn draw(kit: &Kit, save: &mut Save, for_list: bool) -> Option<Event> {
         }
     });
     glyph = pick.map_or(glyph, |i| body_charm::ALL[i]);
-    DRAFT.with_borrow_mut(|d| (d.0, d.1, d.3, d.4) = (name, gem, glyph, part));
+    (ui.draft.0, ui.draft.1, ui.draft.3, ui.draft.4) = (name, gem, glyph, part);
     ev
 }
 
@@ -302,7 +312,6 @@ mod tests {
 
     #[test]
     fn a_full_garland_says_full_before_saved() {
-        let _serial = crate::ui::local::serial();
         let mut b = body_charm::BodyCharms::default();
         let c = BodyCharm::new("x", Glyph::Initial, 0);
         b.garland = body_charm::shelf(&[]).into_iter().take(MAX).collect();
@@ -312,7 +321,6 @@ mod tests {
 
     #[test]
     fn her_line_names_the_mana_it_paid() {
-        let _serial = crate::ui::local::serial();
         let d = body_charm::defaults();
         assert_eq!(cheer(&d[0], true), ["nice sip!".to_string(), format!("+1 sky {MANA}")]);
         assert_eq!(cheer(&BodyCharm::new("take my meds", Glyph::Initial, 0), true)[0], "yay, take my meds!");

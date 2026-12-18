@@ -33,10 +33,10 @@ pub fn paying() -> bool {
 }
 
 /// Android back closes the checkout slip. False when it was not open.
-pub fn back() -> bool {
+pub fn back(jars: &mut jars::JarsUi) -> bool {
     let was = PAYING.replace(false);
     if was {
-        jars::unhold();
+        jars.unhold();
     }
     was
 }
@@ -183,7 +183,7 @@ pub(super) fn rrect_tag(r: Rect, m: f32, word: &str) {
 }
 
 /// The pretend checkout over the room (`draw` after the page): hold the plate, the gold thread is lit.
-pub fn checkout(kit: &Kit, save: &mut Save) {
+pub fn checkout(jars: &mut jars::JarsUi, kit: &Kit, save: &mut Save) {
     let k = Mock::new();
     backdrop(SCRIM.with_alpha(0.97));
     let art = |base: Vec2, h: f32| {
@@ -194,21 +194,21 @@ pub fn checkout(kit: &Kit, save: &mut Save) {
         }
         light(&(0..STARS).map(|i| base + vec2((i as f32 - 3.0) * h * 0.16, -h * 0.35 - (i as f32 * 0.9).sin() * h * 0.2)).collect::<Vec<_>>(), 1.0, BRASS, 0.8, k.m);
     };
-    match jars::slip(kit, &k, &THREAD, "the gold thread", &art) {
+    match jars::slip(jars, kit, &k, &THREAD, "the gold thread", &art) {
         Slip::Open => {}
-        Slip::Closed => back_out(),
+        Slip::Closed => back_out(jars),
         Slip::Bought => {
             jars::grant(save, &THREAD);
             save.light_gold();
             kit.store.write(save);
-            back_out();
+            back_out(jars);
         }
     }
 }
 
-fn back_out() {
+fn back_out(jars: &mut jars::JarsUi) {
     PAYING.set(false);
-    jars::unhold();
+    jars.unhold();
 }
 
 #[cfg(test)]
@@ -219,7 +219,8 @@ mod tests {
     fn back_closes_only_an_open_checkout() {
         let _serial = crate::ui::local::serial();
         PAYING.set(true);
-        assert!(back() && !paying());
-        assert!(!back(), "nothing open: the page's own back");
+        let mut jars = jars::JarsUi::default();
+        assert!(back(&mut jars) && !paying());
+        assert!(!back(&mut jars), "nothing open: the page's own back");
     }
 }

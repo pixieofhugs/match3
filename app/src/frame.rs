@@ -76,6 +76,9 @@ pub struct Draw<'a> {
     pub caves: &'a mut screens::caves::CavesUi,
     pub barn: &'a mut screens::barn::BarnUi,
     pub moth: &'a mut screens::moth::MothUi,
+    pub jars: &'a mut screens::jars::JarsUi,
+    pub charms_ui: &'a mut screens::body_charms::BodyCharmsUi,
+    pub run_ui: &'a mut screens::focus_run::FocusRunUi,
     pub focus_ui: &'a mut screens::focus_setup::FocusSetupUi,
     pub focus_done: &'a mut screens::focus_done::FocusDoneUi,
     pub barn_home: &'a mut screens::barn::homecoming::Homecoming,
@@ -93,7 +96,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, focus_ui, focus_done, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -101,7 +104,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
     match mode {
         // the phone woke mid-break: the nightlight, whatever screen is under it (#301)
         _ if screens::break_over::resting(save, clock.now, clock.woke) => screens::break_over::rest(save, clock.now, bee),
-        Screen::BodyCharms => evs.extend(screens::body_charms::draw(kit, save, from.last() == Some(&Screen::FocusSetup))),
+        Screen::BodyCharms => evs.extend(screens::body_charms::draw(kit, charms_ui, save, from.last() == Some(&Screen::FocusSetup))),
         Screen::Stats { .. } => {
             evs.extend(screens::stats::draw(stats, &save.today, dev().stats.as_deref() == Some("dev"), jw));
         }
@@ -171,6 +174,9 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             let granted = access.check(get_time(), platform::has_usage_access);
             let (bell_offer, mood) = (save.bell_offer, save.mood.clone());
             let ev = screens::focus_setup::draw(kit, focus_ui, focus_pick, save, clock.now, granted, labels);
+            if let Some(paid) = focus_ui.take_seal() {
+                run_ui.note_seal(charms_ui, paid); // Begin paid the old seal: FocusRun's pill shows it
+            }
             if save.mood != mood {
                 store.write(save); // her answer and her pick survive a kill before Begin (#1472)
             }
@@ -188,6 +194,9 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             if face_down.poll(listens && !moving && focus_pick.bell == screens::focus_setup::BellGate::Idle, ev.is_some() || drifted, get_time()) {
                 face_down.stop();
                 let begin = screens::focus_setup::flip_begin(focus_ui, focus_pick, save, clock.now);
+                if let Some(paid) = focus_ui.take_seal() {
+                    run_ui.note_seal(charms_ui, paid);
+                }
                 screens::shelf_sheet::reset(); // a static: it must not be open on the next visit
                 platform::buzz(save.sounds[2], platform::Buzz::Fire);
                 evs.extend(begin);
@@ -212,10 +221,10 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         }
         Screen::FocusRun => {
             let bell_on = bell.check(get_time(), platform::notifications_allowed);
-            evs.extend(screens::focus_run::draw(kit, save, clock.now, bell_on, me))
+            evs.extend(screens::focus_run::draw(kit, run_ui, charms_ui, save, clock.now, bell_on, me))
         }
         Screen::FocusDone => {
-            evs.extend(screens::focus_done::draw(focus_done, kit, save, clock.now, me, fresh.is_some()));
+            evs.extend(screens::focus_done::draw(focus_done, charms_ui, kit, save, clock.now, me, fresh.is_some()));
         }
         Screen::Feed => {
             let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));
@@ -228,12 +237,12 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         }
         Screen::GardenPlace => evs.extend(screens::garden::draw(kit, garden, place, save)),
         Screen::BarnPlace => {
-            evs.extend(screens::barn::draw(kit, barn, place, save, barn_home));
+            evs.extend(screens::barn::draw(kit, barn, jars, place, save, barn_home));
         }
         Screen::CavesPlace => evs.extend(screens::caves::draw(kit, caves, save)),
         Screen::Research => evs.extend(screens::coop_study::draw(kit, save)),
         Screen::Isle => evs.extend(screens::house_map::draw(save, jw)),
-        Screen::MothCart => evs.extend(screens::moth::draw(kit, moth, me, save, today(clock.now), screens::wardrobe::take_fetch())),
+        Screen::MothCart => evs.extend(screens::moth::draw(kit, moth, jars, me, save, today(clock.now), screens::wardrobe::take_fetch())),
         Screen::Wardrobe => evs.extend(screens::wardrobe::draw(kit, me, save)),
         Screen::Records => evs.extend(screens::records::draw(kit, save)),
         Screen::KitchenPlace => evs.extend(screens::kitchen::draw(kit, kitchen, save, clock.now)),
@@ -253,7 +262,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         Screen::SaveUnreadable => evs.extend(screens::save_unreadable::draw(jw)),
         Screen::BreakOver => {
             let was = gift;
-            evs.extend(screens::break_over::draw(kit, save, clock.now, &mut gift));
+            evs.extend(screens::break_over::draw(kit, charms_ui, save, clock.now, &mut gift));
             if gift && !was {
                 gift_restarts = 0;
             }
@@ -454,6 +463,8 @@ pub struct Apply<'a> {
     pub caves: &'a mut screens::caves::CavesUi,
     pub barn: &'a mut screens::barn::BarnUi,
     pub moth: &'a mut screens::moth::MothUi,
+    pub jars: &'a mut screens::jars::JarsUi,
+    pub charms_ui: &'a mut screens::body_charms::BodyCharmsUi,
     pub pl: &'a mut Play,
     pub save: &'a mut coven_meta::Save,
     pub store: &'a store::Store,
@@ -481,7 +492,7 @@ fn redeal(effect: Effect, from: Screen, pl: &mut Play, save: &mut coven_meta::Sa
 
 /// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
 pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
-    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, caves, barn, moth, pl, save, store, clock, levels, playing, music } = f;
+    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, caves, barn, moth, jars, charms_ui, pl, save, store, clock, levels, playing, music } = f;
     let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
     let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
     let locked = clock.play_locked(save);
@@ -519,7 +530,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
         log::log("wish_card", &format!("go={go}"));
     }
-    if is_key_pressed(KeyCode::Back) && !(matches!(mode, Screen::FocusSetup | Screen::BreakOver) && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && screens::jars::back()) && !(mode == Screen::MothCart && (screens::starlight::back() || moth.back())) && !(mode == Screen::Settings && screens::settings::back()) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
+    if is_key_pressed(KeyCode::Back) && !(matches!(mode, Screen::FocusSetup | Screen::BreakOver) && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && jars.back()) && !(mode == Screen::MothCart && (screens::starlight::back(jars) || moth.back(jars))) && !(mode == Screen::Settings && screens::settings::back()) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
         evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
     }
     flow.garden_busy = garden.busy();
@@ -581,7 +592,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             screens::charms::leave(to);
         }
         if mode == Screen::BodyCharms && to != mode {
-            screens::body_charms::stop_typing();
+            charms_ui.stop_typing();
             if to != Screen::Charms {
                 screens::charms::show_journeys_tab(); // only Charms' own "add a charm" comes back to the tab it left (#1530)
             }
@@ -606,7 +617,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         if to != mode && (mode == Screen::Research || to == Screen::Research) {
             screens::coop_study::visit(save, to == Screen::Research);
         }
-        screens::jars::arrive(mode, to);
+        jars.arrive(mode, to);
         screens::starlight::arrive(mode, to);
         if to == Screen::BarnPlace && mode != to {
             barn.open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) }, save.barn.due(), screens::coop_study::take_asked());
