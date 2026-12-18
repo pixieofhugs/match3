@@ -147,6 +147,7 @@ pub fn hold_frame(at: Vec2, pressed: bool, down: bool, now: f64, m: f32) {
     let mut t = TRACK.get();
     if pressed {
         CLAIMED.set(false);
+        FIRED.set(false); // a hold that removed its own tile never saw its lift
         t = Some(Track { from: at, t0: now, far: 0.0, shown: false });
         SWALLOW.set(false); // a new press is its own; a sheet opening on it swallows it after this
     }
@@ -1416,6 +1417,21 @@ mod tests {
         assert_eq!(frame(false, true, HOLD_S), HoldTap { fill: 1.0, held: true, tapped: false });
         assert_eq!(frame(false, true, HOLD_S + 0.1), HoldTap { fill: 1.0, ..Default::default() });
         assert_eq!(frame(false, false, HOLD_S + 0.2), HoldTap::default());
+    }
+
+    #[test]
+    fn a_new_press_fires_again_after_a_hold_whose_tile_vanished() {
+        let _serial = crate::ui::local::serial();
+        let tile = Rect::new(0.0, 0.0, 44.0, 44.0);
+        let frame = |pressed: bool, down: bool, now: f64, ask: bool| {
+            hold_frame(tile.center(), pressed, down, now, 1.0);
+            if ask { hold_or_tap(tile) } else { HoldTap::default() }
+        };
+        frame(true, true, 0.0, true);
+        assert!(frame(false, true, HOLD_S, true).held);
+        frame(false, false, HOLD_S + 0.1, false); // lifts with the tile gone: nothing asks
+        frame(true, true, 5.0, true);
+        assert!(frame(false, true, 5.0 + HOLD_S, true).held, "the new hold fires again");
     }
 
     #[test]
