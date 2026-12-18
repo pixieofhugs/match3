@@ -74,6 +74,7 @@ pub struct Draw<'a> {
     pub caves: &'a mut screens::caves::CavesUi,
     pub barn: &'a mut screens::barn::BarnUi,
     pub moth: &'a mut screens::moth::MothUi,
+    pub focus_ui: &'a mut screens::focus_setup::FocusSetupUi,
     pub barn_home: &'a mut screens::barn::homecoming::Homecoming,
     pub herb: &'a mut [usize; 2],
     pub gift: &'a mut bool,
@@ -89,7 +90,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, caves, barn, moth, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, caves, barn, moth, focus_ui, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -166,7 +167,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             let deep = save.deep;
             let granted = access.check(get_time(), platform::has_usage_access);
             let (bell_offer, mood) = (save.bell_offer, save.mood.clone());
-            let ev = screens::focus_setup::draw(kit, focus_pick, save, clock.now, granted, labels);
+            let ev = screens::focus_setup::draw(kit, focus_ui, focus_pick, save, clock.now, granted, labels);
             if save.mood != mood {
                 store.write(save); // her answer and her pick survive a kill before Begin (#1472)
             }
@@ -183,7 +184,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             let listens = screens::focus_setup::flip_listens(focus_pick, save);
             if face_down.poll(listens && !moving && focus_pick.bell == screens::focus_setup::BellGate::Idle, ev.is_some() || drifted, get_time()) {
                 face_down.stop();
-                let begin = screens::focus_setup::flip_begin(focus_pick, save, clock.now);
+                let begin = screens::focus_setup::flip_begin(focus_ui, focus_pick, save, clock.now);
                 screens::shelf_sheet::reset(); // a static: it must not be open on the next visit
                 platform::buzz(save.sounds[2], platform::Buzz::Fire);
                 evs.extend(begin);

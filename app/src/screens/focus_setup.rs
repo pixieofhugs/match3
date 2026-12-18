@@ -1,7 +1,6 @@
 //! "FocusSetup": wind the spell dial to the minutes to focus (5 to 60); Begin starts it at `now`.
 use crate::frame::Kit;
 use super::*;
-use crate::ui::local::Local;
 use coven_meta::focus::{Preset, DEFAULT_PRESET};
 use coven_meta::mood::Feeling;
 use ui::icon;
@@ -124,22 +123,32 @@ const LIST_PITCH: f32 = 66.0;
 const LIST_R: f32 = 22.0;
 /// The tray's top, over Begin and the card.
 const TRAY_TOP: f32 = 688.0;
-/// Whether the charm tray is up.
-static TRAY: Local<bool> = Local::new(false);
-/// The mana colour poured into the next session (#449).
-static ATTUNE: Local<Option<usize>> = Local::new(None);
-/// When the Ward's first visit began, so its toggle, ward and card fade in (#1134).
-static WARD_IN: Local<Option<f32>> = Local::new(None);
-/// A length BankEmpty's short/normal plates ask the dial to open on (#1254); the next frame takes it.
-static WANT: Local<Option<u32>> = Local::new(None);
 
-pub(crate) fn want(n: u32) {
-    WANT.set(Some(n));
+/// The screen's own state, owned by main and handed in each frame (#1722). What the dial keeps between visits is `FocusPick`.
+pub struct FocusSetupUi {
+    /// Whether the charm tray is up.
+    tray: bool,
+    /// The mana colour poured into the next session (#449).
+    attune: Option<usize>,
+    /// When the Ward's first visit began, so its toggle, ward and card fade in (#1134).
+    ward_in: Option<f32>,
+    /// The sockets lit last frame and when last drawn, and when each socket last popped.
+    socks: Socks,
+    /// Foreground seconds waited on the system's permission screens (see `bell_returned`).
+    waited: f32,
+    /// Seconds the winding dial has not yet spent on a minute (see `glide`).
+    acc: f32,
 }
 
-/// The dial's start of each draw: winds to a length `want` asked for.
-pub(crate) fn take_want(pick: &mut FocusPick) {
-    if let Some(n) = WANT.with_borrow_mut(|w| w.take()) {
+impl Default for FocusSetupUi {
+    fn default() -> Self {
+        Self { tray: false, attune: None, ward_in: None, socks: (([false; 6], -9.0), [-9.0; 6]), waited: 0.0, acc: 0.0 }
+    }
+}
+
+/// The dial's start of each draw: winds to a length BankEmpty's plates asked for (#1254).
+fn take_want(pick: &mut FocusPick) {
+    if let Some(n) = super::bank_empty::take_want() {
         pick.minutes = n.clamp(MIN_MINS, 60);
     }
 }
@@ -156,8 +165,8 @@ const LEAN: [&str; 6] = ["a special gift", "a perfect dish", "golden eggs", "a s
 const LEANS: [&str; 6] = ["special gifts", "perfect dishes", "golden eggs", "shimmer blooms", "bright ideas", "shimmer crystals"];
 
 /// The colour poured, if the mana for it is still there.
-fn attuned(save: &Save) -> Option<usize> {
-    ATTUNE.get().filter(|&g| woken(save, Wake::Runes) && save.garden.mana[g] >= coven_meta::garden::POUR)
+fn attuned(ui: &FocusSetupUi, save: &Save) -> Option<usize> {
+    ui.attune.filter(|&g| woken(save, Wake::Runes) && save.garden.mana[g] >= coven_meta::garden::POUR)
 }
 
 /// Where slot `j` of `slots` hangs (its hook, then its charm's centre), in mock px.
@@ -181,8 +190,9 @@ fn slot_hit(c: Vec2, m: f32) -> Rect {
 /// above the garland dims under it. A tap on a hung charm takes it down, into the tray; "add" raises the tray; a tray
 /// charm swished up onto the add slot (or tapped) hangs; "new" (always first) opens the charm maker. While the tray
 /// is up it only picks, and `draw` ignores every tap underneath. Returns the maker's event.
-fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via_sheet: bool, felt: Option<Feeling>) -> Option<Event> {
-    let (m, open) = (k.m, TRAY.get());
+#[allow(clippy::too_many_arguments)] // plus the screen's state (#1722)
+fn break_list(ui: &mut FocusSetupUi, jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via_sheet: bool, felt: Option<Feeling>) -> Option<Event> {
+    let (m, open) = (k.m, ui.tray);
     // the focus task is the session's own: it is no charm in this row (#1304)
     let task = save.shelf.task().map(|i| i.name.clone());
     let mut picks: Vec<_> = save.body_charms.picked().into_iter().filter(|c| Some(&c.name) != task.as_ref()).collect();
@@ -212,7 +222,7 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via
     if let Some((n, at)) = gone {
         // it falls into the tray, which comes up to catch it; the last one stays
         if save.body_charms.drop_pick(&n) {
-            TRAY.set(true);
+            ui.tray = true;
             if let Some(i) = save.body_charms.tray().iter().position(|c| c.name == n) {
                 swish::float_home(i + 1, at);
             }
@@ -231,7 +241,7 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via
             if via_sheet {
                 shelf_sheet::open(save);
             } else {
-                TRAY.set(!open);
+                ui.tray = !open;
             }
         }
     }
@@ -266,7 +276,7 @@ fn break_list(jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via
     }
     // the tray closes itself at the last pick, or on a tap outside it
     if used.is_some() && picks.len() + 1 >= coven_meta::body_charm::PICKS || control::anywhere() && pointer().y < top {
-        TRAY.set(false);
+        ui.tray = false;
     }
     ev
 }
@@ -339,9 +349,8 @@ fn ward(jw: &Jewels, k: &Mock, apps: &[coven_meta::wander::App], deep: bool, lab
 }
 
 const POP_SECS: f32 = 0.2;
-type Socks = (([bool; 6], f32), [f32; 6]);
 /// ((sockets lit last frame, when last drawn), when each socket last popped)
-static SOCK: Local<Socks> = Local::new((([false; 6], -9.0), [-9.0; 6]));
+type Socks = (([bool; 6], f32), [f32; 6]);
 
 /// How many of the six rune sockets a spell of `n` minutes lights: one per five minutes.
 fn sockets_lit(n: u32) -> usize {
@@ -391,10 +400,10 @@ impl FocusPick {
 }
 
 /// `access`: usage access is granted. The shelf sheet (#1304) rides over the screen: while it is up nothing under it answers.
-pub fn draw(kit: &Kit, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>) -> Option<Event> {
     let Kit { jw, bee, .. } = *kit;
     let bell = pick.bell;
-    let ev = ui::control::asleep(bell != BellGate::Idle || shelf_sheet::is_open(), || screen(pick, save, at, access, labels, jw, bee));
+    let ev = ui::control::asleep(bell != BellGate::Idle || shelf_sheet::is_open(), || screen(ui, pick, save, at, access, labels, jw, bee));
     match bell {
         BellGate::Offer(pour) => {
             let k = Mock::new();
@@ -408,10 +417,10 @@ pub fn draw(kit: &Kit, pick: &mut FocusPick, save: &mut Save, at: u64, access: b
                 save.bell_offer = Some(BellOffer::Waiting { minutes: pick.minutes, attune: pour.map(|g| g as u8), day: coven_meta::bonus::day(at, super::focus_done::local_offset(at)), spell: pick.spell });
                 pick.bell = BellGate::System;
             } else if ui::control::tap(later, None).tapped {
-                return start_picked(pick, save, at, pour);
+                return start_picked(ui, pick, save, at, pour);
             }
         }
-        BellGate::System if bell_returned(crate::platform::bell_permissions_returned(), crate::platform::bell_pending(), get_frame_time()) => return finish_bell_return(pick, save, at),
+        BellGate::System if bell_returned(ui, crate::platform::bell_permissions_returned(), crate::platform::bell_pending(), get_frame_time()) => return finish_bell_return(ui, pick, save, at),
         BellGate::System => {}
         BellGate::Idle => shelf_sheet::draw(jw, save, pick),
     }
@@ -424,25 +433,23 @@ const BELL_WAIT: f32 = 8.0;
 /// Whether the bell's permission screens are done (#1457): the app says so, or it has been resumed with a screen still
 /// owed (`pending`) for `BELL_WAIT` s of frames without the word (a lost callback), so FocusSetup can never stay asleep.
 /// Frames while paused under a system dialog don't count. The wait starts fresh for the next gate.
-fn bell_returned(returned: bool, pending: bool, dt: f32) -> bool {
-    static WAITED: Local<f32> = Local::new(0.0);
-    let waited = WAITED.get() + if pending { dt.min(0.1) } else { 0.0 };
+fn bell_returned(ui: &mut FocusSetupUi, returned: bool, pending: bool, dt: f32) -> bool {
+    let waited = ui.waited + if pending { dt.min(0.1) } else { 0.0 };
     let done = returned || waited >= BELL_WAIT;
-    WAITED.set(if done { 0.0 } else { waited });
+    ui.waited = if done { 0.0 } else { waited };
     done
 }
 
 /// The winding dial: a task's remembered length is wound to a minute at a time (#1304).
-fn glide(pick: &mut FocusPick, dt: f32, reduced: bool) {
-    static ACC: Local<f32> = Local::new(0.0);
+fn glide(ui: &mut FocusSetupUi, pick: &mut FocusPick, dt: f32, reduced: bool) {
     let Some(to) = pick.glide else { return };
     if pick.turning || reduced {
         (pick.glide, pick.minutes) = (None, if pick.turning { pick.minutes } else { to });
         return;
     }
-    let acc = ACC.get() + dt;
+    let acc = ui.acc + dt;
     let steps = (acc / 0.012) as u32;
-    ACC.set(acc - steps as f32 * 0.012);
+    ui.acc = acc - steps as f32 * 0.012;
     pick.minutes = if to > pick.minutes { (pick.minutes + steps).min(to) } else { pick.minutes.saturating_sub(steps).max(to) };
     if pick.minutes == to {
         pick.glide = None;
@@ -512,26 +519,27 @@ fn spell_pill(k: &Mock, jw: &Jewels, on: bool, t: f32, label: &str, fill: f32) -
     ui::control::tap(r, None).tapped
 }
 
-fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+#[allow(clippy::too_many_arguments)] // plus the screen's state (#1722)
+fn screen(ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     if pick.bell == BellGate::Idle {
         take_want(pick);
-        glide(pick, get_frame_time(), crate::ui::motion::reduced());
+        glide(ui, pick, get_frame_time(), crate::ui::motion::reduced());
     }
-    let go = pick.bell == BellGate::Idle && !TRAY.get() && !shelf_sheet::is_open(); // the tray and the sheet cover Begin and the card: nothing under them answers
+    let go = pick.bell == BellGate::Idle && !ui.tray && !shelf_sheet::is_open(); // the tray and the sheet cover Begin and the card: nothing under them answers
     let simple = !woken(save, Wake::Ward); // #1134: no gentle/deep, ward or usage card until the Ward wakes
     let chip_on = !simple && woken(save, Wake::Charms); // #1304: the task chip comes with the Charms locket
     let lay = lay(simple, chip_on);
     let says_ward = save.ladder && !simple && coven_meta::tutorial::due(save, "wake:ward"); // her one line, once
     let rune_line = runes_line(save); // #1460: the picker's first visit says what a poured colour is for
-    let t0 = says_ward.then(|| WARD_IN.get().unwrap_or(now));
-    WARD_IN.set(t0);
+    let t0 = says_ward.then(|| ui.ward_in.unwrap_or(now));
+    ui.ward_in = t0;
     let reveal = t0.map_or(1.0, |t0| ward_reveal(now - t0, crate::ui::motion::reduced()));
     let mut ev = (header(jw, &k, "focus", true, None) && go).then_some(Event::Back);
     // Bumbleina hovering at the top, her cloud under her
     chibi::draw(bee, chibi::Act::FocusSetup, k.r(BEE[0], BEE[1], BEE[2], BEE[3]));
-    let pour = attuned(save);
+    let pour = attuned(ui, save);
     let lean = pour.map(|g| format!("let's focus for {}!", LEAN[g]));
     // #1472: the mood check-in, once she has 3+ charms and has not answered; her line softens under a sad or tired pick
     let day = coven_meta::bonus::day(at, super::focus_done::local_offset(at));
@@ -589,14 +597,11 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
     let n = pick.minutes;
     let p = preset(n);
     let lit = sockets_lit(n);
-    let pop = SOCK.with(|c| {
-        let (seen, start) = sock_step(c.get(), lit, now);
-        c.set((seen, start));
-        start.map(|s| (1.0 - (now - s) / POP_SECS).max(0.0))
-    });
+    ui.socks = sock_step(ui.socks, lit, now);
+    let pop = ui.socks.1.map(|s| (1.0 - (now - s) / POP_SECS).max(0.0));
     parts::spell(jw, sc, rad, n as usize, 0, parts::Spell::Dial { socks: lit, pop }, now, m);
     if woken(save, Wake::Runes) {
-        runes(jw, save, sc, rad, go, now, m); // the attune picker waits for her first lucky moment (#1460)
+        runes(ui, jw, save, sc, rad, go, now, m); // the attune picker waits for her first lucky moment (#1460)
     }
     // the break: one moon a minute, no words
     waning_moons(k.p(195.0, lay.moons), p.break_min as usize, p.break_min as u64 * 60, 20.0 * m, m);
@@ -672,11 +677,11 @@ fn screen(pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: 
 
     let (label, gem) = pour.map_or(("begin".to_string(), Gem::SKY), |g| (format!("begin \u{b7} {}", coven_meta::garden::POUR), g));
     if Plate::new(k.r(begin[0], begin[1], begin[2], begin[3]), &label, gem).draw(jw).tapped && go {
-        ev = request_begin(pick, save, at, pour, true);
+        ev = request_begin(ui, pick, save, at, pour, true);
     }
-    ev = break_list(jw, &k, save, now, lay.list, chip_on, felt).or(ev);
+    ev = break_list(ui, jw, &k, save, now, lay.list, chip_on, felt).or(ev);
     if ev.is_some() {
-        TRAY.set(false);
+        ui.tray = false;
         if says_ward {
             coven_meta::tutorial::seen(save, "wake:ward");
         }
@@ -697,8 +702,9 @@ fn rune_words(g: usize) -> [String; 2] {
 
 /// The six runes as the picker (#449): unattuned ones breathe a faint ring, the poured one glows and the empty glass
 /// takes its colour; a tap pours it, clears it, or switches. `taps` is false while the tray covers them.
-fn runes(jw: &Jewels, save: &Save, sc: Vec2, rad: f32, taps: bool, now: f32, m: f32) {
-    let poured = attuned(save);
+#[allow(clippy::too_many_arguments)] // plus the screen's state (#1722)
+fn runes(ui: &mut FocusSetupUi, jw: &Jewels, save: &Save, sc: Vec2, rad: f32, taps: bool, now: f32, m: f32) {
+    let poured = attuned(ui, save);
     if let Some(g) = poured {
         jw.glow(sc, rad * 0.5, fade(GEMS[g], 0.85 + 0.1 * (now * 2.0).sin()));
     }
@@ -717,7 +723,7 @@ fn runes(jw: &Jewels, save: &Save, sc: Vec2, rad: f32, taps: bool, now: f32, m: 
         let hit = Rect::new(p.x - 22.0 * m, p.y - 22.0 * m, 44.0 * m, 44.0 * m);
         let short = (save.garden.mana[i] < coven_meta::garden::POUR).then(|| needs_mana(coven_meta::garden::POUR, i as u8));
         if control::tap(hit, short.as_deref()).tapped {
-            ATTUNE.set(if poured == Some(i) { None } else { Some(i) });
+            ui.attune = if poured == Some(i) { None } else { Some(i) };
         }
     }
 }
@@ -736,7 +742,7 @@ fn next_offer(previous: Option<BellOffer>, day: u64) -> Option<BellOffer> {
 }
 
 /// `ask`: a missing bell permission may open the Allow / Not now sheet first. Feeling-down passes false: she has already walked away.
-pub fn request_begin(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>, ask: bool) -> Option<Event> {
+pub fn request_begin(ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>, ask: bool) -> Option<Event> {
     if pick.bell != BellGate::Idle || save.focus.as_ref().is_some_and(|s| s.play_locked(at)) {
         return None;
     }
@@ -751,7 +757,7 @@ pub fn request_begin(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Optio
         pick.bell = BellGate::Offer(pour);
         return None;
     }
-    start_picked(pick, save, at, pour)
+    start_picked(ui, pick, save, at, pour)
 }
 
 /// A launch finding a `Waiting` offer from an earlier day drops it to `Finished`; true when `Waiting` is still today's.
@@ -764,11 +770,11 @@ pub fn waiting_is_fresh(save: &mut Save, day: u64) -> bool {
 }
 
 /// Consume the persisted Begin only once, when Android returns to the foreground.
-fn finish_bell_return(pick: &mut FocusPick, save: &mut Save, at: u64) -> Option<Event> {
+fn finish_bell_return(ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, at: u64) -> Option<Event> {
     let Some(BellOffer::Waiting { minutes, attune, .. }) = save.bell_offer else { return None };
     save.bell_offer = Some(BellOffer::Finished);
     pick.minutes = minutes;
-    start_picked(pick, save, at, attune.map(usize::from))
+    start_picked(ui, pick, save, at, attune.map(usize::from))
 }
 
 /// However she leaves (Begin, a tap away, system back): the rune line drawn is seen, and the mood ask is done for today.
@@ -779,7 +785,7 @@ pub fn leave(pick: &mut FocusPick, save: &mut Save) {
     }
 }
 
-fn start_picked(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>) -> Option<Event> {
+fn start_picked(ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usize>) -> Option<Event> {
     leave(pick, save);
     pick.bell = BellGate::Idle;
     begin(save, pick.minutes, at);
@@ -789,7 +795,7 @@ fn start_picked(pick: &mut FocusPick, save: &mut Save, at: u64, pour: Option<usi
     if let Some(g) = pour {
         save.attune(g as u8);
     }
-    ATTUNE.set(None);
+    ui.attune = None;
     Some(Event::Begin)
 }
 
@@ -800,9 +806,9 @@ pub fn flip_listens(pick: &FocusPick, save: &Save) -> bool {
 
 /// She turned the phone over: begins like Begin; a flip that begins the setting-up spell ticks its face-down job.
 /// The spell is read before `request_begin` clears it and arms an unasked vow.
-pub fn flip_begin(pick: &mut FocusPick, save: &mut Save, at: u64) -> Option<Event> {
+pub fn flip_begin(ui: &mut FocusSetupUi, pick: &mut FocusPick, save: &mut Save, at: u64) -> Option<Event> {
     let spell = pick.spell || save.vow_asked();
-    let begin = request_begin(pick, save, at, None, false);
+    let begin = request_begin(ui, pick, save, at, None, false);
     if spell {
         save.flipped_to_begin();
     }
@@ -835,7 +841,6 @@ mod tests {
 
     #[test]
     fn only_the_lifted_slots_refuse_a_drop() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         let mine: Vec<_> = save.body_charms.picked().into_iter().map(|c| c.name).collect();
         assert!(mine.len() >= 2);
@@ -860,7 +865,7 @@ mod tests {
         save.body_charms.journeys.active = None;
         save.take_journey(coven_meta::body_charm::Journey::People, 5, Some("walk")).unwrap();
         let mut pick = FocusPick { minutes: SPELL_MINS, spell: true, ..Default::default() };
-        request_begin(&mut pick, &mut save, 1_000_000, None, false);
+        request_begin(&mut FocusSetupUi::default(), &mut pick, &mut save, 1_000_000, None, false);
         assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
         assert!(!pick.spell, "Begin uses the pick up");
     }
@@ -872,7 +877,7 @@ mod tests {
         save.facedown = false;
         let mut pick = FocusPick { minutes: SPELL_MINS, ..Default::default() };
         assert!(flip_listens(&pick, &save), "an unasked vow listens even with face-down off");
-        assert!(flip_begin(&mut pick, &mut save, 1_000_000).is_some());
+        assert!(flip_begin(&mut FocusSetupUi::default(), &mut pick, &mut save, 1_000_000).is_some());
         assert_eq!(save.focus.as_ref().unwrap().spell, Some(1 << 2), "the face-down job is bit 2");
         assert!(save.facedown);
         let (mut played, pick) = (Save::new(), FocusPick::default());
@@ -889,7 +894,7 @@ mod tests {
         let mut pick = FocusPick::from_save(&save);
         assert!(pick.spell, "the first focus opens with the pill lit");
         pick.spell = false;
-        start_picked(&mut pick, &mut save, 1_000_000, None);
+        start_picked(&mut FocusSetupUi::default(), &mut pick, &mut save, 1_000_000, None);
         assert_eq!(save.focus.as_ref().unwrap().spell, None);
     }
 
@@ -901,14 +906,13 @@ mod tests {
             save.vow_body(0);
             save.bell_offer = Some(BellOffer::Waiting { minutes: SPELL_MINS, attune: None, day: 0, spell: lit });
             let mut pick = FocusPick::from_save(&Save::from_json(&save.to_json()).unwrap());
-            start_picked(&mut pick, &mut save, 1_000_000, None);
+            start_picked(&mut FocusSetupUi::default(), &mut pick, &mut save, 1_000_000, None);
             assert_eq!(save.focus.as_ref().unwrap().spell.is_some(), lit);
         }
     }
 
     #[test]
     fn leaving_ends_the_mood_ask_for_the_day() {
-        let _serial = crate::ui::local::serial();
         let (mut save, mut pick) = (Save::new(), FocusPick { mood_asked: true, ..Default::default() });
         save.mood.asked_on(7);
         assert!(save.mood.asks(99, 7, pick.mood_asked), "it stays up while she is here");
@@ -919,7 +923,6 @@ mod tests {
 
     #[test]
     fn the_vow_needs_a_full_hold_and_letting_go_keeps_the_fill() {
-        let _serial = crate::ui::local::serial();
         let (mut save, mut pick) = (Save::new(), FocusPick::default());
         assert!(save.vow_asked());
         assert!(!hold_vow(&mut pick, &mut save, true, sweep::HOLD_SECS / 2.0, 0), "half a hold is no vow");
@@ -936,7 +939,7 @@ mod tests {
         let mut save = Save::new();
         assert!(save.vow_asked());
         let mut pick = FocusPick { minutes: SPELL_MINS, ..Default::default() };
-        request_begin(&mut pick, &mut save, 1_000_000, None, false);
+        request_begin(&mut FocusSetupUi::default(), &mut pick, &mut save, 1_000_000, None, false);
         assert!(save.body_charms.journeys.active.is_some_and(|a| a.vowed));
         assert_eq!(save.focus.as_ref().unwrap().spell, Some(0));
         assert!(!save.vow_asked());
@@ -944,7 +947,6 @@ mod tests {
 
     #[test]
     fn a_second_bell_offer_waits_a_day_and_is_the_last_one() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.bell_offer = next_offer(None, 42);
         let saved = Save::from_json(&save.to_json()).unwrap();
@@ -957,7 +959,6 @@ mod tests {
 
     #[test]
     fn an_old_waiting_offer_is_dropped_not_started() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.bell_offer = Some(BellOffer::Waiting { minutes: 35, attune: None, day: 5, spell: false });
         assert!(waiting_is_fresh(&mut save, 5));
@@ -967,15 +968,15 @@ mod tests {
 
     #[test]
     fn a_lost_bell_callback_times_out_on_foreground_time_only() {
-        let _serial = crate::ui::local::serial();
-        assert!(bell_returned(true, false, 0.016), "the app's word is enough");
-        assert!(!bell_returned(false, true, 5.0), "a long frame after being away counts as 0.1 s");
+        let mut ui = FocusSetupUi::default();
+        assert!(bell_returned(&mut ui, true, false, 0.016), "the app's word is enough");
+        assert!(!bell_returned(&mut ui, false, true, 5.0), "a long frame after being away counts as 0.1 s");
         let frames = (BELL_WAIT / 0.016) as usize;
-        assert!((0..frames * 2).all(|_| !bell_returned(false, false, 0.016)), "paused under the system dialog never counts");
-        assert!((0..frames - 10).all(|_| !bell_returned(false, true, 0.016)));
-        assert!((0..20).any(|_| bell_returned(false, true, 0.016)), "8 s in front without the word lets go");
-        assert!(!bell_returned(false, true, 0.016), "a let-go starts the next gate's wait fresh");
-        assert!(bell_returned(true, false, 0.016) && !bell_returned(false, true, 0.016), "a return resets the wait");
+        assert!((0..frames * 2).all(|_| !bell_returned(&mut ui, false, false, 0.016)), "paused under the system dialog never counts");
+        assert!((0..frames - 10).all(|_| !bell_returned(&mut ui, false, true, 0.016)));
+        assert!((0..20).any(|_| bell_returned(&mut ui, false, true, 0.016)), "8 s in front without the word lets go");
+        assert!(!bell_returned(&mut ui, false, true, 0.016), "a let-go starts the next gate's wait fresh");
+        assert!(bell_returned(&mut ui, true, false, 0.016) && !bell_returned(&mut ui, false, true, 0.016), "a return resets the wait");
     }
 
     #[test]
@@ -986,43 +987,39 @@ mod tests {
         let mut restored = Save::from_json(&save.to_json()).unwrap();
         let mut pick = FocusPick::from_save(&restored);
         assert_eq!(pick.bell, BellGate::System);
-        assert_eq!(finish_bell_return(&mut pick, &mut restored, 100000), Some(Event::Begin));
+        assert_eq!(finish_bell_return(&mut FocusSetupUi::default(), &mut pick, &mut restored, 100000), Some(Event::Begin));
         assert_eq!(restored.focus.as_ref().unwrap().focus_secs, 35 * 60);
-        assert_eq!(finish_bell_return(&mut pick, &mut restored, 100100), None);
+        assert_eq!(finish_bell_return(&mut FocusSetupUi::default(), &mut pick, &mut restored, 100100), None);
         assert_eq!(restored.focus.as_ref().unwrap().start, 100000);
         assert_eq!(restored.bell_offer, Some(BellOffer::Finished));
     }
 
     #[test]
     fn every_rune_pours_now_that_gifts_and_golden_produce_roll() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.garden.mana = [9; 6];
         assert!(!save.ladder && save.woke.is_empty(), "an old save pours with an empty `woke`");
-        let poured = |g| {
-            ATTUNE.set(Some(g));
-            attuned(&save)
+        let mut ui = FocusSetupUi::default();
+        let mut poured = |g| {
+            ui.attune = Some(g);
+            attuned(&ui, &save)
         };
         assert_eq!((poured(0), poured(1), poured(2), poured(5)), (Some(0), Some(1), Some(2), Some(5)));
-        ATTUNE.set(None);
     }
 
     #[test]
     fn nothing_pours_until_the_runes_wake() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.garden.mana = [9; 6];
         save.ladder = true;
-        ATTUNE.set(Some(1)); // a pour left over from a picker she cannot see yet
-        assert_eq!(attuned(&save), None, "no rune, no \u{b7} cost, no lean line before her first lucky moment");
+        let ui = FocusSetupUi { attune: Some(1), ..Default::default() }; // a pour left over from a picker she cannot see yet
+        assert_eq!(attuned(&ui, &save), None, "no rune, no \u{b7} cost, no lean line before her first lucky moment");
         save.woke.push(Wake::Runes);
-        assert_eq!(attuned(&save), Some(1));
-        ATTUNE.set(None);
+        assert_eq!(attuned(&ui, &save), Some(1));
     }
 
     #[test]
     fn the_runes_wake_after_the_first_lucky_moment_and_say_its_colour() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::fresh();
         let day = 10;
         assert!(!coven_meta::wake::due(&save, Wake::Runes, day), "hidden before the first lucky moment");
@@ -1050,15 +1047,13 @@ mod tests {
         save.woke.push(Wake::Runes);
         assert!(runes_line(&save).is_some());
         let mut pick = FocusPick { minutes: 25, rune_said: true, ..Default::default() };
-        request_begin(&mut pick, &mut save, 1_000_000, Some(1), false);
+        request_begin(&mut FocusSetupUi::default(), &mut pick, &mut save, 1_000_000, Some(1), false);
         assert!(runes_line(&save).is_none(), "the line drawn this visit is seen once she begins");
         assert!(!pick.rune_said);
-        ATTUNE.set(None);
     }
 
     #[test]
     fn the_vow_hold_takes_the_pill_and_never_the_dials_drag_band() {
-        let _serial = crate::ui::local::serial();
         let k = Mock { o: Vec2::ZERO, m: 1.0 };
         assert!(on_vow_pill(&k, vec2(160.0, 195.0)), "the pill's left end (\"hold:\")");
         assert!(on_vow_pill(&k, vec2(370.0, 180.0)));
@@ -1068,7 +1063,6 @@ mod tests {
 
     #[test]
     fn the_wards_parts_fade_in_on_its_first_visit_and_stand_whole_when_calm() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(ward_reveal(0.0, false), 0.0);
         assert!((0.1..1.0).contains(&ward_reveal(crate::ui::motion::WAKE_FADE / 2.0, false)));
         assert_eq!(ward_reveal(crate::ui::motion::WAKE_FADE, false), 1.0);
@@ -1077,7 +1071,6 @@ mod tests {
 
     #[test]
     fn a_socket_pops_as_the_dial_lights_it_and_not_as_it_dims() {
-        let _serial = crate::ui::local::serial();
         let s = sock_step((([false; 6], 0.0), [-9.0; 6]), sockets_lit(9), 0.1);
         let up = sock_step(sock_step(s, sockets_lit(9), 0.2), sockets_lit(10), 0.3);
         assert_eq!(up.1[1], 0.3);
@@ -1087,27 +1080,23 @@ mod tests {
 
     #[test]
     fn coming_back_to_the_screen_pops_nothing() {
-        let _serial = crate::ui::local::serial();
         let (_, start) = sock_step((([false; 6], 0.0), [-9.0; 6]), 5, 2.0);
         assert_eq!(start, [-9.0; 6]);
     }
 
     #[test]
     fn a_socket_lights_every_five_minutes() {
-        let _serial = crate::ui::local::serial();
         assert_eq!([4, 5, 25, 60].map(sockets_lit), [0, 1, 5, 6]);
     }
 
     #[test]
     fn the_card_shows_until_access_is_granted() {
-        let _serial = crate::ui::local::serial();
         assert!(show_card(false));
         assert!(!show_card(true));
     }
 
     #[test]
     fn the_dial_winds_a_minute_a_6_degrees_and_stops_at_the_top() {
-        let _serial = crate::ui::local::serial();
         let d = |old, turn| dial(old, &mut None, turn);
         assert_eq!(d(25, 0.25), 15);
         assert_eq!(d(25, 40.0 / 60.0), 40);
@@ -1124,7 +1113,6 @@ mod tests {
 
     #[test]
     fn winding_on_past_the_top_holds_the_stop() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(wind(50, [0.85, 0.95, 0.02, 0.10, 0.20, 0.26, 0.30]), [51, 57, 60, 60, 60, 60, 60]);
         assert_eq!(wind(6, [0.95, 0.9, 0.7, 0.4, 0.3, 0.26, 0.2]), [5, 5, 5, 5, 5, 5, 12]); // back the way it came: released
         assert_eq!(wind(50, [0.95, 0.02, 0.3, 0.5, 0.8, 0.85, 0.9]), [57, 60, 60, 60, 48, 51, 54]);
@@ -1132,7 +1120,6 @@ mod tests {
 
     #[test]
     fn the_dial_turns_from_the_top_clockwise() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(turn_at(vec2(0.0, -1.0)), 0.0);
         assert!((turn_at(vec2(1.0, 0.0)) - 0.25).abs() < 1e-6);
         assert!((turn_at(vec2(-1.0, 0.0)) - 0.75).abs() < 1e-6);
@@ -1140,7 +1127,6 @@ mod tests {
 
     #[test]
     fn the_ward_card_seal_link_and_begin_never_share_a_tap() {
-        let _serial = crate::ui::local::serial();
         let r = |a: [f32; 4]| Rect::new(a[0], a[1], a[2], a[3]);
         let (card, begin) = (r(CARD), r(BEGIN));
         // the seal link's 44px rect, as wide as the column, in the card's slot
@@ -1170,7 +1156,6 @@ mod tests {
 
     #[test]
     fn under_the_chip_every_row_and_tap_still_clears_its_neighbour() {
-        let _serial = crate::ui::local::serial();
         let l = lay(false, true);
         let r = |a: [f32; 4]| Rect::new(a[0], a[1], a[2], a[3]);
         let (card, begin) = (r(l.card), r(l.begin));
@@ -1196,22 +1181,20 @@ mod tests {
 
     #[test]
     fn a_task_winds_the_dial_and_a_turn_of_it_lets_go() {
-        let _serial = crate::ui::local::serial();
         let mut p = FocusPick { minutes: 10, glide: Some(40), turning: true, ..Default::default() };
-        glide(&mut p, 0.016, false);
+        glide(&mut FocusSetupUi::default(), &mut p, 0.016, false);
         assert_eq!((p.minutes, p.glide), (10, None), "her finger wins");
         p.glide = Some(40);
         p.turning = false;
         p.minutes = 10;
-        glide(&mut p, 0.125, false);
+        glide(&mut FocusSetupUi::default(), &mut p, 0.125, false);
         assert!(p.minutes > 10 && p.minutes < 40 && p.glide == Some(40), "it winds a minute at a time");
-        glide(&mut p, 5.0, false);
+        glide(&mut FocusSetupUi::default(), &mut p, 5.0, false);
         assert_eq!((p.minutes, p.glide), (40, None), "arrived");
     }
 
     #[test]
     fn the_first_session_opens_on_ten_minutes_and_the_simple_column_never_shares_a_tap() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         assert_eq!(last_length(&save), 10);
         save.rewards.sessions = 1;
@@ -1229,7 +1212,6 @@ mod tests {
 
     #[test]
     fn access_is_asked_at_most_once_a_second() {
-        let _serial = crate::ui::local::serial();
         let mut a = super::Access::new();
         assert!(!a.check(0.0, || false));
         assert!(!a.check(0.5, || panic!("asked again within the second")));
