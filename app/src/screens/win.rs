@@ -27,7 +27,7 @@ mod stamp_sound_tests {
 
 /// "Win" (#363): the spell draws itself and goes off at `t` 0.45, what it made stamps into its socket, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `levels` is how many there are.
-pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6])) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), at: u64) -> Option<Event> {
     let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -120,7 +120,7 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
     // an empty bank can't cast the next level, so focus is the main plate and "next challenge" a link under it (#981);
     // so is a place worth a visit (#904), though Win's own plant locket already offers planting
     let need = coven_meta::par::cost((pl.rec.level + 1) % levels + 1); // the next board's likely cost (#1325)
-    let step = plate_step(save, need);
+    let step = plate_step(save, need, at);
     let (plate, plate_ev) = main_plate(save, save.bank.moves, need, step);
     let displaced = plate_ev != Event::NextLevel;
     let next = Plate::new(next, &plate, Gem::VIOLET).draw(jw);
@@ -180,8 +180,8 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
 /// "out of moves", #981, #1325) BankEmpty's "focus together", or the place `step` leads to (#904).
 /// The step Win's big plate shows, held as the one leaving releases (#1633): Plant goes to Win's own plant locket, and a bank
 /// under `need` shows focus, so both show Play and leaving counts no skip.
-pub(crate) fn plate_step(save: &coven_meta::Save, need: u32) -> Step {
-    let step = Some(screens::house_map::held(save, true)).filter(|&s| s != Step::Plant && save.bank.moves >= need.max(1)).unwrap_or(Step::Play);
+pub(crate) fn plate_step(save: &coven_meta::Save, need: u32, now: u64) -> Step {
+    let step = Some(screens::house_map::held(save, true, Some(now))).filter(|&s| s != Step::Plant && save.bank.moves >= need.max(1)).unwrap_or(Step::Play);
     screens::house_map::show(step);
     step
 }

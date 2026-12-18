@@ -129,7 +129,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             screens::journeys::begin_settle(&mut save.body_charms.journeys, get_time() as f32);
             // the exit check-in's cloud (#1453) takes the taps under it before Main does: nothing on Main answers through it
             let feel = screens::feel::on_main(save, clock.now);
-            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), screens::house_map::held(save, false), ask, recall.as_ref().map(|(l, a)| (l.as_str(), a.as_str())), save, &screens::wish(me, lines, save), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref()));
+            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), screens::house_map::held(save, false, Some(clock.now)), ask, recall.as_ref().map(|(l, a)| (l.as_str(), a.as_str())), save, &screens::wish(me, lines, save), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref()));
             screens::reunion::bunny(save.reunion.mess);
             if let Some(cloud) = feel {
                 screens::feel::draw(&Mock::new(), kit.jw, kit.store, save, cloud, clock.now);
@@ -229,7 +229,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         Screen::MothCart => evs.extend(screens::moth::draw(kit, me, save, today(clock.now))),
         Screen::Wardrobe => evs.extend(screens::wardrobe::draw(kit, me, save)),
         Screen::Records => evs.extend(screens::records::draw(kit, save)),
-        Screen::KitchenPlace => evs.extend(screens::kitchen::draw(kit, kitchen, save)),
+        Screen::KitchenPlace => evs.extend(screens::kitchen::draw(kit, kitchen, save, clock.now)),
         Screen::Herbarium => evs.extend(screens::herbarium::draw(kit, herb, &save.garden, &save.barn, save.research.learned(coven_meta::research::Study::BarnPlans), save.progress.level())),
         Screen::Journal => {
             let today = today(clock.now);
@@ -395,7 +395,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                     }
                 },
                 Screen::Pause => screens::pause::draw(&mut save.sounds, gift && gift_restarts > 0, jw),
-                Screen::Win => screens::win::draw(kit, pl, u, (save, levels.len()), paid),
+                Screen::Win => screens::win::draw(kit, pl, u, (save, levels.len()), paid, clock.now),
                 Screen::OutOfMoves => screens::lose::draw(kit, pl, paid.1, save.garden.has_visited()),
                 Screen::BankEmpty => screens::bank_empty::draw(kit, save, clock.now),
                 _ => None,
@@ -741,7 +741,7 @@ mod loop_tests {
         s.bank.moves = 99;
         assert_eq!(s.win_step(), Step::Plant);
         for _ in 0..2 {
-            assert_eq!(screens::win::plate_step(&s, 10), Step::Play);
+            assert_eq!(screens::win::plate_step(&s, 10, 0), Step::Play);
             change_plate(&mut s, Screen::Win, Screen::LevelStart, false);
         }
         assert!(!s.today.skipped(Step::Plant.kind()), "a step she never saw is no skip");

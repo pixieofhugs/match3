@@ -1,7 +1,6 @@
 //! The reunion (PRODUCT.md section 4, #15): back after 3+ days away (`bonus::Rewards::touch`), Bumbleina shares a
 //! diary line about a trinket she saved, beside the one return gift (`bonus::RETURN`, paid by the next full session).
 //! A cloud-bunny naps in one pot until the next session with a focused minute. Copy never counts the time away.
-use crate::want::{Want, WishStep};
 use crate::Save;
 use serde::{Deserialize, Serialize};
 
@@ -64,12 +63,7 @@ impl Save {
             self.want = Some(self.next_want(self.rewards.rng));
         }
         let today = crate::bonus::day(now, local_offset);
-        // judge by progress, not the card: held food reads as Seed before the House/Table wakes (#1640)
-        let seed_step = match self.wish() {
-            Some(Want::Dish(d)) => self.kitchen.dishes[d as usize] == 0 && self.dish_step(d) == WishStep::Seed,
-            _ => self.garden.wish_step(&self.caves, self.want) == WishStep::Seed,
-        };
-        if seed_step && self.wish_day.is_some_and(|d| today > d + 1) {
+        if self.wish_at_seed() && self.wish_day.is_some_and(|d| today > d + 1) {
             self.roll_wish(); // still no seed after more than a bonus day (#1488); a wish she is working on stays
         }
         self.wish_day.get_or_insert(today);
