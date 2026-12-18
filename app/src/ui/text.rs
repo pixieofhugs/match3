@@ -611,11 +611,20 @@ fn fit_lines(s: &str, w: f32, size: f32, min: f32, max_lines: usize, width: &dyn
     }
 }
 
-/// `s` on at most `max_lines` lines of `w`, shrinking no lower than the face's smallest step, every word kept whole;
-/// None when it can't, so the caller fits it on one line instead.
-pub(crate) fn wrap_whole(p: Pen, s: &str, w: f32, max_lines: usize) -> Option<(Vec<String>, f32)> {
-    let min = LADDER[p.face as usize].0[0] * crate::Mock::new().m;
-    fit_whole(s, w, p.size, min, max_lines, &|t, z| measure(p.px(z), t))
+/// The smallest mock px a wrapped caption shrinks to: under the ladder's floor, still readable.
+const WRAP_FLOOR: f32 = 10.0;
+
+/// `s` on at most `max_lines` lines of `w`, every word kept whole, in the pen to draw it with: shrunk down the ladder,
+/// then past its floor to `WRAP_FLOOR`, sized directly as `Pen::fit_with` does. None when it can't, so the caller fits it on one line instead.
+pub(crate) fn wrap_whole(p: Pen, s: &str, w: f32, max_lines: usize) -> Option<(Vec<String>, Pen)> {
+    wrap_whole_with(p, s, w, max_lines, crate::Mock::new().m, &|t| measure(p, t))
+}
+
+/// `wrap_whole` with `measured(t)` (the width of `t` at `p.size`) and the mock scale `m` given, so a test needs no window.
+pub(crate) fn wrap_whole_with(p: Pen, s: &str, w: f32, max_lines: usize, m: f32, measured: &dyn Fn(&str) -> f32) -> Option<(Vec<String>, Pen)> {
+    let (lines, z) = fit_whole(s, w, p.size, WRAP_FLOOR * m, max_lines, &|t, z| measured(t) * z / p.size)?;
+    let stepped = p.sized_at(z, true, m);
+    Some((lines, Pen { size: fit_size(z, stepped.size), ..stepped }))
 }
 
 fn fit_whole(s: &str, w: f32, size: f32, min: f32, max_lines: usize, width: &dyn Fn(&str, f32) -> f32) -> Option<(Vec<String>, f32)> {
@@ -694,6 +703,20 @@ mod tests {
         assert!(fit_whole("eaten in the last 3 hours?", 10.0, 10.0, 9.0, 2, &w).is_none()); // floor too high: no dropped words
         assert!(fit_whole("eat something", 6.0, 10.0, 9.0, 2, &w).is_none()); // "something" would be cut mid-word
         assert_eq!(fit_whole("eat something", 9.0, 10.0, 9.0, 2, &w).unwrap().0, ["eat", "something"]);
+    }
+
+    #[test]
+    fn charm_captions_wrap_below_the_ladder_floor() {
+        let _serial = crate::ui::local::serial();
+        let font = fontdue::Font::from_bytes(FAMILY[Face::Body as usize], fontdue::FontSettings::default()).unwrap();
+        let pen = Style::Label.at_scale(1.0); // the locket caption's pen: already at Body's floor
+        let measured = |s: &str| s.chars().map(|c| font.metrics(c, pen.size).advance_width).sum::<f32>();
+        // break-over at 4-6 charms, the editor garland's 52 column, FocusDone's row at 6 charms (BodyLocket keeps 2 px a side)
+        for (s, col) in [("ate in the last 3h?", 330.0 / 4.0), ("ate in the last 3h?", 330.0 / 5.0), ("ate in the last 3h?", 330.0 / 6.0), ("open the curtains", 52.0), ("drink a big glass", 52.0), ("eat something", 330.0 / 6.0)] {
+            let (lines, p) = wrap_whole_with(pen, s, col - 2.0, 2, 1.0, &measured).unwrap_or_else(|| panic!("{s} at {col}"));
+            assert!(lines.len() <= 2 && p.size >= WRAP_FLOOR, "{s} at {col}: {lines:?} at {}", p.size);
+            assert!(lines.iter().all(|l| measured(l) * p.size / pen.size <= col - 2.0 + 0.01), "{s} at {col}");
+        }
     }
 
     #[test]
