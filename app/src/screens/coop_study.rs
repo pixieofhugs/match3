@@ -246,6 +246,10 @@ pub fn visit(save: &Save, entering: bool) {
             s.returned = get_time();
             s.room = Room::Desk;
             enter(s, &save.research);
+            // a place she can pay for opens on its book page, the build plate under her finger (#1635); a running study keeps the desk
+            if let Some(i) = save.build_place().filter(|_| subject(s, &save.research).is_none()).and_then(|w| save.research.learned.iter().position(|&l| l == w)) {
+                (s.room, s.page) = (Room::Book, i);
+            }
         } else {
             if s.room == Room::Desk {
                 s.last_seen = s.drawn(saved_minutes(&save.research, subject(s, &save.research)), get_time(), motion::reduced());

@@ -70,6 +70,7 @@ pub fn step_plate(save: &coven_meta::Save, step: coven_meta::next::Step) -> (Str
         Light => ("light a lantern".to_string(), Event::OpenBarn),
         Sow => ("plant in the caves".to_string(), Event::OpenCaves),
         Study => (save.study_to_start().map_or("study".to_string(), |s| format!("study the {}", super::coop_study::title(s))), Event::OpenResearch),
+        Build => (save.build_place().map_or("build".to_string(), |s| format!("build the {}", super::coop_study::title(s))), Event::OpenResearch),
     }
 }
 
@@ -702,7 +703,7 @@ mod tests {
         let _serial = crate::ui::local::serial();
         use crate::screen::{next, Screen};
         use coven_meta::next::Step::*;
-        for step in [Cook, Light, Sow, Study] {
+        for step in [Cook, Light, Sow, Study, Build] {
             let ev = step_plate(&coven_meta::Save::new(), step).1;
             for from in [Screen::FocusDone, Screen::BreakOver, Screen::Win] {
                 assert_ne!(next(from, ev, false).0, from, "{step:?} from {from:?}");
