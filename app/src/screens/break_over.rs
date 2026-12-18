@@ -215,7 +215,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, gift: &mut bool) -> Option<Eve
     // she waves you back in the middle, her cloud floating above her
     chibi::draw(bee, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
     let say = k.r(100.0, 19.0, 190.0, 84.0);
-    let step = house_map::held(save, false);
+    let step = house_map::held(save, false, None);
     let (label, go, gem, lines) = big(save, step);
     cloud(&k, say, &lines, say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)));
 
