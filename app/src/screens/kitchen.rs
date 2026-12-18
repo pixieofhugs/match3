@@ -1073,33 +1073,6 @@ fn face_at(r: Rect, m: f32) -> Vec2 {
     super::her_face().unwrap_or(pot_at(r, m) - vec2(0.0, 100.0 * m))
 }
 
-/// The copper pot, its rim at `pc`, `pw` wide and `ph` tall: the Kitchen's and Main's (under her waist-cut pose).
-pub(super) fn pot_body(pc: Vec2, pw: f32, ph: f32, m: f32) {
-    draw_ellipse(pc.x, pc.y + ph * 0.95, pw * 0.5, 6.0 * m, 0.0, fade(BLACK, 0.3));
-    for s in [-1.0f32, 1.0] {
-        draw_circle_lines(pc.x + s * pw * 0.55, pc.y + 10.0 * m, 8.0 * m, 3.6 * m, OUTLINE);
-        draw_circle_lines(pc.x + s * pw * 0.55, pc.y + 10.0 * m, 8.0 * m, 2.0 * m, COPPER_HANDLE);
-    }
-    let body = [vec2(pc.x - pw / 2.0, pc.y), vec2(pc.x + pw / 2.0, pc.y), vec2(pc.x + pw * 0.42, pc.y + ph), vec2(pc.x - pw * 0.42, pc.y + ph)];
-    let grow = |p: Vec2| p + (p - (pc + vec2(0.0, ph * 0.5))).normalize_or_zero() * 2.0 * m;
-    draw_triangle(grow(body[0]), grow(body[1]), grow(body[2]), OUTLINE);
-    draw_triangle(grow(body[0]), grow(body[2]), grow(body[3]), OUTLINE);
-    let v = |p: Vec2, c: Color| Vertex::new(p.x, p.y, 0.0, 0.0, 0.0, c);
-    draw_mesh(&Mesh { vertices: vec![v(body[0], COPPER), v(body[1], COPPER), v(body[2], COPPER_DARK), v(body[3], COPPER_DARK)], indices: vec![0, 1, 2, 0, 2, 3], texture: None });
-    draw_ellipse(pc.x, pc.y + ph, pw * 0.42 + 2.0 * m, 7.0 * m, 0.0, OUTLINE);
-    draw_ellipse(pc.x, pc.y + ph, pw * 0.42, 5.5 * m, 0.0, COPPER_DARK);
-    draw_line(pc.x - pw * 0.3, pc.y + 10.0 * m, pc.x - pw * 0.26, pc.y + ph - 10.0 * m, 3.0 * m, fade(WHITE, 0.35));
-    draw_ellipse(pc.x, pc.y, pw / 2.0 + 2.0 * m, 11.0 * m, 0.0, OUTLINE);
-    draw_ellipse(pc.x, pc.y, pw / 2.0, 9.5 * m, 0.0, COPPER_RIM);
-}
-
-/// The pot body and its ring of 12 flames, shared by the Kitchen burner and Main's cooking pot. `flame(j)` is a flame's colour and height scale.
-fn pot_on_flames(pc: Vec2, s: f32, rim: Color, flame: impl Fn(usize) -> (Color, f32)) {
-    pot_body(pc, 63.0 * s, 31.0 * s, 0.68 * s);
-    draw_ellipse(pc.x, pc.y, 29.0 * s, 4.5 * s, 0.0, rim);
-    flame_ring(pc, s, flame);
-}
-
 /// The ring of 12 flames round the foot of a pot whose rim is at `pc`.
 fn flame_ring(pc: Vec2, s: f32, flame: impl Fn(usize) -> (Color, f32)) {
     let foot = pc + vec2(0.0, 36.0 * s);
@@ -1111,14 +1084,12 @@ fn flame_ring(pc: Vec2, s: f32, flame: impl Fn(usize) -> (Color, f32)) {
     }
 }
 
-/// The Kitchen's burner pot as a small lidded pot on its ring of flames, `s` px per Kitchen mock px (Main's cooking pot, #1458).
+/// The Kitchen's bubbling pot on its ring of flames, `s` px per Kitchen mock px (Main's cooking pot, #1458).
 pub(super) fn cooking_pot(jw: &Jewels, pc: Vec2, s: f32, now: f32) {
     let foot = pc + vec2(0.0, 36.0 * s);
     jw.glow(foot, 40.0 * s, fade(FIRE, 0.3));
-    pot_on_flames(pc, s, COPPER_SMALL, |j| (FIRE, 1.0 + 0.25 * (now * 7.0 + j as f32 * 1.9).sin()));
-    draw_ellipse(pc.x, pc.y, 32.0 * s, 5.0 * s, 0.0, LID);
-    draw_ellipse(pc.x, pc.y - 3.0 * s, 25.0 * s, 7.0 * s, 0.0, LID_TOP);
-    draw_poly(pc.x, pc.y - 11.0 * s, 5, 4.0 * s, -90.0, GLOW_GOLD);
+    flame_ring(pc, s, |j| (FIRE, 1.0 + 0.25 * (now * 7.0 + j as f32 * 1.9).sin()));
+    prop(super::barn::prop::POT + 1, pc.x, pc.y + 31.0 * s, 80.0 * s);
     if !motion::reduced() {
         for j in 0..3 {
             let u = (now * 0.3 + j as f32 / 3.0).fract();

@@ -613,9 +613,9 @@ fn lights(k: &Mock, now: f32) {
 #[allow(clippy::too_many_arguments)]
 fn stall(jw: &Jewels, spot: (Vec2, f32), lc: Vec2, m: f32, who: Animal, barn: &Barn, s: Stall, t: Option<f32>, (press, wiggle): (f32, f32), dressed: bool, arrive: f32, pet: f32, now: f32) {
     let (foot, u) = (spot.0, spot.1 * m);
-    decor::draw_back(jw, foot, lc, u, &barn.decor[who as usize], now);
     let (w, h) = (124.0 * u, 124.0 * u * 392.0 / 433.0);
     draw_texture_ex(&prop(prop::STALL), foot.x - w / 2.0, foot.y + 4.0 * u - h, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+    decor::draw_back(jw, foot, lc, u, &barn.decor[who as usize], now); // on the planks: the stall art is opaque
     if s.lit > 0 {
         draw_ellipse(foot.x, foot.y + 4.0 * u, 62.0 * u, 9.0 * u, 0.0, fade(LAMP, 0.14)); // its pool of light
     }
