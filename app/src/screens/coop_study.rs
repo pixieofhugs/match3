@@ -36,6 +36,7 @@ struct Study {
     source: Vec2,
     page: usize, // the book's open page, an index into the learned plans
     seeded: bool, // this run has entered once: what the save already held is not traced again
+    asked: Option<Animal>, // "build it" on an animal's home: the Barn opens on it next (#577)
 }
 
 impl Default for Study {
@@ -56,6 +57,7 @@ impl Study {
         source: Vec2::ZERO,
         page: 0,
         seeded: false,
+        asked: None,
     };
 
     /// The minutes drawn at `now`: the trace from what she last saw to the saved `minutes`.
@@ -164,7 +166,7 @@ fn build(s: &mut Study, save: &mut Save, w: rs::Study, minutes: u32, now: f64, c
         return None;
     }
     s.leave(Room::Desk, minutes, now, calm);
-    super::barn::ask_home(a);
+    s.asked = Some(a);
     Some(Event::OpenBarn)
 }
 
@@ -272,6 +274,11 @@ pub fn visit(save: &Save, entering: bool) {
             put_back(s, &save.research);
         }
     });
+}
+
+/// The home Research's "build it" asked the Barn to open on, once.
+pub fn take_asked() -> Option<Animal> {
+    STUDY.with_borrow_mut(|s| s.asked.take())
 }
 
 pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {

@@ -7,7 +7,6 @@ pub(super) mod decor;
 
 use crate::frame::Kit;
 use super::place::{self, ease, pop, PlaceClock};
-use crate::ui::local::Local;
 use crate::ui::state::NEVER;
 use super::*;
 use crate::store::Store;
@@ -58,25 +57,32 @@ fn awake(barn: &Barn, level: u32) -> Vec<Animal> {
     barn.living(level.max(Animal::Hen.arrives())).collect()
 }
 
-/// The animal whose stall the decor tray dresses: the last one tapped.
-static PICK: Local<usize> = Local::new(0);
-static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
-/// The home whose building or arrival fills the screen (#448), from an arrival due on opening or Research's "build it".
-static HOME: Local<Option<Animal>> = Local::new(None);
-/// A home Research's "build it" asked for (#577), shown when the Barn next opens.
-static ASKED: Local<Option<Animal>> = Local::new(None);
-/// When the golden egg first rose from the basket (-9 while none waits), for its rise.
-static OFFERED: Local<f64> = Local::new(NEVER);
-/// The chick hatched this visit: (when, whether its bubble has been said). It is the hen's card until she leaves.
-static HATCHED: Local<Option<(f64, bool)>> = Local::new(None);
-/// The animal that just moved in and when, for its stall to slide in.
-static SLID: Local<(usize, f64)> = Local::new((0, NEVER));
-/// When a stall was last tapped (it presses down for 80 ms), its slot, and whether it had nothing to do (it wiggles).
-static PRESSED: Local<(f64, usize, bool)> = Local::new((NEVER, 0, false));
-static PICKUPS: Local<Vec<Pickup>> = Local::new(Vec::new());
-static SWEEP: Local<Option<Sweep>> = Local::new(None);
-static LAND_AT: Local<Option<f64>> = Local::new(None);
-static SWEEP_TOTAL: Local<(u32, f64)> = Local::new((0, 0.0));
+/// The Barn's screen state, owned by main and handed in each frame (#1107).
+pub struct BarnUi {
+    /// The animal whose stall the decor tray dresses: the last one tapped.
+    pick: usize,
+    clock: PlaceClock,
+    /// The home whose building or arrival fills the screen (#448), from an arrival due on opening or Research's "build it".
+    home: Option<Animal>,
+    /// When the golden egg first rose from the basket (-9 while none waits), for its rise.
+    offered: f64,
+    /// The chick hatched this visit: (when, whether its bubble has been said). It is the hen's card until she leaves.
+    hatched: Option<(f64, bool)>,
+    /// The animal that just moved in and when, for its stall to slide in.
+    slid: (usize, f64),
+    /// When a stall was last tapped (it presses down for 80 ms), its slot, and whether it had nothing to do (it wiggles).
+    pressed: (f64, usize, bool),
+    pickups: Vec<Pickup>,
+    sweep: Option<Sweep>,
+    land_at: Option<f64>,
+    sweep_total: (u32, f64),
+}
+
+impl Default for BarnUi {
+    fn default() -> Self {
+        Self { pick: 0, clock: PlaceClock::new(), home: None, offered: NEVER, hatched: None, slid: (0, NEVER), pressed: (NEVER, 0, false), pickups: Vec::new(), sweep: None, land_at: None, sweep_total: (0, 0.0) }
+    }
+}
 thread_local! {
     /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool), then the golden egg, the chick and the shimmer chick, then the shimmer animals, then the moth tailor, then the Circle props (`prop`).
     static ART: Vec<Texture2D> = [
@@ -129,40 +135,35 @@ pub(super) fn prop(i: usize) -> Texture2D {
     ART.with(|t| t[i].clone())
 }
 
-/// The Barn is opening: its stalls pop in from now (or held `held` seconds in, for shots).
-pub fn open(held: Option<f32>, ready: Option<Animal>, due: Option<Animal>) {
-    HATCHED.set(None);
-    HOME.set(due.or(ASKED.take())); // an animal whose focus has come walks in first
-    if let Some(a) = ready {
-        PICK.set(a as usize); // the first animal with a basket, else the first dark one: the decor tray dresses it
+impl BarnUi {
+    /// The Barn is opening: its stalls pop in from now (or held `held` seconds in, for shots). `asked` is Research's "build it" (#577).
+    pub fn open(&mut self, held: Option<f32>, ready: Option<Animal>, due: Option<Animal>, asked: Option<Animal>) {
+        self.hatched = None;
+        self.home = due.or(asked); // an animal whose focus has come walks in first
+        if let Some(a) = ready {
+            self.pick = a as usize; // the first animal with a basket, else the first dark one: the decor tray dresses it
+        }
+        self.pickups.clear();
+        self.land_at = None;
+        self.sweep = None;
+        self.sweep_total = (0, 0.0);
+        self.clock.pinned = None;
+        self.clock.open(held);
     }
-    PICKUPS.with_borrow_mut(Vec::clear);
-    LAND_AT.set(None);
-    SWEEP.set(None);
-    SWEEP_TOTAL.set((0, 0.0));
-    CLOCK.with_borrow_mut(|c| {
-        c.pinned = None;
-        c.open(held);
-    });
-}
 
-/// Research's "build it": the Barn opens on `a`'s home view.
-pub fn ask_home(a: Animal) {
-    ASKED.set(Some(a));
-}
+    /// Desktop testing: opens `a`'s home view without a tap.
+    pub fn show_home(&mut self, a: Animal) {
+        self.home = Some(a);
+    }
 
-/// Desktop testing: opens `a`'s home view without a tap.
-pub fn show_home(a: Animal) {
-    HOME.set(Some(a));
-}
-
-/// Desktop testing: holds the collect moment `t` seconds in, to shoot it.
-pub fn pin_moment(save: &mut Save, t: f32) {
-    if let Some(a) = Animal::ALL.into_iter().find(|&a| save.barn.stall(a).basket > 0) {
-        let count = save.collect_barn(a, crate::screens::place::today());
-        PICK.set(a as usize);
-        PICKUPS.with_borrow_mut(|v| v.push(Pickup { animal: a, count, from: Mock::new().p(274.0, 486.0), start: get_time(), pop: None }));
-        CLOCK.with_borrow_mut(|c| c.pin(t));
+    /// Desktop testing: holds the collect moment `t` seconds in, to shoot it.
+    pub fn pin_moment(&mut self, save: &mut Save, t: f32) {
+        if let Some(a) = Animal::ALL.into_iter().find(|&a| save.barn.stall(a).basket > 0) {
+            let count = save.collect_barn(a, crate::screens::place::today());
+            self.pick = a as usize;
+            self.pickups.push(Pickup { animal: a, count, from: Mock::new().p(274.0, 486.0), start: get_time(), pop: None });
+            self.clock.pin(t);
+        }
     }
 }
 
@@ -177,10 +178,10 @@ fn line(a: Animal, s: Stall, sun: u32) -> String {
 }
 
 /// The card a hold on `a`'s stall shows; the hen's golden egg and chick come first.
-fn card(barn: &Barn, a: Animal, s: Stall, sun: u32) -> String {
+fn card(barn: &Barn, a: Animal, s: Stall, sun: u32, hatched: bool) -> String {
     let who = name(barn, a);
     match (a == Animal::Hen, barn.egg_min) {
-        (true, _) if HATCHED.get().is_some() => format!("{who}'s chick \u{b7} grows into a second hen"),
+        (true, _) if hatched => format!("{who}'s chick \u{b7} grows into a second hen"),
         (true, _) if barn.offer => "golden egg! hatch it, or cook it".into(),
         (true, Some(min)) => format!("golden egg \u{b7} {} focused min to hatch", HATCH_MIN.saturating_sub(min)),
         _ => format!("{who} \u{b7} {}", line(a, s, sun)),
@@ -250,7 +251,7 @@ fn queue_at(last: Option<f64>, now: f64) -> (f64, bool) {
 }
 
 /// Empties `a`'s basket into the pantry and sends its goods flying from `from`; the items that reached the pantry.
-fn collect(save: &mut Save, store: &Store, a: Animal, from: Vec2) -> u32 {
+fn collect(ui: &mut BarnUi, save: &mut Save, store: &Store, a: Animal, from: Vec2) -> u32 {
     let had = save.barn.stall(a).basket;
     let count = save.collect_barn(a, crate::screens::place::today());
     if had > 0 {
@@ -258,26 +259,24 @@ fn collect(save: &mut Save, store: &Store, a: Animal, from: Vec2) -> u32 {
     }
     if count > 0 {
         let now = get_time();
-        PICKUPS.with_borrow_mut(|v| {
-            let (start, quick) = queue_at(v.last().map(|p| p.start), now);
-            // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
-            let pickup = Pickup { animal: a, count, from, start, pop: Some(if quick { "pop-2" } else { "pop-1" }) };
-            if !crate::ui::motion::reduced() {
-                let due = start + pickup.last_landing() as f64;
-                LAND_AT.set(Some(LAND_AT.get().map_or(due, |old| old.max(due))));
-            }
-            v.push(pickup);
-        });
+        let (start, quick) = queue_at(ui.pickups.last().map(|p| p.start), now);
+        // shortcut: only pop-1 (A) and pop-2 (B) are in key; swap in a rising E F# A B E' set once the sound agent makes it
+        let pickup = Pickup { animal: a, count, from, start, pop: Some(if quick { "pop-2" } else { "pop-1" }) };
+        if !crate::ui::motion::reduced() {
+            let due = start + pickup.last_landing() as f64;
+            ui.land_at = Some(ui.land_at.map_or(due, |old| old.max(due)));
+        }
+        ui.pickups.push(pickup);
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
     }
     count
 }
 
-fn log_collect(count: u32, started: f64) {
+fn log_collect(land_at: Option<f64>, count: u32, started: f64) {
     if count == 0 {
         return;
     }
-    let secs = LAND_AT.get().map_or(0.0, |end| (end - started).max(0.0));
+    let secs = land_at.map_or(0.0, |end| (end - started).max(0.0));
     crate::log::log("barn_collect", &format!("items={count} taps=1 secs={secs:.2}"));
 }
 
@@ -297,58 +296,56 @@ fn lightable(s: Stall) -> bool {
 }
 
 /// The barn, with the starshine jars over it when they are open (#1378): the page's taps sleep under them.
-pub fn draw(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut BarnUi, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
     let open = super::jars::is_open();
-    let ev = control::asleep(open, || page(kit, save, home));
+    let ev = control::asleep(open, || page(kit, ui, save, home));
     if open {
         super::jars::draw(kit, save, Mock::new().p(195.0, 86.0));
     }
     ev
 }
 
-fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
+fn page(kit: &Kit, ui: &mut BarnUi, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
-    if let Some(a) = HOME.get() {
+    if let Some(a) = ui.home {
         match home.draw(save, store, jw, a) {
             homecoming::Next::Stay(ev) => return ev,
             homecoming::Next::Leave(to) => {
-                HOME.set(None);
+                ui.home = None;
                 if let Some(a) = to {
-                    SLID.set((a as usize, get_time())); // its stall slides in
-                    PICK.set(a as usize);
+                    ui.slid = (a as usize, get_time()); // its stall slides in
+                    ui.pick = a as usize;
                 }
             }
         }
     }
     if save.hatch_egg() {
-        HATCHED.set(Some((get_time(), false)));
+        ui.hatched = Some((get_time(), false));
         store.write(save);
     }
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    let e = CLOCK.with_borrow(PlaceClock::elapsed);
+    let e = ui.clock.elapsed();
     let level = save.progress.level();
     let awake = awake(&save.barn, level);
     let n = awake.len();
     let clock = get_time();
-    let pinned = CLOCK.with_borrow(|c| c.pinned);
+    let pinned = ui.clock.pinned;
     let age = |p: &Pickup| pinned.unwrap_or((clock - p.start) as f32);
-    if let Some(due) = LAND_AT.get().filter(|&due| clock >= due) {
-        LAND_AT.set(None);
+    if let Some(due) = ui.land_at.filter(|&due| clock >= due) {
+        ui.land_at = None;
         if !crate::ui::motion::reduced() && clock - due < 0.12 {
             sfx::play("land");
         }
     }
-    PICKUPS.with_borrow_mut(|v| {
-        if SWEEP.with_borrow(Option::is_none) && v.iter().all(|p| age(p) > RECEIPT + if crate::ui::motion::reduced() { 0.0 } else { p.last_landing() }) {
-            v.clear();
+    if ui.sweep.is_none() && ui.pickups.iter().all(|p| age(p) > RECEIPT + if crate::ui::motion::reduced() { 0.0 } else { p.last_landing() }) {
+        ui.pickups.clear();
+    }
+    for p in ui.pickups.iter_mut().filter(|p| age(p) >= 0.0) {
+        if let Some(s) = p.pop.take().filter(|_| pinned.is_none()) {
+            sfx::play(s); // each basket pops as it lifts
         }
-        for p in v.iter_mut().filter(|p| age(p) >= 0.0) {
-            if let Some(s) = p.pop.take().filter(|_| pinned.is_none()) {
-                sfx::play(s); // each basket pops as it lifts
-            }
-        }
-    });
+    }
     let mut ev = None;
 
     // the stalls: the front row on the floor, and the animal that just moved in slides in
@@ -356,7 +353,7 @@ fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option
     let big = k.r(14.0, 100.0, 362.0, 380.0 + 120.0 * (rows - 1) as f32); // a taller barn for a back row
     let base = vec2(big.center().x, big.bottom() - 74.0 * m);
     let mut spots = place::rows(n, base, m, PITCH, ROW_LIFT);
-    let (slid, at) = SLID.get();
+    let (slid, at) = ui.slid;
     if let Some(i) = awake.iter().position(|&a| a as usize == slid) {
         spots[i].0.x += (1.0 - ease((clock - at) as f32 / 0.6)) * 150.0 * m;
     }
@@ -365,26 +362,25 @@ fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option
 
     // Each crossed basket is credited and starts flying on this frame.
     let full: Vec<bool> = awake.iter().map(|&b| save.barn.stall(b).basket > 0).collect();
-    let mut sweep = SWEEP.take();
+    let mut sweep = ui.sweep.take();
     // every stall counts, so a press stays a rub until it leaves its stall (#1250); only full baskets are collected
     let over = |p: Vec2| place::spot_at(&spots, p, m, STALL);
     let f = sweep::drive(&mut sweep, crate::pressed(), pointer(), sweep::finger_down(), PITCH * m, over, |i| {
         if !full[i] {
             return true;
         }
-        let got = collect(save, store, awake[i], from(i));
-        let (count, started) = SWEEP_TOTAL.get();
-        SWEEP_TOTAL.set((count + got, started));
+        let got = collect(ui, save, store, awake[i], from(i));
+        ui.sweep_total.0 += got;
         true
     });
     if f.began {
-        SWEEP_TOTAL.set((0, clock));
+        ui.sweep_total = (0, clock);
     }
     let swept = f.lifted == Some(true) || sweep.as_ref().is_some_and(Sweep::sweeping);
-    SWEEP.set(sweep);
+    ui.sweep = sweep;
     if f.lifted == Some(true) {
-        let (count, started) = SWEEP_TOTAL.take();
-        log_collect(count, started);
+        let (count, started) = std::mem::take(&mut ui.sweep_total);
+        log_collect(ui.land_at, count, started);
         if count > 0 && !save.swiped {
             save.swiped = true;
             store.write(save); // the hint must not replay if she is killed before some later write
@@ -404,20 +400,22 @@ fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option
     barn_back(jw, big, floor, &lamps, vec2(big.center().x, big.y + 112.0 * m), m, now);
     let offer = save.barn.offer;
     if offer {
-        OFFERED.with_borrow_mut(|o| if *o < 0.0 { *o = get_time() });
+        if ui.offered < 0.0 {
+            ui.offered = get_time();
+        }
     } else {
-        OFFERED.set(NEVER);
+        ui.offered = NEVER;
     }
-    let pickup_age = |a| PICKUPS.with_borrow(|v| v.iter().rev().find(|p| p.animal == a).map(age)).filter(|&t| t >= 0.0);
-    let (pressed_at, pressed_i, wiggles) = PRESSED.get();
-    let picked = awake.iter().position(|&a| a as usize == PICK.get());
+    let pickup_age = |a| ui.pickups.iter().rev().find(|p| p.animal == a).map(age).filter(|&t| t >= 0.0);
+    let (pressed_at, pressed_i, wiggles) = ui.pressed;
+    let picked = awake.iter().position(|&a| a as usize == ui.pick);
     for (i, &a) in awake.iter().enumerate() {
         let s = save.barn.stall(a);
         let reaction = pickup_age(a).filter(|&t| !crate::ui::motion::reduced() && t < 0.46);
         let press = place::press(pressed_at, wiggles && pressed_i == i);
         stall(jw, spots[i], lantern_at(&spots, i, m), m, a, &save.barn, s, reaction, press, pop(e, 0.45 + 0.1 * i as f32, 0.45), place::pet_squash(i), now);
         if a == Animal::Hen {
-            nest(jw, spots[i], m, &save.barn, offer, now);
+            nest(jw, spots[i], m, &save.barn, offer, (ui.offered, ui.hatched), now);
         }
     }
     for (i, &a) in awake.iter().enumerate() {
@@ -428,7 +426,7 @@ fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option
     // a slow rub on a stall pets its animal (#1250): hearts, a squash, and its next golden roll is doubled today
     let over_body = |p: Vec2| place::spot_at(&spots, p, m, STALL);
     if let Some(i) = place::rub(pointer(), sweep::finger_down(), swept, PITCH * m, over_body) {
-        SWEEP.set(None); // a rub is no sweep
+        ui.sweep = None; // a rub is no sweep
         if save.barn.pet(awake[i], place::today()) {
             store.write(save);
         }
@@ -441,15 +439,18 @@ fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option
     // a tap acts on the stall (a hold shows its card); the sweep above collects along the barn
     if let Some(i) = tapped_at(&spots, crate::ui::control::press_origin().unwrap_or_else(pointer), m) {
         let (a, s) = (awake[i], save.barn.stall(awake[i]));
-        let mut hold = card(&save.barn, a, s, sun);
+        let mut hold = card(&save.barn, a, s, sun, ui.hatched.is_some());
         if a == Animal::Hen && place::loved(s.loved_day) { // only the hen rolls golden (`find_golden`), so only her love boosts anything (#1332)
             hold += " \u{b7} loved today \u{2661}";
         }
         if crate::ui::control::tap_or_hold(place::spot_box(spots[i], m, STALL), None, Some(&hold)).tapped && !swept && !place::petted() {
-            PICK.set(a as usize);
-            PRESSED.set((get_time(), i, s.basket == 0 && s.lit > 0)); // a dark lantern lights, so it doesn't wiggle
+            ui.pick = a as usize;
+            ui.pressed = (get_time(), i, s.basket == 0 && s.lit > 0); // a dark lantern lights, so it doesn't wiggle
             match tap_act(s) {
-                Act::Collect => log_collect(collect(save, store, a, from(i)), clock),
+                Act::Collect => {
+                    let count = collect(ui, save, store, a, from(i));
+                    log_collect(ui.land_at, count, clock);
+                }
                 Act::Light => {
                     if !light(save, store, a, level) {
                         why_not(&needs_sun());
@@ -460,9 +461,9 @@ fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option
         }
     }
     place::hearts(m);
-    if let Some(at) = HATCHED.get().filter(|&(_, said)| !said && !bubble_up()).map(|_| body(0)) {
+    if let Some(at) = ui.hatched.filter(|&(_, said)| !said && !bubble_up()).map(|_| body(0)) {
         tell("a chick!!", at); // the hen is first in the barn
-        HATCHED.set(HATCHED.get().map(|(when, _)| (when, true)));
+        ui.hatched = ui.hatched.map(|(when, _)| (when, true));
     } else if !bubble_up() {
         if let Some((i, hello)) = awake.iter().enumerate().find_map(|(i, &a)| save.barn.greet(a).map(|h| (i, h))) {
             let pet_them = coven_meta::tutorial::due(save, "pet-them"); // the ladder's one new thing here (#1250)
@@ -473,7 +474,7 @@ fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option
             store.write(save);
         }
     }
-    place::first_tap(CLOCK.with_borrow(|c| c.open), (0..n).map(|i| (body(i), 44.0 * spots[i].1 * m)), m);
+    place::first_tap(ui.clock.open, (0..n).map(|i| (body(i), 44.0 * spots[i].1 * m)), m);
     if !save.swiped && !swept {
         let ready: Vec<Vec2> = (0..n).filter(|&i| full[i]).map(body).collect();
         place::ghost(jw, &ready, e, m, now); // teaches the sweep, the way to collect by finger (#768)
@@ -502,7 +503,7 @@ fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option
         }
     }
     let pantry = k.p(330.0, 762.0);
-    if e > 1.1 && PICKUPS.with_borrow(|v| draw_pickups(v, age, jw, &k, pantry, &save.barn, awake[0])) {
+    if e > 1.1 && draw_pickups(&ui.pickups, age, jw, &k, pantry, &save.barn, awake[0]) {
         if level >= coven_meta::kitchen::wakes() {
             ev = Some(Event::OpenKitchen); // the Kitchen cooks with these goods
         } else {
@@ -514,7 +515,7 @@ fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option
 
 /// Desktop testing (a SIGILS_BANK run): `SIGILS_BARN=golden|egg|hatch|shimmer-chick` sets the hen's stall to a lit
 /// lantern and that step of the golden egg, so each state can be shot. True when it is one of them.
-pub(crate) fn seed_golden(save: &mut Save, step: &str) -> bool {
+pub(crate) fn seed_golden(ui: &mut BarnUi, save: &mut Save, step: &str) -> bool {
     let hen = Animal::Hen;
     if !["golden", "egg", "hatch", "shimmer-chick", "decor", "decor-all"].contains(&step) {
         return false;
@@ -522,7 +523,7 @@ pub(crate) fn seed_golden(save: &mut Save, step: &str) -> bool {
     save.progress.xp = save.progress.xp.max(coven_meta::xp::xp_for(hen.arrives()));
     save.garden.mana[SUN as usize] += LIGHT_COST;
     save.barn.light(hen, &mut save.garden.mana, save.progress.level());
-    PICK.set(0);
+    ui.pick = 0;
     save.barn.greeted = [true; 4]; // her hello would cover the stall in the shot
     match step {
         "golden" => save.barn.offer = true,
@@ -531,7 +532,7 @@ pub(crate) fn seed_golden(save: &mut Save, step: &str) -> bool {
             // the ordinary chick (19 of 20 hatches), not whatever the roll picks
             save.barn.egg_min = None;
             save.barn.second_hen = Some(false);
-            HATCHED.set(Some((get_time(), false)));
+            ui.hatched = Some((get_time(), false));
         }
         "decor" => save.starshine = 60,
         "decor-all" => save.barn.decor[hen as usize] = [true; 4],
@@ -551,10 +552,10 @@ fn standing(i: usize, foot: Vec2, h: f32) {
 
 /// The golden egg over the hen's stall `spot`: risen glowing from the basket while it waits (`offer`), then in its straw
 /// nest front left with a ring of gold focus minutes, and once hatched the chick (and, for a few seconds, its shell and sparkles).
-fn nest(jw: &Jewels, spot: (Vec2, f32), m: f32, barn: &Barn, offer: bool, now: f32) {
+fn nest(jw: &Jewels, spot: (Vec2, f32), m: f32, barn: &Barn, offer: bool, (offered, hatched_at): (f64, Option<(f64, bool)>), now: f32) {
     let u = spot.1 * m;
     if offer {
-        let rise = ease(((get_time() - OFFERED.get()) as f32 / 0.8).clamp(0.0, 1.0));
+        let rise = ease(((get_time() - offered) as f32 / 0.8).clamp(0.0, 1.0));
         let c = basket_at(spot, m).lerp(spot.0 + vec2(30.0, -100.0) * u, rise);
         jw.glow(c, 40.0 * u, fade(GOLD, 0.5 + 0.1 * (now * 2.5).sin()));
         standing(8, c + vec2(0.0, 20.0 * u), 32.0 * u);
@@ -581,7 +582,7 @@ fn nest(jw: &Jewels, spot: (Vec2, f32), m: f32, barn: &Barn, offer: bool, now: f
         let ring = c - vec2(0.0, 16.0 * s);
         dot_ring(ring, 28.0 * s, 20, min as f32 / HATCH_MIN as f32, |on| if on { (2.2 * s, GOLD) } else { (1.3 * s, fade(DIM_VIOLET, 0.8)) });
     } else if let Some(shimmer) = hatched {
-        let t = HATCHED.get().map_or(1.0, |(at, _)| ((get_time() - at) as f32 / 1.6).clamp(0.0, 1.0));
+        let t = hatched_at.map_or(1.0, |(at, _)| ((get_time() - at) as f32 / 1.6).clamp(0.0, 1.0));
         jw.glow(c - vec2(0.0, 16.0 * s), 46.0 * s, fade(if shimmer { GEMS[Gem::VIOLET] } else { GOLD }, 0.4));
         standing(9 + shimmer as usize, c + vec2(0.0, 10.0 * s), 35.0 * s * pop(t, 0.0, 0.5));
         if t < 1.0 {
@@ -954,7 +955,6 @@ mod tests {
 
     #[test]
     fn the_stall_says_what_the_animal_is_doing() {
-        let _serial = crate::ui::local::serial();
         let hen = Animal::Hen;
         assert_eq!(line(hen, Stall::default(), 1), "1/3 sun to light");
         assert_eq!(line(hen, Stall { lit: 3, done_min: 19, basket: 0, ..Default::default() }, 0), "egg in 6 focused min");
@@ -965,14 +965,12 @@ mod tests {
 
     #[test]
     fn a_shimmer_animal_draws_its_shimmer_art() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(art_index(Animal::Cow, false), Animal::Cow as usize);
         assert_eq!(art_index(Animal::Cow, true), 11 + Animal::Cow as usize);
     }
 
     #[test]
     fn a_tap_collects_a_full_basket_before_it_lights_a_dark_lantern() {
-        let _serial = crate::ui::local::serial();
         assert!(lightable(Stall::default()));
         assert!(!lightable(Stall { lit: 3, done_min: 5, basket: 0, ..Default::default() }), "a lit lantern isn't lit again");
         assert!(!lightable(Stall { lit: 0, done_min: 0, basket: 1, ..Default::default() }), "a full basket collects first");
@@ -980,7 +978,6 @@ mod tests {
 
     #[test]
     fn stalls_stand_one_row_up_to_three_then_two_with_the_back_row_smaller_higher_and_clear_of_the_front() {
-        let _serial = crate::ui::local::serial();
         let spots = |n| place::rows(n, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
         for n in 1..=3 {
             assert!(spots(n).iter().all(|&(c, sc)| c.y == 400.0 && sc == 1.0), "{n} stalls make one row");
@@ -997,7 +994,6 @@ mod tests {
 
     #[test]
     fn one_sweep_across_the_barn_collects_stalls_0_and_2_and_skips_the_empty_one() {
-        let _serial = crate::ui::local::serial();
         let spots = place::rows(3, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
         let awake = [Animal::Hen, Animal::Cow, Animal::Bees];
         let mut barn = Barn::default();
@@ -1015,7 +1011,6 @@ mod tests {
 
     #[test]
     fn a_rub_on_a_full_basket_only_pets_and_a_sweep_still_collects() {
-        let _serial = crate::ui::local::serial();
         let spots = place::rows(3, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
         let full = [true, false, true];
         let over = |p: Vec2| place::spot_at(&spots, p, 1.0, STALL); // as the barn: every stall counts, the pick skips empty ones
@@ -1032,7 +1027,6 @@ mod tests {
 
     #[test]
     fn every_stall_owns_its_body_basket_and_lantern_in_one_or_two_rows() {
-        let _serial = crate::ui::local::serial();
         for n in 2..=4 {
             let spots = place::rows(n, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
             for i in 0..n {
@@ -1048,7 +1042,6 @@ mod tests {
 
     #[test]
     fn a_lantern_ring_does_not_steal_the_back_animal_s_flank() {
-        let _serial = crate::ui::local::serial();
         let spots = place::rows(4, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
         for i in 0..2 {
             let flank = spots[i].0 - vec2(30.0 * spots[i].1, 40.0 * spots[i].1);
@@ -1066,7 +1059,6 @@ mod tests {
 
     #[test]
     fn a_tap_collects_then_lights_then_says_why_and_collects_queue_apart() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(tap_act(Stall { lit: 1, basket: 2, ..Default::default() }), Act::Collect);
         assert_eq!(tap_act(Stall::default()), Act::Light);
         assert_eq!(tap_act(Stall { lit: 1, ..Default::default() }), Act::Nothing);
@@ -1077,7 +1069,6 @@ mod tests {
 
     #[test]
     fn a_sweep_along_the_back_row_s_baskets_collects_them_past_the_front_row() {
-        let _serial = crate::ui::local::serial();
         let spots = place::rows(4, vec2(200.0, 400.0), 1.0, PITCH, ROW_LIFT);
         let full = [true, true, false, false]; // the back row's baskets wait; the front row's are empty
         let over = |p: Vec2| place::spot_at(&spots, p, 1.0, STALL).filter(|&i| full[i]);
@@ -1087,7 +1078,6 @@ mod tests {
 
     #[test]
     fn only_awake_animals_get_a_stall() {
-        let _serial = crate::ui::local::serial();
         let mut barn = Barn::default();
         assert_eq!(awake(&barn, 1), [Animal::Hen], "below the Barn's level the hen still shows");
         assert_eq!(awake(&barn, 99), [Animal::Hen], "an animal not yet built a home has no stall");
@@ -1098,7 +1088,6 @@ mod tests {
 
     #[test]
     fn an_egg_basket_and_milk_share_one_itemized_receipt_as_they_land() {
-        let _serial = crate::ui::local::serial();
         let egg = Pickup { animal: Animal::Hen, count: 2, from: Vec2::ZERO, start: 0.0, pop: None };
         let milk = Pickup { animal: Animal::Cow, count: 1, start: 0.25, ..egg };
         let tally = |now: f32, calm| {
