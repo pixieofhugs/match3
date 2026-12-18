@@ -1,7 +1,6 @@
 //! The Kitchen: swish ingredients from the shelf into a pot, close its lid to cook, and sweep ready dinners into the pantry.
 use crate::frame::Kit;
 use super::garden::grown;
-use crate::ui::local::Local;
 use super::place::{self, ease, pop, PlaceClock};
 use super::*;
 use crate::plants::{Plants, Stage};
@@ -42,23 +41,7 @@ struct Drag {
     lifted: bool,
 }
 
-static DRAG: Local<Option<Drag>> = Local::new(None);
-/// The ingredient in flight from its shelf or release point to the pot.
-static FLIGHT: Local<Option<(Ingredient, Vec2, usize, f64)>> = Local::new(None);
-static LID_PRESS: Local<Option<(usize, Vec2, Vec2)>> = Local::new(None);
-static DRAFTS: Local<[Picks; MAX_BURNERS]> = Local::new([[None; 3]; MAX_BURNERS]);
-static PICK: Local<usize> = Local::new(0);
-/// A horizontal sweep crosses the pots themselves.
-static SWEEP: Local<Option<Sweep>> = Local::new(None);
 type Serving = (usize, Dish, Picks, f64);
-static SERVINGS: Local<Vec<Serving>> = Local::new(Vec::new());
-static SOUNDS: Local<Vec<(f64, &'static str)>> = Local::new(Vec::new());
-static MODE: Local<Mode> = Local::new(Mode::Burners);
-/// Ingredient taps and mixes that matched no recipe since the last cook, for the `cook` log line.
-static TRIES: Local<(u32, u32)> = Local::new((0, 0));
-/// The recipe tapped in the book.
-static CHOSEN: Local<Option<Dish>> = Local::new(None);
-static CLOCK: Local<PlaceClock> = Local::new(PlaceClock::new());
 #[derive(Clone, Copy)]
 struct Cooking {
     pot: usize,
@@ -66,9 +49,50 @@ struct Cooking {
     dish: Dish,
     new: bool,
 }
-static COOK: Local<Option<(f64, Cooking)>> = Local::new(None);
-/// The `seen` this visit to the book draws "new!" from; None until the book opens.
-static SHOWN_FROM: Local<Option<usize>> = Local::new(None);
+
+/// The Kitchen's screen state, owned by main and handed in each frame (#1107).
+pub struct KitchenUi {
+    drag: Option<Drag>,
+    /// The ingredient in flight from its shelf or release point to the pot.
+    flight: Option<(Ingredient, Vec2, usize, f64)>,
+    lid_press: Option<(usize, Vec2, Vec2)>,
+    drafts: [Picks; MAX_BURNERS],
+    pick: usize,
+    /// A horizontal sweep crosses the pots themselves.
+    sweep: Option<Sweep>,
+    servings: Vec<Serving>,
+    sounds: Vec<(f64, &'static str)>,
+    mode: Mode,
+    /// Ingredient taps and mixes that matched no recipe since the last cook, for the `cook` log line.
+    tries: (u32, u32),
+    /// The recipe tapped in the book.
+    chosen: Option<Dish>,
+    clock: PlaceClock,
+    cook: Option<(f64, Cooking)>,
+    /// The `seen` this visit to the book draws "new!" from; None until the book opens.
+    shown_from: Option<usize>,
+}
+
+impl Default for KitchenUi {
+    fn default() -> Self {
+        Self {
+            drag: None,
+            flight: None,
+            lid_press: None,
+            drafts: [[None; 3]; MAX_BURNERS],
+            pick: 0,
+            sweep: None,
+            servings: Vec::new(),
+            sounds: Vec::new(),
+            mode: Mode::Burners,
+            tries: (0, 0),
+            chosen: None,
+            clock: PlaceClock::new(),
+            cook: None,
+            shown_from: None,
+        }
+    }
+}
 // A serving and the centre of an edible patch for the feeding animation.
 macro_rules! serving {
     ($file:literal, $u:literal, $v:literal) => {
@@ -151,43 +175,45 @@ fn first_ready(k: &kitchen::Kitchen, lit: usize, last: usize) -> usize {
     (0..lit).find(|&i| k.ready(i)).unwrap_or(last)
 }
 
-/// Open on the stove and clear any unfinished preparations from the previous visit.
-pub fn open(save: &Save, held: Option<f32>) {
-    CLOCK.with_borrow_mut(|c| c.open(held));
-    reset(save, held);
-}
+impl KitchenUi {
+    /// Open on the stove and clear any unfinished preparations from the previous visit.
+    pub fn open(&mut self, save: &Save, held: Option<f32>) {
+        self.clock.open(held);
+        self.reset(save, held);
+    }
 
-fn reset(save: &Save, held: Option<f32>) {
-    TRIES.set((0, 0)); // taps from a visit that cooked nothing must not count toward the next dish (#1025)
-    CLOCK.with_borrow_mut(|c| c.held = held);
-    MODE.set(Mode::Burners);
-    PICK.set(first_ready(&save.kitchen, kitchen::burners(save.progress.level().max(kitchen::wakes())), PICK.get()));
-    DRAFTS.set([[None; 3]; MAX_BURNERS]);
-    LID_PRESS.set(None);
-    DRAG.set(None);
-    SWEEP.set(None);
-    FLIGHT.set(None);
-    SERVINGS.with_borrow_mut(Vec::clear);
-    SHOWN_FROM.set(None);
-    // a moment left over from leaving mid-way would eat the next tap
-    COOK.set(None);
-    SOUNDS.with_borrow_mut(Vec::clear);
-}
+    fn reset(&mut self, save: &Save, held: Option<f32>) {
+        self.tries = (0, 0); // taps from a visit that cooked nothing must not count toward the next dish (#1025)
+        self.clock.held = held;
+        self.mode = Mode::Burners;
+        self.pick = first_ready(&save.kitchen, kitchen::burners(save.progress.level().max(kitchen::wakes())), self.pick);
+        self.drafts = [[None; 3]; MAX_BURNERS];
+        self.lid_press = None;
+        self.drag = None;
+        self.sweep = None;
+        self.flight = None;
+        self.servings.clear();
+        self.shown_from = None;
+        // a moment left over from leaving mid-way would eat the next tap
+        self.cook = None;
+        self.sounds.clear();
+    }
 
-/// Desktop testing: holds the moment `t` seconds in, to shoot it.
-pub fn pin_moment(t: f32) {
-    CLOCK.with_borrow_mut(|c| c.pin(t));
-}
+    /// Desktop testing: holds the moment `t` seconds in, to shoot it.
+    pub fn pin_moment(&mut self, t: f32) {
+        self.clock.pin(t);
+    }
 
-/// Desktop testing: place draft ingredients in a pot.
-pub fn pin_set(i: usize, picks: Picks) {
-    PICK.set(i);
-    DRAFTS.with_borrow_mut(|pots| pots[i] = picks);
-}
+    /// Desktop testing: place draft ingredients in a pot.
+    pub fn pin_set(&mut self, i: usize, picks: Picks) {
+        self.pick = i;
+        self.drafts[i] = picks;
+    }
 
-/// Desktop testing: opens on the recipe book.
-pub fn pin_book() {
-    MODE.set(Mode::Book);
+    /// Desktop testing: opens on the recipe book.
+    pub fn pin_book(&mut self) {
+        self.mode = Mode::Book;
+    }
 }
 
 fn mix_of(p: Picks) -> Vec<Ingredient> {
@@ -195,18 +221,18 @@ fn mix_of(p: Picks) -> Vec<Ingredient> {
 }
 
 /// A real or pinned cooking moment and how long it has been on screen.
-fn cooking(save: &Save) -> Option<(f32, Cooking)> {
-    if let Some(t) = CLOCK.with_borrow(|c| c.pinned) {
-        let pot = PICK.get();
-        let picks = DRAFTS.get()[pot];
+fn cooking(ui: &mut KitchenUi, save: &Save) -> Option<(f32, Cooking)> {
+    if let Some(t) = ui.clock.pinned {
+        let pot = ui.pick;
+        let picks = ui.drafts[pot];
         let dish = Dish::of(&mix_of(picks))?;
         let new = !dish.is_fallback() && !save.kitchen.book.contains(&dish);
         return Some((t, Cooking { pot, picks, dish, new }));
     }
-    let (start, cook) = COOK.get()?;
+    let (start, cook) = ui.cook?;
     let t = (get_time() - start) as f32;
     if t >= COOK_LEN {
-        COOK.set(None);
+        ui.cook = None;
         return None;
     }
     Some((t, cook))
@@ -292,35 +318,35 @@ fn flavour_gem(d: Dish) -> usize {
 }
 
 /// Sets `d` on burner `i` and starts the cooking moment, or says why it can't.
-fn cook(save: &mut Save, store: &Store, i: usize, d: Dish, level: u32, via: &str) {
+fn cook(ui: &mut KitchenUi, save: &mut Save, store: &Store, i: usize, d: Dish, level: u32, via: &str) {
     // a fallback is whatever is in the pot; a named dish is its recipe (also for "again" and the book)
-    let mix: Vec<Ingredient> = if d.is_fallback() { mix_of(DRAFTS.get()[i]) } else { d.ingredients().to_vec() };
+    let mix: Vec<Ingredient> = if d.is_fallback() { mix_of(ui.drafts[i]) } else { d.ingredients().to_vec() };
     match save.kitchen.set_mix(i, d, &mix, &mut save.garden, &mut save.barn, level) {
         Some(new) => {
             store.write(save);
-            let (taps, wrong) = TRIES.take();
+            let (taps, wrong) = std::mem::take(&mut ui.tries);
             crate::log::log("cook", &format!("taps={taps} wrong_mixes={wrong} via={via}"));
-            DRAFTS.with_borrow_mut(|pots| pots[i] = [None; 3]);
-            SOUNDS.with_borrow_mut(|sounds| sounds.push((get_time() + f64::from(FIRE_AT), sfx::POUR_MANA)));
+            ui.drafts[i] = [None; 3];
+            ui.sounds.push((get_time() + f64::from(FIRE_AT), sfx::POUR_MANA));
             let picks = std::array::from_fn(|j| mix.get(j).copied());
-            PICK.set(i);
-            MODE.set(Mode::Burners);
-            COOK.set(Some((get_time(), Cooking { pot: i, picks, dish: d, new })));
+            ui.pick = i;
+            ui.mode = Mode::Burners;
+            ui.cook = Some((get_time(), Cooking { pot: i, picks, dish: d, new }));
         }
         None => why_not(&why_not_cook(save, d, &mix, level)),
     }
 }
 
-pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut KitchenUi, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
-    let e = CLOCK.with_borrow(PlaceClock::elapsed);
+    let e = ui.clock.elapsed();
     // a desktop launch straight in below the Kitchen's level still shows its burners
     let level = save.progress.level().max(kitchen::wakes());
-    PICK.set(PICK.get().min(kitchen::burners(level) - 1));
-    match MODE.get() {
-        Mode::Burners => stove(kit, save, &k, level, e),
-        Mode::Book => book(save, store, jw, &k, level, e),
+    ui.pick = ui.pick.min(kitchen::burners(level) - 1);
+    match ui.mode {
+        Mode::Burners => stove(ui, kit, save, &k, level, e),
+        Mode::Book => book(ui, save, store, jw, &k, level, e),
     }
 }
 
@@ -375,8 +401,8 @@ fn flames(done: u32, needed: u32) -> usize {
     }
 }
 
-fn add_ingredient(save: &Save, level: u32, ing: Ingredient, from: Vec2, target: Option<usize>) {
-    let mut pots = DRAFTS.get();
+fn add_ingredient(ui: &mut KitchenUi, save: &Save, level: u32, ing: Ingredient, from: Vec2, target: Option<usize>) {
+    let mut pots = ui.drafts;
     if available(save, &pots, ing, None) == 0 {
         why_not("that one's already in a pot");
         return;
@@ -391,37 +417,37 @@ fn add_ingredient(save: &Save, level: u32, ing: Ingredient, from: Vec2, target: 
     }
     if let Some(slot) = pots[i].iter_mut().find(|x| x.is_none()) {
         *slot = Some(ing);
-        TRIES.set(tried(TRIES.get(), &mix_of(pots[i])));
-        DRAFTS.set(pots);
-        PICK.set(i);
-        FLIGHT.set(Some((ing, from, i, get_time())));
+        ui.tries = tried(ui.tries, &mix_of(pots[i]));
+        ui.drafts = pots;
+        ui.pick = i;
+        ui.flight = Some((ing, from, i, get_time()));
     } else {
         why_not("this pot is full");
     }
 }
 
-fn collect(save: &mut Save, store: &Store, i: usize) {
+fn collect(ui: &mut KitchenUi, save: &mut Save, store: &Store, i: usize) {
     let mix = save.kitchen.burners[i].mix;
     if let Some((dish, perfect)) = save.collect_dish(i) {
         reveal_perfect(save, perfect);
-        let last = SERVINGS.with_borrow(|v| v.last().map(|s| s.3));
+        let last = ui.servings.last().map(|s| s.3);
         let at = next_pop(get_time(), last);
-        SOUNDS.with_borrow_mut(|v| v.push((at, if last.is_none() { "pop-1" } else { "pop-2" })));
-        SERVINGS.with_borrow_mut(|v| v.push((i, dish, mix, at)));
+        ui.sounds.push((at, if last.is_none() { "pop-1" } else { "pop-2" }));
+        ui.servings.push((i, dish, mix, at));
         crate::platform::buzz(save.sounds[2], crate::platform::Buzz::Pick);
         store.write(save);
     }
 }
 
-fn pantry_shelf(jw: &Jewels, k: &Mock, art: [&Plants; 3], save: &Save, level: u32) {
+fn pantry_shelf(ui: &mut KitchenUi, jw: &Jewels, k: &Mock, art: [&Plants; 3], save: &Save, level: u32) {
     let (m, now) = (k.m, get_time() as f32);
     let held = larder(save);
     let area = k.r(9.0, 597.0, 240.0, 65.0);
     let shelf = parts::shelf(5, area, held.len(), 48.0 * m, 0);
     rrect_fill(k.r(9.0, 649.0, 240.0, 7.0), 3.0 * m, |u| mix(BRASS_HI, SHELF_WOOD, u));
     let (press, down, pos, synthetic) = super::feed::hand(k);
-    let mut drag = DRAG.get();
-    let pots = DRAFTS.get();
+    let mut drag = ui.drag;
+    let pots = ui.drafts;
     shelf.clip();
     for (n, &ing) in held.iter().enumerate().filter(|(n, _)| shelf.shown(*n)) {
         let c = vec2(shelf.x(n), k.p(0.0, 629.0).y);
@@ -439,7 +465,7 @@ fn pantry_shelf(jw: &Jewels, k: &Mock, art: [&Plants; 3], save: &Save, level: u3
             drag = Some(Drag { ing, from: if synthetic { c } else { pos }, at: pos, lifted: false });
         }
         if shelf.tapped(round_hit(c, 23.0 * m)) && !drag.is_some_and(|d| d.lifted) {
-            add_ingredient(save, level, ing, c, None);
+            add_ingredient(ui, save, level, ing, c, None);
         }
     }
     shelf.unclip();
@@ -464,12 +490,12 @@ fn pantry_shelf(jw: &Jewels, k: &Mock, art: [&Plants; 3], save: &Save, level: u3
         } else {
             if d.lifted && d.at.y < d.from.y - 14.0 * m {
                 let target = (0..MAX_BURNERS).find(|&i| round_hit(rim(k, i), 42.0 * m).contains(d.at));
-                add_ingredient(save, level, d.ing, d.at, target);
+                add_ingredient(ui, save, level, d.ing, d.at, target);
             }
             drag = None;
         }
     }
-    DRAG.set(drag);
+    ui.drag = drag;
 }
 
 fn range(k: &Mock, lit: usize, working: bool) {
@@ -566,42 +592,43 @@ fn burner(kit: &Kit, k: &Mock, i: usize, save: &Save, lit: usize, picks: Picks, 
 }
 
 fn burner_gestures(
+    ui: &mut KitchenUi,
     save: &mut Save,
     store: &Store,
     jw: &Jewels,
     k: &Mock,
     e: f32,
     level: u32,
-    pots: &[Picks; MAX_BURNERS],
 ) -> Option<Event> {
+    let pots = ui.drafts;
     let m = k.m;
     let lit = kitchen::burners(level);
     let ready: Vec<bool> = (0..lit).map(|i| save.kitchen.ready(i)).collect();
     let over = |pos| ready_pot(k, &ready, pos);
     let pos = pointer();
     let down = sweep::finger_down();
-    let press = crate::pressed() && DRAG.get().is_none();
+    let press = crate::pressed() && ui.drag.is_none();
     if press && !down {
         if let Some(i) = over(pos) {
             control::claim_press();
-            collect(save, store, i);
+            collect(ui, save, store, i);
             return None;
         }
     }
-    let mut sweep = SWEEP.take();
+    let mut sweep = ui.sweep.take();
     let f = sweep::drive(&mut sweep, press, pos, down, POT_PITCH * m, over, |i| {
-        collect(save, store, i);
+        collect(ui, save, store, i);
         true
     });
     if f.lifted == Some(false) {
         if let Some(i) = over(pos) {
-            collect(save, store, i);
+            collect(ui, save, store, i);
         }
     } else if f.lifted == Some(true) && !save.swiped {
         save.swiped = true;
         store.write(save);
     }
-    SWEEP.set(sweep);
+    ui.sweep = sweep;
     if !save.swiped && !f.active && ready.iter().filter(|&&r| r).count() >= 2 {
         let spots: Vec<_> = (0..lit).filter(|&i| ready[i]).map(|i| pot_centre(k, i)).collect();
         place::ghost(jw, &spots, e, m, get_time() as f32);
@@ -618,30 +645,28 @@ fn burner_gestures(
         let pc = rim(k, i);
         if press && round_hit(pc - vec2(0.0, 46.0 * m), 26.0 * m).contains(pos) {
             control::claim_press();
-            LID_PRESS.set(Some((i, pos, pos)));
+            ui.lid_press = Some((i, pos, pos));
         } else if press && round_hit(pc, 27.0 * m).contains(pos) {
             control::claim_press();
-            DRAFTS.with_borrow_mut(|v| {
-                if let Some(last) = v[i].iter_mut().rfind(|s| s.is_some()) {
-                    *last = None;
-                }
-            });
-            PICK.set(i);
+            if let Some(last) = ui.drafts[i].iter_mut().rfind(|s| s.is_some()) {
+                *last = None;
+            }
+            ui.pick = i;
         }
     }
     if down {
-        if let Some((i, start, _)) = LID_PRESS.get() {
-            LID_PRESS.set(Some((i, start, pos)));
+        if let Some((i, start, _)) = ui.lid_press {
+            ui.lid_press = Some((i, start, pos));
         }
-    } else if let Some((i, start, last)) = LID_PRESS.take() {
+    } else if let Some((i, start, last)) = ui.lid_press.take() {
         let delta = last - start;
         if delta.length() < 16.0 * m || delta.y > 0.0 && delta.y > delta.x.abs() {
-            let mix = mix_of(DRAFTS.get()[i]);
+            let mix = mix_of(ui.drafts[i]);
             if let Some(d) = Dish::of(&mix) {
                 if let Some((_, go)) = amber_plate(save, &mix, level) {
                     return Some(go);
                 } else {
-                    cook(save, store, i, d, level, "lid");
+                    cook(ui, save, store, i, d, level, "lid");
                 }
             } else {
                 why_not("add another ingredient");
@@ -651,7 +676,7 @@ fn burner_gestures(
     None
 }
 
-fn stove(kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Event> {
+fn stove(ui: &mut KitchenUi, kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Event> {
     let Kit { store, jw, bee, art } = *kit;
     let (m, now) = (k.m, get_time() as f32);
     let lit = kitchen::burners(level);
@@ -667,15 +692,15 @@ fn stove(kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Eve
     chibi::stir(bee, k.r(158.0, 157.0, 151.0, 153.0), (working && !motion::reduced()).then_some(now * 1.6));
     rrect_fill(k.r(67.0, 304.0, 256.0, 9.0), 4.0 * m, |u| mix(SHELF_WOOD, WINDOW_RIM, u));
     range(k, lit, working);
-    let pots = DRAFTS.get();
-    let moving = cooking(save);
-    let selected = PICK.get();
+    let pots = ui.drafts;
+    let moving = cooking(ui, save);
+    let selected = ui.pick;
     for (i, &picks) in pots.iter().enumerate() {
         burner(kit, k, i, save, lit, picks, moving.filter(|(_, cook)| cook.pot == i).map(|a| a.0));
     }
-    ev = burner_gestures(save, store, jw, k, e, level, &pots).or(ev);
-    let drafts = DRAFTS.get();
-    let picked = mix_of(drafts[PICK.get()]);
+    ev = burner_gestures(ui, save, store, jw, k, e, level).or(ev);
+    let drafts = ui.drafts;
+    let picked = mix_of(drafts[ui.pick]);
     let recipe = Dish::of(&picked);
     if let Some(d) = recipe {
         let line = if !d.is_fallback() && !save.kitchen.book.contains(&d) {
@@ -686,21 +711,19 @@ fn stove(kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Eve
         text(Style::Label.px(14.0 * m).tint(LABEL), &line, k.p(195.0, 558.0), 0.5);
     }
     stage::part(2, k.r(4.0, 588.0, 382.0, 113.0));
-    pantry_shelf(jw, k, art, save, level);
+    pantry_shelf(ui, jw, k, art, save, level);
     let bk = k.p(281.0, 629.0);
     recipe_book(jw, bk, 22.0 * m, m);
     place::caption(bk, 22.0 * m, "recipes", false, 1.0, m);
     if tapped(round_hit(bk, 25.0 * m)) {
-        MODE.set(Mode::Book);
-        CHOSEN.set(None);
-        SHOWN_FROM.set(None);
+        ui.mode = Mode::Book;
+        ui.chosen = None;
+        ui.shown_from = None;
     }
     let pantry = k.p(351.0, 629.0);
-    let mut servings = SERVINGS.with_borrow_mut(|v| {
-        v.retain(|s| get_time() - s.3 < f64::from(DINNER_LEN));
-        v.clone()
-    });
-    if let Some(t) = CLOCK.with_borrow(|c| c.pinned).filter(|_| moving.is_none()) {
+    ui.servings.retain(|s| get_time() - s.3 < f64::from(DINNER_LEN));
+    let mut servings = ui.servings.clone();
+    if let Some(t) = ui.clock.pinned.filter(|_| moving.is_none()) {
         let b = save.kitchen.burners[selected];
         if let Some(d) = b.dish {
             servings.push((selected, d, b.mix, get_time() - t as f64));
@@ -739,20 +762,18 @@ fn stove(kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Eve
         let say = k.r(98.0, 150.0, 125.0, 42.0);
         super::cloud(k, say, &["i made dinner!"], say.y + 18.0 * m, face_at(big, m));
     }
-    SOUNDS.with_borrow_mut(|v| {
-        v.retain(|&(at, name)| {
-            if at > get_time() {
-                true
-            } else {
-                sfx::play(name);
-                false
-            }
-        })
+    ui.sounds.retain(|&(at, name)| {
+        if at > get_time() {
+            true
+        } else {
+            sfx::play(name);
+            false
+        }
     });
-    if let Some((ing, from, i, start)) = FLIGHT.get() {
+    if let Some((ing, from, i, start)) = ui.flight {
         let u = ((get_time() - start) / 0.24) as f32;
         if u >= 1.0 {
-            FLIGHT.set(None);
+            ui.flight = None;
         } else {
             let p = from.lerp(rim(k, i), ease(u)) - vec2(0.0, (u * PI).sin() * 28.0 * m);
             ingredient(art, ing, p, 32.0 * m);
@@ -765,19 +786,19 @@ fn stove(kit: &Kit, save: &mut Save, k: &Mock, level: u32, e: f32) -> Option<Eve
 }
 
 /// Swipe the book six recipes at a time. A tap cooks a known dish in the open pot.
-fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f32) -> Option<Event> {
+fn book(ui: &mut KitchenUi, save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f32) -> Option<Event> {
     let (m, now) = (k.m, get_time() as f32);
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     // saved on opening, as the back gesture leaves without passing the corner button
-    let first = SHOWN_FROM.get().is_none();
-    let seen = save.kitchen.visit_book(SHOWN_FROM.get());
+    let first = ui.shown_from.is_none();
+    let seen = save.kitchen.visit_book(ui.shown_from);
     if first {
         store.write(save);
-        SHOWN_FROM.set(Some(seen));
+        ui.shown_from = Some(seen);
     }
     if header(jw, k, "recipes", true, None) {
-        SHOWN_FROM.set(None);
-        MODE.set(Mode::Burners);
+        ui.shown_from = None;
+        ui.mode = Mode::Burners;
     }
     text(Style::Body.px(15.0 * m).tint(LABEL), &format!("{} of {}", save.kitchen.book.len(), Dish::NAMED.len()), vec2(k.p(352.0, 0.0).x, k.p(0.0, 52.0).y), 0.5);
 
@@ -806,9 +827,9 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
     draw_triangle(pc - vec2(30.0 * m, 0.0), pc - vec2(0.0, 30.0 * m), pc, BOOK_BOARD_DEEP);
 
     let pages = Dish::NAMED.len().div_ceil(RECIPES_PER_PAGE);
-    let chosen = CHOSEN.get();
+    let chosen = ui.chosen;
     // recipes she can cook now come first, the rest keep the book's order
-    let pots = DRAFTS.get();
+    let pots = ui.drafts;
     let target = open_pot(save, level, &pots);
     let ready: Vec<_> = save.kitchen.cookable(&save.garden, &save.barn).into_iter()
         .filter(|&dish| target.is_some_and(|i| has_ingredients(save, &pots, i, dish))).collect();
@@ -887,7 +908,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
         }
         if shelf.tapped(round_hit(c, dr)) {
             if known {
-                CHOSEN.set(Some(d));
+                ui.chosen = Some(d);
                 if let Some(i) = target {
                     if !has_ingredients(save, &pots, i, d) {
                         if let Some(Lack::Ingredient(ing)) = kitchen::Kitchen::lacking(d, &save.garden, &save.barn) {
@@ -899,7 +920,7 @@ fn book(save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, level: u32, e: f3
                         shelf.unclip();
                         return Some(go);
                     } else {
-                        cook(save, store, i, d, level, "book");
+                        cook(ui, save, store, i, d, level, "book");
                     }
                 } else {
                     why_not("every pot is full");
@@ -1378,12 +1399,11 @@ mod tests {
         let p = tried(p, &[egg, milk, cherry]);
         assert_eq!(p, (3, 0));
         assert_eq!(tried((0, 0), &[pumpkin, cherry]), (1, 1)); // no recipe shares them
-        TRIES.set(t);
-        assert_eq!(TRIES.take(), (3, 1)); // `cook` reads and clears it
-        TRIES.set((4, 2));
-        reset(&Save::new(), None);
-        assert_eq!(TRIES.get(), (0, 0));
-        assert_eq!(TRIES.get(), (0, 0));
+        let mut ui = KitchenUi { tries: t, ..Default::default() };
+        assert_eq!(std::mem::take(&mut ui.tries), (3, 1)); // `cook` reads and clears it
+        ui.tries = (4, 2);
+        ui.reset(&Save::new(), None);
+        assert_eq!(ui.tries, (0, 0));
     }
 
     #[test]

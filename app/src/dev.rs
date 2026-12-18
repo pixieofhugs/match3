@@ -218,7 +218,7 @@ knobs! {
 
 /// Every `SIGILS_*` knob that changes the save or a screen's pinned state, applied once before the first frame (#1104).
 /// Each is a no-op without a numeric `SIGILS_BANK`, so a real save is never touched. Returns the seed a won level shows.
-pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64) -> Option<coven_meta::garden::Species> {
+pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64, kitchen: &mut screens::kitchen::KitchenUi) -> Option<coven_meta::garden::Species> {
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
     let num = |v: &Option<String>| v.as_deref().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
     if let Some(n) = num(&dev().xp) {
@@ -455,13 +455,13 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
         for (slot, name) in picks.iter_mut().zip(v.split(',')) {
             *slot = all.iter().copied().find(|i| i.name() == name.trim().replace('_', " "));
         }
-        screens::kitchen::pin_set(2, picks);
+        kitchen.pin_set(2, picks);
     }
     if num(&dev().kbook).is_some() {
-        screens::kitchen::pin_book();
+        kitchen.pin_book();
     }
     if let Some(ms) = num(&dev().kmoment) {
-        screens::kitchen::pin_moment(ms as f32 / 1000.0);
+        kitchen.pin_moment(ms as f32 / 1000.0);
     }
     // desktop testing (with SIGILS_GARDEN): SIGILS_BLOOM=r fills the free pots and blooms them all with roll r (0 shimmers)
     if let Some(r) = dev().bloom.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run) {
