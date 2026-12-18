@@ -189,7 +189,8 @@ impl Save {
         // MEET: a place she has not entered, one at a time, never over the level-up card
         out.extend(self.news().is_empty().then(|| wake::to_meet(self)).flatten().map(Step::See));
         // UNSTICK: something finished is blocking its loop
-        out.extend(self.kitchen_ready().then_some(Step::Kitchen));
+        let level = self.progress.level();
+        out.extend((self.kitchen_ready() && self.kitchen.free(level).is_none()).then_some(Step::Kitchen)); // with a burner free, Cook collects it (#1665)
         out.extend(g.ready_pot().filter(|_| wake::woken(self, Wake::Garden)).map(Step::Harvest));
         let table = wake::woken(self, Wake::Table) && g.energy < energy::FULL;
         out.extend((table && self.kitchen.dishes.iter().any(|&n| n > 0)).then_some(Step::Feed)); // a dish is finished; raw food is the kitchen's (#1665)
@@ -559,7 +560,9 @@ mod tests {
         assert_eq!(s.next_step(None), Step::Harvest(0));
         s.kitchen.burners[0].dish = Some(kitchen::Dish::ALL[0]);
         s.kitchen.burners[0].done_min = 999;
-        assert_eq!(s.next_step(None), Step::Kitchen);
+        assert_eq!(s.next_step(None), Step::Harvest(0), "a burner is free: the ready dish waits for the next Cook to collect it");
+        s.kitchen.burners.iter_mut().skip(1).for_each(|b| b.dish = Some(kitchen::Dish::ALL[0]));
+        assert_eq!(s.next_step(None), Step::Kitchen, "every burner taken: the ready dish blocks the kitchen");
     }
 
     #[test]
