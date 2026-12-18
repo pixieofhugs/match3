@@ -71,6 +71,7 @@ pub struct Draw<'a> {
     pub feed_pick: &'a mut screens::feed::FeedPick,
     pub kitchen: &'a mut screens::kitchen::KitchenUi,
     pub garden: &'a mut screens::garden::GardenUi,
+    pub place: &'a mut screens::place::PlaceUi,
     pub caves: &'a mut screens::caves::CavesUi,
     pub barn: &'a mut screens::barn::BarnUi,
     pub moth: &'a mut screens::moth::MothUi,
@@ -91,7 +92,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, caves, barn, moth, focus_ui, focus_done, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, place, caves, barn, moth, focus_ui, focus_done, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -224,9 +225,9 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             SHOWN.set(shown);
             if let (Some(preview), Some(frame)) = (&gift_preview, gift) { preview.draw(frame, jw, me); }
         }
-        Screen::GardenPlace => evs.extend(screens::garden::draw(kit, garden, save)),
+        Screen::GardenPlace => evs.extend(screens::garden::draw(kit, garden, place, save)),
         Screen::BarnPlace => {
-            evs.extend(screens::barn::draw(kit, barn, save, barn_home));
+            evs.extend(screens::barn::draw(kit, barn, place, save, barn_home));
         }
         Screen::CavesPlace => evs.extend(screens::caves::draw(kit, caves, save)),
         Screen::Research => evs.extend(screens::coop_study::draw(kit, save)),

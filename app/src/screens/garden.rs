@@ -5,7 +5,7 @@
 use crate::frame::Kit;
 use crate::dev::dev;
 use crate::ui::motion;
-use super::place::{self, ease, pop, PlaceClock};
+use super::place::{self, ease, pop, PlaceClock, PlaceUi};
 use crate::ui::state::NEVER;
 use super::*;
 use crate::plants::{Plants, Stage};
@@ -406,7 +406,7 @@ fn plot_at(spots: &[(Vec2, f32)], p: Vec2, m: f32) -> Option<usize> {
     })
 }
 
-pub fn draw(kit: &Kit, ui: &mut GardenUi, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut GardenUi, pu: &mut PlaceUi, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, art, .. } = *kit;
     if !save.garden.visited {
         save.garden.visited = true;
@@ -457,7 +457,7 @@ pub fn draw(kit: &Kit, ui: &mut GardenUi, save: &mut Save) -> Option<Event> {
             }
         })
         .collect();
-    hero(ui, kit, &k, big, &views, e, now);
+    hero(ui, pu, kit, &k, big, &views, e, now);
     // a ripe plot glows; the one "come and see" opened on glows more, and a new bloom wears a gold sticker (#592)
     let body = |i: usize| spots[i].0 - vec2(0.0, 45.0 * spots[i].1 * m);
     for v in views.iter().filter(|v| v.bloomed) {
@@ -483,7 +483,7 @@ pub fn draw(kit: &Kit, ui: &mut GardenUi, save: &mut Save) -> Option<Event> {
     let crop_from = |i: usize| (body(i), 80.0 * spots[i].1);
     if idle {
         // a slow rub on a plot pets it (#1250): hearts, a squash, a thirsty plant is watered, and its shimmer roll is doubled today
-        if let Some(i) = place::rub(pointer(), sweep::finger_down(), ui.sweep.as_ref().is_some_and(Sweep::sweeping), 80.0 * m, |p| plot_at(&spots, p, m)) {
+        if let Some(i) = pu.rub(pointer(), sweep::finger_down(), ui.sweep.as_ref().is_some_and(Sweep::sweeping), 80.0 * m, |p| plot_at(&spots, p, m)) {
             ui.sweep = None; // a rub is no sweep
             let loved = save.garden.pet(i, place::today());
             let watered = save.garden.water(i);
@@ -492,7 +492,7 @@ pub fn draw(kit: &Kit, ui: &mut GardenUi, save: &mut Save) -> Option<Event> {
                 sfx::play("pour-mana");
                 ui.watered.push((get_time(), i));
             }
-            place::pet(i, heart_at(i), save.sounds[2]);
+            pu.pet(i, heart_at(i), save.sounds[2]);
             sfx::play(sfx::PET_PLANT);
             if loved | watered {
                 store.write(save);
@@ -502,7 +502,7 @@ pub fn draw(kit: &Kit, ui: &mut GardenUi, save: &mut Save) -> Option<Event> {
         let under = plot_at(&spots, crate::ui::control::press_origin().unwrap_or_else(pointer), m);
         if let Some(i) = under {
             let card = plot_card(&save.garden, i, &plot_now(&save.garden, i));
-            if crate::ui::control::tap_or_hold(plot_box(spots[i], m), None, Some(&card)).tapped && !place::petted() {
+            if crate::ui::control::tap_or_hold(plot_box(spots[i], m), None, Some(&card)).tapped && !pu.petted() {
                 ui.pressed = (get_time(), i);
                 match act(&save.garden, i) {
                     Act::Focus => {
@@ -576,8 +576,8 @@ pub fn draw(kit: &Kit, ui: &mut GardenUi, save: &mut Save) -> Option<Event> {
         store.write(save); // the hint must not replay if she is killed before some later write
     }
     ui.sweep = sweep;
-    place::hearts(m);
-    place::first_tap(ui.clock.open, spots.iter().map(|&(c, sc)| (c - vec2(0.0, 40.0 * sc * m), 40.0 * sc * m)), m);
+    pu.hearts(m);
+    pu.first_tap(ui.clock.open, spots.iter().map(|&(c, sc)| (c - vec2(0.0, 40.0 * sc * m), 40.0 * sc * m)), m);
     if let (Some(lv), grow) = (sleeping, pop(e, 0.55, 0.35)) {
         if grow > 0.0 {
             place::sleeping(jw, k.p(195.0, 630.0), 22.0 * m * grow, &format!("level {lv}"), true, &format!("this plot is napping till level {lv} \u{2728}"), m);
@@ -797,7 +797,8 @@ pub(super) fn garden_moon(jw: &Jewels, moon: Vec2, m: f32) {
 
 /// The hero: a night garden inside the arch. Sky, the far isles with the castle, the wide cloud-isle bed with its little
 /// fence, every plot's plant, fireflies and the rain cloud. Only the plants, the cloud and the fireflies move.
-fn hero(ui: &GardenUi, kit: &Kit, k: &Mock, r: Rect, views: &[View], e: f32, now: f32) {
+#[allow(clippy::too_many_arguments)]
+fn hero(ui: &GardenUi, pu: &PlaceUi, kit: &Kit, k: &Mock, r: Rect, views: &[View], e: f32, now: f32) {
     let Kit { jw, bee, art, .. } = *kit;
     let m = k.m;
     let pts = lancet_pts(r);
@@ -907,7 +908,7 @@ fn hero(ui: &GardenUi, kit: &Kit, k: &Mock, r: Rect, views: &[View], e: f32, now
         let wu = ((get_time() - ui.wiggled.0) / 0.4) as f32;
         let wiggle = if ui.wiggled.1 == v.i && (0.0..1.0).contains(&wu) { (wu * TAU * 3.0).sin() * 5.0 * m * (1.0 - wu) } else { 0.0 };
         let press = if ui.pressed.1 == v.i && get_time() - ui.pressed.0 < 0.08 { 0.96 } else { 1.0 }; // a plot is a button (#701)
-        let press = press * (1.0 - place::pet_squash(v.i)); // a pet squashes its plant
+        let press = press * (1.0 - pu.pet_squash(v.i)); // a pet squashes its plant
         // Hold on the planted seed for a beat before the rain starts.
         let drop_age = v.planting.map(|t| t - RAIN_START).or(v.watered).filter(|t| (0.0..WATER_END).contains(t));
         let spring = v.planting.map_or(1.0, |t| {
