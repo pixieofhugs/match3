@@ -13,7 +13,6 @@ use crate::ui::frame::{outline, rrect_points};
 use crate::ui::light::{arc, dot, ease, light, line, ring};
 use super::wardrobe::{STARS, THREADS};
 use crate::ui::theme::CONSTELLATION_INK;
-use crate::ui::local::Local;
 use coven_meta::copy::Bumbleina;
 use coven_meta::records::PLACES;
 use coven_meta::shop::{self, Lack, OUTFIT_PRICE, RECORD_PRICE};
@@ -22,23 +21,29 @@ use std::f32::consts::{PI, TAU};
 
 use crate::ui::icon::CartRoom;
 
-static ROOM: Local<CartRoom> = Local::new(CartRoom::DressUp);
-static ROTATION: Local<Option<u64>> = Local::new(None);
-static HOME: Local<usize> = Local::new(0);
+/// The cart's screen state, owned by main and handed in each frame (#1722).
+pub struct MothUi {
+    room: CartRoom,
+    rotation: Option<u64>,
+    home: usize,
+    /// The tag picked (outfits, records, decor, sets), the lantern being tried (an outfit's index or a record's track), the last buy
+    /// (when, which), when the tasted record began, and when a frame was last drawn (a gap means she came back in).
+    tab: usize,
+    tried: Option<usize>,
+    bought: Option<(f64, usize)>,
+    taste: Option<(usize, f64)>,
+    seen: f64,
+    /// The set whose pretend checkout slip is open (#1379).
+    slip: Option<usize>,
+    /// Whether she has said her line for the last buy (an outfit's waits for the burst).
+    said: bool,
+}
 
-/// The tag picked (outfits, records, decor, sets), the lantern being tried (an outfit's index or a record's track), the last buy
-/// (when, which), when the tasted record began, and when a frame was last drawn (a gap means she came back in).
-static TAB: Local<usize> = Local::new(0);
-static TRY: Local<Option<usize>> = Local::new(None);
-/// An outfit the wardrobe sent her for (see `open_on`).
-static WANTED: Local<Option<usize>> = Local::new(None);
-static BOUGHT: Local<Option<(f64, usize)>> = Local::new(None);
-static TASTE: Local<Option<(usize, f64)>> = Local::new(None);
-static SEEN: Local<f64> = Local::new(f64::NEG_INFINITY);
-/// The set whose pretend checkout slip is open (#1379).
-static SLIP: Local<Option<usize>> = Local::new(None);
-/// Whether she has said her line for the last buy (an outfit's waits for the burst).
-static SAID: Local<bool> = Local::new(true);
+impl Default for MothUi {
+    fn default() -> Self {
+        Self { room: CartRoom::DressUp, rotation: None, home: 0, tab: 0, tried: None, bought: None, taste: None, seen: f64::NEG_INFINITY, slip: None, said: true }
+    }
+}
 
 /// How long the thread takes to wind, and how long a record's taste plays, in seconds.
 const BURST: f32 = 1.2;
@@ -82,12 +87,28 @@ fn buy_age(since: f64) -> f32 {
 }
 
 /// The music track being tasted, until its 30 s are up or she leaves; main plays it in place of the game's music.
-pub fn listening() -> Option<usize> {
-    tasting(get_time()).map(|(track, _)| track)
-}
+impl MothUi {
+    pub fn listening(&self) -> Option<usize> {
+        self.tasting(get_time()).map(|(track, _)| track)
+    }
 
-fn tasting(now: f64) -> Option<(usize, f64)> {
-    TASTE.get().filter(|&(_, since)| now - since < TASTE_S)
+    fn tasting(&self, now: f64) -> Option<(usize, f64)> {
+        self.taste.filter(|&(_, since)| now - since < TASTE_S)
+    }
+
+    /// Starts the cart clean on tag `tab`: nothing tried, bought or tasted.
+    fn reset(&mut self, tab: usize) {
+        (self.tab, self.tried, self.bought, self.taste) = (tab, None, None, None);
+    }
+
+    /// Android back closes a set's checkout slip. False when it was not open.
+    pub fn back(&mut self) -> bool {
+        let was = self.slip.take().is_some();
+        if was {
+            super::jars::unhold();
+        }
+        was
+    }
 }
 
 /// Puts outfit `i` on her, as the wardrobe does (the caller saves).
@@ -228,19 +249,10 @@ fn burst(jw: &Jewels, k: &Mock, c: Vec2, u: f32) {
     jw.glow(c, 170.0 * k.m * (0.4 + 0.6 * ease(u)), fade(CREAM_GLOW, 0.6 * (1.0 - u)));
     ring(c, (30.0 + 150.0 * ease(u)) * k.m, 3.0 * k.m, fade(LAMP, 1.0 - u));
 }
-
-/// Starts the cart clean on tag `tab`: nothing tried, bought or tasted.
-fn reset(tab: usize) {
-    TAB.set(tab);
-    TRY.set(None);
-    BOUGHT.set(None);
-    TASTE.set(None);
-}
-
 /// At midnight on a stock change the preview, its purchase plate and any playing record leave together.
-fn rotate(day: u64) -> u64 {
+fn rotate(ui: &mut MothUi, day: u64) -> u64 {
     let stock = shop::visit_no(day);
-    if ROTATION.replace(Some(stock)) != Some(stock) { reset(TAB.get()); }
+    if ui.rotation.replace(stock) != Some(stock) { ui.reset(ui.tab); }
     stock
 }
 
@@ -267,19 +279,19 @@ fn decor_homes(save: &Save) -> Vec<coven_meta::barn::Animal> {
 }
 
 /// The same four decorations as the barn tray; try each in a specific stall before buying it there.
-fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64) {
+fn decor(kit: &Kit, ui: &mut MothUi, k: &Mock, save: &mut Save, rotation: u64) {
     use coven_meta::barn::{Animal, Barn, Decor, DECOR_PRICE};
     let Kit { jw, store, .. } = *kit;
     let homes = decor_homes(save);
-    let home = homes.get(HOME.get()).copied();
+    let home = homes.get(ui.home).copied();
     let m = k.m;
     for i in 0..Decor::ALL.len() {
         let index = (i + (rotation % 4) as usize) % 4;
         let d = Decor::ALL[index];
         let x = lantern_x(i, 4);
         let c = k.p(x, 270.0);
-        lantern(jw, c, k.p(0.0, 201.0).y, TRY.get() == Some(index), m);
-        if TRY.get().is_none() { beckon(jw, c, m); }
+        lantern(jw, c, k.p(0.0, 201.0).y, ui.tried == Some(index), m);
+        if ui.tried.is_none() { beckon(jw, c, m); }
         super::barn::decor::picture(d, c, 40.0 * m);
         if home.is_some_and(|a| save.barn.decor[a as usize][index]) {
             text(Style::Label.px(14.0 * m).tint(OK_GREEN), "yours", k.p(x, 338.0), 0.5);
@@ -287,18 +299,18 @@ fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64) {
             group(k.p(x, 338.0), "", DECOR_PRICE, Style::Body.px(15.0 * m).tint(CREAM), 1.0);
         }
         if pick_lantern(k, x) {
-            TRY.set(Some(index));
+            ui.tried = Some(index);
         }
     }
     if homes.len() > 1 {
         let names: Vec<_> = homes.iter().map(|a| a.name()).collect();
-        if let Some(i) = control::tags(jw, k, 365.0, &names, HOME.get()) {
-            HOME.set(i);
+        if let Some(i) = control::tags(jw, k, 365.0, &names, ui.home) {
+            ui.home = i;
         }
     }
-    let home = homes.get(HOME.get()).copied();
+    let home = homes.get(ui.home).copied();
     let animal = home.unwrap_or(Animal::Hen);
-    let selected = TRY.get().map(|i| Decor::ALL[i]);
+    let selected = ui.tried.map(|i| Decor::ALL[i]);
     super::barn::preview_decor(jw, k, &save.barn, animal, selected);
     let panel = k.r(13.0, 689.0, 364.0, 143.0);
     sv(panel, 22.0 * m, m);
@@ -327,15 +339,7 @@ fn decor(kit: &Kit, k: &Mock, save: &mut Save, rotation: u64) {
 
 /// The way round a locked outfit's refusal: the cart, once it is open.
 pub(super) fn outfit_go(save: &Save, it: usize) -> Option<(&'static str, Event)> {
-    (shop::cart_open(save) && set_sleeps(save, it).is_none()).then(|| {
-        open_on(it);
-        ("visit the cart", Event::OpenMoth)
-    })
-}
-
-/// The next fresh entry opens on the outfits tab with `it` tried on (shortcut: an unused offer lingers until the next entry).
-pub(super) fn open_on(it: usize) {
-    WANTED.set(Some(it));
+    (shop::cart_open(save) && set_sleeps(save, it).is_none()).then_some(("visit the cart", Event::OpenMoth))
 }
 
 /// Why a set-only outfit can't be fetched yet: the cart's sets tab still sleeps (#1621).
@@ -351,27 +355,17 @@ pub(super) fn outfit_hint_for(save: &Save, it: usize) -> &'static str {
 pub(super) fn outfit_hint(save: &Save) -> &'static str {
     if shop::cart_open(save) { "the moth tailor sells it: find his cart on the isle ✨" } else { "the moth tailor will bring it when his shop opens ✨" }
 }
-
-/// Android back closes a set's checkout slip. False when it was not open.
-pub fn back() -> bool {
-    let was = SLIP.replace(None).is_some();
-    if was {
-        super::jars::unhold();
-    }
-    was
-}
-
 /// The cart, with the starshine jars over it when they are open (#1378): the cart's taps sleep under them.
-pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut MothUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
     let open = super::jars::is_open();
     let paying = super::starlight::paying();
-    let slipping = SLIP.get();
-    let ev = control::asleep(open || paying || slipping.is_some(), || cart(kit, me, save, day));
+    let slipping = ui.slip;
+    let ev = control::asleep(open || paying || slipping.is_some(), || cart(kit, ui, me, save, day, wanted));
     if paying {
         super::starlight::checkout(kit, save);
     }
     if let Some(i) = slipping {
-        set_checkout(kit, me, save, i);
+        set_checkout(kit, ui, me, save, i);
     }
     if open {
         super::jars::draw(kit, save, Mock::new().p(336.0, 45.0));
@@ -384,45 +378,44 @@ fn wanted_tab(save: &Save, it: Option<usize>) -> usize {
     if it.is_some_and(|it| shop::SETS.iter().any(|s| s.outfit as usize == it)) && shop::tab_sleeps(save, 3).is_none() { 3 } else { 0 }
 }
 
-fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Event> {
+fn cart(kit: &Kit, ui: &mut MothUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
-    if get_time() - SEEN.replace(get_time()) > 2.0 {
-        ROOM.set(CartRoom::DressUp);
-        HOME.set(0);
-        reset(0); // she came in afresh
-        back(); // a slip left open by another route shuts
-        reset(wanted_tab(save, WANTED.get()));
-        if let Some(it) = WANTED.get().filter(|it| shop::outfit_stock(shop::visit_no(day)).contains(it)) {
-            TRY.set(Some(it));
+    if get_time() - std::mem::replace(&mut ui.seen, get_time()) > 2.0 {
+        ui.room = CartRoom::DressUp;
+        ui.home = 0;
+        ui.reset(0); // she came in afresh
+        ui.back(); // a slip left open by another route shuts
+        ui.reset(wanted_tab(save, wanted));
+        if let Some(it) = wanted.filter(|it| shop::outfit_stock(shop::visit_no(day)).contains(it)) {
+            ui.tried = Some(it);
         }
     }
-    WANTED.set(None);
     let back = header(jw, &k, "the moth tailor", true, None);
     // the purse counts down as the buy's shards leave it
-    let owed = match BOUGHT.get() {
-        Some((since, _)) if TAB.get() < 2 => [OUTFIT_PRICE, RECORD_PRICE][TAB.get()] * (SHARDS - shards_left(buy_age(since))) as u32 / SHARDS as u32,
+    let owed = match ui.bought {
+        Some((since, _)) if ui.tab < 2 => [OUTFIT_PRICE, RECORD_PRICE][ui.tab] * (SHARDS - shards_left(buy_age(since))) as u32 / SHARDS as u32,
         _ => 0,
     };
     let balance = control::starshine_chip(jw, k.p(336.0, 45.0), m, save.starshine + owed, 0.0, 1.0);
     if control::tap(balance, None).tapped {
         super::jars::open("chip");
     }
-    let rotation = rotate(day);
+    let rotation = rotate(ui, day);
     for (i, room) in CartRoom::ALL.into_iter().enumerate() {
-        let gem = if ROOM.get() == room { Gem::ROSE } else { Gem::VIOLET };
+        let gem = if ui.room == room { Gem::ROSE } else { Gem::VIOLET };
         let at = k.p(69.0 + i as f32 * 84.0, 101.0);
         if Locket::new(at, 21.0 * m, gem).label(room.name()).draw(jw, &|c| room.draw(c, m, SILVER_PALE)).tapped {
-            ROOM.set(room);
-            reset(0);
+            ui.room = room;
+            ui.reset(0);
         }
     }
-    if ROOM.get() == CartRoom::Well {
+    if ui.room == CartRoom::Well {
         super::well::draw(kit, &k, save);
         return back.then_some(Event::Back);
     }
-    let waiting = match ROOM.get() {
+    let waiting = match ui.room {
         CartRoom::DressUp | CartRoom::Well => None,
         // no charm is shown before it unlocks (#1131): one quiet line till the first one wakes
         CartRoom::Charms if !save.satchel.unlocked.contains(&true) => Some("charms are coming"),
@@ -438,28 +431,28 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
     light(&scallops, 1.0, PINK, 0.85, m);
     for (tab, label) in ["outfits", "records", "decor", "sets"].into_iter().enumerate() {
         let hook = k.p(lantern_x(tab, 4), 150.0);
-        if control::Tag::new(hook, label, tab == TAB.get()).phase(tab as f32).draw(jw).tapped {
-            reset(tab);
+        if control::Tag::new(hook, label, tab == ui.tab).phase(tab as f32).draw(jw).tapped {
+            ui.reset(tab);
         }
     }
-    let tab = TAB.get();
+    let tab = ui.tab;
     if let Some(line) = shop::tab_sleeps(save, tab) {
         super::barn::tailor(k.p(195.0, 436.0), 150.0 * m, 1.0);
         cloud(&k, k.r(88.0, 260.0, 214.0, 62.0), &[line], k.p(0.0, 277.0).y, k.p(190.0, 370.0));
         return back.then_some(Event::Back);
     }
     if tab == 2 {
-        decor(kit, &k, save, rotation);
+        decor(kit, ui, &k, save, rotation);
         return back.then_some(Event::Back);
     }
     if tab == 3 {
-        sets(kit, &k, save);
+        sets(kit, ui, &k, save);
         return back.then_some(Event::Back);
     }
     let stock: Vec<usize> = if tab == 0 { shop::outfit_stock(rotation).to_vec() } else { shop::record_stock(rotation).to_vec() };
-    let picked = TRY.get();
+    let picked = ui.tried;
     let owns = |it: usize| if tab == 0 { save.owns_outfit(it as u8) } else { save.owns_record(it) };
-    let taste = tasting(get_time());
+    let taste = ui.tasting(get_time());
     let mut preview = None;
     for (i, &it) in stock.iter().enumerate() {
         let (cx, on) = (lantern_x(i, stock.len()), picked == Some(it));
@@ -478,7 +471,7 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
                 sleeve(jw, pocket, SLEEVE_SCALE, 1.0, it, on, m);
             }
         }
-        let stitching = tab == 0 && BOUGHT.get().is_some_and(|(since, b)| b == it && buy_age(since) < STITCHED);
+        let stitching = tab == 0 && ui.bought.is_some_and(|(since, b)| b == it && buy_age(since) < STITCHED);
         if owns(it) && !stitching {
             text(Style::Label.px(14.0 * m).tint(OK_GREEN), "yours", k.p(cx, 338.0), 0.5);
         } else {
@@ -489,20 +482,20 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
             text(Style::Caption.px(12.0 * m).tint([GEMS[Gem::AMBER], GEMS[Gem::VIOLET], GEMS[Gem::SKY]][place]), &format!("for {}", PLACES[place]), k.p(cx, 357.0), 0.5);
         }
         if pick_lantern(&k, cx) {
-            BOUGHT.set(None);
+            ui.bought = None;
             if on {
-                TRY.set(None);
-                TASTE.set(None);
+                ui.tried = None;
+                ui.taste = None;
             } else {
-                TRY.set(Some(it));
-                TASTE.set((tab == 1).then(|| (it, get_time())));
+                ui.tried = Some(it);
+                ui.taste = (tab == 1).then(|| (it, get_time()));
             }
         }
     }
 
     // the stage: the moth with his one line, her in the outfit being tried (a plain swap, no magic), the cart's player
-    let bought = BOUGHT.get().filter(|b| Some(b.1) == TRY.get());
-    let trying = TRY.get().filter(|_| tab == 0);
+    let bought = ui.bought.filter(|b| Some(b.1) == ui.tried);
+    let trying = ui.tried.filter(|_| tab == 0);
     let line = match (bought, trying) {
         (Some((since, _)), _) if tab == 1 || buy_age(since) >= STITCHED => "there, perfect!",
         (Some(_), _) => "moonlight, freshly spun!",
@@ -540,8 +533,8 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
         if b.thread { thread(jw, &k, fig, None, t - 0.4); }
         if b.stars { stars(jw, &k, at, t); }
         if let Some(u) = b.burst { burst(jw, &k, fig.center(), u); }
-        if !SAID.get() && t >= STITCHED {
-            SAID.set(true);
+        if !ui.said && t >= STITCHED {
+            ui.said = true;
             speak("i love it!", face);
         }
     }
@@ -550,7 +543,7 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
     let panel = k.r(13.0, 689.0, 364.0, 143.0);
     sv(panel, 22.0 * m, m);
     let mid = |y: f32| k.p(195.0, y);
-    let (Some(it), None) = (TRY.get(), bought) else {
+    let (Some(it), None) = (ui.tried, bought) else {
         match bought {
             Some((since, _)) if tab == 0 && buy_age(since) < STITCHED => {}
             Some((_, it)) => {
@@ -592,8 +585,8 @@ fn cart(kit: &Kit, me: &mut Bumbleina, save: &mut Save, day: u64) -> Option<Even
         } else if resp.tapped {
             let done = if tab == 0 { buy_outfit(me, save, it) } else { save.buy_record(it) };
             if done.is_ok() {
-                BOUGHT.set(Some((get_time(), it)));
-                SAID.set(tab == 1);
+                ui.bought = Some((get_time(), it));
+                ui.said = tab == 1;
                 if tab == 1 { speak("i love this one!", face); }
                 store.write(save);
             }
@@ -616,11 +609,11 @@ fn set_art(jw: &Jewels, i: usize, base: Vec2, h: f32, m: f32) {
 
 /// The sets tab (#1379): three lanterns; the picked set on the stage (she wears it, the record floats left, the decor
 /// hangs right) and its plate. Its checkout is the pretend slip; buying stitches the outfit and winds the record.
-fn sets(kit: &Kit, k: &Mock, save: &Save) {
+fn sets(kit: &Kit, ui: &mut MothUi, k: &Mock, save: &Save) {
     let (jw, m, now) = (kit.jw, k.m, get_time() as f32);
     let owned = |i: usize| save.shop.sets.contains(&(i as u8));
     for (i, s) in shop::SETS.iter().enumerate() {
-        let (cx, on) = (lantern_x(i, shop::SETS.len()), TRY.get().unwrap_or(0) == i);
+        let (cx, on) = (lantern_x(i, shop::SETS.len()), ui.tried.unwrap_or(0) == i);
         lantern(jw, k.p(cx, 270.0), k.p(0.0, 201.0).y, on, m);
         chibi::draw_quiet(Art::outfit(s.outfit as usize).unwrap_or_default(), Act::Create, k.r(cx - 27.0, 232.0, 54.0, 76.0), WHITE);
         text(Style::Label.px(14.0 * m).fit(s.name, 80.0 * m).tint(if on { WHITE } else { CREAM }), s.name, k.p(cx, 338.0), 0.5);
@@ -633,14 +626,14 @@ fn sets(kit: &Kit, k: &Mock, save: &Save) {
             }
         }
         if pick_lantern(k, cx) {
-            BOUGHT.set(None);
-            TRY.set(Some(i));
+            ui.bought = None;
+            ui.tried = Some(i);
         }
     }
-    let i = TRY.get().unwrap_or(0);
+    let i = ui.tried.unwrap_or(0);
     let s = &shop::SETS[i];
     // the stage, no moth: her in the set's outfit (dark while the thread stitches it), the record left, the decor right
-    let age = BOUGHT.get().filter(|b| b.1 == i).map(|(since, _)| buy_age(since));
+    let age = ui.bought.filter(|b| b.1 == i).map(|(since, _)| buy_age(since));
     let b = age.map(beats);
     let fig = k.r(105.0, 408.0, 180.0, 262.0);
     for (dx, rx) in [(-34.0, 26.0), (0.0, 34.0), (34.0, 26.0)] {
@@ -665,8 +658,8 @@ fn sets(kit: &Kit, k: &Mock, save: &Save) {
         if b.thread { thread(jw, k, fig, None, t - 0.4); }
         if b.stars { stars(jw, k, at, t); }
         if let Some(u) = b.burst { burst(jw, k, fig.center(), u); }
-        if !SAID.get() && t >= STITCHED {
-            SAID.set(true);
+        if !ui.said && t >= STITCHED {
+            ui.said = true;
             speak("i love it!", vec2(fig.center().x, fig.y + fig.h * 0.28));
         }
     }
@@ -680,26 +673,26 @@ fn sets(kit: &Kit, k: &Mock, save: &Save) {
         text(Style::Label.px(14.0 * m).tint(OK_GREEN), "all three are yours \u{2728}", plate.center(), 0.5);
     } else {
         if Plate::new(plate, "get it \u{b7} $0.99", Gem::SUN).draw(jw).tapped {
-            SLIP.set(Some(i));
+            ui.slip = Some(i);
         }
         super::starlight::rrect_tag(k.r(262.0, 786.0, 62.0, 20.0), m, "pretend");
     }
 }
 
 /// A set's pretend checkout over the cart: hold the plate and the three pieces are hers, the outfit already on her.
-fn set_checkout(kit: &Kit, me: &mut Bumbleina, save: &mut Save, i: usize) {
+fn set_checkout(kit: &Kit, ui: &mut MothUi, me: &mut Bumbleina, save: &mut Save, i: usize) {
     let k = Mock::new();
     backdrop(SCRIM.with_alpha(0.97));
     match super::jars::slip(kit, &k, &super::jars::SET_ITEMS[i], &format!("{} set", shop::SETS[i].name), &|base, h| set_art(kit.jw, i, base, h, k.m)) {
         super::jars::Slip::Open => {}
-        super::jars::Slip::Closed => { back(); }
+        super::jars::Slip::Closed => { ui.back(); }
         super::jars::Slip::Bought => {
-            back();
+            ui.back();
             if save.buy_set(i).is_ok() {
                 super::jars::grant(save, &super::jars::SET_ITEMS[i]);
                 put_on(me, save, shop::SETS[i].outfit as usize);
-                BOUGHT.set(Some((get_time(), i)));
-                SAID.set(false);
+                ui.bought = Some((get_time(), i));
+                ui.said = false;
                 kit.store.write(save);
             }
         }
@@ -712,7 +705,6 @@ mod tests {
 
     #[test]
     fn a_locked_outfit_routes_to_the_cart_only_while_it_is_open() {
-        let _serial = crate::ui::local::serial();
         let open = Save { ladder: false, ..Save::default() };
         assert_eq!(outfit_go(&open, 1).map(|g| g.1), Some(Event::OpenMoth));
         assert!(outfit_go(&Save { ladder: true, ..Save::default() }, 1).is_none());
@@ -720,7 +712,6 @@ mod tests {
 
     #[test]
     fn a_set_outfit_whose_tab_sleeps_gets_the_sleep_line_and_no_route() {
-        let _serial = crate::ui::local::serial();
         use coven_meta::{research::Study, wake::Wake};
         let mut s = Save::fresh();
         s.woke.push(Wake::Cart);
@@ -738,7 +729,6 @@ mod tests {
 
     #[test]
     fn no_barn_means_no_decor_homes() {
-        let _serial = crate::ui::local::serial();
         let mut s = Save { ladder: true, ..Save::default() };
         s.progress.xp = coven_meta::xp::xp_for(coven_meta::barn::Animal::Hen.arrives());
         assert!(decor_homes(&s).is_empty(), "the hen has come but the Barn is unbuilt");
@@ -749,7 +739,6 @@ mod tests {
 
     #[test]
     fn the_title_outfit_is_the_art_her_title_wears() {
-        let _serial = crate::ui::local::serial();
         for p in [Pronouns::she_her(), Pronouns::he_him(), Pronouns::they_them()] {
             assert_eq!(Art::OUTFITS[shop::title_outfit(&p) as usize], Art::of(&p));
         }
@@ -758,7 +747,6 @@ mod tests {
 
     #[test]
     fn buying_an_outfit_spends_starshine_puts_it_on_her_and_a_short_buy_does_neither() {
-        let _serial = crate::ui::local::serial();
         let (mut me, mut save) = (Bumbleina::default(), Save::new());
         assert_eq!(buy_outfit(&mut me, &mut save, 1), Err(Lack::Short(OUTFIT_PRICE)));
         assert_eq!((save.starshine, me.worn, save.owns_outfit(1)), (0, None, false));
@@ -771,7 +759,6 @@ mod tests {
 
     #[test]
     fn every_set_outfit_has_art_and_a_set_puts_it_on_her() {
-        let _serial = crate::ui::local::serial();
         assert!(shop::SETS.iter().all(|s| OUTFITS[s.outfit as usize].1.is_some() && Art::outfit(s.outfit as usize).is_some()));
         let (mut me, mut save) = (Bumbleina::default(), Save::new());
         save.buy_set(0).unwrap();
@@ -781,7 +768,6 @@ mod tests {
 
     #[test]
     fn the_disc_clears_its_sleeve_then_lands_at_the_spindle() {
-        let _serial = crate::ui::local::serial();
         let platter = vec2(58.0, 595.0);
         for x in (0..4).map(|i| lantern_x(i, 4)) {
             let cover = sleeve_rect(vec2(x - 6.0, 270.0), SLEEVE_SCALE, 1.0);
@@ -798,7 +784,6 @@ mod tests {
 
     #[test]
     fn the_flying_disc_stays_clear_of_the_moths_cloud() {
-        let _serial = crate::ui::local::serial();
         let platter = vec2(58.0, 595.0);
         let (_, puffs) = crate::ui::voice::cloud_rim(Rect::new(215.0, 375.0, 163.0, 50.0));
         let puffs: Vec<_> = puffs.collect();
@@ -816,22 +801,21 @@ mod tests {
 
     #[test]
     fn changing_stock_clears_the_try_on_purchase_and_taste() {
-        let _serial = crate::ui::local::serial();
-        rotate(0);
-        reset(1);
+        let mut ui = MothUi::default();
+        rotate(&mut ui, 0);
+        ui.reset(1);
         let track = shop::record_stock(0)[0];
-        TRY.set(Some(track));
-        BOUGHT.set(Some((0.0, track)));
-        TASTE.set(Some((track, 0.0)));
-        rotate(2);
-        assert_eq!(TRY.get(), Some(track));
-        rotate(3);
-        assert_eq!((TAB.get(), TRY.get(), BOUGHT.get(), TASTE.get()), (1, None, None, None));
+        ui.tried = Some(track);
+        ui.bought = Some((0.0, track));
+        ui.taste = Some((track, 0.0));
+        rotate(&mut ui, 2);
+        assert_eq!(ui.tried, Some(track));
+        rotate(&mut ui, 3);
+        assert_eq!((ui.tab, ui.tried, ui.bought, ui.taste), (1, None, None, None));
     }
 
     #[test]
     fn the_buy_beats_run_on_their_clock() {
-        let _serial = crate::ui::local::serial();
         let b = |t| beats(t);
         assert_eq!(b(0.0), Beats { shards: false, dark: 0.0, thread: false, stars: false, burst: None });
         assert!(!b(0.79).stars && b(0.81).stars);
@@ -846,10 +830,8 @@ mod tests {
 
     #[test]
     fn a_taste_lasts_thirty_seconds() {
-        let _serial = crate::ui::local::serial();
-        TASTE.set(Some((12, 100.0)));
-        assert_eq!(tasting(129.0), Some((12, 100.0)));
-        assert_eq!(tasting(130.0), None, "the game's music comes back");
-        TASTE.set(None);
+        let ui = MothUi { taste: Some((12, 100.0)), ..Default::default() };
+        assert_eq!(ui.tasting(129.0), Some((12, 100.0)));
+        assert_eq!(ui.tasting(130.0), None, "the game's music comes back");
     }
 }

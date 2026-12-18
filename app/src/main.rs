@@ -232,6 +232,7 @@ async fn main() {
     let mut kitchen = screens::kitchen::KitchenUi::default();
     let mut garden = screens::garden::GardenUi::default();
     let mut caves = screens::caves::CavesUi::default();
+    let mut moth = screens::moth::MothUi::default();
     let mut life = log::Life::new(settled);
         let mut gift_restarts = 0u8; // free "start over"s this gift has used
     let mut gift = pl.rec.gift; // (a resumed run keeps it) that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
@@ -347,13 +348,13 @@ async fn main() {
                 fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page,
                 access: &mut access, bell: &mut bell, recent: &recent, labels: &labels,
                 focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview,
-                feed_pick: &mut feed_pick, kitchen: &mut kitchen, garden: &mut garden, caves: &mut caves, barn: &mut barn, barn_home: &mut barn_home, herb: &mut herb,
+                feed_pick: &mut feed_pick, kitchen: &mut kitchen, garden: &mut garden, caves: &mut caves, barn: &mut barn, moth: &mut moth, barn_home: &mut barn_home, herb: &mut herb,
                 gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl,
             },
             evs,
         );
         frame::apply_effects(
-            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, focus_pick: &mut focus_pick, kitchen: &mut kitchen, garden: &mut garden, caves: &mut caves, barn: &mut barn, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
+            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, focus_pick: &mut focus_pick, kitchen: &mut kitchen, garden: &mut garden, caves: &mut caves, barn: &mut barn, moth: &mut moth, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
             evs,
         )
         .await;
@@ -370,7 +371,7 @@ async fn main() {
                 log::log("dead_tap", &fields);
             }
         }
-        frame::music(frame::Music { mode, board: over_board(mode), test_run, idx, save: &save, flow: &flow, levels: &levels, playing: &mut playing, music: &mut music, turns: &mut turns }).await;
+        frame::music(frame::Music { mode, board: over_board(mode), test_run, idx, save: &save, flow: &flow, levels: &levels, playing: &mut playing, music: &mut music, turns: &mut turns, moth: &moth }).await;
         if TICK.replace(false) {
             sfx::play("ui-tap");
         }

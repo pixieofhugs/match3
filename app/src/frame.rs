@@ -73,6 +73,7 @@ pub struct Draw<'a> {
     pub garden: &'a mut screens::garden::GardenUi,
     pub caves: &'a mut screens::caves::CavesUi,
     pub barn: &'a mut screens::barn::BarnUi,
+    pub moth: &'a mut screens::moth::MothUi,
     pub barn_home: &'a mut screens::barn::homecoming::Homecoming,
     pub herb: &'a mut [usize; 2],
     pub gift: &'a mut bool,
@@ -88,7 +89,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, caves, barn, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, kitchen, garden, caves, barn, moth, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -228,7 +229,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         Screen::CavesPlace => evs.extend(screens::caves::draw(kit, caves, save)),
         Screen::Research => evs.extend(screens::coop_study::draw(kit, save)),
         Screen::Isle => evs.extend(screens::house_map::draw(save, jw)),
-        Screen::MothCart => evs.extend(screens::moth::draw(kit, me, save, today(clock.now))),
+        Screen::MothCart => evs.extend(screens::moth::draw(kit, moth, me, save, today(clock.now), screens::wardrobe::take_fetch())),
         Screen::Wardrobe => evs.extend(screens::wardrobe::draw(kit, me, save)),
         Screen::Records => evs.extend(screens::records::draw(kit, save)),
         Screen::KitchenPlace => evs.extend(screens::kitchen::draw(kit, kitchen, save, clock.now)),
@@ -448,6 +449,7 @@ pub struct Apply<'a> {
     pub garden: &'a mut screens::garden::GardenUi,
     pub caves: &'a mut screens::caves::CavesUi,
     pub barn: &'a mut screens::barn::BarnUi,
+    pub moth: &'a mut screens::moth::MothUi,
     pub pl: &'a mut Play,
     pub save: &'a mut coven_meta::Save,
     pub store: &'a store::Store,
@@ -475,7 +477,7 @@ fn redeal(effect: Effect, from: Screen, pl: &mut Play, save: &mut coven_meta::Sa
 
 /// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
 pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
-    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, caves, barn, pl, save, store, clock, levels, playing, music } = f;
+    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, caves, barn, moth, pl, save, store, clock, levels, playing, music } = f;
     let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
     let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
     let locked = clock.play_locked(save);
@@ -513,7 +515,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
         log::log("wish_card", &format!("go={go}"));
     }
-    if is_key_pressed(KeyCode::Back) && !(matches!(mode, Screen::FocusSetup | Screen::BreakOver) && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && screens::jars::back()) && !(mode == Screen::MothCart && (screens::starlight::back() || screens::moth::back())) && !(mode == Screen::Settings && screens::settings::back()) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
+    if is_key_pressed(KeyCode::Back) && !(matches!(mode, Screen::FocusSetup | Screen::BreakOver) && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && screens::jars::back()) && !(mode == Screen::MothCart && (screens::starlight::back() || moth.back())) && !(mode == Screen::Settings && screens::settings::back()) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
         evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
     }
     flow.garden_busy = garden.busy();
@@ -964,14 +966,15 @@ pub struct Music<'a> {
     pub playing: &'a mut Option<usize>,
     pub music: &'a mut [Option<audio::Sound>; TRACKS.len()],
     pub turns: &'a mut Turns,
+    pub moth: &'a screens::moth::MothUi,
 }
 
 /// Picks the track this screen wants, swaps to it, warms the next one and drops the ones no longer needed.
 pub async fn music(m: Music<'_>) {
-    let Music { mode, board, test_run, idx, save, flow, levels, playing: playing_r, music, turns } = m;
+    let Music { mode, board, test_run, idx, save, flow, levels, playing: playing_r, music, turns, moth } = m;
     let mut playing = *playing_r;
     let music_on = save.sounds[0] && !test_run;
-    let taste = screens::moth::listening().filter(|_| mode == Screen::MothCart); // a record's 30 s taste at the moth tailor (#913)
+    let taste = moth.listening().filter(|_| mode == Screen::MothCart); // a record's 30 s taste at the moth tailor (#913)
     let want = music_on.then(|| match mode {
         Screen::Records => screens::records::platter(&save.records), // the room plays the record on its platter (#852)
         _ => taste.unwrap_or_else(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, turns, &save.records)),
