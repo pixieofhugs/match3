@@ -356,13 +356,13 @@ pub(super) fn outfit_hint(save: &Save) -> &'static str {
     if shop::cart_open(save) { "the moth tailor sells it: find his cart on the isle ✨" } else { "the moth tailor will bring it when his shop opens ✨" }
 }
 /// The cart, with the starshine jars over it when they are open (#1378): the cart's taps sleep under them.
-pub fn draw(kit: &Kit, ui: &mut MothUi, jars: &mut super::jars::JarsUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut MothUi, jars: &mut super::jars::JarsUi, star: &mut super::starlight::StarlightUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
     let open = jars.is_open();
-    let paying = super::starlight::paying();
+    let paying = star.paying();
     let slipping = ui.slip;
-    let ev = control::asleep(open || paying || slipping.is_some(), || cart(kit, ui, jars, me, save, day, wanted));
+    let ev = control::asleep(open || paying || slipping.is_some(), || cart(kit, ui, jars, star, me, save, day, wanted));
     if paying {
-        super::starlight::checkout(jars, kit, save);
+        super::starlight::checkout(star, jars, kit, save);
     }
     if let Some(i) = slipping {
         set_checkout(kit, ui, jars, me, save, i);
@@ -378,7 +378,7 @@ fn wanted_tab(save: &Save, it: Option<usize>) -> usize {
     if it.is_some_and(|it| shop::SETS.iter().any(|s| s.outfit as usize == it)) && shop::tab_sleeps(save, 3).is_none() { 3 } else { 0 }
 }
 
-fn cart(kit: &Kit, ui: &mut MothUi, jars: &mut super::jars::JarsUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
+fn cart(kit: &Kit, ui: &mut MothUi, jars: &mut super::jars::JarsUi, star: &mut super::starlight::StarlightUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -420,7 +420,7 @@ fn cart(kit: &Kit, ui: &mut MothUi, jars: &mut super::jars::JarsUi, me: &mut Bum
         // no charm is shown before it unlocks (#1131): one quiet line till the first one wakes
         CartRoom::Charms if !save.satchel.unlocked.contains(&true) => Some("charms are coming"),
         CartRoom::Charms => return super::charms_room::draw(jars, kit, &k, save, day, back),
-        CartRoom::Starlight => return super::starlight::draw(kit, &k, save, day).or_else(|| back.then_some(Event::Back)),
+        CartRoom::Starlight => return super::starlight::draw(kit, star, &k, save, day).or_else(|| back.then_some(Event::Back)),
     };
     if let Some(line) = waiting {
         super::barn::tailor(k.p(195.0, 436.0), 150.0 * m, 1.0);
