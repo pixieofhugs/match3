@@ -5,6 +5,7 @@ use super::*;
 use crate::ui::local::Local;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use coven_meta::focus::{self, Phase, Session};
+use coven_meta::presence::{presence, Presence, Sig};
 use coven_meta::{wander, Save};
 use ui::control::Lit;
 
@@ -79,9 +80,6 @@ pub struct Clock {
     was_awake: bool,
 }
 
-/// Some background gap this session had no screen log (no usage access), so `awake_s` is unknown (#1019); `Life` clears it on `focus_start`.
-pub static SCREEN_UNKNOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 #[derive(Clone)]
 struct Front(bool);
 
@@ -114,6 +112,11 @@ impl Clock {
         (self.real0, self.now, self.last) = (r, r as u64, r as u64);
     }
 
+    /// The game is in front, from macroquad's minimize and restore events.
+    pub fn front(&self) -> bool {
+        self.front.0
+    }
+
     /// Once a frame, and once at launch: reads the dev key and pays what the clock says. `circle` is FocusRun on
     /// screen: while the game is in front only it pays (#105). True when the session changed, so the save needs writing.
     pub fn tick(&mut self, save: &mut Save, desktop: bool, circle: bool) -> bool {
@@ -138,17 +141,19 @@ impl Clock {
             }
             if focus::backgrounded(last, self.now) {
                 s.close_away(last); // no frame ran while backgrounded, so close the span where the last one did (#105)
-                // a break spent with the screen on in another app isn't rest (#301)
+                // the gap is filled from the OS screen log before any frame logic: screen on in another app isn't rest (#301, #1645)
                 let (a, b) = focus::screen_window(last, self.now);
                 let log = crate::platform::screen_log(a, b);
-                SCREEN_UNKNOWN.fetch_or(log.is_none(), std::sync::atomic::Ordering::Relaxed); // sticky until the next focus_start
-                if let Some(log) = log {
-                    s.awake_away(&focus::screen_on(&log, last, self.now, self.was_awake));
+                let unknown = |s: &focus::Session| s.spans.iter().filter(|x| x.2 == Presence::Unknown).count();
+                let before = unknown(s);
+                s.fill_gap(last, self.now, log.as_deref(), self.was_awake);
+                if unknown(s) > before {
+                    crate::log::log("presence", &Presence::Unknown.line()); // generous, and always said
                 }
             }
             s.look(self.now, looking(self.front.0, circle, self.down));
             // the break counts only off the phone; picking it back up after the cast wakes the nightlight (#301)
-            let opened = s.rest(self.now, self.front.0 && self.awake && !self.down);
+            let opened = s.note(self.now, presence(Sig { screen: Some(self.awake), game_front: self.front.0, face_down: self.down }));
             let cast = s.bonus.as_ref().is_some_and(|b| !b.roll_due);
             self.woke = s.phase(self.now) == Phase::OnBreak && (self.woke || opened && cast);
             // the usage log only when a finished minute needs judging: once a minute, and on coming back

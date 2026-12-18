@@ -38,6 +38,7 @@ pub mod luck;
 pub mod mood;
 pub mod next;
 pub mod par;
+pub mod presence;
 pub mod readout;
 pub mod records;
 pub mod research;
