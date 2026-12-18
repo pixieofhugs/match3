@@ -699,7 +699,6 @@ mod tests {
     #[test]
     fn every_way_out_of_the_edit_card_drops_the_keyboard() {
         let _serial = crate::ui::local::serial();
-        std::env::set_var("SIGILS_STEP", "0.016"); // a fixed clock, so no GL context is needed
         let mut save = Save::new();
         open_card(None, &save);
         type_name(true);
@@ -715,7 +714,6 @@ mod tests {
     #[test]
     fn a_shown_learned_charm_can_be_the_focus_and_explains_its_tap() {
         let _serial = crate::ui::local::serial();
-        std::env::set_var("SIGILS_STEP", "0.016");
         let mut save = Save::new();
         save.sync_shelf();
         let water = save.body_charms.garland.remove(0);
@@ -767,7 +765,6 @@ mod tests {
     #[test]
     fn a_ticked_shelf_item_logs_once_and_the_sheet_closes_over_break_over() {
         let _serial = crate::ui::local::serial();
-        std::env::set_var("SIGILS_STEP", "0.016");
         let mut save = Save::new();
         open_log(&mut save);
         assert!(is_open());
@@ -786,7 +783,6 @@ mod tests {
     #[test]
     fn a_learned_habit_ticked_in_log_mode_is_handed_over_by_name() {
         let _serial = crate::ui::local::serial();
-        std::env::set_var("SIGILS_STEP", "0.016");
         let mut save = Save::new();
         let id = save.shelf.add("juggle", body_charm::Glyph::Star, 0, false).then(|| save.shelf.by_name("juggle").unwrap().id).unwrap();
         save.body_charms.journeys.learned.push(body_charm::BodyCharm::new("juggle", body_charm::Glyph::Star, 0));
@@ -799,7 +795,6 @@ mod tests {
     #[test]
     fn a_new_item_kept_in_log_mode_is_handed_over_by_name() {
         let _serial = crate::ui::local::serial();
-        std::env::set_var("SIGILS_STEP", "0.016");
         let mut save = Save::new();
         let draft = Draft { id: None, name: "hop".into(), glyph: body_charm::Glyph::Star, moving: false, hidden: false, typing: false };
         open_log(&mut save);

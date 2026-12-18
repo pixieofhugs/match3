@@ -675,10 +675,11 @@ pub fn dev() -> &'static Dev {
 }
 
 /// `SIGILS_STEP=secs` runs the clock a fixed step per frame, so two shot runs draw the same frames (#329). Read apart from
-/// `dev()` because the unit tests set it with no bank; outside them it still needs a test run.
+/// `dev()` because the unit tests set it with no bank; outside them it still needs a test run. A unit-test build has no GL
+/// context, so it defaults to 0.016 (cached once, so no test can see `None` by running first, #1656).
 pub fn step() -> Option<f64> {
     static STEP: OnceLock<Option<f64>> = OnceLock::new();
-    *STEP.get_or_init(|| std::env::var("SIGILS_STEP").ok().filter(|_| cfg!(test) || dev().bank.is_some()).and_then(|s| s.parse().ok()))
+    *STEP.get_or_init(|| std::env::var("SIGILS_STEP").ok().filter(|_| cfg!(test) || dev().bank.is_some()).and_then(|s| s.parse().ok()).or(cfg!(test).then_some(0.016)))
 }
 
 /// Level `n` from the shipped `levels/` folder, for tests.

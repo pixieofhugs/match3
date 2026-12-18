@@ -1388,7 +1388,6 @@ mod tests {
     #[test]
     fn the_press_that_opened_a_sheet_is_no_hold_and_no_tap() {
         let _serial = crate::ui::local::serial();
-        std::env::set_var("SIGILS_STEP", "0.016"); // a fixed clock, so no GL context is needed
         let r = Rect::new(0.0, 0.0, 100.0, 100.0);
         let at = r.center();
         for duration in [HOLD_S / 2.0, HOLD_S + 0.5] {
