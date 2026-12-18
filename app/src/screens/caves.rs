@@ -1029,7 +1029,6 @@ mod tests {
 
     #[test]
     fn a_seeded_nook_tap_short_of_violet_opens_a_board() {
-        let _serial = crate::ui::local::serial();
         assert!(short_on_pour(true, POUR - 1));
         assert!(!short_on_pour(true, POUR));
         assert!(!short_on_pour(false, 0));
@@ -1037,7 +1036,6 @@ mod tests {
 
     #[test]
     fn a_full_satchel_with_no_charm_for_the_crystal_says_no_charm() {
-        let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         s.satchel.uses = [caves::BENCH_CAP; coven_meta::satchel::ITEMS];
         assert!(caves::satchel_full(&s.satchel));
@@ -1048,7 +1046,6 @@ mod tests {
 
     #[test]
     fn the_forge_counts_up_as_shards_land_and_settles_on_the_new_balance() {
-        let _serial = crate::ui::local::serial();
         let counts: Vec<u32> = (0..60).map(|i| forge_count(i as f32 * 0.1, 340, 30)).collect();
         assert_eq!((counts[0], counts[59]), (340, 370));
         assert!(counts.windows(2).all(|w| w[0] <= w[1]) && counts.contains(&352), "it climbs mote by mote");
@@ -1056,7 +1053,6 @@ mod tests {
 
     #[test]
     fn choosing_the_diamond_forge_keeps_it_ripe_until_the_colour_is_tapped() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.caves.receive(Crystal::Diamond);
         let before = save.to_json();
@@ -1069,7 +1065,6 @@ mod tests {
 
     #[test]
     fn each_station_uses_the_lifted_crystal_and_a_cancel_leaves_it_ready() {
-        let _serial = crate::ui::local::serial();
         let k = Mock { o: Vec2::ZERO, m: 1.0 };
         let c = Crystal::Amethyst;
         let mut save = Save::new();
@@ -1098,7 +1093,6 @@ mod tests {
 
     #[test]
     fn one_sweep_across_the_moss_picks_both_ripe_mushrooms_and_leaves_the_bud() {
-        let _serial = crate::ui::local::serial();
         let k = Mock { o: Vec2::ZERO, m: 1.0 };
         let mut s = Save::new();
         let mush = Bud::Plant(Species::Glowcap);
@@ -1130,7 +1124,6 @@ mod tests {
 
     #[test]
     fn play_appears_only_when_the_tray_has_neither_a_pour_nor_a_packet() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.garden.mana[VIOLET] = POUR - 1;
         assert!(show_play(&save));
@@ -1143,7 +1136,6 @@ mod tests {
 
     #[test]
     fn tray_targets_only_an_empty_nook_of_the_right_kind() {
-        let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         s.satchel.unlock(100);
         s.progress.xp = coven_meta::xp::xp_for(caves::mushrooms_wake());
@@ -1164,7 +1156,6 @@ mod tests {
 
     #[test]
     fn seeded_mushroom_nook_opens_play_when_short_and_plants_when_paid() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.progress.xp = coven_meta::xp::xp_for(caves::mushrooms_wake());
         let spore = Species::Morel;
@@ -1184,7 +1175,6 @@ mod tests {
 
     #[test]
     fn sleeping_and_regrowing_nooks_explain_their_wait() {
-        let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         assert_eq!(nook_note(&s, 0), format!("napping till Challenge {} ✨", caves::charms_wake()));
         let mushroom = nook_note(&s, CRYSTAL_NOOKS);
