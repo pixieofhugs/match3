@@ -276,7 +276,7 @@ impl Homecoming {
                             crate::log::log("barn_home", &format!("animal={} step=paid{i}", a.name()));
                         }
                         Err(Lack::Short) => why_not(&match needs[i] {
-                            Need::Mana(c, n) => screens::needs_mana(n, c),
+                            Need::Mana(c, n) => format!("the {} {}", noun(a), screens::needs_mana(n, c)),
                             n => format!("the {} needs {} {} \u{2728}", noun(a), n.count(), label(n)),
                         }),
                         Err(_) => {}

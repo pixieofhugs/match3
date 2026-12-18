@@ -417,7 +417,7 @@ pub fn spell_goal_marks(jw: &Jewels, c: Vec2, rad: f32, n: usize, lit: usize, ag
         };
         let q = |x: f32, y: f32| p + vec2(x, y) * size / 6.0;
         let path = |d: &str| glyph_segments(d).into_iter().for_each(|(a, b)| crate::ui::light::line(q(a.x, a.y), q(b.x, b.y), 1.5 * m, ink));
-        let spark = |x: f32, y: f32| if done { jewel::sparkle(q(x, y), 2.0 * size / 6.0, 0.0, col) };
+        let spark = |x: f32, y: f32| if done { jewel::sparkle_keep(q(x, y), 2.0 * size / 6.0, 0.0, col) };
         match g.place {
             0 => {
                 // a sprout: stem, two leaves, ground line
@@ -847,7 +847,20 @@ mod shelf_tests {
 
 #[cfg(test)]
 mod spell_tests {
-    use super::{spell_node, spell_stride, spell_thread};
+    use super::{glyph_segments, spell_node, spell_stride, spell_thread};
+    use macroquad::prelude::vec2;
+
+    #[test]
+    fn glyph_paths_flatten_and_close() {
+        let _serial = crate::ui::local::serial();
+        assert_eq!(glyph_segments("M0,0 L1,0 Z").len(), 2);
+        let c = glyph_segments("M0,0 C1,2 3,4 5,6");
+        assert_eq!((c.len(), c[7].1), (8, vec2(5.0, 6.0)));
+        // the lidded pot's body: its Z closes the lid line back to the start, no diagonal
+        let pot = glyph_segments("M-4.5,-1 L-4.5,4 C-4.5,5.5 -3.5,5.5 -3,5.5 L3,5.5 C3.5,5.5 4.5,5.5 4.5,4 L4.5,-1 Z");
+        assert_eq!(pot.last(), Some(&(vec2(4.5, -1.0), vec2(-4.5, -1.0))));
+    }
+
     #[test]
     fn each_focus_minute_has_its_own_star() {
         let _serial = crate::ui::local::serial();
