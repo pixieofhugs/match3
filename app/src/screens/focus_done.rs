@@ -381,6 +381,7 @@ fn offer_at(i: usize, n: usize) -> (f32, f32) {
 /// The journey offer's lockets and "not now" (#1085): one locket per open journey (a tap opens its card, #1466), or the next charm of a
 /// started one. Beginning a journey the garland lacks room for turns a tap into "is one a habit now?", the garland's
 /// charms the choices, until every charm of it fits (#1465); a step never asks.
+#[allow(clippy::too_many_arguments)]
 fn journey_offer(ui: &mut FocusDoneUi, journeys: &mut super::journeys::JourneysUi, save: &mut Save, store: &crate::store::Store, jw: &Jewels, k: &Mock, offer: &Offer, day: u64) -> Option<Event> {
     let (m, asking) = (k.m, ui.asking);
     let opts: Vec<(Journey, coven_meta::body_charm::BodyCharm, String)> = match offer {
@@ -544,6 +545,7 @@ fn reveal_playing(due: bool, skipped: bool, reduced: bool, clock: f32) -> bool {
     due && !skipped && !reduced && clock < REVEAL_SECS
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharmsUi, journeys: &mut super::journeys::JourneysUi, kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, wake_now: bool) -> Option<Event> {
     let Kit { store, jw, bee, art } = *kit;
     // after the cast (#301): the break begins with the cue, and once it has run out, the welcome back

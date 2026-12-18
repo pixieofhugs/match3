@@ -297,6 +297,7 @@ fn charm_locket(jw: &Jewels, it: &Item, p: Vec2, r: f32, min: u32, t: f32, i: us
 }
 
 /// Item `id`'s week: its minutes in the last 7 days and a star per day, and "i did it". True to close it.
+#[allow(clippy::too_many_arguments)]
 fn week_card(kit: &Kit, ui: &mut CharmsUi, k: &Mock, save: &mut Save, id: u32, now: u64, today: u64, t: f32) -> bool {
     let Kit { store, jw, .. } = *kit;
     let m = k.m;

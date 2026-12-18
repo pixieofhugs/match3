@@ -99,7 +99,8 @@ fn end(shelf: &mut super::shelf_sheet::ShelfSheetUi, save: &mut Save, now: u64) 
 
 /// Back from the break (#301): what did you do? Her charms in the past tense and "just rest"; each tap pays as on the
 /// garland, and none is needed. The welcome-back spell opens the next level free. `gift` says that level is free.
-fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::shelf_sheet::ShelfSheetUi, save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+#[allow(clippy::too_many_arguments)]
+fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     if let Some(ev) = leave(shelf, save, store, now, jw) {
@@ -161,7 +162,7 @@ fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::
     let tap = !super::shelf_sheet::is_open(shelf) && control::tap(Rect::new(pc.x - r, pc.y - r, 2.0 * r, 2.0 * r), None).tapped;
     text(Style::Label.px(15.0 * m).tint(if answered { STAR_GOLD } else { SILVER }), "welcome-back spell", k.p(195.0, 716.0), 0.5);
     text(Style::Small.px(11.5 * m).tint(LABEL), "a gift · no moves spent", k.p(195.0, 738.0), 0.5);
-    super::shelf_sheet::draw(shelf, jw, save, &mut Default::default());
+    super::shelf_sheet::draw(shelf, swish, jw, save, &mut Default::default());
     if super::shelf_sheet::take_dirty(shelf) {
         store.write(save);
     }
@@ -202,10 +203,10 @@ fn big(save: &Save, step: coven_meta::next::Step) -> (String, Event, usize, [&'s
     }
 }
 
-pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::shelf_sheet::ShelfSheetUi, save: &mut Save, now: u64, gift: &mut bool) -> Option<Event> {
+pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, save: &mut Save, now: u64, gift: &mut bool) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     if save.focus.as_ref().is_some_and(|s| !s.welcomed) {
-        return welcome(charms_ui, shelf, save, store, now, gift, jw, bee);
+        return welcome(charms_ui, shelf, swish, save, store, now, gift, jw, bee);
     }
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);

@@ -356,6 +356,7 @@ pub(super) fn outfit_hint(save: &Save) -> &'static str {
     if shop::cart_open(save) { "the moth tailor sells it: find his cart on the isle ✨" } else { "the moth tailor will bring it when his shop opens ✨" }
 }
 /// The cart, with the starshine jars over it when they are open (#1378): the cart's taps sleep under them.
+#[allow(clippy::too_many_arguments)]
 pub fn draw(kit: &Kit, ui: &mut MothUi, jars: &mut super::jars::JarsUi, star: &mut super::starlight::StarlightUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
     let open = jars.is_open();
     let paying = star.paying();
@@ -378,6 +379,7 @@ fn wanted_tab(save: &Save, it: Option<usize>) -> usize {
     if it.is_some_and(|it| shop::SETS.iter().any(|s| s.outfit as usize == it)) && shop::tab_sleeps(save, 3).is_none() { 3 } else { 0 }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn cart(kit: &Kit, ui: &mut MothUi, jars: &mut super::jars::JarsUi, star: &mut super::starlight::StarlightUi, me: &mut Bumbleina, save: &mut Save, day: u64, wanted: Option<usize>) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();

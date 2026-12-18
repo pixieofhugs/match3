@@ -261,7 +261,7 @@ fn gem_of(save: &Save, id: u32) -> usize {
 }
 
 /// Draws the sheet if it is up, and answers its taps and holds. `pick` is FocusSetup's dial (a made focus winds it).
-pub fn draw(ui: &mut ShelfSheetUi, jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
+pub fn draw(ui: &mut ShelfSheetUi, swish: &mut super::swish::SwishUi, jw: &Jewels, save: &mut Save, pick: &mut FocusPick) {
     let Some(at) = ui.sheet.at else { return };
     control::claim_press(); // the raised sheet owns input until it closes
     let k = Mock::new();
@@ -454,11 +454,12 @@ pub fn draw(ui: &mut ShelfSheetUi, jw: &Jewels, save: &mut Save, pick: &mut Focu
         close(ui, save);
     }
     if ui.sheet.card.is_some() {
-        card(ui, jw, &k, save);
+        card(ui, swish, jw, &k, save);
     }
 }
 
 /// A hold or a tap on tile `t`.
+#[allow(clippy::too_many_arguments)]
 fn press(ui: &mut ShelfSheetUi, save: &mut Save, pick: &mut FocusPick, t: Tile, c: Vec2, res: HoldTap, edit: bool, m: f32) {
     let now = get_time() as f32;
     let mut dirty = false;
@@ -544,7 +545,7 @@ fn keep_card(ui: &mut ShelfSheetUi, save: &mut Save, d: &Draft, name: &str) -> b
 }
 
 /// The edit card: a name, an icon, "moving", and hide / delete; "save" keeps it.
-fn card(ui: &mut ShelfSheetUi, jw: &Jewels, k: &Mock, save: &mut Save) {
+fn card(ui: &mut ShelfSheetUi, swish: &mut super::swish::SwishUi, jw: &Jewels, k: &Mock, save: &mut Save) {
     let (m, now) = (k.m, get_time() as f32);
     let Some(mut d) = ui.sheet.card.clone() else { return };
     let (w, sh) = (screen_width(), screen_height());
@@ -577,7 +578,7 @@ fn card(ui: &mut ShelfSheetUi, jw: &Jewels, k: &Mock, save: &mut Save) {
     let area = k.r(26.0, 296.0, 338.0, 150.0);
     let gem = d.id.map_or(0, |i| gem_of(save, i));
     let none = Rect::new(0.0, 0.0, 0.0, 0.0);
-    let used = swish::tray_rows(jw, k, 26, body_charm::ALL.len(), area, none, false, 2, (area.y + 26.0 * m, 64.0 * m, 62.0 * m), &|_| false, &|i, c, a, _| {
+    let used = swish::tray_rows(swish, jw, k, 26, body_charm::ALL.len(), area, none, false, 2, (area.y + 26.0 * m, 64.0 * m, 62.0 * m), &|_| false, &|i, c, a, _| {
         if a > 0.0 {
             let on = body_charm::ALL[i] == d.glyph;
             if on {

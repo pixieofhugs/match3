@@ -139,7 +139,7 @@ pub fn row_at(jw: &Jewels, k: &Mock, y: f32, level: bool, charms: &[BodyCharm], 
 /// "your charms" (#301), from Settings: her garland (hold one to move it, drag it off to take it down), the shelf of
 /// more charms (a tap hangs it), and a card to write a new one with its mana.
 /// `for_list`: opened from FocusSetup's tray, so a charm made here also goes on the break list.
-pub fn draw(kit: &Kit, ui: &mut BodyCharmsUi, save: &mut Save, for_list: bool) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut BodyCharmsUi, swish: &mut super::swish::SwishUi, save: &mut Save, for_list: bool) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time());
@@ -260,7 +260,7 @@ pub fn draw(kit: &Kit, ui: &mut BodyCharmsUi, save: &mut Save, for_list: bool) -
     }
     // every icon on the tray below, a row to swipe; a tap picks one
     let none = Rect::new(0.0, 0.0, 0.0, 0.0);
-    let pick = swish::tray(jw, &k, 23, body_charm::ALL.len(), none, &|_| false, &|i, c, a, _| {
+    let pick = swish::tray(swish, jw, &k, 23, body_charm::ALL.len(), none, &|_| false, &|i, c, a, _| {
         if a > 0.0 {
             let on = body_charm::ALL[i] == glyph;
             if on {

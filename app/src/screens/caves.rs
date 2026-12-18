@@ -218,7 +218,8 @@ fn spore_packet(art: [&Plants; 3], c: Vec2, m: f32, seed: Species) {
     text(Style::Handwriting.px(10.0 * m).fit("spores", 31.0 * m).tint(INK), "spores", c + vec2(-3.0 * m, 18.0 * m), 0.5);
 }
 
-fn spore_tray(ui: &mut CavesUi, save: &mut Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], store: &Store, idle: bool) -> Option<Event> {
+#[allow(clippy::too_many_arguments)]
+fn spore_tray(ui: &mut CavesUi, swish: &mut super::swish::SwishUi, save: &mut Save, jw: &Jewels, k: &Mock, art: [&Plants; 3], store: &Store, idle: bool) -> Option<Event> {
     let spores: Vec<_> = Species::ALL.into_iter().filter(|s| s.grows_in_caves() && save.garden.seeds.contains(s)).collect();
     let mana = save.garden.mana[VIOLET];
     let slots = 1 + spores.len();
@@ -242,7 +243,7 @@ fn spore_tray(ui: &mut CavesUi, save: &mut Save, jw: &Jewels, k: &Mock, art: [&P
         }
     };
     let used =
-        super::swish::tray_rows(jw, k, 3, slots, area, k.r(54.0, 250.0, 282.0, 248.0), true, 1, (k.p(0.0, 626.0).y, 0.0, pitch * k.m), &|_| idle, &item, 0);
+        super::swish::tray_rows(swish, jw, k, 3, slots, area, k.r(54.0, 250.0, 282.0, 248.0), true, 1, (k.p(0.0, 626.0).y, 0.0, pitch * k.m), &|_| idle, &item, 0);
     if spores.is_empty() {
         text(Style::Handwriting.px(14.0 * k.m).tint(LABEL), "no spores yet", k.p(180.0, 633.0), 0.5);
     }
@@ -269,7 +270,7 @@ fn spore_tray(ui: &mut CavesUi, save: &mut Save, jw: &Jewels, k: &Mock, art: [&P
                     why_not(if packet.is_some() { "spores need an empty patch of moss" } else { "the flask needs an empty crystal crevice" });
                 }
                 if dragged {
-                    super::swish::float_home(i, from);
+                    super::swish::float_home(swish, i, from);
                 }
             }
         }
@@ -555,7 +556,7 @@ fn draw_planting(ui: &CavesUi, save: &Save, jw: &Jewels, k: &Mock, art: [&Plants
     }
 }
 
-pub fn draw(kit: &Kit, ui: &mut CavesUi, reveal: &mut super::recipe_reveal::RecipeRevealUi, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut CavesUi, reveal: &mut super::recipe_reveal::RecipeRevealUi, swish: &mut super::swish::SwishUi, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, art, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -612,7 +613,7 @@ pub fn draw(kit: &Kit, ui: &mut CavesUi, reveal: &mut super::recipe_reveal::Reci
     }
     let actions = idle && lifted.is_none() && crystal.is_none();
     stage::part(2, k.r(0.0, 580.0, 390.0, 111.0));
-    ev = spore_tray(ui, save, jw, &k, art, store, actions).or(ev);
+    ev = spore_tray(ui, swish, save, jw, &k, art, store, actions).or(ev);
     let pantry = k.p(350.0, 629.0);
     if draw_harvests(&mut ui.crops, jw, art, pantry, coven_meta::wake::woken(save, coven_meta::wake::Wake::Table).then_some(save.garden.food.len()), None, m) && actions {
         ev = Some(Event::OpenFeed);

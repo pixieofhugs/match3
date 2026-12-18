@@ -507,6 +507,7 @@ fn make_vow(save: &mut Save, j: Journey, day: u64, fill: f32, grad: Option<&str>
 
 /// The vow: hold the star, her cloud says the promise; when the ring is full the journey begins, star 1 lights and the
 /// first charm flies to the garland. Always false (it hands back to the card); "not yet" or the back arrow leave it unmade.
+#[allow(clippy::too_many_arguments)]
 fn vow_view(kit: &Kit, ui: &mut JourneysUi, k: &Mock, save: &mut Save, j: Journey, day: u64, mut v: Vow, t: f32) -> bool {
     let Kit { store, jw, bee, .. } = *kit;
     let m = k.m;

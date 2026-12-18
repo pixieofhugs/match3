@@ -200,7 +200,7 @@ fn slot_hit(c: Vec2, m: f32) -> Rect {
 /// charm swished up onto the add slot (or tapped) hangs; "new" (always first) opens the charm maker. While the tray
 /// is up it only picks, and `draw` ignores every tap underneath. Returns the maker's event.
 #[allow(clippy::too_many_arguments)] // plus the screen's state (#1722)
-fn break_list(ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via_sheet: bool, felt: Option<Feeling>) -> Option<Event> {
+fn break_list(ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, jw: &Jewels, k: &Mock, save: &mut Save, now: f32, list_y: f32, via_sheet: bool, felt: Option<Feeling>) -> Option<Event> {
     let (m, open) = (k.m, ui.tray);
     // the focus task is the session's own: it is no charm in this row (#1304)
     let task = save.shelf.task().map(|i| i.name.clone());
@@ -233,7 +233,7 @@ fn break_list(ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, jw: 
         if save.body_charms.drop_pick(&n) {
             ui.tray = true;
             if let Some(i) = save.body_charms.tray().iter().position(|c| c.name == n) {
-                swish::float_home(i + 1, at);
+                swish::float_home(swish, i + 1, at);
             }
             return None;
         }
@@ -266,7 +266,7 @@ fn break_list(ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, jw: 
     let target = add.unwrap_or_default();
     let mut ev = None;
     // item 0 is "new", a dotted locket; item i + 1 is `avail[i]`
-    let used = swish::tray_rows(jw, k, 24, avail.len() + 1, Rect::new(panel.x + 6.0 * m, top + 8.0 * m, panel.w - 12.0 * m, panel.h), target, false, 2, (k.p(0.0, 726.0).y, 74.0 * m, 80.0 * m), &|i| i > 0, &|i, c, a, _| {
+    let used = swish::tray_rows(swish, jw, k, 24, avail.len() + 1, Rect::new(panel.x + 6.0 * m, top + 8.0 * m, panel.w - 12.0 * m, panel.h), target, false, 2, (k.p(0.0, 726.0).y, 74.0 * m, 80.0 * m), &|i| i > 0, &|i, c, a, _| {
         if a <= 0.0 {
             return;
         }
@@ -409,10 +409,11 @@ impl FocusPick {
 }
 
 /// `access`: usage access is granted. The shelf sheet (#1304) rides over the screen: while it is up nothing under it answers.
-pub fn draw(kit: &Kit, ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>) -> Option<Event> {
+#[allow(clippy::too_many_arguments)]
+pub fn draw(kit: &Kit, ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>) -> Option<Event> {
     let Kit { jw, bee, .. } = *kit;
     let bell = pick.bell;
-    let ev = ui::control::asleep(bell != BellGate::Idle || shelf_sheet::is_open(shelf), || screen(ui, shelf, pick, save, at, access, labels, jw, bee));
+    let ev = ui::control::asleep(bell != BellGate::Idle || shelf_sheet::is_open(shelf), || screen(ui, shelf, swish, pick, save, at, access, labels, jw, bee));
     match bell {
         BellGate::Offer(pour) => {
             let k = Mock::new();
@@ -431,7 +432,7 @@ pub fn draw(kit: &Kit, ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfShee
         }
         BellGate::System if bell_returned(ui, crate::platform::bell_permissions_returned(), crate::platform::bell_pending(), get_frame_time()) => return finish_bell_return(ui, pick, save, at),
         BellGate::System => {}
-        BellGate::Idle => shelf_sheet::draw(shelf, jw, save, pick),
+        BellGate::Idle => shelf_sheet::draw(shelf, swish, jw, save, pick),
     }
     ev
 }
@@ -529,7 +530,7 @@ fn spell_pill(k: &Mock, jw: &Jewels, on: bool, t: f32, label: &str, fill: f32) -
 }
 
 #[allow(clippy::too_many_arguments)] // plus the screen's state (#1722)
-fn screen(ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+fn screen(ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     if pick.bell == BellGate::Idle {
@@ -688,7 +689,7 @@ fn screen(ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, pick: &m
     if Plate::new(k.r(begin[0], begin[1], begin[2], begin[3]), &label, gem).draw(jw).tapped && go {
         ev = request_begin(ui, pick, save, at, pour, true);
     }
-    ev = break_list(ui, shelf, jw, &k, save, now, lay.list, chip_on, felt).or(ev);
+    ev = break_list(ui, shelf, swish, jw, &k, save, now, lay.list, chip_on, felt).or(ev);
     if ev.is_some() {
         ui.tray = false;
         if says_ward {

@@ -297,7 +297,7 @@ fn disc_step(r: &mut Records, place: usize, pick: &mut Option<usize>, tapped: Op
 }
 
 /// The record player. Adding or taking off a record saves at once.
-pub fn draw(kit: &Kit, ui: &mut RecordsUi, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut RecordsUi, swish: &mut super::swish::SwishUi, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -415,7 +415,7 @@ pub fn draw(kit: &Kit, ui: &mut RecordsUi, save: &mut Save) -> Option<Event> {
         store.write(save);
         // the removed record flies back down to its sleeve in the tray (the swish-up in reverse)
         if let (Some(i), Some(j)) = (RECORDS.iter().position(|r| r.0 == gone), at) {
-            swish::float_home(i, px(slot_x(j), 616.0));
+            swish::float_home(swish, i, px(slot_x(j), 616.0));
         }
     }
     ui.pick = pick;
@@ -423,7 +423,7 @@ pub fn draw(kit: &Kit, ui: &mut RecordsUi, save: &mut Save) -> Option<Event> {
     // the tray: every record she has; swish one up onto the platter and it joins this place's turns, playing now
     let target = Rect::new(pc.x - 150.0 * m, pc.y - 150.0 * m, 300.0 * m, 300.0 * m);
     let tray = if save.owns_record(coven_meta::records::BOARD_8) { &RECORDS[..] } else { &RECORDS[..RECORDS.len() - 1] };
-    let used = swish::tray(jw, &k, 22, tray.len(), target, &|i| save.owns_record(tray[i].0), &|i, c, a, held| {
+    let used = swish::tray(swish, jw, &k, 22, tray.len(), target, &|i| save.owns_record(tray[i].0), &|i, c, a, held| {
         sleeve(jw, c, if held { a } else { 1.0 }, if held { 1.0 } else { a }, tray[i].0, !held && stack.contains(&tray[i].0), m);
         if !held && a > 0.0 {
             let own = save.owns_record(tray[i].0);
