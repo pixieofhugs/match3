@@ -23,13 +23,10 @@ fn in_list(k: &Mock, y: f32) -> bool {
 }
 
 /// A tap on `r` (a row at mock y `ry`) that waits for the lift and began inside the list: a press on the pill or the
-/// footer never reaches a half-hidden row. A press resting long enough to be a hold still counts, so a slow tap acts.
+/// footer never reaches a half-hidden row. It acts on the lift however long the press rested, so a slow tap acts and a rest that becomes a scroll never does.
 fn tap(k: &Mock, r: Rect, ry: f32) -> bool {
     let began = control::press_origin().is_some_and(|p| in_list(k, p.y));
-    began && (TOP..BOT).contains(&(ry + 23.0)) && {
-        let h = control::hold_or_tap(r);
-        h.tapped || h.held
-    }
+    began && (TOP..BOT).contains(&(ry + 23.0)) && control::tap_on_lift(r)
 }
 
 /// How far `kept` + `recent` rows can scroll, in mock px: the last row's bottom ends above `BOT`.
