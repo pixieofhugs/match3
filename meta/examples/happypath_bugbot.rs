@@ -102,14 +102,14 @@ pub fn walk(launches: u32, focus_min: u32, days: u32) -> Report {
                         (0..cost).for_each(|_| assert!(save.bank.draw()));
                         r.levels += 1;
                         if cost == used && won {
-                            save.level_won(idx, &Purse::from_pay(pay.weighted), play, pay.left, false);
+                            save.level_won(idx, &Purse::from_pay(pay.weighted, pay.finale), play, pay.left, false);
                             run = 0;
                             if save.news().is_empty() { take(&mut save, Moment::Win, d, &mut r, &mut wake_at); }
                             step = save.win_step();
                             step = if matches!(step, Step::Plant) { Step::Play } else { step };
                         } else {
                             let f = cost as f32 / pay.moves as f32;
-                            save.garden.lose_purse(&Purse::from_pay(pay.weighted.map(|w| w * f)));
+                            save.garden.lose_purse(&Purse::from_pay(pay.weighted.map(|w| w * f), [0.0; 6]));
                             step = Step::Play; // Lose: try again / BankEmpty
                         }
                         continue;

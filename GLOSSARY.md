@@ -26,6 +26,10 @@ The shared app around it all: navigation, UI kit, save file, phone calls, play l
 
 ## Play
 
+**Study**:
+The research room, "the study" in sentences and "study" as the Isle label. Never "lab". One name, `coop_study::STUDY_NAME`.
+_Avoid_: Lab, research room
+
 **Move**:
 One swap on the match-3 board. Earned through focus and spent from the move bank.
 _Avoid_: Turn
