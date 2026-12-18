@@ -36,13 +36,15 @@ fn attempt(s: &mut Save, rng: &mut Rng, app_rule: bool, xp_per_win: u32) -> Opti
     }
     (0..need).for_each(|_| assert!(s.bank.draw()));
     if won {
-        let mut pay = p.weighted; // rose is wild: its gems fill the lowest colour (#1610)
+        let (mut pay, mut fin) = (p.weighted, p.finale); // rose is wild: its gems fill the lowest colour (#1610)
         let low = s.lowest_colour() as usize;
         if low != ROSE as usize {
-            pay[low] += pay[ROSE as usize];
-            pay[ROSE as usize] = 0.0;
+            for g in [&mut pay, &mut fin] {
+                g[low] += g[ROSE as usize];
+                g[ROSE as usize] = 0.0;
+            }
         }
-        let (seed, _) = s.level_won_par(at, &Purse::from_pay(pay), rng.next(), false, false);
+        let (seed, _) = s.level_won_par(at, &Purse::from_pay(pay, fin), rng.next(), false, false);
         s.garden.pour(Some(seed), GREEN, 0, s.progress.level());
         if xp_per_win > 0 {
             xp::grant_xp(s, xp_per_win);

@@ -268,10 +268,11 @@ pub fn run(sc: &Scenario) -> Report {
                 let hard = HARD.contains(&(at + 1));
                 let placed: Vec<usize> = (0..if hard { sc.pre_hard } else { 0 }).filter_map(|_| take_best(&mut save.satchel, &CHARMS)).collect();
                 let pay = &LEVEL_PAY[at];
-                let mut weighted = pay.weighted;
+                let (mut weighted, mut finale) = (pay.weighted, pay.finale);
                 // five colours = sky seen, violet not; sky-goal levels aren't in the table, so the sim swaps a few too many
                 if crate::caves::swaps_sky(at, if pay.cleared[4] > 0 && pay.cleared[5] == 0 { 5 } else { 0 }, false, save.caves_awake()) {
                     (weighted[4], weighted[5]) = (0.0, weighted[4]);
+                    (finale[4], finale[5]) = (0.0, finale[4]);
                 }
                 play ^= play << 13;
                 play ^= play >> 7;
@@ -295,7 +296,7 @@ pub fn run(sc: &Scenario) -> Report {
                 }
                 if win {
                     day.wins += 1;
-                    let (seed, _) = save.level_won_par(save.progress.reached as usize, &crate::garden::Purse::from_pay(weighted), play, HARD.contains(&(at + 1)), false);
+                    let (seed, _) = save.level_won_par(save.progress.reached as usize, &crate::garden::Purse::from_pay(weighted, finale), play, HARD.contains(&(at + 1)), false);
                     save.garden.pour(Some(seed), GREEN, 0, save.progress.level());
                 }
             }
@@ -429,7 +430,7 @@ mod tests {
     fn the_default_month_of_the_circle_is_pinned() {
         let c = run(&Scenario::default()).circle;
         // seeded: any change to gifts, luck, the Caves, the kitchen or the charm policy moves these, so look at `--example month` before re-pinning (#441)
-        let want = Circle { gifts: 19, gift_charms: 24, bench: 9, free: 21, spent_pre: 33, spent_in: 17, held: 4, dishes: 21, perfect: 1, golden: 1, forged_mana: 96 };
+        let want = Circle { gifts: 20, gift_charms: 25, bench: 9, free: 21, spent_pre: 28, spent_in: 17, held: 10, dishes: 22, perfect: 1, golden: 1, forged_mana: 90 };
         assert_eq!(c, want);
         // every charm held or used came from a gift, the bench or an item's free uses
         assert_eq!(c.held, c.gift_charms + c.bench + c.free - c.spent_pre - c.spent_in);
