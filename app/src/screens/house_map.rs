@@ -88,6 +88,24 @@ pub fn show(step: coven_meta::next::Step) {
     HELD.set(Some(step));
 }
 
+/// Whether she tapped the held step's plate since it was held (#1688): noted before the route runs, so a due card that swaps
+/// the destination, or the Isle in between, doesn't change what she took.
+static TAPPED: Local<bool> = Local::new(false);
+
+/// Note a tap of the held plate among this frame's `evs`.
+pub fn note_tap(save: &coven_meta::Save, evs: &[Event]) {
+    if let Some(step) = HELD.with_borrow(|h| *h) {
+        if evs.contains(&step_plate(save, step).1) {
+            TAPPED.set(true);
+        }
+    }
+}
+
+/// Read and clear the tap flag.
+pub fn took_plate() -> bool {
+    TAPPED.take()
+}
+
 /// Leaving a screen: the step it held, if it took one, and forget it.
 pub fn release() -> Option<coven_meta::next::Step> {
     HELD.take()

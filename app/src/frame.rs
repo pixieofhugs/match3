@@ -513,6 +513,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
     }
     flow.garden_busy = garden.busy();
+    screens::house_map::note_tap(save, &evs);
     if let Some((to, effects)) = flow.step(mode, exit_dt(flow, get_frame_time()), evs, card, route) {
         land_gift(&mut gift, &mut gift_restarts, mode, &effects); // any other new board is never the gift
         for e in effects {
@@ -682,15 +683,18 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
 /// rests its kind; entering a place's door meets it (the journeys are met on the Charms page). True when the save changed.
 fn change_plate(save: &mut coven_meta::Save, mode: Screen, to: Screen) -> bool {
     let mut changed = false;
+    let took = screens::house_map::took_plate();
     if let Some(step) = screens::house_map::release().filter(|&s| s != coven_meta::next::Step::Play) {
-        let (_, ev) = screens::house_map::step_plate(save, step);
-        if to == screen::next(mode, ev, false).0 {
+        if took {
             save.chore_taken(step);
         } else if matches!(mode, Screen::Win | Screen::FocusDone | Screen::BreakOver) && !(mode == Screen::FocusDone && to == Screen::BreakOver) {
             // FocusDone only reaches BreakOver when the break ends, and the break had no plate to take
             save.today.skip(step.kind());
         }
         changed = true;
+        if mode == Screen::Main && to == Screen::Isle && step.hub() == Some(coven_meta::next::Hub::Isle) {
+            screens::house_map::show(step); // the lantern leads to the step's room: the Isle holds it
+        }
     }
     if let Some(w) = screens::house_map::door(to) {
         coven_meta::wake::meet(save, w);
@@ -747,6 +751,7 @@ mod loop_tests {
         }
         assert!(s.today.skipped(Step::Cook.kind()));
         show(Step::Kitchen);
+        screens::house_map::note_tap(&s, &[screen::Event::OpenKitchen]);
         change_plate(&mut s, Screen::Win, Screen::KitchenPlace);
         assert_eq!(s.chores_in_row, 1);
         assert!(!s.today.skipped(Step::Kitchen.kind()));
@@ -774,6 +779,30 @@ mod loop_tests {
         s.woke.push(Wake::House);
         assert!(change_plate(&mut s, Screen::Isle, Screen::KitchenPlace));
         assert!(s.met.contains(&Wake::House));
+    }
+
+    #[test]
+    fn the_lantern_route_and_a_due_card_still_count_the_tapped_plate() {
+        let _serial = crate::ui::local::serial();
+        use coven_meta::next::Step;
+        use screens::house_map::{note_tap, release, show};
+        use screen::Event;
+        release();
+        let mut s = coven_meta::Save::new();
+        // Main holds Cook and lights the Isle: the lantern counts nothing, the Isle holds Cook, its kitchen door counts one
+        show(Step::Cook);
+        note_tap(&s, &[Event::OpenIsle]);
+        change_plate(&mut s, Screen::Main, Screen::Isle);
+        assert_eq!(s.chores_in_row, 0);
+        note_tap(&s, &[Event::OpenKitchen]);
+        change_plate(&mut s, Screen::Isle, Screen::KitchenPlace);
+        assert_eq!(s.chores_in_row, 1);
+        // Win's harvest tapped as the break runs out lands on BreakOver: a chore, no skip
+        show(Step::Harvest(0));
+        note_tap(&s, &[Event::OpenPotBloom(0)]);
+        change_plate(&mut s, Screen::Win, Screen::BreakOver);
+        assert_eq!(s.chores_in_row, 2);
+        assert!(!s.today.skipped(Step::Harvest(0).kind()));
     }
 
     #[test]
