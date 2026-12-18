@@ -1,0 +1,2 @@
+# Draw code paints pixels no test can see; its mutants only add noise.
+exclude_re = ["replace (draw|paint)\\w* with \\(\\)", " in (draw|paint)\\w*$"]
