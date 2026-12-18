@@ -315,7 +315,8 @@ impl Session {
     /// Stores a closed span, cut to the break: before it, or once the break has run out, nothing counts (focus time in the
     /// background still counts, #105; screen-on after the break ended is never held). An off-phone span ends where the break does.
     fn store(&mut self, a: u64, b: u64, p: Presence) {
-        let a = a.max(self.wall(self.focus_secs));
+        // a relaunch's gap starts at a stale `last_open`: what is already stored stands, never counted twice or relabelled
+        let a = a.max(self.wall(self.focus_secs)).max(self.spans.iter().map(|s| s.1).max().unwrap_or(0));
         if b <= a || self.phase(a) != Phase::OnBreak {
             return;
         }

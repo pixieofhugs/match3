@@ -144,10 +144,12 @@ impl Clock {
                 // the gap is filled from the OS screen log before any frame logic: screen on in another app isn't rest (#301, #1645)
                 let (a, b) = focus::screen_window(last, self.now);
                 let log = crate::platform::screen_log(a, b);
-                if log.is_none() && s.phase(last) == Phase::OnBreak {
+                let unknown = |s: &focus::Session| s.spans.iter().filter(|x| x.2 == Presence::Unknown).count();
+                let before = unknown(s);
+                s.fill_gap(last, self.now, log.as_deref(), self.was_awake);
+                if unknown(s) > before {
                     crate::log::log("presence", &Presence::Unknown.line()); // generous, and always said
                 }
-                s.fill_gap(last, self.now, log.as_deref(), self.was_awake);
             }
             s.look(self.now, looking(self.front.0, circle, self.down));
             // the break counts only off the phone; picking it back up after the cast wakes the nightlight (#301)

@@ -14,6 +14,11 @@ type Frame = (u64, bool, bool, bool);
 /// last frame and filled from the log, then the frame's presence is noted. `kills` are frame indices after which the
 /// process dies: the save round-trips and the next frame is a relaunch (the screen state it last saw reads as on).
 fn replay(frames: &[Frame], os: &[(u64, char)], kills: &[usize]) -> Session {
+    replay_stale(frames, os, kills, 0)
+}
+
+/// As `replay`, but a relaunch's `last` is `stale` seconds behind the last frame (`last_open` saves about once a minute).
+fn replay_stale(frames: &[Frame], os: &[(u64, char)], kills: &[usize], stale: u64) -> Session {
     let mut s = Session::start(T0, DEFAULT_PRESET);
     let (mut last, mut was_awake) = (frames[0].0, true);
     for (i, &(t, screen, front, down)) in frames.iter().enumerate() {
@@ -27,6 +32,7 @@ fn replay(frames: &[Frame], os: &[(u64, char)], kills: &[usize]) -> Session {
         (last, was_awake) = (t, screen);
         if kills.contains(&i) {
             s = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+            last -= stale;
             was_awake = true; // a new Clock starts believing the screen was on
         }
     }
@@ -77,6 +83,9 @@ fn the_frozen_break_gives_the_same_result_when_the_process_dies_in_the_middle() 
     // killed in the middle of the texting, too: the open span closes at the last wall time seen
     let mid = replay(&without, &os_log(), &[5]);
     assert_eq!((mid.spans.clone(), mid.awake_secs()), (alive.spans.clone(), 58));
+    // and with a `last_open` up to 59 s stale, the overlap is not counted twice nor face-down time relabelled App
+    let stale = replay_stale(&with, &os_log(), &[with.len() - 3], 59);
+    assert_eq!((stale.spans.clone(), stale.awake_secs()), (killed.spans.clone(), killed.awake_secs()));
 }
 
 #[test]
