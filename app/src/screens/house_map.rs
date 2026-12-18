@@ -645,17 +645,18 @@ pub fn draw(s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
     for (i, &spot) in OUTDOORS.iter().chain(&ROOMS).filter(|sp| shown(sp.0, s)).enumerate() {
         place(jw, spot, ((t - 0.12 - i as f32 * 0.06) / 0.82).clamp(0., 1.), s, &mut ev);
     }
-    // a place that woke since her last visit glows, and the hand points at the first (#1615)
-    for (i, w) in coven_meta::wake::unmet(s).enumerate() {
+    // a place that woke since her last visit glows, and the hand points at the first she has not skipped twice (#1615, #1689)
+    let first = coven_meta::wake::unmet(s).find(|&w| !s.today.skipped(coven_meta::next::Step::See(w).kind()));
+    for w in coven_meta::wake::unmet(s) {
         if let Some(c) = spot_of(w, s, &k) {
             jw.glow(c, 62.0 * k.m, fade(LAMP, 0.55));
-            if i == 0 && s.tutorial {
+            if Some(w) == first && s.tutorial {
                 crate::ui::control::hand(c + vec2(18.0, 26.0) * k.m, 34.0 * k.m);
             }
         }
     }
     // and she says its one line in the sky, clear of the places, dots toward it (#1615)
-    if let Some((w, c)) = coven_meta::wake::unmet(s).next().and_then(|w| Some((w, spot_of(w, s, &k)?))) {
+    if let Some((w, c)) = first.and_then(|w| Some((w, spot_of(w, s, &k)?))) {
         cloud_line(&k, 28.0, 88.0, 232.0, w.meet_line().unwrap_or_default(), c);
     }
     let now = if motion::reduced() { 0.0 } else { get_time() as f32 };
