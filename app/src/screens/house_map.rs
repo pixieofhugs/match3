@@ -685,8 +685,8 @@ mod tests {
         s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
         s.met = s.woke.clone();
         s.told_news();
-        s.garden.food.push(coven_meta::garden::Species::Kale);
-        s.garden.mana[coven_meta::garden::AMBER as usize] = coven_meta::kitchen::fire_cost(1);
+        s.garden.food.extend([coven_meta::garden::Species::Kale, coven_meta::garden::Species::Corn]);
+        s.garden.mana[coven_meta::garden::AMBER as usize] = coven_meta::kitchen::fire_cost(2);
         s.progress.xp = coven_meta::xp::xp_for(8);
         s.told_news();
         let (label, ev) = step_plate(&s, Step::Cook);

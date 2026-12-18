@@ -82,6 +82,12 @@ fn subject(s: &Study, r: &rs::Research) -> Option<rs::Study> {
     r.tubes[0].study.or(s.pick)
 }
 
+/// The book page the desk's book opens on: the subject's, else the place the Build plate named (#1635), else the first.
+fn book_page(save: &Save, who: Option<rs::Study>) -> usize {
+    let at = |w: rs::Study| save.research.learned.iter().position(|&l| l == w);
+    who.and_then(at).or_else(|| save.build_place().and_then(at)).unwrap_or(0)
+}
+
 /// The scrolls on the tray: every plan not learned yet, the ones she can study now first (the rest sleep behind the barn plans).
 fn offered(r: &rs::Research, level: u32) -> Vec<rs::Study> {
     let mut v: Vec<_> = rs::Study::ALL.into_iter().filter(|&w| !r.learned(w) && !(w == rs::Study::Hive && !coven_meta::garden::Category::Flowers.unlocked(u32::MAX))).collect(); // no flower seed can be won yet, so the hive scroll could never start (#1344)
@@ -240,16 +246,21 @@ fn footprint(jw: &Jewels, k: &Mock, now: f32) {
     place::hero_frame(jw, &pts, Gem::SKY, k.m, now);
 }
 
+/// The room a visit opens on: the desk, or the book page of a place she can pay for, the build plate under her finger
+/// (#1635). A running study keeps the desk, and its book opens on that page (`book_page`).
+fn arrive(s: &mut Study, save: &Save) {
+    s.room = Room::Desk;
+    enter(s, &save.research);
+    if subject(s, &save.research).is_none() && save.build_place().is_some() {
+        (s.room, s.page) = (Room::Book, book_page(save, None));
+    }
+}
+
 pub fn visit(save: &Save, entering: bool) {
     STUDY.with_borrow_mut(|s| {
         if entering {
             s.returned = get_time();
-            s.room = Room::Desk;
-            enter(s, &save.research);
-            // a place she can pay for opens on its book page, the build plate under her finger (#1635); a running study keeps the desk
-            if let Some(i) = save.build_place().filter(|_| subject(s, &save.research).is_none()).and_then(|w| save.research.learned.iter().position(|&l| l == w)) {
-                (s.room, s.page) = (Room::Book, i);
-            }
+            arrive(s, save);
         } else {
             if s.room == Room::Desk {
                 s.last_seen = s.drawn(saved_minutes(&save.research, subject(s, &save.research)), get_time(), motion::reduced());
@@ -387,7 +398,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
                     Locket::new(book, 26.0 * k.m, Gem::SKY).lit(!save.research.learned.is_empty()).draw(jw, &|c| icon::draw(Icon::Journal, c, 25.0 * k.m, SILVER)).tapped;
                 place::caption(book, 26.0 * k.m, &format!("blueprints · {}", save.research.learned.len()), false, 1.0, k.m);
                 if open {
-                    s.page = who.and_then(|w| save.research.learned.iter().position(|&l| l == w)).unwrap_or(0);
+                    s.page = book_page(save, who);
                     s.leave(Room::Book, minutes, now, calm);
                 } else if !started {
                     if plate(&format!("study · {PRICE} {}", colour_name(Gem::SKY as u8)), Gem::SKY, State::Normal) {
@@ -457,6 +468,25 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_build_plate_lands_on_the_place_it_named_with_or_without_a_running_study() {
+        let _serial = crate::ui::local::serial();
+        use rs::Study::*;
+        let mut save = Save::new();
+        save.research.learned = vec![BarnPlans, CavesMap];
+        save.research.built = vec![BarnPlans];
+        save.garden.mana[coven_meta::garden::PURPLE as usize] = 6;
+        assert_eq!(save.build_place(), Some(CavesMap));
+        let mut s = Study::NEW;
+        arrive(&mut s, &save);
+        assert!(s.room == Room::Book && s.page == 1, "no study running: straight to the caves page");
+        save.research.tubes[0].study = Some(Coop);
+        let mut s = Study::NEW;
+        arrive(&mut s, &save);
+        assert!(s.room == Room::Desk, "a running study keeps the desk");
+        assert_eq!(book_page(&save, subject(&s, &save.research)), 1, "the book opens on the caves, not the barn");
+    }
+
     #[test]
     fn the_trace_runs_from_what_she_saw_to_the_saved_minutes() {
         let _serial = crate::ui::local::serial();
