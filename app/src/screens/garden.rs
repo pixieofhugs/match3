@@ -1309,7 +1309,6 @@ mod tests {
 
     #[test]
     fn sleeping_tray_captions_and_beads_clear_the_play_plate() {
-        let _serial = crate::ui::local::serial();
         let (_, y, _, h) = tray_area(true);
         // packet centre y + 44 (tray_at), caption c + 7 with r 22, baseline + 22 (place::caption_in)
         let baseline = y + 44.0 + 7.0 + 22.0 + 22.0;
@@ -1322,7 +1321,6 @@ mod tests {
 
     #[test]
     fn the_first_visit_intro_shows_once_and_only_with_a_seed_and_an_empty_plot() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::fresh();
         save.garden.pots = vec![None, None];
         assert!(!intro_shows(&save, None), "no seed in the tray, nothing to swish");
@@ -1341,7 +1339,6 @@ mod tests {
 
     #[test]
     fn planting_the_last_seed_before_the_intro_times_out_marks_it_seen() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::fresh();
         save.garden.pots = vec![None];
         save.garden.seeds = vec![Species::Kale];
@@ -1353,7 +1350,6 @@ mod tests {
 
     #[test]
     fn a_plot_shows_its_growth_and_names_what_is_left() {
-        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)), None, Some(Bud::Plant(Species::Corn))], mana: [0, 0, 0, 5, 0, 0], ..Default::default() };
         g.bloom(10, || 1);
         assert_eq!((line(&g, 0, &plot(&g, 0)), line(&g, 1, &plot(&g, 1))), ("15 focused min to bloom".into(), "plant here".into()));
@@ -1380,7 +1376,6 @@ mod tests {
 
     #[test]
     fn the_herbarium_closes_back_to_the_garden_that_opened_them() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         let mut st = vec![];
         go(&mut st, GardenPlace, Herbarium);
@@ -1398,7 +1393,6 @@ mod tests {
 
     #[test]
     fn a_home_opened_from_research_backs_to_research() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         let mut st = vec![];
         go(&mut st, Research, BarnPlace);
@@ -1409,7 +1403,6 @@ mod tests {
 
     #[test]
     fn barn_focus_and_the_find_charm_back_to_their_openers() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         let mut st = vec![];
         go(&mut st, BarnPlace, FocusSetup);
@@ -1422,7 +1415,6 @@ mod tests {
 
     #[test]
     fn your_charms_backs_to_the_focus_setup_that_opened_it() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         let mut st = vec![GardenPlace];
         go(&mut st, FocusSetup, BodyCharms);
@@ -1435,7 +1427,6 @@ mod tests {
 
     #[test]
     fn charms_backs_to_whatever_opened_it_through_add_a_charm() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         let mut st = vec![];
         go(&mut st, Settings, Charms);
@@ -1449,7 +1440,6 @@ mod tests {
 
     #[test]
     fn feed_and_bloom_close_back_to_the_garden_too() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         for place in [GardenPlace, KitchenPlace, CavesPlace, BarnPlace] {
             for to in [Feed, Herbarium] {
@@ -1471,7 +1461,6 @@ mod tests {
 
     #[test]
     fn the_wardrobe_and_cart_return_to_their_opener() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         for (opener, back) in [(Main, Main), (Isle, Isle)] {
             let mut st = vec![];
@@ -1484,7 +1473,6 @@ mod tests {
 
     #[test]
     fn the_garden_backs_to_the_pause_bank_or_feed_that_opened_it() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         for opener in [Pause, BankEmpty, Feed] {
             let mut st = vec![];
@@ -1508,7 +1496,6 @@ mod tests {
 
     #[test]
     fn level_start_backs_to_the_kitchen_only_when_it_opened_there() {
-        let _serial = crate::ui::local::serial();
         use crate::screen::{next, Event};
         use Screen::*;
         let mut from = Vec::new();
@@ -1528,7 +1515,6 @@ mod tests {
 
     #[test]
     fn the_garden_backs_to_the_kitchen_that_opened_it() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         let mut st = vec![];
         go(&mut st, KitchenPlace, GardenPlace);
@@ -1540,7 +1526,6 @@ mod tests {
 
     #[test]
     fn focus_setup_backs_to_the_garden_or_bank_that_opened_it() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         for opener in [GardenPlace, BankEmpty] {
             let mut st = vec![];
@@ -1556,7 +1541,6 @@ mod tests {
 
     #[test]
     fn a_trip_through_the_garden_backs_out_the_way_it_came_in() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         // Pause → Garden → back: the paused board
         let mut st = vec![];
@@ -1581,7 +1565,6 @@ mod tests {
 
     #[test]
     fn the_pantry_backs_to_the_barn() {
-        let _serial = crate::ui::local::serial();
         use Screen::*;
         let mut st = vec![];
         go(&mut st, BarnPlace, KitchenPlace);
@@ -1594,7 +1577,6 @@ mod tests {
 
     #[test]
     fn showing_a_plot_clears_its_bloom_and_a_rare_bud_is_dewy_or_better() {
-        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         assert!(g.blooms.iter().all(|b| !b.seen));
@@ -1612,7 +1594,6 @@ mod tests {
 
     #[test]
     fn the_sweep_leaves_a_shimmer_in_place() {
-        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         g.blooms.iter_mut().for_each(|b| b.seen = true);
@@ -1629,7 +1610,6 @@ mod tests {
 
     #[test]
     fn a_packet_shows_its_price_or_what_it_needs() {
-        let _serial = crate::ui::local::serial();
         let moon = *Species::ALL.iter().find(|s| s.rarity() == coven_meta::garden::Rarity::Moonkissed).unwrap();
         assert_eq!(packet_caption(moon, 5), format!("{} · 5", moon.name()));
         assert_eq!(packet_caption(moon, 4), "needs 5 mint");
@@ -1637,7 +1617,6 @@ mod tests {
 
     #[test]
     fn a_picked_shimmer_hides_the_seed_tray() {
-        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![None, Some(Bud::Plant(Species::Kale))], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         assert_eq!(trays(&g, 0), (true, false), "an empty plot and no shimmer: the seed tray");
@@ -1648,7 +1627,6 @@ mod tests {
 
     #[test]
     fn a_sweep_that_starts_on_a_shimmer_shows_its_keep_tray() {
-        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 2], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         g.blooms[1].shimmer = true;
@@ -1658,7 +1636,6 @@ mod tests {
 
     #[test]
     fn a_sweep_harvests_one_bloom_or_many_and_no_plate_offers_it() {
-        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         g.blooms.iter_mut().for_each(|b| b.seen = true);
@@ -1682,7 +1659,6 @@ mod tests {
 
     #[test]
     fn a_sweep_keeps_the_kind_of_the_locket_it_started_on() {
-        let _serial = crate::ui::local::serial();
         // plot 0 a bloom, 1 and 2 growing and unwatered, with mana for one watering
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
@@ -1709,7 +1685,6 @@ mod tests {
 
     #[test]
     fn the_hero_tap_fires_the_same_action_as_the_plate() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save { garden: Garden { pots: vec![None, Some(Bud::Plant(Species::Kale)), Some(Bud::Plant(Species::Corn))], ..Default::default() }, ..Default::default() };
         save.garden.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         save.garden.pots[1] = Some(Bud::Plant(Species::Kale));
@@ -1728,7 +1703,6 @@ mod tests {
 
     #[test]
     fn a_handful_tallies_as_each_crop_lands_even_after_the_first_receipt_expires() {
-        let _serial = crate::ui::local::serial();
         let picks = [(0.0, 1), (0.15, 2), (0.32, 3)].map(|(time, quick_picks)| PickedCrop {
             time, from: Vec2::ZERO, height: 32.0, bud: Bud::Plant(Species::Corn), quick_picks, sounded: false, pop: None,
         });
@@ -1744,7 +1718,6 @@ mod tests {
 
     #[test]
     fn a_swish_needs_no_aim_and_a_drop_on_a_plot_aims() {
-        let _serial = crate::ui::local::serial();
         // plots 0 and 2 empty
         let empty = [true, false, true];
         // let go anywhere off the soil, or a tap, plants in the picked plot
@@ -1758,7 +1731,6 @@ mod tests {
 
     #[test]
     fn swishes_plant_the_first_empty_plot_in_order_and_a_drop_plants_the_plot_named() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save { garden: Garden { pots: vec![None, Some(Bud::Plant(Species::Kale)), None], seeds: vec![Species::Corn], ..Default::default() }, ..Default::default() };
         save.garden.mana[GREEN as usize] = 10;
         assert!(plant_in(&mut GardenUi::default(), &mut save, 2, Species::Corn));
@@ -1777,7 +1749,6 @@ mod tests {
 
     #[test]
     fn win_s_plant_locket_opens_an_empty_plot_with_its_seed_first() {
-        let _serial = crate::ui::local::serial();
         let save = Save { garden: Garden { pots: vec![Some(Bud::Plant(Species::Kale)), None], seeds: vec![Species::Kale, Species::Corn, Species::Corn], ..Default::default() }, ..Default::default() };
         let mut ui = GardenUi::default();
         ui.plant_next(Some(Species::Corn));
@@ -1787,7 +1758,6 @@ mod tests {
 
     #[test]
     fn the_play_plate_shows_only_when_every_packet_sleeps() {
-        let _serial = crate::ui::local::serial();
         let pour = Species::Kale.rarity().pour();
         assert!(pour > 0);
         let seeds = [(Species::Kale, 1, false, false), (Species::Corn, 1, false, false)];
@@ -1798,7 +1768,6 @@ mod tests {
 
     #[test]
     fn the_tray_orders_wish_then_recipe_then_the_rest() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save { garden: Garden { seeds: vec![Species::Kale, Species::Pumpkin, Species::Corn], ..Default::default() }, ..Default::default() };
         save.kitchen.book = vec![coven_meta::kitchen::Dish::PumpkinSoup];
         save.want = Some(Species::Corn);
@@ -1817,7 +1786,6 @@ mod tests {
 
     #[test]
     fn the_bed_puts_three_in_a_row_four_to_six_in_two_and_more_in_three() {
-        let _serial = crate::ui::local::serial();
         let rows = |n: usize| {
             let spots = bed_plots(n, vec2(200.0, 400.0), 1.0);
             let mut rows: Vec<(f32, f32, usize)> = vec![];
@@ -1859,7 +1827,6 @@ mod tests {
 
     #[test]
     fn every_plot_of_every_bed_stands_on_the_soil() {
-        let _serial = crate::ui::local::serial();
         for n in 1..=coven_meta::xp::pots(u32::MAX).max(6) {
             let bed = vec2(200.0, 400.0);
             let (mid, hw, hh) = soil(bed, n.div_ceil(3).clamp(1, 3), 1.0);
@@ -1880,7 +1847,6 @@ mod tests {
 
     #[test]
     fn one_sweep_across_the_bed_harvests_every_ripe_plot_it_crosses() {
-        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![Some(Bud::Plant(Species::Kale)); 3], ..Default::default() };
         g.bloom(coven_meta::garden::BLOOM_MIN, || 1);
         g.blooms.iter_mut().for_each(|b| b.seen = true);
@@ -1937,7 +1903,6 @@ mod tests {
 
     #[test]
     fn every_plot_owns_its_pot_and_plant_in_every_bed() {
-        let _serial = crate::ui::local::serial();
         // a third row (7+) no longer fits the drawn soil without crowding; no level unlocks it
         for n in 1..=coven_meta::xp::pots(u32::MAX).max(6) {
             let spots = bed_plots(n, vec2(200.0, 400.0), 1.0);
@@ -1953,7 +1918,6 @@ mod tests {
 
     #[test]
     fn names_are_lowercase() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(bud_name(Bud::Plant(Species::BokChoy)), "bok choy");
     }
 }

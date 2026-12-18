@@ -1338,7 +1338,6 @@ fn cook_moment(kit: &Kit, k: &Mock, big: Rect, cook: Cooking, t: f32, bk: Vec2, 
 mod tests {
     #[test]
     fn no_dish_draws_two_ingredients_in_one_colour() {
-        let _serial = crate::ui::local::serial();
         for d in Dish::NAMED {
             let cs: Vec<[f32; 4]> = d.ingredients().iter().filter_map(|i| match i { Ingredient::Plant(s) => Some(super::crop_colour(*s).into()), _ => None }).collect();
             for (a, x) in cs.iter().enumerate() {
@@ -1352,7 +1351,6 @@ mod tests {
 
     #[test]
     fn each_dish_has_its_own_serving() {
-        let _serial = crate::ui::local::serial();
         for dish in Dish::ALL {
             assert!(serving_for(dish).is_some(), "{}", dish.name());
         }
@@ -1360,7 +1358,6 @@ mod tests {
 
     #[test]
     fn the_book_hides_recipes_she_has_not_found_or_had_revealed() {
-        let _serial = crate::ui::local::serial();
         let mut k = kitchen::Kitchen::default();
         assert!(!book_open(&k, Dish::PumpkinSoup));
         k.revealed.push(Dish::PumpkinSoup);
@@ -1371,7 +1368,6 @@ mod tests {
 
     #[test]
     fn the_cook_log_counts_taps_and_wrong_mixes() {
-        let _serial = crate::ui::local::serial();
         use coven_meta::barn::Animal::Cow;
         let (pumpkin, milk) = (Ingredient::Plant(Pumpkin), Ingredient::Barn(Cow));
         let t = tried((0, 0), &[pumpkin]); // one ingredient is never wrong
@@ -1395,7 +1391,6 @@ mod tests {
 
     #[test]
     fn an_open_pot_is_filling_first_then_empty_left_to_right() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         let mut pots = [[None; 3]; MAX_BURNERS];
         let kale = Ingredient::Plant(Kale);
@@ -1416,7 +1411,6 @@ mod tests {
 
     #[test]
     fn the_book_only_reuses_the_target_pots_own_draft() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.garden.food = vec![Pumpkin];
         save.barn.pantry[coven_meta::barn::Animal::Cow as usize] = 1;
@@ -1429,14 +1423,12 @@ mod tests {
 
     #[test]
     fn instant_recipes_show_ready_now_and_cooked_recipes_name_focused_minutes() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(when(Dish::KaleChips), "ready now");
         assert_eq!(when(Dish::PumpkinSoup), "10 focused min");
     }
 
     #[test]
     fn flames_round_paid_minutes_to_twelfths() {
-        let _serial = crate::ui::local::serial();
         assert_eq!([0, 1, 2, 5, 10, 30].map(|done| flames(done, 10)), [0, 1, 2, 6, 12, 12]);
         assert_eq!(flames(1, 8), 2);
         assert_eq!(flames(0, 0), 12);
@@ -1444,7 +1436,6 @@ mod tests {
 
     #[test]
     fn sweep_pops_trail_the_last_pop_not_the_crossing() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(next_pop(5.0, None), 5.0);
         assert!((next_pop(5.0, Some(5.0)) - 5.08).abs() < 1e-9, "a flick spaces out");
         assert_eq!(next_pop(6.0, Some(5.0)), 6.0, "a slow drag pops as it crosses");
@@ -1452,7 +1443,6 @@ mod tests {
 
     #[test]
     fn a_sweep_only_crosses_ready_lockets_and_collects_each_dinner_once() {
-        let _serial = crate::ui::local::serial();
         let k = Mock { o: Vec2::ZERO, m: 1.0 };
         let centre = |i| rim(&k, i) + vec2(0.0, 10.0);
         let ready = [true, false, true];
@@ -1493,7 +1483,6 @@ mod tests {
 
     #[test]
     fn it_opens_on_the_first_burner_with_dinner_ready_else_the_last_pick() {
-        let _serial = crate::ui::local::serial();
         let mut k = kitchen::Kitchen::default();
         assert_eq!(first_ready(&k, 3, 1), 1);
         k.burners[1] = kitchen::Burner { dish: Some(Dish::PumpkinSoup), done_min: 4, ..Default::default() };
@@ -1507,7 +1496,6 @@ mod tests {
 
     #[test]
     fn the_garden_plate_shows_until_something_can_cook() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::default();
         assert!(pantry_bare(&save));
         save.barn.pantry[coven_meta::barn::Animal::Hen as usize] = 1;
@@ -1555,7 +1543,6 @@ mod tests {
 
     #[test]
     fn the_cook_plate_is_a_play_plate_only_while_the_amber_is_short() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::default();
         let soup = Dish::PumpkinSoup;
         save.garden.food.push(Pumpkin);
@@ -1577,7 +1564,6 @@ mod tests {
     }
     #[test]
     fn a_full_stove_names_the_nearest_burners_real_wait() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::fresh();
         let d = *Dish::ALL.iter().find(|d| d.minutes() == coven_meta::kitchen::DISH3_MIN).expect("a 3-ingredient dish");
         for (b, done) in save.kitchen.burners.iter_mut().zip([d.minutes() - 20, d.minutes() - 24]) {
@@ -1593,7 +1579,6 @@ mod tests {
 
     #[test]
     fn a_fallback_pot_is_priced_by_its_mix() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::default();
         let mix = [Ingredient::Plant(Pumpkin); 3];
         let d = Dish::of(&mix).expect("three pumpkins cook");

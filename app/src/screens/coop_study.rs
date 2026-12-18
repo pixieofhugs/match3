@@ -460,7 +460,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
         Room::Barn => {
             footprint(jw, &k, now as f32);
             place::plaque(big, "Pip's coop", "footprint ready · build a nest here", k.m);
-            if plate("back to the study", Gem::SKY, State::Normal) {
+            if plate(&format!("back to {THE_STUDY_NAME}"), Gem::SKY, State::Normal) {
                 s.returned = now;
                 s.room = Room::Desk;
             }
