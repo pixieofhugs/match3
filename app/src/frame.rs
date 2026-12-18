@@ -499,9 +499,9 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
     } else if evs.contains(&Event::OpenBloom) {
         garden.show(&save.garden, None);
     }
-    // planting opens the Garden's seed tray on an empty plot (#656): Win's won seed first, else her wish
+    // planting opens the Garden's seed tray on an empty plot (#656): Win's won seed first, else the seed the plate names (#1690)
     if evs.contains(&Event::OpenPot) {
-        garden.plant_next(if mode == Screen::Win { paid_seed } else { save.tray_lead() });
+        garden.plant_next(if mode == Screen::Win { paid_seed } else { save.plant_seed() });
     }
     // the wish card's button: its Plant opens the tray with the wished seed first (#694, #656)
     if screens::marked_go() {

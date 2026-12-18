@@ -155,11 +155,12 @@ impl Save {
             .or_else(|| Dish::NAMED.into_iter().find(pay))
     }
 
-    /// The seed the Plant step names: her crop wish if it can go in now, else the first that can (#1633).
+    /// The seed the Plant step names, and the tray opens with: the tray's lead if it can go in now, else her crop wish, else
+    /// the first that can (#1633, #1690).
     pub fn plant_seed(&self) -> Option<Species> {
         let g = &self.garden;
         let ok = |s: &Species| !s.grows_in_caves() && g.mana[garden::GREEN as usize] >= s.rarity().pour();
-        let wished = self.want.filter(|s| g.seeds.contains(s) && ok(s));
+        let wished = self.tray_lead().into_iter().chain(self.want).find(|s| g.seeds.contains(s) && ok(s));
         wished.or_else(|| g.seeds.iter().copied().find(ok)).filter(|_| wake::woken(self, Wake::Garden) && g.free_pot().is_some())
     }
 
@@ -450,6 +451,19 @@ mod tests {
         assert_eq!(s.next_step(None), Step::Play);
         s.today.tick(T0 + 86_400, 0, false);
         assert_eq!(s.next_step(None), Step::Cook);
+    }
+
+    #[test]
+    fn the_plate_and_the_tray_lead_with_one_seed() {
+        let mut s = ladder();
+        s.garden.mana[garden::GREEN as usize] = garden::POUR * 4;
+        s.garden.seeds = vec![Species::Moonflower, Species::Pumpkin];
+        s.garden.pots = vec![None];
+        s.want = Some(Species::Moonflower);
+        s.dish_want = Dish::NAMED.into_iter().find(|d| d.ingredients().contains(&kitchen::Ingredient::Plant(Species::Pumpkin)));
+        assert!(s.dish_want.is_some());
+        assert_eq!(s.tray_lead(), Some(Species::Pumpkin));
+        assert_eq!(s.plant_seed(), s.tray_lead());
     }
 
     #[test]
