@@ -101,8 +101,9 @@ pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm:
 
     screens::section_head(jw, &k, 607.0, 2, "About", now);
     rows(632.0, 2, &[("play stats", Stats), ("weather peek", Sky), ("tutorial", Tutorial), ("calm pages", Calm)], &mut ev, tutorial, calm, facedown, mood, sky);
-    let fy = k.p(0.0, 834.0).y; // Focus grew mood (#1472); About traded unbuilt credits for weather peek (#1473), so the footer stays
+    let fy = k.p(0.0, 827.0).y; // Focus grew mood (#1472); About traded unbuilt credits for weather peek (#1473); two footer lines, credits under the version (#1580)
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 14.0 * m, MOON_GLOW);
     text(Style::Caption.px(13.0 * m).tint(LABEL), &format!("starshine sigils · v{}", env!("CARGO_PKG_VERSION")), vec2(k.p(195.0, 0.0).x, fy), 0.5);
+    text(Style::Caption.px(12.0 * m).tint(LABEL), "weather by Open-Meteo.com (CC BY 4.0)", vec2(k.p(195.0, 0.0).x, fy + 15.0 * m), 0.5);
     ev
 }
