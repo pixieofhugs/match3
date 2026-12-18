@@ -90,7 +90,7 @@ pub fn held(save: &coven_meta::Save, win: bool, now: Option<u64>) -> coven_meta:
 }
 
 /// A focus spell or its break is still running (#1687).
-fn resting(save: &coven_meta::Save, now: u64) -> bool {
+pub(crate) fn resting(save: &coven_meta::Save, now: u64) -> bool {
     save.focus.as_ref().is_some_and(|s| s.phase(now) != coven_meta::focus::Phase::Done)
 }
 
