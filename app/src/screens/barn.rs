@@ -78,7 +78,7 @@ static SWEEP: Local<Option<Sweep>> = Local::new(None);
 static LAND_AT: Local<Option<f64>> = Local::new(None);
 static SWEEP_TOTAL: Local<(u32, f64)> = Local::new((0, 0.0));
 thread_local! {
-    /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool), then the golden egg, the chick and the shimmer chick, then the shimmer animals, then the moth tailor.
+    /// The animals (hen, cow, hive, sheep), then their goods (egg, milk, honey, wool), then the golden egg, the chick and the shimmer chick, then the shimmer animals, then the moth tailor, then the Circle props (`prop`).
     static ART: Vec<Texture2D> = [
         include_bytes!("../../art/barn/hen.png").as_slice(),
         include_bytes!("../../art/barn/cow.png").as_slice(),
@@ -96,10 +96,37 @@ thread_local! {
         include_bytes!("../../art/barn/shimmer-hive.png").as_slice(),
         include_bytes!("../../art/barn/shimmer-sheep.png").as_slice(),
         include_bytes!("../../art/barn/moth-tailor.png").as_slice(),
+        include_bytes!("../../art/barn/props/stall.png").as_slice(),
+        include_bytes!("../../art/barn/props/basket.png").as_slice(),
+        include_bytes!("../../art/barn/props/basket-some.png").as_slice(),
+        include_bytes!("../../art/barn/props/basket-full.png").as_slice(),
+        include_bytes!("../../art/kitchen/props/pot.png").as_slice(),
+        include_bytes!("../../art/kitchen/props/pot-bubbling.png").as_slice(),
+        include_bytes!("../../art/kitchen/props/apron.png").as_slice(),
+        include_bytes!("../../art/kitchen/props/stove.png").as_slice(),
+        include_bytes!("../../art/caves/moon-forge.png").as_slice(),
+        include_bytes!("../../art/caves/charm-bench.png").as_slice(),
+        include_bytes!("../../art/caves/charm-bench-charms.png").as_slice(),
     ]
     .map(|b| Texture2D::from_file_with_format(b, Some(ImageFormat::Png)))
     .into_iter()
     .collect();
+}
+
+/// Circle props in `ART` after the moth tailor (#588): the barn's stall and baskets, the kitchen's pot, bubbling pot, apron and stove, the caves' forge and benches.
+pub(super) mod prop {
+    pub const STALL: usize = 16;
+    pub const BASKET: usize = 17; // then some, then full
+    pub const POT: usize = 20; // then bubbling
+    pub const APRON: usize = 22;
+    pub const STOVE: usize = 23;
+    pub const FORGE: usize = 24;
+    pub const BENCH: usize = 25; // then with charms
+}
+
+/// Circle prop `i` (see `prop`), shared by the Barn, Kitchen and Caves so the three screens cost one texture list.
+pub(super) fn prop(i: usize) -> Texture2D {
+    ART.with(|t| t[i].clone())
 }
 
 /// The Barn is opening: its stalls pop in from now (or held `held` seconds in, for shots).
@@ -388,11 +415,13 @@ fn page(kit: &Kit, save: &mut Save, home: &mut homecoming::Homecoming) -> Option
         let s = save.barn.stall(a);
         let reaction = pickup_age(a).filter(|&t| !crate::ui::motion::reduced() && t < 0.46);
         let press = place::press(pressed_at, wiggles && pressed_i == i);
-        let dressed = picked == Some(i) && s.lit > 0;
-        stall(jw, spots[i], lantern_at(&spots, i, m), m, a, &save.barn, s, reaction, press, dressed, pop(e, 0.45 + 0.1 * i as f32, 0.45), place::pet_squash(i), now);
+        stall(jw, spots[i], lantern_at(&spots, i, m), m, a, &save.barn, s, reaction, press, pop(e, 0.45 + 0.1 * i as f32, 0.45), place::pet_squash(i), now);
         if a == Animal::Hen {
             nest(jw, spots[i], m, &save.barn, offer, now);
         }
+    }
+    for (i, &a) in awake.iter().enumerate() {
+        name_tag(spots[i], m, &save.barn, a, picked == Some(i) && save.barn.stall(a).lit > 0); // over every stall: a front panel covers the back row's tags (#1696)
     }
     place::hero_frame(jw, &lancet_pts(big), SUN as usize, m, now);
 
@@ -582,11 +611,13 @@ fn lights(k: &Mock, now: f32) {
 }
 
 /// One stall on the floor: its decor, its lantern with the ring of focus minutes, the animal (it dips and hops on
-/// a collection `t` seconds ago), its basket and its name (on a plum tag while the decor tray dresses it, `dressed`).
+/// a collection `t` seconds ago) and its basket. Its name is `name_tag`, drawn after every stall.
 #[allow(clippy::too_many_arguments)]
-fn stall(jw: &Jewels, spot: (Vec2, f32), lc: Vec2, m: f32, who: Animal, barn: &Barn, s: Stall, t: Option<f32>, (press, wiggle): (f32, f32), dressed: bool, arrive: f32, pet: f32, now: f32) {
+fn stall(jw: &Jewels, spot: (Vec2, f32), lc: Vec2, m: f32, who: Animal, barn: &Barn, s: Stall, t: Option<f32>, (press, wiggle): (f32, f32), arrive: f32, pet: f32, now: f32) {
     let (foot, u) = (spot.0, spot.1 * m);
-    decor::draw_back(jw, foot, lc, u, &barn.decor[who as usize], now);
+    let (w, h) = (124.0 * u, 124.0 * u * 392.0 / 433.0);
+    draw_texture_ex(&prop(prop::STALL), foot.x - w / 2.0, foot.y + 4.0 * u - h, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+    decor::draw_back(jw, foot, lc, u, &barn.decor[who as usize], now); // on the planks: the stall art is opaque
     if s.lit > 0 {
         draw_ellipse(foot.x, foot.y + 4.0 * u, 62.0 * u, 9.0 * u, 0.0, fade(LAMP, 0.14)); // its pool of light
     }
@@ -598,6 +629,11 @@ fn stall(jw: &Jewels, spot: (Vec2, f32), lc: Vec2, m: f32, who: Animal, barn: &B
     draw_ellipse(at.x, at.y - 4.0 * u, 46.0 * u * (1.0 - hop / 60.0), 8.0 * u, 0.0, fade(BLACK, 0.22));
     beast(who, barn.shimmered(who), at - vec2(0.0, hop * u), 86.0 * u * press * arrive, squash, breath, arrive.min(1.0));
     basket(basket_at(spot, m), who, s.basket, t, 0.78 * u);
+}
+
+/// The stall's name under its animal, on a plum tag while the decor tray dresses it (`dressed`).
+fn name_tag(spot: (Vec2, f32), m: f32, barn: &Barn, who: Animal, dressed: bool) {
+    let (foot, u) = (spot.0, spot.1 * m);
     let who_name = name(barn, who);
     let style = Style::Caption.px(12.0 * m).fit(who_name, 104.0 * m);
     let tag = vec2(foot.x, foot.y + 26.0 * u);
@@ -706,7 +742,9 @@ pub(super) fn preview_decor(jw: &Jewels, k: &Mock, barn: &Barn, who: Animal, try
     if let Some(d) = try_on { dressed.decor[who as usize][d as usize] = true; }
     let room = k.r(65.0, 422.0, 260.0, 237.0);
     stall_back(jw, room, 1.0, true, k.m, now);
-    stall(jw, (k.p(195.0, 610.0), 1.26), k.p(219.0, 527.0), k.m, who, &dressed, barn.stall(who), None, (1.0, 0.0), true, 1.0, 0.0, now);
+    let spot = (k.p(195.0, 610.0), 1.26);
+    stall(jw, spot, k.p(219.0, 527.0), k.m, who, &dressed, barn.stall(who), None, (1.0, 0.0), 1.0, 0.0, now);
+    name_tag(spot, k.m, &dressed, who, true);
 }
 
 /// The single-stall wall, with its lantern and window.
@@ -735,38 +773,16 @@ fn stall_back(jw: &Jewels, r: Rect, f: f32, lit: bool, m: f32, now: f32) {
     }
 }
 
-/// The woven basket at `bc`, `u` its scale, its `shown` goods peeking out; it tips as it is emptied (`t` seconds ago).
+/// The woven basket at `bc`, `u` its scale: empty, with some goods, or full (`who`'s cap); it tips as it is emptied (`t` seconds ago).
 fn basket(bc: Vec2, who: Animal, shown: u32, t: Option<f32>, u: f32) {
-    for j in 0..shown {
-        good(who, bc + vec2((j as f32 - (shown as f32 - 1.0) / 2.0) * 15.0 * u, -24.0 * u), 30.0 * u, 1.0, 0.0);
-    }
-    let (w0, w1, bh) = (60.0 * u, 46.0 * u, 34.0 * u);
-    let top = bc.y - 16.0 * u;
     let tilt = t.map_or(0.0, |t| {
         let k = (t / 0.36).min(1.0);
         (k * TAU).sin() * (1.0 - k) * 0.34
     });
-    let pivot = vec2(bc.x, top + bh);
-    let tip = |p: Vec2| pivot + Vec2::from_angle(tilt).rotate(p - pivot);
-    let body = [vec2(bc.x - w0 / 2.0, top), vec2(bc.x + w0 / 2.0, top), vec2(bc.x + w1 / 2.0, top + bh), vec2(bc.x - w1 / 2.0, top + bh)].map(tip);
-    draw_ellipse(bc.x, top + bh, w1 * 0.6, 6.0 * u, 0.0, fade(BLACK, 0.25));
-    let grow = |p: Vec2| p + (p - (bc + vec2(0.0, bh * 0.2))).normalize_or_zero() * 2.0 * u;
-    draw_triangle(grow(body[0]), grow(body[1]), grow(body[2]), OUTLINE);
-    draw_triangle(grow(body[0]), grow(body[2]), grow(body[3]), OUTLINE);
-    quad(body[3], body[2], body[1], body[0], PAIL_DARK, PAIL);
-    for j in 1..4 {
-        let k = j as f32 / 4.0;
-        let (l, rr) = (body[0].lerp(body[3], k), body[1].lerp(body[2], k));
-        draw_line(l.x, l.y, rr.x, rr.y, 1.2 * u, fade(PAIL_STAVE, 0.8));
-    }
-    for j in 1..6 {
-        let k = j as f32 / 6.0;
-        let (p, q) = (body[0].lerp(body[1], k), body[3].lerp(body[2], k));
-        draw_line(p.x, p.y, q.x, q.y, 1.0 * u, fade(PAIL_STAVE, 0.5));
-    }
-    let rim = tip(vec2(bc.x, top));
-    draw_ellipse(rim.x, rim.y, w0 / 2.0 + 1.5 * u, 5.5 * u, tilt.to_degrees(), OUTLINE);
-    draw_ellipse(rim.x, rim.y, w0 / 2.0, 4.0 * u, tilt.to_degrees(), PAIL_RIM);
+    let state = prop::BASKET + (shown > 0) as usize + (shown >= who.basket()) as usize;
+    let (w, h) = (58.0 * u, 58.0 * u * 387.0 / 327.0); // all three states are 327x387, so none shifts
+    let at = vec2(bc.x - w / 2.0, bc.y + 18.0 * u - h);
+    draw_texture_ex(&prop(state), at.x, at.y, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), rotation: tilt, pivot: Some(vec2(bc.x, bc.y + 18.0 * u)), ..Default::default() });
 }
 
 /// Draw the animal with its feet at `foot` and its sprite `w` wide. `squash` > 0 squashes, `breath`

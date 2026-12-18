@@ -281,39 +281,22 @@ fn station_at(k: &Mock, p: Vec2, travel: Option<Vec2>) -> Option<Station> {
     (d.x.abs() > 28.0 * k.m && d.y < 12.0 * k.m).then_some(if d.x < 0.0 { Station::Forge } else { Station::Bench })
 }
 
-fn stations(jw: &Jewels, k: &Mock, lifted: Option<Crystal>) {
+/// `charms` is true when a crystal is ripe and its charm is awake.
+fn stations(jw: &Jewels, k: &Mock, lifted: Option<Crystal>, charms: bool) {
     let m = k.m;
     let a = if lifted.is_some() { 1.0 } else { 0.45 };
     let forge = k.p(104.0, 252.0);
     let bench = k.p(USE_AT.0, USE_AT.1);
     jw.glow(forge, 32.0 * m, fade(LAMP, 0.48 * a));
     jw.glow(bench, 33.0 * m, fade(THREAD_PINK, 0.4 * a));
-    let crescent: Vec<_> = (0..=24)
-        .map(|j| {
-            let angle = (95.0 + j as f32 * 170.0 / 24.0).to_radians();
-            forge + vec2(angle.cos() * 17.0, angle.sin() * 21.0 - 8.0) * m
-        })
-        .collect();
-    for pair in crescent.windows(2) {
-        ui::light::line(pair[0], pair[1], 1.6 * m, fade(LAMP, a));
-    }
-    let crucible = [(-17.0, 12.0), (17.0, 12.0), (12.0, 24.0), (-12.0, 24.0)].map(|(x, y)| forge + vec2(x, y) * m);
-    crate::blockers::fan(forge + vec2(0.0, 18.0 * m), &crucible, ROCK);
-    outline(&crucible, m, fade(SILVER, a));
+    let (fw, f) = (70.0 * m, super::barn::prop(super::barn::prop::FORGE));
+    draw_texture_ex(&f, forge.x - fw / 2.0, forge.y - fw * 383.0 / 398.0 / 2.0, WHITE, DrawTextureParams { dest_size: Some(vec2(fw, fw * 383.0 / 398.0)), ..Default::default() });
+    // both bench pictures are one table on different canvases: line their table tops up (y 135 of 397, 58 of 318)
+    let (bw, bench_art, top) = (74.0 * m, super::barn::prop(super::barn::prop::BENCH + charms as usize), if charms { 58.0 } else { 135.0 });
+    let h = bench_art.height() * (bw / bench_art.width());
+    draw_texture_ex(&bench_art, bench.x - bw / 2.0, bench.y + 9.0 * m - top * bw / bench_art.width(), WHITE, DrawTextureParams { dest_size: Some(vec2(bw, h)), ..Default::default() });
     if lifted.is_some() {
         ui::light::dot(forge - vec2(0.0, 6.0 * m), 2.0 * m, LAMP);
-    }
-    {
-        let (at, width) = (bench, 60.0);
-        rrect_fill(Rect::new(at.x - width * m / 2.0, at.y + 9.0 * m, width * m, 7.0 * m), 2.0 * m, |u| mix(ROCK_HI, ROCK, u));
-        for side in [-1.0, 1.0] {
-            let foot = at + vec2(side * width * 0.36, 14.0) * m;
-            ui::light::line(foot, foot + vec2(0.0, 8.0 * m), 2.0 * m, ROCK_HI);
-        }
-    }
-    for j in 0..3 {
-        let c = bench + vec2((j as f32 - 1.0) * 18.0, 1.0) * m;
-        draw_poly_lines(c.x, c.y, [4, 8, 3][j], 5.0 * m, -90.0, m, fade(THREAD_PINK, a));
     }
     if let Some(c) = lifted {
         for (at, word) in [(forge, "moon forge"), (bench, "a charm")] {
@@ -600,7 +583,8 @@ pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
         ev = nook_input(save, store, &k, press).or(ev);
     }
     let crystal = LIFTED.get().and_then(|i| save.caves.nooks[i].bud).and_then(|b| if let Bud::Crystal(c) = b { Some(c) } else { None });
-    stations(jw, &k, crystal);
+    let ripe = save.caves.nooks.iter().enumerate().any(|(i, n)| save.caves.ready(i) && matches!(n.bud, Some(Bud::Crystal(c)) if caves::charm_for(c, &save.satchel.unlocked).is_some()));
+    stations(jw, &k, crystal, ripe);
     draw_nooks(save, jw, &k, art, moving);
     if idle && !save.swiped && !SWEEPING.get() && crystal.is_none() && !motion::reduced() {
         let spots: Vec<_> = (CRYSTAL_NOOKS..NOOKS).filter(|&i| save.caves.ready(i)).map(|i| nook_seat(&k, i) - vec2(0.0, 20.0 * m)).collect();
