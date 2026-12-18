@@ -20,13 +20,13 @@ const SEAL_FADE: f64 = 0.6; // the pill fades out over its last this-many second
 
 /// What Begin just paid from the old session's seal; FocusRun's top pill shows it for a few seconds.
 /// Its sigil mana flies from the pill into Main's crown (#1505).
-pub fn note_seal(paid: Option<(u32, [u32; 6])>) {
+pub fn note_seal(charms_ui: &mut super::body_charms::BodyCharmsUi, paid: Option<(u32, [u32; 6])>) {
     LAST_CARE.store(usize::MAX, Ordering::Relaxed); // a new session logs its first care line again
     SEAL.set(paid.map(|(n, mana)| (n, mana, get_time())));
     if let Some((_, mana)) = paid {
         let from = Mock::new().p(280.0, 62.0); // under the pill, not over its words (#1628)
         for (i, (g, n)) in win::mana_stamps(mana).into_iter().enumerate() {
-            super::body_charms::fly(g as usize, from, format!("+{n}"), 0.6 + 0.15 * i as f64, true); // after the pill's first read
+            charms_ui.fly(g as usize, from, format!("+{n}"), 0.6 + 0.15 * i as f64, true); // after the pill's first read
         }
     }
 }
@@ -339,7 +339,7 @@ pub fn first_wander(save: &mut Save, now: u64) -> bool {
     away && !told
 }
 
-pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta::copy::Bumbleina) -> Option<Event> {
+pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta::copy::Bumbleina) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     let Some(s) = save.focus.as_ref() else { return Some(Event::Back) };
     if s.phase(now) != Phase::Focusing {
@@ -386,7 +386,7 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
     super::poke::at_with(me, figure, &coven_meta::copy::FOCUS_POKES);
     let says = spell_lines();
     let spell = &says[((f * 5.0) as usize).min(4)];
-    let (paused, cheer) = (s.is_paused(), super::body_charms::said());
+    let (paused, cheer) = (s.is_paused(), charms_ui.said());
     let mut asked = None; // the care line showing, if one is
     let say = if paused {
         "resting a moment~".to_string()
@@ -488,13 +488,13 @@ pub fn draw(kit: &Kit, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta
     if end {
         if let Some(g) = save.end_early(now) {
             why_not(&format!("+{} {} back ✨", coven_meta::garden::POUR, colour_name(g)));
-            super::body_charms::fly(g as usize, k.p(272.0, 752.0), format!("+{}", coven_meta::garden::POUR), 0.0, true);
+            charms_ui.fly(g as usize, k.p(272.0, 752.0), format!("+{}", coven_meta::garden::POUR), 0.0, true);
         }
     }
     if let Some((i, c)) = tapped {
-        super::body_charms::log(save, store, &charms[i], c, now);
+        super::body_charms::log(charms_ui, save, store, &charms[i], c, now);
     }
-    super::body_charms::rises(jw, m);
+    charms_ui.rises(jw, m);
     ev
 }
 

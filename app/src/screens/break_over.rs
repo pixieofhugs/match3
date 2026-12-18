@@ -99,7 +99,7 @@ fn end(save: &mut Save, now: u64) {
 
 /// Back from the break (#301): what did you do? Her charms in the past tense and "just rest"; each tap pays as on the
 /// garland, and none is needed. The welcome-back spell opens the next level free. `gift` says that level is free.
-fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     if let Some(ev) = leave(save, store, now, jw) {
@@ -133,7 +133,7 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bo
             super::shelf_sheet::open_log(save);
         } else if !done(i) {
             if charms[i].name != "just rest" {
-                super::body_charms::log(save, store, &charms[i], c, now); // "just rest" pays nothing
+                super::body_charms::log(charms_ui, save, store, &charms[i], c, now); // "just rest" pays nothing
             }
             ANSWERS.with_borrow_mut(|a| a.1.push(as_said(&charms[i].name)));
         }
@@ -142,11 +142,11 @@ fn welcome(save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bo
         if log_learned(save, &c, now) {
             store.write(save);
         } else {
-            super::body_charms::log(save, store, &c, k.p(195.0, 440.0), now); // a shelf item pays like any charm
+            super::body_charms::log(charms_ui, save, store, &c, k.p(195.0, 440.0), now); // a shelf item pays like any charm
         }
         ANSWERS.with_borrow_mut(|a| a.1.push(as_said(&c.name)));
     }
-    super::body_charms::rises(jw, m);
+    charms_ui.rises(jw, m);
     // the welcome-back spell: a gift, not from the bank; gold once she has answered
     let (pc, r, answered) = (k.p(195.0, 640.0), 46.0 * m, !said.is_empty());
     let face = |c: Vec2| {
@@ -202,10 +202,10 @@ fn big(save: &Save, step: coven_meta::next::Step) -> (String, Event, usize, [&'s
     }
 }
 
-pub fn draw(kit: &Kit, save: &mut Save, now: u64, gift: &mut bool) -> Option<Event> {
+pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, now: u64, gift: &mut bool) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     if save.focus.as_ref().is_some_and(|s| !s.welcomed) {
-        return welcome(save, store, now, gift, jw, bee);
+        return welcome(charms_ui, save, store, now, gift, jw, bee);
     }
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);

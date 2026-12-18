@@ -442,7 +442,7 @@ fn journey_offer(ui: &mut FocusDoneUi, save: &mut Save, store: &crate::store::St
 /// phone, her body charms (one suggested, a new one each break), "lay me face-down" and the break's moons. No Play,
 /// Garden or Focus again here: the break is off the phone.
 #[allow(clippy::too_many_arguments)]
-fn cue(ui: &mut FocusDoneUi, save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &Jewels, bee: crate::chibi::Art, wake_now: bool) -> Option<Event> {
+fn cue(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, store: &crate::store::Store, at: u64, total: u32, jw: &Jewels, bee: crate::chibi::Art, wake_now: bool) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     let s = save.focus.as_ref()?;
@@ -456,7 +456,7 @@ fn cue(ui: &mut FocusDoneUi, save: &mut Save, store: &crate::store::Store, at: u
     text_mid(Style::Label, &moon_label(&save.progress, leveled), k.p(195.0, 242.0), 0.5);
     chibi::draw(bee, chibi::Act::FocusDone, k.r(7.0, 260.0, 210.0, 210.0));
     let say = k.r(186.0, 256.0, 188.0, 108.0);
-    let words = super::body_charms::said();
+    let words = charms_ui.said();
     let first = coven_meta::tutorial::due(save, "focus:break");
     let mut words: Vec<&str> = words.as_ref().map_or(vec!["come back to", "your body!"], |w| w.iter().map(String::as_str).collect());
     if first && words.len() == 2 && words[0] == "come back to" {
@@ -476,7 +476,7 @@ fn cue(ui: &mut FocusDoneUi, save: &mut Save, store: &crate::store::Store, at: u
         words = offer_line(o, ui.asking.is_some()).to_vec();
     }
     // Bumbleina's one line a day about the journey, when nothing else is new this moment and her cloud has nothing to say
-    let tapped_nothing = super::body_charms::said().is_none();
+    let tapped_nothing = charms_ui.said().is_none();
     let today = ui.journey_line.filter(|l| l.0 == day).or_else(|| {
         let l = (offer.is_none() && !first && !wake_now && save.news().is_empty() && tapped_nothing).then(|| save.body_charms.encourage(day)).flatten()?;
         store.write(save);
@@ -502,14 +502,14 @@ fn cue(ui: &mut FocusDoneUi, save: &mut Save, store: &crate::store::Store, at: u
     let logged = (0..charms.len()).any(|i| done(i) > 0);
     let look = |i: usize| if done(i) > 0 { Lit::Done } else if i == suggest { Lit::Suggested } else { Lit::Idle };
     if let Some((i, c)) = super::body_charms::row(jw, &k, CHARMS_Y, &charms, &look, &|i| charms[i].label().to_string(), &done) {
-        super::body_charms::log(save, store, &charms[i], c, at);
+        super::body_charms::log(charms_ui, save, store, &charms[i], c, at);
         coven_meta::tutorial::seen(save, "focus:break");
     }
     if first && waited(&mut ui.since, 1, !logged, t, 2.0) && !charms.is_empty() {
         let bob = 6.0 * m * (t * 3.0).sin().abs();
         ui::control::hand(super::body_charms::charm_at(&k, CHARMS_Y, charms.len(), suggest) + vec2(20.0 * m, 14.0 * m + bob), 30.0 * m);
     }
-    super::body_charms::rises(jw, m);
+    charms_ui.rises(jw, m);
     let go = offer.as_ref().and_then(|o| journey_offer(ui, save, store, jw, &k, o, day)); // above the face-down handoff, which stays
     let dy = if offer.is_some() { OFFER_DY } else { 0.0 };
     icon::lay_down(k.p(195.0, 672.0 + dy), m, t);
@@ -544,7 +544,7 @@ fn reveal_playing(due: bool, skipped: bool, reduced: bool, clock: f32) -> bool {
     due && !skipped && !reduced && clock < REVEAL_SECS
 }
 
-pub fn draw(ui: &mut FocusDoneUi, kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, wake_now: bool) -> Option<Event> {
+pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharmsUi, kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, wake_now: bool) -> Option<Event> {
     let Kit { store, jw, bee, art } = *kit;
     // after the cast (#301): the break begins with the cue, and once it has run out, the welcome back
     let s = save.focus.as_ref().filter(|s| s.bonus.as_ref().is_some_and(|b| !b.roll_due)); // cast, or no seal to cast
@@ -558,7 +558,7 @@ pub fn draw(ui: &mut FocusDoneUi, kit: &Kit, save: &mut Save, at: u64, me: &cove
             }
             super::journey_end::START.set(None); // the ending was not shown: a break that ran out mid-ending leaves no clock (#1561)
             let total = paid(Some(s), &b, b.roll.unwrap_or(0));
-            return cue(ui, save, store, at, total, jw, bee, wake_now);
+            return cue(ui, charms_ui, save, store, at, total, jw, bee, wake_now);
         }
         if s.break_over(at) && !s.welcomed {
             taught(save);
@@ -620,7 +620,7 @@ pub fn draw(ui: &mut FocusDoneUi, kit: &Kit, save: &mut Save, at: u64, me: &cove
                 let stamps = super::win::mana_stamps(coven_meta::bonus::sigil_mana(s.paid_min));
                 for (i, (g, n)) in stamps.iter().enumerate() {
                     let (dx, dy) = stamp_at(i, stamps.len());
-                    super::body_charms::fly(*g as usize, vec2(cx + dx * m, y(dy)), format!("+{n}"), 0.6 + 0.12 * i as f64, true);
+                    charms_ui.fly(*g as usize, vec2(cx + dx * m, y(dy)), format!("+{n}"), 0.6 + 0.12 * i as f64, true);
                 }
             }
         }
