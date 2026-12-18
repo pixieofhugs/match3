@@ -1,6 +1,5 @@
 # Raw tap rects (tapped( / blocked( / round_hit( / hotspot() allowed in main.rs and the screens outside ui/control.rs, as "file count" (#403).
 # This list may only shrink: draw the button with a control from ui/control.rs and lower the file's count.
-main.rs 1
 screens/barn.rs 2
 screens/break_over.rs 1
 screens/caves.rs 1
