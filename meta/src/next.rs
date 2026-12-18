@@ -188,8 +188,10 @@ impl Save {
     fn tiers(&self) -> Vec<Step> {
         let g = &self.garden;
         let mut out = vec![];
-        // MEET: a place she has not entered, one at a time, never over the level-up card
-        out.extend(self.news().is_empty().then(|| wake::to_meet(self)).flatten().map(Step::See));
+        // MEET: a place she has not entered, never over the level-up card; the first not skipped wins (#1689)
+        if self.news().is_empty() {
+            out.extend(wake::to_meet(self).map(Step::See));
+        }
         // UNSTICK: something finished is blocking its loop
         let level = self.progress.level();
         out.extend((self.kitchen_ready() && (self.kitchen.free(level).is_none() || !self.can_cook())).then_some(Step::Kitchen)); // a Cook collects it (#1665)
@@ -347,7 +349,7 @@ mod tests {
         assert_eq!(s.win_step(), Step::See(Wake::House), "Win doesn't wait for three wins");
         wake::meet(&mut s, Wake::House);
         assert_eq!(s.next_step(None), Step::Harvest(0));
-        assert!(Save::new().met.is_empty() && wake::to_meet(&Save::new()).is_none(), "an old save has nothing to meet");
+        assert!(Save::new().met.is_empty() && wake::to_meet(&Save::new()).next().is_none(), "an old save has nothing to meet");
     }
 
     #[test]
@@ -420,6 +422,19 @@ mod tests {
             s.today.skip(Step::See(Wake::Charms).kind());
         }
         assert_eq!(s.next_step(None), Step::See(Wake::Study));
+    }
+
+    #[test]
+    fn skipping_one_places_meet_twice_leaves_the_next_place_and_the_journeys() {
+        let mut s = ladder();
+        s.met = vec![Wake::House];
+        s.woke.extend([Wake::Cart, Wake::Charms]);
+        for _ in 0..2 {
+            s.today.skip(Step::See(Wake::Study).kind());
+        }
+        assert_eq!(s.next_step(None), Step::See(Wake::Cart));
+        wake::meet(&mut s, Wake::Cart);
+        assert_eq!(s.next_step(None), Step::See(Wake::Charms), "the journeys behind a skipped place");
     }
 
     #[test]

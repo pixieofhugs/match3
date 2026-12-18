@@ -99,13 +99,12 @@ pub fn unmet(save: &Save) -> impl Iterator<Item = Wake> + '_ {
     ORDER.into_iter().filter(|&w| save.ladder && w.is_place() && woken(save, w) && !save.met.contains(&w))
 }
 
-/// What `Step::See` shows next: the first unmet place, else the journeys (`Wake::Charms`, met on the Charms page's journeys
-/// tab) once the Charms woke and a "not now" week has passed (#1633).
-pub fn to_meet(save: &Save) -> Option<Wake> {
-    unmet(save).next().or_else(|| {
-        let day = save.today.day().unwrap_or(0);
-        (save.ladder && woken(save, Wake::Charms) && !save.met.contains(&Wake::Charms) && !save.body_charms.resting(day)).then_some(Wake::Charms)
-    })
+/// What `Step::See` can show, in order: each unmet place, then the journeys (`Wake::Charms`, met on the Charms page's journeys
+/// tab) once the Charms woke and a "not now" week has passed (#1633). All are offered so a skipped one never hides the rest (#1689).
+pub fn to_meet(save: &Save) -> impl Iterator<Item = Wake> + '_ {
+    let day = save.today.day().unwrap_or(0);
+    let charms = save.ladder && woken(save, Wake::Charms) && !save.met.contains(&Wake::Charms) && !save.body_charms.resting(day);
+    unmet(save).chain(charms.then_some(Wake::Charms))
 }
 
 /// She entered `w`'s door: it is met.
