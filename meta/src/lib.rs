@@ -114,7 +114,8 @@ pub enum BellOffer {
     First(u64),
     /// The player tapped Allow. Keep her Begin intent if Android recreates the activity in Settings.
     /// `day` (bonus day) lets a launch long after a kill drop it instead of starting a spell with no tap.
-    Waiting { minutes: u32, attune: Option<u8>, #[serde(default)] day: u64 },
+    /// `spell`: the pill was lit at Begin, so a kill-rebuilt pick restores her choice (#1683).
+    Waiting { minutes: u32, attune: Option<u8>, #[serde(default)] day: u64, #[serde(default)] spell: bool },
     Finished,
 }
 
