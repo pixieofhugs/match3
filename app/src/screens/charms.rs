@@ -5,28 +5,33 @@
 //! item's week; "i did it" there logs it but pays no mana.
 use crate::frame::Kit;
 use super::*;
-use crate::ui::local::Local;
 use crate::ui::motion;
 use coven_meta::shelf::Item;
 use coven_meta::Save;
 use super::journeys;
 use ui::control::{self, Plate, Segmented};
 
-/// The item whose week card is open.
-static OPEN: Local<Option<u32>> = Local::new(None);
-/// The item just ticked here, and when: its stream runs bright for a moment.
-static TICKED: Local<Option<(u32, f64)>> = Local::new(None);
-/// The tab showing: 0 journeys, 1 charms.
-static TAB: Local<usize> = Local::new(0);
-
-/// Settings' "your charms" opens the page on its charms tab.
-pub fn show_charms_tab() {
-    TAB.set(1);
+/// The screen's own state, owned by main and handed in each frame (#1722).
+#[derive(Default)]
+pub struct CharmsUi {
+    /// The item whose week card is open.
+    open: Option<u32>,
+    /// The item just ticked here, and when: its stream runs bright for a moment.
+    ticked: Option<(u32, f64)>,
+    /// The tab showing: 0 journeys, 1 charms.
+    tab: usize,
 }
 
-/// The journeys tab, where an opened card is drawn (FocusDone's "a new path!" offer).
-pub fn show_journeys_tab() {
-    TAB.set(0);
+impl CharmsUi {
+    /// Settings' "your charms" opens the page on its charms tab.
+    pub fn show_charms_tab(&mut self) {
+        self.tab = 1;
+    }
+
+    /// The journeys tab, where an opened card is drawn.
+    pub fn show_journeys_tab(&mut self) {
+        self.tab = 0;
+    }
 }
 
 const ORB: (f32, f32, f32) = (195.0, 486.0, 54.0);
@@ -104,11 +109,11 @@ fn locket_target(p: Vec2, r: f32, m: f32) -> Rect {
 }
 
 /// Clears the open card on the way out.
-pub fn leave(to: Screen, journeys: &mut journeys::JourneysUi) {
-    OPEN.set(None);
+pub fn leave(ui: &mut CharmsUi, to: Screen, journeys: &mut journeys::JourneysUi) {
+    ui.open = None;
     journeys::leave(journeys);
     if to != Screen::BodyCharms {
-        TAB.set(0); // "add a charm" comes back to the tab it left
+        ui.tab = 0; // "add a charm" comes back to the tab it left
     }
 }
 
@@ -139,7 +144,7 @@ fn rings(save: &Save) -> (Vec<&Item>, Vec<&Item>) {
     (inner, outer)
 }
 
-pub fn draw(kit: &Kit, jui: &mut journeys::JourneysUi, save: &mut Save, now: u64) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut CharmsUi, jui: &mut journeys::JourneysUi, save: &mut Save, now: u64) -> Option<Event> {
     let Kit { jw, bee, .. } = *kit;
     let k = Mock::new();
     let m = k.m;
@@ -149,17 +154,17 @@ pub fn draw(kit: &Kit, jui: &mut journeys::JourneysUi, save: &mut Save, now: u64
     let today = coven_meta::bonus::day(now, off);
     let week = save.shelf.last7(now, off);
     let mins = |id: u32| week.iter().find(|w| w.0 == id).map_or(0, |w| w.1);
-    let card = OPEN.get().filter(|id| save.shelf.item(*id).is_some());
+    let card = ui.open.filter(|id| save.shelf.item(*id).is_some());
 
     stage::part(0, k.r(0.0, 0.0, 390.0, 80.0));
     // the design's "her magic": the pronoun guard (#348) keeps she/her out of strings, and it is the player's week
-    let tab = TAB.get();
+    let tab = ui.tab;
     let mut ev = header(jw, &k, if tab == 0 { "your journeys" } else { "your magic" }, true, None).then_some(Event::Back);
 
     // the tabs: the night sky of journeys, or her magic orb
     let open_card = journeys::card(jui);
     if let Some(i) = Segmented::new(k.r(90.0, 76.0, 210.0, 46.0), &["journeys", "charms"], tab).draw().filter(|_| open_card.is_none() && card.is_none()) {
-        TAB.set(i);
+        ui.tab = i;
     }
     if tab == 0 {
         if !save.met.contains(&coven_meta::wake::Wake::Charms) {
@@ -190,7 +195,7 @@ pub fn draw(kit: &Kit, jui: &mut journeys::JourneysUi, save: &mut Save, now: u64
     let spots: Vec<(&Item, Vec2, f32, Spot)> = inner.iter().chain(&outer).zip(&places).map(|(it, s)| (*it, c + s.at * m, s.r, *s)).collect();
 
     // the streams: each item with minutes pours its colour into the orb, wider for more, flowing in
-    let just = TICKED.get().filter(|j| get_time() - j.1 < 1.6);
+    let just = ui.ticked.filter(|j| get_time() - j.1 < 1.6);
     for &(it, p, r, _) in &spots {
         let min = mins(it.id);
         if min == 0 {
@@ -242,14 +247,14 @@ pub fn draw(kit: &Kit, jui: &mut journeys::JourneysUi, save: &mut Save, now: u64
     }
     text(Style::Label.px(13.0 * m).tint(LABEL), "tap a charm to see its sparkles", k.p(195.0, 812.0), 0.5);
     if let Some(id) = hit {
-        OPEN.set(Some(id));
+        ui.open = Some(id);
     }
 
     // the card: that item's last 7 days, and "i did it", which logs it for today and walks journeys but pays nothing
     if let Some(id) = card {
         stage::part(3, k.r(0.0, 0.0, 390.0, 844.0));
-        if week_card(kit, &k, save, id, now, today, t) {
-            OPEN.set(None);
+        if week_card(kit, ui, &k, save, id, now, today, t) {
+            ui.open = None;
         }
         ev = None;
     }
@@ -292,7 +297,7 @@ fn charm_locket(jw: &Jewels, it: &Item, p: Vec2, r: f32, min: u32, t: f32, i: us
 }
 
 /// Item `id`'s week: its minutes in the last 7 days and a star per day, and "i did it". True to close it.
-fn week_card(kit: &Kit, k: &Mock, save: &mut Save, id: u32, now: u64, today: u64, t: f32) -> bool {
+fn week_card(kit: &Kit, ui: &mut CharmsUi, k: &Mock, save: &mut Save, id: u32, now: u64, today: u64, t: f32) -> bool {
     let Kit { store, jw, .. } = *kit;
     let m = k.m;
     let Some(it) = save.shelf.item(id).cloned() else { return true };
@@ -324,7 +329,7 @@ fn week_card(kit: &Kit, k: &Mock, save: &mut Save, id: u32, now: u64, today: u64
         }
     }
     text(Style::Small.px(11.0 * m).tint(LABEL), "today", k.p(315.0, 504.0), 0.5);
-    let fresh = TICKED.get().filter(|j| j.0 == id && get_time() - j.1 < 2.5);
+    let fresh = ui.ticked.filter(|j| j.0 == id && get_time() - j.1 < 2.5);
     if fresh.is_some() {
         jw.glow(k.p(195.0, 548.0), 90.0 * m, fade(LIGHT[gem], 0.25 + 0.1 * (t * 4.0).sin()));
     }
@@ -334,7 +339,7 @@ fn week_card(kit: &Kit, k: &Mock, save: &mut Save, id: u32, now: u64, today: u64
         save.log_charm(&it.charm(), now, off, false); // outside a focus: logged, walks journeys, pays no mana (#1300)
         store.write(save);
         crate::log::log("charm_tick", &format!("name={} paid=0", it.name.replace(' ', "_")));
-        TICKED.set(Some((id, get_time())));
+        ui.ticked = Some((id, get_time()));
     }
     let (w, h) = (screen_width(), screen_height());
     control::tap(Rect::new(0.0, 0.0, w, panel.y), None).tapped || control::tap(Rect::new(0.0, panel.bottom(), w, h - panel.bottom()), None).tapped
@@ -346,7 +351,6 @@ mod tests {
 
     #[test]
     fn every_shelf_count_clears_the_wings_orb_and_other_controls() {
-        let _serial = crate::ui::local::serial();
         // mock px scale evenly with the screen, so this holds at 360 px wide as at 390
         // The starter migration (#1317) adds at most three visible items to a previously full shelf.
         let max_shown = coven_meta::shelf::CAP + 3;
@@ -373,7 +377,6 @@ mod tests {
 
     #[test]
     fn long_custom_captions_fit_at_reading_size() {
-        let _serial = crate::ui::local::serial();
         let measure = |s: &str| ui::text::measure_offscreen(Style::CharmLabel, 13.0, s);
         for width in [62.0, 66.0, 100.0] {
             assert_eq!(caption("stretch", width, measure), "stretch");
@@ -384,7 +387,6 @@ mod tests {
 
     #[test]
     fn fills_rise_without_a_goal() {
-        let _serial = crate::ui::local::serial();
         assert_eq!((locket_fill(0), orb_fill(0)), (0.0, 0.0));
         assert!(locket_fill(1) > 0.25 && locket_fill(600) < 1.0 && locket_fill(60) > locket_fill(10));
         assert!(orb_fill(10_000) < 1.0 && orb_fill(300) > orb_fill(30));
@@ -392,7 +394,6 @@ mod tests {
 
     #[test]
     fn quick_charms_sit_inside_and_tasks_outside() {
-        let _serial = crate::ui::local::serial();
         let mut s = Save::new();
         s.sync_shelf();
         let (inner, outer) = rings(&s);

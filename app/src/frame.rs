@@ -79,6 +79,7 @@ pub struct Draw<'a> {
     pub jars: &'a mut screens::jars::JarsUi,
     pub journal: &'a mut screens::journal::JournalUi,
     pub journeys: &'a mut screens::journeys::JourneysUi,
+    pub charms: &'a mut screens::charms::CharmsUi,
     pub charms_ui: &'a mut screens::body_charms::BodyCharmsUi,
     pub run_ui: &'a mut screens::focus_run::FocusRunUi,
     pub focus_ui: &'a mut screens::focus_setup::FocusSetupUi,
@@ -98,7 +99,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, journal, journeys, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, journal, journeys, charms, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -253,7 +254,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             let today = today(clock.now);
             evs.extend(screens::journal::draw(kit, journal, me, save, lines, today))
         }
-        Screen::Charms => evs.extend(screens::charms::draw(kit, journeys, save, clock.now)),
+        Screen::Charms => evs.extend(screens::charms::draw(kit, charms, journeys, save, clock.now)),
         Screen::Reunion => evs.extend(screens::reunion::draw(kit, me, save)),
         Screen::Create => {
             evs.extend(screens::create::draw(kit, me, save));
@@ -468,6 +469,7 @@ pub struct Apply<'a> {
     pub jars: &'a mut screens::jars::JarsUi,
     pub journal: &'a mut screens::journal::JournalUi,
     pub journeys: &'a mut screens::journeys::JourneysUi,
+    pub charms: &'a mut screens::charms::CharmsUi,
     pub charms_ui: &'a mut screens::body_charms::BodyCharmsUi,
     pub pl: &'a mut Play,
     pub save: &'a mut coven_meta::Save,
@@ -496,7 +498,7 @@ fn redeal(effect: Effect, from: Screen, pl: &mut Play, save: &mut coven_meta::Sa
 
 /// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
 pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
-    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, caves, barn, moth, jars, journal, journeys, charms_ui, pl, save, store, clock, levels, playing, music } = f;
+    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, caves, barn, moth, jars, journal, journeys, charms, charms_ui, pl, save, store, clock, levels, playing, music } = f;
     let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
     let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
     let locked = clock.play_locked(save);
@@ -592,13 +594,16 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         if is_apps(&mode) && !is_apps(&to) {
             screens::apps::leave();
         }
+        if mode == Screen::Settings && to == Screen::Charms {
+            charms.show_charms_tab(); // one editor: the journey screen's charms tab
+        }
         if mode == Screen::Charms && to != mode {
-            screens::charms::leave(to, journeys);
+            screens::charms::leave(charms, to, journeys);
         }
         if mode == Screen::BodyCharms && to != mode {
             charms_ui.stop_typing();
             if to != Screen::Charms {
-                screens::charms::show_journeys_tab(); // only Charms' own "add a charm" comes back to the tab it left (#1530)
+                charms.show_journeys_tab(); // only Charms' own "add a charm" comes back to the tab it left (#1530)
             }
         }
         if let Some(wakes) = garden_arrival(save, mode, to, clock.now) {

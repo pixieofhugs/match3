@@ -32,7 +32,6 @@ struct Vow {
 /// Opens `j`'s card the next time the page draws (FocusDone's "a new path!" offer, #1466).
 pub fn open_card(ui: &mut JourneysUi, j: Journey) {
     ui.card = Some(j);
-    super::charms::show_journeys_tab(); // the card is only drawn on the journeys tab
 }
 
 /// The open card, if any.
