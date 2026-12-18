@@ -1725,6 +1725,7 @@ async fn main() {
     let mut barn_home = screens::barn::homecoming::Homecoming::new();
     // the Feed screen's pick (FeedPick)
     let mut feed_pick = screens::feed::FeedPick::default();
+    let mut kitchen = screens::kitchen::KitchenUi::default();
     let mut life = log::Life::new(settled);
         let mut gift_restarts = 0u8; // free "start over"s this gift has used
     let mut gift = pl.rec.gift; // (a resumed run keeps it) that level is the break's welcome-back spell: free, no move drawn from the bank (#301)
@@ -1745,7 +1746,7 @@ async fn main() {
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
     let shift = dev().day.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run).unwrap_or(0);
     let today = |now: u64| coven_meta::today::day(now, screens::focus_done::local_offset(now)) + shift;
-    let test_seed = dev::seed_save(&mut save, test_run, clock.now, &lines, &today);
+    let test_seed = dev::seed_save(&mut save, test_run, clock.now, &lines, &today, &mut kitchen);
     let stay_awake = test_run && dev().r#break.as_deref() == Some("cue");
     // desktop testing: K (or SIGILS_PLANTS=1|2|3|4) previews every plant, then every crystal, then every mushroom, in their three stages, then the garden teacups
     let mut show_plants: usize = dev().plants.clone().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
@@ -1780,7 +1781,7 @@ async fn main() {
         ui::text::set_hand(me.hand as usize); // Create's picks show live; leaving Create unsaved puts it back
         ui::text::warm();
         if let Some(g) = ghost.as_mut() {
-            g.tick(tour::GhostFrame { mode: &mut mode, flow: &mut flow, save: &mut save, pl: &mut pl, idx: &mut idx, seed: &mut seed, clock: &mut clock, nudge: &mut nudge, paid: &mut paid, feed: &mut feed_pick, focus: &mut focus_pick, herb: &mut herb, me: &mut me });
+            g.tick(tour::GhostFrame { mode: &mut mode, flow: &mut flow, save: &mut save, pl: &mut pl, idx: &mut idx, seed: &mut seed, clock: &mut clock, nudge: &mut nudge, paid: &mut paid, feed: &mut feed_pick, kitchen: &mut kitchen, focus: &mut focus_pick, herb: &mut herb, me: &mut me });
         }
         control::hold_frame(pointer(), press_edge() && !screens::bubble_eats(), screens::sweep::finger_down(), get_time(), Mock::new().m);
         if control::card_opened() {
@@ -1840,13 +1841,13 @@ async fn main() {
                 fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page,
                 access: &mut access, bell: &mut bell, recent: &recent, labels: &labels,
                 focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview,
-                feed_pick: &mut feed_pick, barn_home: &mut barn_home, herb: &mut herb,
+                feed_pick: &mut feed_pick, kitchen: &mut kitchen, barn_home: &mut barn_home, herb: &mut herb,
                 gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl,
             },
             evs,
         );
         frame::apply_effects(
-            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, focus_pick: &mut focus_pick, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
+            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, focus_pick: &mut focus_pick, kitchen: &mut kitchen, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
             evs,
         )
         .await;

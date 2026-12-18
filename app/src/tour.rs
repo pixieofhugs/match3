@@ -72,6 +72,7 @@ pub struct GhostFrame<'a> {
     pub nudge: &'a mut bool,
     pub paid: &'a mut Paid,
     pub feed: &'a mut crate::screens::feed::FeedPick,
+    pub kitchen: &'a mut crate::screens::kitchen::KitchenUi,
     pub focus: &'a mut crate::screens::focus_setup::FocusPick,
     pub herb: &'a mut [usize; 2],
     pub me: &'a mut coven_meta::copy::Bumbleina,
@@ -98,7 +99,7 @@ impl Ghost {
 
     /// One frame of the ghost: taps the next point when the screen is idle, then logs what the tap did and resets to the opening state.
     pub fn tick(&mut self, f: GhostFrame) {
-        let GhostFrame { mode, flow, save, pl, idx, seed, clock, nudge, paid, feed, focus, herb, me } = f;
+        let GhostFrame { mode, flow, save, pl, idx, seed, clock, nudge, paid, feed, kitchen, focus, herb, me } = f;
         let Ghost { out, pts, tap: k, phase, since: t0, mode: m0, save: s0, sfx: sfx0, seen, log: log_, picks: locals, snap } = self;
         let now = crate::get_time();
         let idle = flow.going.is_none() && !flow.busy(*mode) && !crate::SHOWN.get().1;
@@ -131,7 +132,7 @@ impl Ghost {
                 // reset to the opening state
                 *mode = *m0;
                 if *mode == Screen::KitchenPlace {
-                    crate::screens::kitchen::open(s0, Some(9.0)); // its mode and picks are thread-locals the reset doesn't restore; held past the opening so lockets take taps
+                    kitchen.open(s0, Some(9.0)); // its mode and picks live outside the save the reset restores; held past the opening so lockets take taps
                 }
                 *save = s0.clone();
                 Picks { feed: *feed, focus: *focus, herb: *herb, me: *me } = locals.clone();
