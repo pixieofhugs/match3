@@ -219,7 +219,7 @@ knobs! {
 /// Every `SIGILS_*` knob that changes the save or a screen's pinned state, applied once before the first frame (#1104).
 /// Each is a no-op without a numeric `SIGILS_BANK`, so a real save is never touched. Returns the seed a won level shows.
 #[allow(clippy::too_many_arguments)] // one &mut per screen state (#1107)
-pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64, kitchen: &mut screens::kitchen::KitchenUi, garden: &mut screens::garden::GardenUi, caves: &mut screens::caves::CavesUi, barn: &mut screens::barn::BarnUi, reveal: &mut screens::recipe_reveal::RecipeRevealUi) -> Option<coven_meta::garden::Species> {
+pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &coven_meta::journal::Lines, today: &dyn Fn(u64) -> u64, kitchen: &mut screens::kitchen::KitchenUi, garden: &mut screens::garden::GardenUi, caves: &mut screens::caves::CavesUi, barn: &mut screens::barn::BarnUi, reveal: &mut screens::recipe_reveal::RecipeRevealUi, feel_ui: &mut screens::feel::FeelUi) -> Option<coven_meta::garden::Species> {
     // desktop testing (with SIGILS_BANK): SIGILS_XP=n grants n XP, SIGILS_WINS=n sets the furthest level won
     let num = |v: &Option<String>| v.as_deref().and_then(|v| v.parse::<u32>().ok()).filter(|_| test_run);
     if let Some(n) = num(&dev().xp) {
@@ -229,7 +229,7 @@ pub fn seed_save(save: &mut coven_meta::Save, test_run: bool, now: u64, lines: &
         save.body_charms.garland.truncate(1); // desktop testing: SIGILS_WATER=1 is a water-only garland, like a new save
     }
     if num(&dev().feel).is_some() {
-        screens::feel::on_move(Screen::Pause, Screen::Main, true);
+        screens::feel::on_move(feel_ui, Screen::Pause, Screen::Main, true);
     }
     if let Some(n) = num(&dev().mood) {
         use coven_meta::mood::Feeling;

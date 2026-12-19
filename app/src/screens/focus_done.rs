@@ -164,6 +164,10 @@ fn reveal_clock(arrived: f32, landed_ago: Option<f32>) -> f32 {
 pub struct FocusDoneUi {
     /// A tap finished the staging (#1455): the cast is in and the moon rests, level shown. Cleared as the page opens.
     skipped: bool,
+    /// FocusDone's sealed bonus as the spell's last cast (#651).
+    cast: super::last_cast::LastCastUi,
+    /// A journey's ending over the break (#1470).
+    ending: super::journey_end::JourneyEndUi,
     /// When a tap on a dimmed locket asked for the seal (#1135): the seal breathes and the hand points at it for a moment.
     nudged: Option<f32>,
     /// When the uncast seal / the unpicked suggested charm first showed with its lesson due.
@@ -546,19 +550,19 @@ fn reveal_playing(due: bool, skipped: bool, reduced: bool, clock: f32) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharmsUi, journeys: &mut super::journeys::JourneysUi, kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, wake_now: bool) -> Option<Event> {
+pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharmsUi, journeys: &mut super::journeys::JourneysUi, house: &mut house_map::HouseMapUi, pokes: &mut super::poke::PokeUi, kit: &Kit, save: &mut Save, at: u64, me: &coven_meta::copy::Bumbleina, wake_now: bool) -> Option<Event> {
     let Kit { store, jw, bee, art } = *kit;
     // after the cast (#301): the break begins with the cue, and once it has run out, the welcome back
     let s = save.focus.as_ref().filter(|s| s.bonus.as_ref().is_some_and(|b| !b.roll_due)); // cast, or no seal to cast
     let b = s.and_then(|s| s.bonus.clone()).unwrap_or_default();
-    if let Some(s) = s.filter(|_| b.roll.is_none() || super::last_cast::landed(get_time() as f32) >= 1.0) {
+    if let Some(s) = s.filter(|_| b.roll.is_none() || super::last_cast::landed(&ui.cast, get_time() as f32) >= 1.0) {
         if s.phase(at) == Phase::OnBreak {
-            house_map::show(Step::Play); // the break is off the phone: the arrival's plate (under the seal) was never live (#1633)
+            house_map::show(house, Step::Play); // the break is off the phone: the arrival's plate (under the seal) was never live (#1633)
             if let Some(j) = save.body_charms.journeys.ending.filter(|_| !wake_now && save.news().is_empty()) {
                 let again = save.body_charms.journeys.done.iter().any(|d| d.0 == j && d.1 > 1);
-                return super::journey_end::draw(kit, journeys, save, j, again, coven_meta::bonus::day(at, local_offset(at))); // the constellation completes (#1470)
+                return super::journey_end::draw(kit, &mut ui.ending, journeys, save, j, again, coven_meta::bonus::day(at, local_offset(at))); // the constellation completes (#1470)
             }
-            super::journey_end::START.set(None); // the ending was not shown: a break that ran out mid-ending leaves no clock (#1561)
+            ui.ending.start = None; // the ending was not shown: a break that ran out mid-ending leaves no clock (#1561)
             let total = paid(Some(s), &b, b.roll.unwrap_or(0));
             return cue(ui, charms_ui, journeys, save, store, at, total, jw, bee, wake_now);
         }
@@ -569,7 +573,7 @@ pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharms
     }
     let seal_due = coven_meta::tutorial::due(save, "focus:seal");
     let leveled = save.news();
-    let next = house_map::held(save, false, None);
+    let next = house_map::held(house, save, false, None);
     let next_plate = house_map::step_plate(save, next);
     let play_label = house_map::step_plate(save, Step::Play).0; // "play for mint" when a restart is short of it (#1633)
     let garden_woke = coven_meta::wake::woken(save, coven_meta::wake::Wake::Garden); // the first break has no place to go (#1135)
@@ -604,10 +608,10 @@ pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharms
     if motion::arrival().0 < 0.05 {
         ui.skipped = false;
     }
-    let mut staging = super::last_cast::running(now); // before this frame's tap, which starts the cast
+    let mut staging = super::last_cast::running(&ui.cast, now); // before this frame's tap, which starts the cast
     let mut fresh = false;
     if b.roll_due || b.roll.is_some() || pinned {
-        let tap = super::last_cast::hero(jw, sc, SPELL.2 * m, k.p(195.0, 330.0), b.roll, now, m);
+        let tap = super::last_cast::hero(&mut ui.cast, jw, sc, SPELL.2 * m, k.p(195.0, 330.0), b.roll, now, m);
         if beat > 0.0 {
             ui::control::hand(sc + vec2(18.0 * m, 26.0 * m + 10.0 * m * (1.0 - beat)), 34.0 * m);
         }
@@ -626,8 +630,8 @@ pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharms
                 }
             }
         }
-        land = super::last_cast::landed(now);
-        landed_ago = Some(super::last_cast::since_landed(now));
+        land = super::last_cast::landed(&ui.cast, now);
+        landed_ago = Some(super::last_cast::since_landed(&ui.cast, now));
     }
     staging |= reveal_playing(!fresh && !leveled.is_empty() && !waiting, ui.skipped, motion::reduced(), reveal_clock(motion::arrival().0, landed_ago));
 
@@ -674,7 +678,7 @@ pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharms
     // Bumbleina cheering, and one message in her cloud; it takes a tap only when its message leads somewhere
     let her = k.r(HER.0, HER.1, HER.2, HER.3);
     chibi::draw(bee, chibi::Act::FocusDone, her);
-    super::poke::at(me, her);
+    super::poke::at(pokes, me, her);
     let blooms = garden.blooms.iter().filter(|b| !b.seen).count();
     let (lines, go) = cloud_says(leveled, barn_built, caves_built, blooms, early, task_end);
     let words: Vec<&str> = lines.iter().map(String::as_str).collect();
@@ -694,7 +698,7 @@ pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharms
     let from_cloud = ev;
     let place = big_place(leveled);
     if place.is_some() || !garden_woke {
-        house_map::show(Step::Play); // the centre shows a woken place or Play, not the held step (#1633)
+        house_map::show(house, Step::Play); // the centre shows a woken place or Play, not the held step (#1633)
     }
     let go = centre(garden_woke, place, next, next_plate);
     if let Some((go, name, house, feed)) = go {
@@ -741,7 +745,7 @@ pub fn draw(ui: &mut FocusDoneUi, charms_ui: &mut super::body_charms::BodyCharms
     ev = gated;
     if staging && ev.is_none() && ui::control::any_tap() {
         // a tap on bare page while the cast or the level reveal plays finishes it at once (#1455)
-        super::last_cast::finish();
+        super::last_cast::finish(&mut ui.cast);
         ui.skipped = true;
     }
     if let (Some(Event::OpenFocus), Some(s)) = (ev, focus.as_mut()) {

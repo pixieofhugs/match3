@@ -244,6 +244,23 @@ async fn main() {
     let mut records_ui = screens::records::RecordsUi::default();
     let mut shelf = screens::shelf_sheet::ShelfSheetUi::default();
     let mut swish = screens::swish::SwishUi::default();
+    let mut apps_ui = screens::apps::AppsUi::default();
+    let mut bank_ui = screens::bank_empty::BankEmptyUi::default();
+    let mut over = screens::break_over::BreakOverUi::default();
+    let mut room = screens::charms_room::CharmsRoomUi::default();
+    let mut study = screens::coop_study::CoopStudyUi::default();
+    let mut create = screens::create::CreateUi::default();
+    let mut feel_ui = screens::feel::FeelUi::default();
+    let mut house = screens::house_map::HouseMapUi::default();
+    let mut onboard = screens::onboard::OnboardUi::default();
+    let mut poke = screens::poke::PokeUi::default();
+    let mut reunion = screens::reunion::ReunionUi::default();
+    let mut settings = screens::settings::SettingsUi::default();
+    let mut stats_ui = screens::stats::StatsUi::default();
+    let mut thoughts = screens::thoughts::ThoughtsUi::default();
+    let mut wardrobe = screens::wardrobe::WardrobeUi::default();
+    let mut well = screens::well::WellUi::default();
+    let mut win_ui = screens::win::WinUi::default();
     let mut charms_ui = screens::body_charms::BodyCharmsUi::default();
     let mut run_ui = screens::focus_run::FocusRunUi::default();
     let mut focus_ui = screens::focus_setup::FocusSetupUi::default();
@@ -268,7 +285,7 @@ async fn main() {
     let mut paid: (Option<coven_meta::garden::Species>, [u32; 6]) = (None, [0; 6]);
     let shift = dev().day.clone().and_then(|v| v.parse::<u64>().ok()).filter(|_| test_run).unwrap_or(0);
     let today = |now: u64| coven_meta::today::day(now, screens::focus_done::local_offset(now)) + shift;
-    let test_seed = dev::seed_save(&mut save, test_run, clock.now, &lines, &today, &mut kitchen, &mut garden, &mut caves, &mut barn, &mut reveal);
+    let test_seed = dev::seed_save(&mut save, test_run, clock.now, &lines, &today, &mut kitchen, &mut garden, &mut caves, &mut barn, &mut reveal, &mut feel_ui);
     let stay_awake = test_run && dev().r#break.as_deref() == Some("cue");
     // desktop testing: K (or SIGILS_PLANTS=1|2|3|4) previews every plant, then every crystal, then every mushroom, in their three stages, then the garden teacups
     let mut show_plants: usize = dev().plants.clone().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) % 5;
@@ -363,13 +380,13 @@ async fn main() {
                 fx_page: &mut fx_page, controls_page, icon_page, spell_page, runes_page,
                 access: &mut access, bell: &mut bell, recent: &recent, labels: &labels,
                 focus_pick: &mut focus_pick, face_down: &mut face_down, gift_preview: &mut gift_preview,
-                feed_pick: &mut feed_pick, feed_ui: &mut feed_ui, kitchen: &mut kitchen, garden: &mut garden, place: &mut place, caves: &mut caves, barn: &mut barn, moth: &mut moth, jars: &mut jars, journal: &mut journal, journeys: &mut journeys, charms: &mut charms, starlight: &mut starlight, reveal: &mut reveal, records_ui: &mut records_ui, shelf: &mut shelf, swish: &mut swish, charms_ui: &mut charms_ui, run_ui: &mut run_ui, focus_ui: &mut focus_ui, focus_done: &mut focus_done, barn_home: &mut barn_home, herb: &mut herb,
+                feed_pick: &mut feed_pick, feed_ui: &mut feed_ui, kitchen: &mut kitchen, garden: &mut garden, place: &mut place, caves: &mut caves, barn: &mut barn, moth: &mut moth, jars: &mut jars, journal: &mut journal, journeys: &mut journeys, charms: &mut charms, starlight: &mut starlight, reveal: &mut reveal, records_ui: &mut records_ui, shelf: &mut shelf, swish: &mut swish, apps_ui: &mut apps_ui, bank_ui: &mut bank_ui, over: &mut over, room: &mut room, study: &mut study, create: &mut create, feel_ui: &mut feel_ui, house: &mut house, onboard: &mut onboard, poke: &mut poke, reunion: &mut reunion, settings: &mut settings, stats_ui: &mut stats_ui, thoughts: &mut thoughts, wardrobe: &mut wardrobe, well: &mut well, win_ui: &mut win_ui, charms_ui: &mut charms_ui, run_ui: &mut run_ui, focus_ui: &mut focus_ui, focus_done: &mut focus_done, barn_home: &mut barn_home, herb: &mut herb,
                 gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, paid: &mut paid, pl: &mut pl,
             },
             evs,
         );
         frame::apply_effects(
-            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, focus_pick: &mut focus_pick, kitchen: &mut kitchen, garden: &mut garden, caves: &mut caves, barn: &mut barn, moth: &mut moth, jars: &mut jars, journal: &mut journal, journeys: &mut journeys, charms: &mut charms, starlight: &mut starlight, shelf: &mut shelf, charms_ui: &mut charms_ui, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
+            frame::Apply { desktop, on_break, paid_seed: paid.0, mode: &mut mode, idx: &mut idx, seed: &mut seed, gift: &mut gift, gift_restarts: &mut gift_restarts, nudge: &mut nudge, garden_since: &mut garden_since, fresh: &mut fresh, flow: &mut flow, from: &mut from, recent: &mut recent, labels: &mut labels, stats: &mut stats, me: &mut me, focus_pick: &mut focus_pick, kitchen: &mut kitchen, garden: &mut garden, caves: &mut caves, barn: &mut barn, moth: &mut moth, jars: &mut jars, journal: &mut journal, journeys: &mut journeys, charms: &mut charms, starlight: &mut starlight, shelf: &mut shelf, apps_ui: &mut apps_ui, study: &mut study, feel_ui: &mut feel_ui, house: &mut house, settings: &mut settings, charms_ui: &mut charms_ui, pl: &mut pl, save: &mut save, store: &store, clock: &clock, levels: &levels, playing: &mut playing, music: &mut music },
             evs,
         )
         .await;

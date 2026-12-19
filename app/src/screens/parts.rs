@@ -647,16 +647,21 @@ pub fn star_heart(jw: &Jewels, c: Vec2, m: f32, lit: u32, pop: &dyn Fn(usize) ->
 // ---- The swipe shelf (#430): one row for seed packets and food bowls, past what fits on the screen ----
 
 /// The shelf's own memory between frames (one shelf is on screen at a time): who asked, the scroll in px, the press
-/// that started a drag (where, and the scroll then), the last frame it ran, and the page it is settling to.
+/// that started a drag (where, and the scroll then), the last frame it ran, and the page it is settling to. Owned by the
+/// screen's own `Ui` that draws a shelf (the table, the kitchen, the trays' `SwishUi`, #1722).
 #[derive(Clone, Copy)]
-struct ShelfState {
+pub struct ShelfState {
     key: u8,
     off: f32,
     drag: Option<(f32, f32)>,
     seen: f64,
     page: usize,
 }
-static SHELF: Local<ShelfState> = Local::new(ShelfState { key: 0, off: 0.0, drag: None, seen: crate::ui::state::NEVER, page: 0 });
+impl Default for ShelfState {
+    fn default() -> Self {
+        Self { key: 0, off: 0.0, drag: None, seen: crate::ui::state::NEVER, page: 0 }
+    }
+}
 
 /// A row of `n` items `pitch` px apart that swipes by whole pages, so the next item peeks at the edge.
 pub struct Shelf {
@@ -700,10 +705,9 @@ pub fn shelf_page(off: f32, n: usize, w: f32, pitch: f32) -> usize {
 /// Runs the shelf for this frame. `key` tells shelves apart; when it changes, or the screen was away, the row opens on
 /// the page holding item `follow`. A drag inside `area` scrolls it and lets go on a page; a tap is a press and release
 /// that barely moved, so a swipe never picks what it started on.
-pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf {
+pub fn shelf(s: &mut ShelfState, key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf {
     let (w, now) = (area.w, get_time());
     let pages = shelf_pages(n, w, pitch);
-    let mut s = SHELF.get();
     if s.key != key || now - s.seen > 0.3 {
         s.page = (follow / shelf_per(w, pitch)).min(pages - 1);
         (s.key, s.off, s.drag) = (key, shelf_off(s.page, n, w, pitch), None);
@@ -734,16 +738,13 @@ pub fn shelf(key: u8, area: Rect, n: usize, pitch: f32, follow: usize) -> Shelf 
         let to = shelf_off(s.page, n, w, pitch) - shelf_slack(n, w, pitch);
         s.off += (to - s.off) * (get_frame_time() * 14.0).min(1.0);
     }
-    SHELF.set(s);
     Shelf { area, pitch, n, off: s.off, tap: tap.filter(|t| area.contains(*t)) }
 }
 
 /// Lets go of a swipe in progress and keeps the row on its page: a carried item (#617) or a sweep (#615) has the finger.
-pub fn shelf_cancel() {
-    let mut s = SHELF.get();
+pub fn shelf_cancel(s: &mut ShelfState) {
     if let Some((_, off0)) = s.drag.take() {
         s.off = off0;
-        SHELF.set(s);
     }
 }
 
@@ -754,12 +755,10 @@ impl Shelf {
         (self.area.contains(p) && i >= 0.0 && (i as usize) < self.n).then_some(i as usize)
     }
     /// Turns the row to the page holding item `i` when its centre is out of view, so a float home lands where it shows.
-    pub fn turn_to(&self, i: usize) {
+    pub fn turn_to(&self, s: &mut ShelfState, i: usize) {
         let x = self.x(i);
         if x < self.area.x || x > self.area.right() {
-            let mut s = SHELF.get();
             s.page = (i / shelf_per(self.area.w, self.pitch)).min(shelf_pages(self.n, self.area.w, self.pitch) - 1);
-            SHELF.set(s);
         }
     }
     /// Item `i`'s centre x.
@@ -851,11 +850,11 @@ mod shelf_tests {
     fn a_float_home_off_view_turns_to_its_page() {
         let _serial = crate::ui::local::serial();
         let row = Shelf { area: Rect::new(0.0, 0.0, 330.0, 100.0), pitch: 78.0, n: 17, off: 0.0, tap: None };
-        SHELF.set(ShelfState { page: 0, ..SHELF.get() });
-        row.turn_to(2); // in view: stays
-        assert_eq!(SHELF.get().page, 0);
-        row.turn_to(9); // four per page: page 2
-        assert_eq!(SHELF.get().page, 2);
+        let mut s = ShelfState::default();
+        row.turn_to(&mut s, 2); // in view: stays
+        assert_eq!(s.page, 0);
+        row.turn_to(&mut s, 9); // four per page: page 2
+        assert_eq!(s.page, 2);
     }
 }
 

@@ -17,6 +17,8 @@ pub struct JournalUi {
     written_at: Option<f64>,
     /// How far the earlier pages are scrolled, in mockup px, and the pointer's last y while dragging them.
     scroll: (f32, Option<f32>),
+    /// Seconds until a held Backspace deletes again in the draft.
+    repeat: f32,
 }
 
 /// Starts or stops typing; on Android that shows or hides the soft keyboard.
@@ -140,7 +142,7 @@ pub fn draw(kit: &Kit, ui: &mut JournalUi, me: &Bumbleina, save: &mut Save, line
         if typing {
             // up to three ruled lines
             let before = save.journal_draft.clone();
-            if create::keys_into(&mut save.journal_draft, |t| draft_lines(t).len() <= 3) {
+            if create::keys_into(&mut save.journal_draft, &mut ui.repeat, |t| draft_lines(t).len() <= 3) {
                 type_in(ui, false);
             }
             if save.journal_draft != before {

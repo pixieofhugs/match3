@@ -275,7 +275,7 @@ fn spore_tray(ui: &mut CavesUi, swish: &mut super::swish::SwishUi, save: &mut Sa
             }
         }
     } else if !idle {
-        super::parts::shelf_cancel();
+        super::parts::shelf_cancel(&mut swish.row);
     }
     None
 }

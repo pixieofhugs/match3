@@ -4,7 +4,6 @@
 //! Also the nightlight, for a phone woken mid-break.
 use crate::frame::Kit;
 use super::*;
-use crate::ui::local::Local;
 use coven_meta::body_charm;
 use coven_meta::focus::Phase;
 use coven_meta::Save;
@@ -13,8 +12,12 @@ use ui::control::Lit;
 /// The chip after "rested" (#1452): opens the shelf to log something that is not on the garland.
 const ELSE: &str = "something else";
 
-/// What she answered on this welcome back, by name, and the session it was for (its start).
-static ANSWERS: Local<(u64, Vec<String>)> = Local::new((0, Vec::new()));
+/// The screen's own state, owned by main and handed in each frame (#1722).
+#[derive(Default)]
+pub struct BreakOverUi {
+    /// What she answered on this welcome back, by name, and the session it was for (its start).
+    answers: (u64, Vec<String>),
+}
 
 /// Whether the nightlight shows (#301): the phone woke after the cast with the break still running.
 pub fn resting(save: &Save, now: u64, woke: bool) -> bool {
@@ -100,7 +103,7 @@ fn end(shelf: &mut super::shelf_sheet::ShelfSheetUi, save: &mut Save, now: u64) 
 /// Back from the break (#301): what did you do? Her charms in the past tense and "just rest"; each tap pays as on the
 /// garland, and none is needed. The welcome-back spell opens the next level free. `gift` says that level is free.
 #[allow(clippy::too_many_arguments)]
-fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+fn welcome(ui: &mut BreakOverUi, charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, save: &mut Save, store: &crate::store::Store, now: u64, gift: &mut bool, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
     if let Some(ev) = leave(shelf, save, store, now, jw) {
@@ -109,8 +112,10 @@ fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::
     let session = save.focus.as_ref()?;
     icon::rest_moon(k.p(293.0, 253.0), 44.0 * m, session.rested_fraction(now), m);
     let start = session.start;
-    ANSWERS.with_borrow_mut(|a| if a.0 != start { *a = (start, vec![]) });
-    let said: Vec<String> = ANSWERS.with_borrow(|a| a.1.clone());
+    if ui.answers.0 != start {
+        ui.answers = (start, vec![]);
+    }
+    let said: Vec<String> = ui.answers.1.clone();
     let mut charms = save.session_charms(now, super::focus_done::local_offset(now));
     let suggested = charms.get(save.rewards.sessions as usize % charms.len().max(1)).map_or("water".into(), |c| c.name.clone());
     charms.push(body_charm::rest());
@@ -136,7 +141,7 @@ fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::
             if charms[i].name != "just rest" {
                 super::body_charms::log(charms_ui, save, store, &charms[i], c, now); // "just rest" pays nothing
             }
-            ANSWERS.with_borrow_mut(|a| a.1.push(as_said(&charms[i].name)));
+            ui.answers.1.push(as_said(&charms[i].name));
         }
     }
     if let Some(c) = super::shelf_sheet::take_logged(shelf, save) {
@@ -145,7 +150,7 @@ fn welcome(charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::
         } else {
             super::body_charms::log(charms_ui, save, store, &c, k.p(195.0, 440.0), now); // a shelf item pays like any charm
         }
-        ANSWERS.with_borrow_mut(|a| a.1.push(as_said(&c.name)));
+        ui.answers.1.push(as_said(&c.name));
     }
     charms_ui.rises(jw, m);
     // the welcome-back spell: a gift, not from the bank; gold once she has answered
@@ -203,10 +208,11 @@ fn big(save: &Save, step: coven_meta::next::Step) -> (String, Event, usize, [&'s
     }
 }
 
-pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, save: &mut Save, now: u64, gift: &mut bool) -> Option<Event> {
+#[allow(clippy::too_many_arguments)]
+pub fn draw(kit: &Kit, ui: &mut BreakOverUi, house: &mut house_map::HouseMapUi, charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: &mut super::shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, save: &mut Save, now: u64, gift: &mut bool) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     if save.focus.as_ref().is_some_and(|s| !s.welcomed) {
-        return welcome(charms_ui, shelf, swish, save, store, now, gift, jw, bee);
+        return welcome(ui, charms_ui, shelf, swish, save, store, now, gift, jw, bee);
     }
     let k = Mock::new();
     let (m, t) = (k.m, get_time() as f32);
@@ -216,7 +222,7 @@ pub fn draw(kit: &Kit, charms_ui: &mut super::body_charms::BodyCharmsUi, shelf: 
     // she waves you back in the middle, her cloud floating above her
     chibi::draw(bee, chibi::Act::BreakOver, k.r(65.0, 95.0, 260.0, 200.0));
     let say = k.r(100.0, 19.0, 190.0, 84.0);
-    let step = house_map::held(save, false, None);
+    let step = house_map::held(house, save, false, None);
     let (label, go, gem, lines) = big(save, step);
     cloud(&k, say, &lines, say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 200.0)));
 
@@ -273,21 +279,18 @@ mod tests {
 
     #[test]
     fn her_cloud_names_up_to_two_answers() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(yay(&[as_said("water"), as_said("walk")]), ["yay, water".to_string(), "and a walk!".to_string()]);
         assert_eq!(yay(&[as_said("just rest")]), ["yay, a rest!".to_string(), String::new()]);
     }
 
     #[test]
     fn her_cloud_asks_a_real_question() {
-        let _serial = crate::ui::local::serial();
         let asks: Vec<String> = ["water", "stretch", "breathe", "walk", "laundry"].iter().map(|n| ask(n)).collect();
         assert_eq!(asks, ["did you drink water?", "did you stretch?", "did you breathe?", "did you walk?", "did you get to laundry?"]);
     }
 
     #[test]
     fn an_unbroken_seal_keeps_the_card_away() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         let mut s = Session::start(1000, Preset { focus_min: 1, break_min: 1 });
         save.focus = Some(s.clone());
@@ -299,7 +302,6 @@ mod tests {
 
     #[test]
     fn back_goes_home_and_the_card_stays_gone() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
         assert_eq!(due(&save, 1000 + 120), Some(Screen::BreakOver));
@@ -316,7 +318,6 @@ mod tests {
 
     #[test]
     fn the_welcome_ends_the_break_lessons() {
-        let _serial = crate::ui::local::serial();
         // relaunched after a face-down break: FocusDone never drew, so the welcome must mark them (#902)
         let mut save = Save::new();
         save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
@@ -327,7 +328,6 @@ mod tests {
 
     #[test]
     fn the_welcome_spell_stops_the_session_so_the_level_opens() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
         assert_eq!(due(&save, 1000 + 120), Some(Screen::BreakOver));
@@ -338,7 +338,6 @@ mod tests {
 
     #[test]
     fn play_or_focus_again_ends_the_card_for_good() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         save.focus = Some(Session::start(1000, Preset { focus_min: 1, break_min: 1 }));
         assert_eq!(due(&save, 1000 + 120), Some(Screen::BreakOver));
@@ -349,7 +348,6 @@ mod tests {
 
     #[test]
     fn the_big_plate_follows_the_next_step() {
-        let _serial = crate::ui::local::serial();
         let mut save = Save::new();
         assert_eq!((big(&save, save.next_step(None)).0, big(&save, save.next_step(None)).1), ("play for sky".to_string(), Event::OpenLevel), "a study waits on sky: EARN names it (#1633)");
         assert_eq!(crate::screen::next(Screen::BreakOver, big(&save, save.next_step(None)).1, false).0, Screen::LevelStart);

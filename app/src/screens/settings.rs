@@ -24,8 +24,13 @@ pub(crate) enum Setting {
     /// The mood check-in switch (#1472).
     Mood,
 }
-/// The credits panel is open (#1580): local to Settings, not a `Screen`.
-static CREDITS_OPEN: Local<bool> = Local::new(false);
+/// The screen's own state, owned by main and handed in each frame (#1722).
+#[derive(Default)]
+pub struct SettingsUi {
+    /// The credits panel is open (#1580): local to Settings, not a `Screen`.
+    credits_open: bool,
+}
+
 /// What is credited, and under which licence: weather data, fonts (app/fonts) and audio (app/audio/LICENCES.md).
 const CREDITS: &[(&str, &str)] = &[
     ("weather by Open-Meteo.com", "CC BY 4.0"),
@@ -38,20 +43,20 @@ const CREDITS: &[(&str, &str)] = &[
 ];
 
 /// Android back with the credits panel open closes the panel. True when it was open.
-pub fn back() -> bool {
-    CREDITS_OPEN.replace(false)
+pub fn back(ui: &mut SettingsUi) -> bool {
+    std::mem::take(&mut ui.credits_open)
 }
 
 /// "Settings" as Bumbleina's drawer (#335): sound charms, gem-socket rows and her own card with her bust.
 /// `deep`: the last focus mode (#899); `apps_on`: apps switched on in its list (the block-list, or deep's allow-list).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, mood: &mut bool, sky: &mut bool, deep: bool, name: &str, apps_on: usize, charms: usize, access: bool) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, ui: &mut SettingsUi, sounds: &mut [bool; 3], tutorial: &mut bool, calm: &mut bool, facedown: &mut bool, mood: &mut bool, sky: &mut bool, deep: bool, name: &str, apps_on: usize, charms: usize, access: bool) -> Option<Event> {
     let Kit { jw, bee, .. } = *kit;
     use Setting::*;
     let k = Mock::new();
-    if CREDITS_OPEN.get() {
+    if ui.credits_open {
         if header(jw, &k, "credits", true, None) {
-            CREDITS_OPEN.set(false);
+            ui.credits_open = false;
         }
         sv(k.r(16.0, 90.0, 358.0, CREDITS.len() as f32 * 56.0 + 12.0), 18.0 * k.m, k.m);
         for (i, (what, who)) in CREDITS.iter().enumerate() {
@@ -132,7 +137,7 @@ pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm:
     Pill::secondary(pill, "credits").scale(0.5).paint();
     // the grown 44-px hit would reach into the "calm pages" row above (770-816), so presses there stay the row's
     if pointer().y >= k.p(0.0, 816.0).y && control::tap(pill, None).tapped {
-        CREDITS_OPEN.set(true);
+        ui.credits_open = true;
     }
     let fy = k.p(0.0, 834.0).y; // the credits pill sits at the footer's right (#1580)
     icon::draw(Icon::Moon(icon::Phase::CRESCENT), vec2(k.p(195.0, 0.0).x - 92.0 * m, fy - 5.0 * m), 14.0 * m, MOON_GLOW);
@@ -144,16 +149,14 @@ pub(crate) fn draw(kit: &Kit, sounds: &mut [bool; 3], tutorial: &mut bool, calm:
 mod tests {
     #[test]
     fn credits_name_open_meteo_under_cc_by() {
-        let _serial = crate::ui::local::serial();
         assert!(super::CREDITS.iter().any(|(what, who)| what.contains("Open-Meteo.com") && who.contains("CC BY 4.0")));
     }
 
     #[test]
     fn back_closes_the_credits_panel() {
-        let _serial = crate::ui::local::serial();
-        super::CREDITS_OPEN.set(true);
-        assert!(super::back());
-        assert!(!super::CREDITS_OPEN.get());
-        assert!(!super::back());
+        let mut ui = super::SettingsUi { credits_open: true };
+        assert!(super::back(&mut ui));
+        assert!(!ui.credits_open);
+        assert!(!super::back(&mut ui));
     }
 }

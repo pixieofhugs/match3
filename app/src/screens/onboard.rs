@@ -2,8 +2,7 @@
 //! and say who they are, and their first spell (three held breaths) pays the starter gift. The three-picture loop leads into Challenge 1.
 //! One beat per `Screen::Onboard`; routes live in screen.rs, the words in `coven_meta::copy::onboard`.
 use crate::frame::Kit;
-use super::create::{type_in, typing, BLANK, TITLES, TYPING};
-use crate::ui::local::Local;
+use super::create::{type_in, typing, CreateUi, BLANK, TITLES};
 use super::*;
 use crate::chibi::{self, Act, Art};
 use crate::screen::Beat;
@@ -28,7 +27,16 @@ struct Story {
 
 const FRESH: Story = Story { beat: None, since: 0.0, art: Art::Girl, swapped: crate::ui::state::NEVER, fill: 0.0, breaths: 0, held: false, breathed: crate::ui::state::NEVER, waiting: false };
 
-static STORY: Local<Story> = Local::new(FRESH);
+/// The screen's own state, owned by main and handed in each frame (#1722).
+pub struct OnboardUi {
+    story: Story,
+}
+
+impl Default for OnboardUi {
+    fn default() -> Self {
+        Self { story: FRESH }
+    }
+}
 
 /// Stars the circle has lit after `breaths` breaths: about a third each.
 fn lit(breaths: usize) -> usize {
@@ -117,11 +125,11 @@ fn play_loop(k: &Mock, jw: &Jewels, bee: Art, age: f32) {
     icon::body(Glyph::Stretch, "", at + vec2(30.0, -25.0) * m, 22.0 * m, LIGHT[Gem::SUN], true);
 }
 
-pub fn draw(kit: &Kit, beat: Beat, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut OnboardUi, create: &mut CreateUi, pokes: &mut poke::PokeUi, beat: Beat, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, t, now) = (k.m, get_time() as f32, get_time());
-    let mut st = STORY.get();
+    let mut st = ui.story;
     if st.beat != Some(beat) {
         st = Story { beat: Some(beat), since: now, art: bee, waiting: beat == Beat::Cast && save.gifted, ..FRESH };
     }
@@ -199,8 +207,8 @@ pub fn draw(kit: &Kit, beat: Beat, me: &mut Bumbleina, save: &mut Save) -> Optio
             }
         }
         Beat::Name => {
-            typing(me);
-            let typing_in = TYPING.get();
+            typing(create, me);
+            let typing_in = create.typing;
             chibi::draw(bee, Act::Create, k.r(20.0, 70.0, 160.0, 230.0));
             says(&k, (180.0, 96.0, 190.0, 92.0), &say::NAME);
             // her name tag, in the top half so the keyboard never covers it
@@ -215,15 +223,15 @@ pub fn draw(kit: &Kit, beat: Beat, me: &mut Bumbleina, save: &mut Save) -> Optio
             let end = at.x + if me.name.is_empty() { -measure(pen, shown) / 2.0 } else { measure(pen, shown) / 2.0 };
             let hit = control::TextField::new(card, true, vec2(end + 4.0 * m, at.y), pen.size).ink(INK).draw().tapped;
             if hit {
-                type_in(Some(0));
+                type_in(create, Some(0));
             }
             whisper(&k, 500.0, say::NAME_HINT);
             if Locket::new(k.p(195.0, 600.0), 34.0 * m, Gem::ROSE).label(say::NAME_OK).draw(jw, &|c| icon::draw(Icon::Tick, c, 28.0 * m, WHITE)).tapped {
-                type_in(None);
+                type_in(create, None);
                 ev = Some(Event::Onward);
             } else if is_mouse_button_pressed(MouseButton::Left) && !hit && typing_in.is_some() {
                 control::claim_press();
-                type_in(None);
+                type_in(create, None);
             }
         }
         Beat::Loop => {
@@ -256,7 +264,7 @@ pub fn draw(kit: &Kit, beat: Beat, me: &mut Bumbleina, save: &mut Save) -> Optio
             spell(jw, c, 130.0 * m * (1.0 + 0.04 * breath), 25, n, if cast { Spell::Lit } else { Spell::Charging { age: pop, orb: None, tint: None } }, t, m);
             let her = chibi::draw(bee, if cast { Act::StarterGift } else { Act::FocusRun }, k.r(8.0, 70.0, 140.0, 200.0));
             if cast {
-                poke::at_with(me, her, &GIFT_POKES);
+                poke::at_with(pokes, me, her, &GIFT_POKES);
                 if !bubble_up() {
                     says(&k, (160.0, 80.0, 212.0, 92.0), &say::CAST);
                 }
@@ -298,7 +306,7 @@ pub fn draw(kit: &Kit, beat: Beat, me: &mut Bumbleina, save: &mut Save) -> Optio
             }
         }
     }
-    STORY.set(st);
+    ui.story = st;
     if store.paused() {
         notice(k.r(69.0, 806.0, 252.0, 19.0), "saving is paused", 1.0);
     }
@@ -343,7 +351,6 @@ fn who(kit: &Kit, k: &Mock, st: &mut Story, me: &mut Bumbleina, save: &mut Save,
 
 #[test]
 fn three_breaths_light_the_whole_circle() {
-    let _serial = crate::ui::local::serial();
     assert_eq!([0, 1, 2, 3].map(lit), [0, 9, 17, 25]);
     assert_eq!(lit(4), 25);
 }

@@ -355,7 +355,8 @@ pub fn first_wander(save: &mut Save, now: u64) -> bool {
     away && !told
 }
 
-pub fn draw(kit: &Kit, ui: &mut FocusRunUi, charms_ui: &mut super::body_charms::BodyCharmsUi, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta::copy::Bumbleina) -> Option<Event> {
+#[allow(clippy::too_many_arguments)]
+pub fn draw(kit: &Kit, ui: &mut FocusRunUi, charms_ui: &mut super::body_charms::BodyCharmsUi, pokes: &mut super::poke::PokeUi, save: &mut Save, now: u64, bell_on: bool, me: &coven_meta::copy::Bumbleina) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     let Some(s) = save.focus.as_ref() else { return Some(Event::Back) };
     if s.phase(now) != Phase::Focusing {
@@ -399,7 +400,7 @@ pub fn draw(kit: &Kit, ui: &mut FocusRunUi, charms_ui: &mut super::body_charms::
     // Bumbleina reading her glowing spell book, and what she says in her cloud: a tapped body charm's line, or the spell's and care lines
     let figure = k.r(19.0, 470.0, 130.0, 130.0);
     chibi::draw(bee, chibi::Act::FocusRun, figure);
-    super::poke::at_with(me, figure, &coven_meta::copy::FOCUS_POKES);
+    super::poke::at_with(pokes, me, figure, &coven_meta::copy::FOCUS_POKES);
     let says = spell_lines();
     let spell = &says[((f * 5.0) as usize).min(4)];
     let (paused, cheer) = (s.is_paused(), charms_ui.said());

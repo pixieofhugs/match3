@@ -2,17 +2,25 @@
 //! `coven_meta::reunion`; this paints them, the return gift and the trinket, plus the cloud-bunny's nap, drawn nothing until the Garden screen has pots (#408).
 use crate::frame::Kit;
 use super::*;
-use crate::ui::local::Local;
 use coven_meta::copy::{Bumbleina, REUNION_POKES};
 use coven_meta::reunion::{self as r, reunion_gift_line, GIFT};
 use coven_meta::Save;
 
 // her diary's paper and ink, shared with the Journal (#395)
 
-/// Which gift locket was last tapped and when (#470).
-static TAPPED: Local<(usize, f32)> = Local::new((0, -9.0));
+/// The screen's own state, owned by main and handed in each frame (#1722).
+pub struct ReunionUi {
+    /// Which gift locket was last tapped and when (#470).
+    tapped: (usize, f32),
+}
 
-pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save) -> Option<Event> {
+impl Default for ReunionUi {
+    fn default() -> Self {
+        Self { tapped: (0, -9.0) }
+    }
+}
+
+pub fn draw(kit: &Kit, ui: &mut ReunionUi, pokes: &mut poke::PokeUi, me: &Bumbleina, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     if save.reunion.seen() {
         store.write(save);
@@ -21,7 +29,7 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save) -> Option<Event> {
     let (m, now) = (k.m, get_time() as f32);
     // she flies in with the gift in the middle, her cloud above her saying hello, her diary below
     let her = chibi::reaction::draw(bee, chibi::reaction::Reaction::WelcomeBack, k.r(81.0, 130.0, 200.0, 193.0));
-    poke::at_with(me, her, &REUNION_POKES);
+    poke::at_with(pokes, me, her, &REUNION_POKES);
     let say = k.r(105.0, 13.0, 180.0, 72.0);
     cloud(&k, say, &[&r::HEADING.to_lowercase()], say.y + 22.0 * m, her_face().unwrap_or(k.p(195.0, 170.0)));
 
@@ -46,7 +54,7 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save) -> Option<Event> {
         let hook = gp(u);
         let mut cc = hook + vec2((now * 1.3 + i as f32).sin() * 2.0 * m, 50.0 * m);
         let rest = cc;
-        let (ti, t0) = TAPPED.get();
+        let (ti, t0) = ui.tapped;
         let u = (now - t0) / 0.8;
         if ti == i && (0.0..1.0).contains(&u) {
             cc.y -= (u * std::f32::consts::PI).sin() * 10.0 * m; // a hop
@@ -61,7 +69,7 @@ pub fn draw(kit: &Kit, me: &Bumbleina, save: &mut Save) -> Option<Event> {
             }
         });
         if gift.tapped {
-            TAPPED.set((i, now));
+            ui.tapped = (i, now);
             let line = if i == 0 { reunion_gift_line(save.rewards.return_due).to_string() } else { me.fill(r::TRINKET_LINE) };
             speak(&line, vec2(rest.x, rest.y - 40.0 * m)); // above the locket, so its hop and sparkle show
             sfx::play("tap-reaction");

@@ -6,15 +6,19 @@ use super::*;
 const SHORT_MINS: u32 = 10;
 const LONG_MINS: u32 = 25;
 
-/// A length the short/normal plates ask FocusSetup's dial to open on (#1254); its next frame takes it (`take_want`, #1722).
-static WANT: crate::ui::local::Local<Option<u32>> = crate::ui::local::Local::new(None);
-
-fn want(n: u32) {
-    WANT.set(Some(n));
+/// The screen's own state, owned by main and handed in each frame (#1722).
+#[derive(Default)]
+pub struct BankEmptyUi {
+    /// A length the short/normal plates ask FocusSetup's dial to open on (#1254); its next frame takes it (`take_want`).
+    want: Option<u32>,
 }
 
-pub(crate) fn take_want() -> Option<u32> {
-    WANT.take()
+fn want(ui: &mut BankEmptyUi, n: u32) {
+    ui.want = Some(n);
+}
+
+pub(crate) fn take_want(ui: &mut BankEmptyUi) -> Option<u32> {
+    ui.want.take()
 }
 
 /// No focus yet, ever (#1254). Moon wakes only on Main, but FocusDone's "play" skips Main, so a done focus is `due` before it is `woken`.
@@ -30,7 +34,7 @@ fn head_line(m: u32, rate: u16) -> String {
 
 /// "BankEmpty" (#363): the board waits under chibi Bumbleina while she asks you to focus with her. Never a fail.
 /// "Focus together" goes to FocusSetup and the garden charm to Main, both keeping the board.
-pub(crate) fn draw(kit: &Kit, save: &mut coven_meta::Save, at: u64) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, ui: &mut BankEmptyUi, feel_ui: &mut super::feel::FeelUi, save: &mut coven_meta::Save, at: u64) -> Option<Event> {
     let Kit { jw, bee, store, .. } = *kit;
     let k = Mock::new();
     let m = k.m;
@@ -48,7 +52,7 @@ pub(crate) fn draw(kit: &Kit, save: &mut coven_meta::Save, at: u64) -> Option<Ev
         // the day's "how did play feel?" (#1453): at the end of a play stretch, never before her first earned play
         let feel = k.r(187.0, 282.0, screens::feel::SIZE.0, screens::feel::SIZE.1);
         stage::part(7, feel);
-        screens::feel::draw(&k, jw, store, save, feel, at);
+        screens::feel::draw(feel_ui, &k, jw, store, save, feel, at);
     }
     stage::part(3, k.r(95.0, 455.0, 200.0, 70.0));
     text(Style::PopupTitle, "go focus", k.p(195.0, 482.0), 0.5);
@@ -61,7 +65,7 @@ pub(crate) fn draw(kit: &Kit, save: &mut coven_meta::Save, at: u64) -> Option<Ev
         let (short, long) = (k.r(36.0, 580.0, 153.0, 62.0), k.r(201.0, 580.0, 153.0, 62.0));
         for (r, n, gem) in [(short, SHORT_MINS, Gem::VIOLET), (long, LONG_MINS, Gem::SKY)] {
             if Plate::new(r, &format!("{n} min"), gem).draw(jw).tapped {
-                want(n);
+                want(ui, n);
                 tapped = true;
             }
         }
@@ -96,21 +100,19 @@ pub(crate) fn draw(kit: &Kit, save: &mut coven_meta::Save, at: u64) -> Option<Ev
 mod tests {
     #[test]
     fn a_short_plate_winds_the_next_focus_dial_to_ten() {
-        let _serial = crate::ui::local::serial();
-        super::want(super::SHORT_MINS);
-        assert_eq!(super::take_want(), Some(super::SHORT_MINS));
-        assert_eq!(super::take_want(), None, "taken once");
+        let mut ui = super::BankEmptyUi::default();
+        super::want(&mut ui, super::SHORT_MINS);
+        assert_eq!(super::take_want(&mut ui), Some(super::SHORT_MINS));
+        assert_eq!(super::take_want(&mut ui), None, "taken once");
     }
 
     #[test]
     fn the_line_says_what_a_focus_pays() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(super::head_line(25, 10), "25 min · 25");
     }
 
     #[test]
     fn only_a_save_that_never_focused_gets_the_short_offer() {
-        let _serial = crate::ui::local::serial();
         let mut s = coven_meta::Save::fresh();
         assert!(super::first(&s));
         s.rewards.sessions = 1; // one focus done, then "play" from FocusDone: Moon due, not yet woken

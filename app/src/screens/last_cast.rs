@@ -2,10 +2,14 @@
 //! a tap casts it, the magic is released, and "+n" flies into the total. SIGILS_SEALT=s pins the cast s seconds in.
 use crate::dev::dev;
 use super::*;
-use crate::ui::local::Local;
 use std::f32::consts::PI;
 
-static TAP: Local<Option<f32>> = Local::new(None);
+/// The cast's own state, owned by FocusDone's `FocusDoneUi` (#1722).
+#[derive(Default)]
+pub struct LastCastUi {
+    /// When the tap cast the spell.
+    tap: Option<f32>,
+}
 
 /// How long the cast runs after the tap.
 const CAST_SECS: f32 = 1.5;
@@ -108,31 +112,32 @@ fn casting(jw: &Jewels, c: Vec2, rad: f32, e: f32, n: u32, t: f32, m: f32) {
 }
 
 /// True while a tapped cast plays (#1455): a tap then finishes it.
-pub fn running(now: f32) -> bool {
-    TAP.get().is_some_and(|s| now - s < CAST_SECS)
+pub fn running(ui: &LastCastUi, now: f32) -> bool {
+    ui.tap.is_some_and(|s| now - s < CAST_SECS)
 }
 
 /// Ends the cast at once: the total is in and the circle rests lit.
-pub fn finish() {
-    TAP.set(Some(-1000.0));
+pub fn finish(ui: &mut LastCastUi) {
+    ui.tap = Some(-1000.0);
 }
 
-fn elapsed(now: f32) -> f32 {
-    dev().sealt.clone().and_then(|v| v.parse::<f32>().ok()).unwrap_or_else(|| TAP.get().map_or(99.0, |s| now - s))
+fn elapsed(ui: &LastCastUi, now: f32) -> f32 {
+    dev().sealt.clone().and_then(|v| v.parse::<f32>().ok()).unwrap_or_else(|| ui.tap.map_or(99.0, |s| now - s))
 }
 
 /// FocusDone's spell circle centre at `c` (radius `rad`): the gathered magic while the bonus waits, the cast once tapped.
 /// `to` is where the total line sits. True on the tap that casts it.
-pub fn hero(jw: &Jewels, c: Vec2, rad: f32, to: Vec2, roll: Option<u32>, now: f32, m: f32) -> bool {
+#[allow(clippy::too_many_arguments)]
+pub fn hero(ui: &mut LastCastUi, jw: &Jewels, c: Vec2, rad: f32, to: Vec2, roll: Option<u32>, now: f32, m: f32) -> bool {
     if roll.is_none() && dev().sealt.is_none() {
         gathered(jw, c, rad, 0.0, 0.0, now, m);
         let tap = tapped(Rect::new(c.x - rad, c.y - rad, rad * 2.0, rad * 2.0));
         if tap {
-            TAP.set(Some(now));
+            ui.tap = Some(now);
         }
         return tap;
     }
-    let e = elapsed(now);
+    let e = elapsed(ui, now);
     if e >= CAST_SECS {
         return false; // cast, or the roll was taken before she came back: the plain lit circle
     }
@@ -155,13 +160,13 @@ pub fn hero(jw: &Jewels, c: Vec2, rad: f32, to: Vec2, roll: Option<u32>, now: f3
 }
 
 /// The "+N" landing on the total line: 0 to 1 over 0.3s from 1.2s after the tap.
-pub fn landed(now: f32) -> f32 {
-    ((elapsed(now) - 1.2) / 0.3).clamp(0.0, 1.0)
+pub fn landed(ui: &LastCastUi, now: f32) -> f32 {
+    ((elapsed(ui, now) - 1.2) / 0.3).clamp(0.0, 1.0)
 }
 
 /// Seconds since the "+N" finished landing (`landed` reached 1).
-pub fn since_landed(now: f32) -> f32 {
-    elapsed(now) - 1.5
+pub fn since_landed(ui: &LastCastUi, now: f32) -> f32 {
+    elapsed(ui, now) - 1.5
 }
 
 #[cfg(test)]
@@ -170,11 +175,9 @@ mod tests {
 
     #[test]
     fn a_tap_finishes_a_running_cast_at_once() {
-        let _serial = crate::ui::local::serial();
-        TAP.set(Some(10.0));
-        assert!(running(10.5) && landed(10.5) < 1.0, "mid-cast");
-        finish();
-        assert!(!running(10.6) && landed(10.6) == 1.0 && since_landed(10.6) > 2.4, "landed and the reveal is over");
-        TAP.set(None);
+        let mut ui = LastCastUi { tap: Some(10.0) };
+        assert!(running(&ui, 10.5) && landed(&ui, 10.5) < 1.0, "mid-cast");
+        finish(&mut ui);
+        assert!(!running(&ui, 10.6) && landed(&ui, 10.6) == 1.0 && since_landed(&ui, 10.6) > 2.4, "landed and the reveal is over");
     }
 }

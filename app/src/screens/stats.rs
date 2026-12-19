@@ -1,17 +1,20 @@
 //! "your stats" (#650): today's four numbers in a star-border panel, and a panel of level medallions under it.
 //! `SIGILS_STATS=dev` swaps in the old text dump for desktop testing.
 use super::*;
-use crate::ui::local::Local;
 use crate::log::Stats;
 
-/// How far the level grid is scrolled in mockup px, and the pointer's last y while dragging it.
-static SCROLL: Local<(f32, Option<f32>)> = Local::new((0.0, None));
+/// The screen's own state, owned by main and handed in each frame (#1722).
+#[derive(Default)]
+pub struct StatsUi {
+    /// How far the level grid is scrolled in mockup px, and the pointer's last y while dragging it.
+    scroll: (f32, Option<f32>),
+}
 
 /// The level grid: `COLS` medallions a row, `PITCH` mockup px apart.
 const COLS: usize = 5;
 const PITCH: f32 = 64.0;
 
-pub fn draw(s: &Stats, today: &coven_meta::today::Today, dev: bool, jw: &Jewels) -> Option<Event> {
+pub fn draw(ui: &mut StatsUi, s: &Stats, today: &coven_meta::today::Today, dev: bool, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     if dev {
@@ -42,7 +45,7 @@ pub fn draw(s: &Stats, today: &coven_meta::today::Today, dev: bool, jw: &Jewels)
         return back.then_some(Event::Back);
     }
     let rows = s.levels.len().div_ceil(COLS) as f32;
-    let (mut scroll, mut drag) = SCROLL.get();
+    let (mut scroll, mut drag) = ui.scroll;
     let (_, wheel) = mouse_wheel();
     scroll -= wheel.clamp(-1.0, 1.0) * 40.0;
     let pointer = mouse_position().1;
@@ -56,7 +59,7 @@ pub fn draw(s: &Stats, today: &coven_meta::today::Today, dev: bool, jw: &Jewels)
         drag = None;
     }
     scroll = scroll.clamp(0.0, (rows * PITCH + 8.0 - area.h / m).max(0.0));
-    SCROLL.with(|c| c.set((scroll, drag)));
+    ui.scroll = (scroll, drag);
     for (n, &(level, tries, wins)) in s.levels.iter().enumerate() {
         let c = vec2(area.x + (34.0 + (n % COLS) as f32 * 72.0) * m, area.y + (34.0 + (n / COLS) as f32 * PITCH - scroll) * m);
         let edge = ((c.y - area.y) / (20.0 * m)).min((area.bottom() - c.y) / (20.0 * m)).clamp(0.0, 1.0); // fades out as it leaves the panel

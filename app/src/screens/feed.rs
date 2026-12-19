@@ -95,6 +95,8 @@ pub struct FeedUi {
     hold: Option<Hold>,
     /// A food let go off her, floating home: its bowl, where it was let go, and when.
     home: Option<(usize, Vec2, f64)>,
+    /// The pantry's swipe row.
+    row: ShelfState,
 }
 /// Whether the finger was down last frame. Kept a `Local`: Feed, Kitchen and Swish all read it through `hand`, so no one screen owns it.
 static WAS_DOWN: Local<bool> = Local::new(false);
@@ -200,7 +202,8 @@ pub fn energy_popover(save: &Save, me: &Bumbleina, at: Vec2, button: bool) {
 }
 
 /// `pick` is kept by the caller.
-pub fn draw(kit: &Kit, ui: &mut FeedUi, pick: &mut FeedPick, save: &mut Save, me: &Bumbleina, lines: &Lines, gift: Option<parcel::Frame>) -> Option<Event> {
+#[allow(clippy::too_many_arguments)]
+pub fn draw(kit: &Kit, ui: &mut FeedUi, pokes: &mut poke::PokeUi, pick: &mut FeedPick, save: &mut Save, me: &Bumbleina, lines: &Lines, gift: Option<parcel::Frame>) -> Option<Event> {
     let Kit { store, jw, bee, art } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -316,7 +319,7 @@ pub fn draw(kit: &Kit, ui: &mut FeedUi, pick: &mut FeedPick, save: &mut Save, me
     }
     // the table turns by columns of two bowls (one when three or fewer), 3.4 in view, the next column peeking in
     let per_col = if rows == 1 { 1 } else { 2 };
-    let shelf = parts::shelf(2, k.r(16.0, top - 70.0, 358.0, 70.0 + 118.0 * rows as f32), pantry.len().div_ceil(per_col), 104.0 * m, pick.food / per_col);
+    let shelf = parts::shelf(&mut ui.row, 2, k.r(16.0, top - 70.0, 358.0, 70.0 + 118.0 * rows as f32), pantry.len().div_ceil(per_col), 104.0 * m, pick.food / per_col);
     let shelf_area = k.r(16.0, top - 70.0, 358.0, 70.0 + 118.0 * rows as f32);
     shelf.clip();
     for i in 0..pantry.len().max(if pantry.is_empty() { 3 } else { 0 }) {
@@ -417,7 +420,7 @@ pub fn draw(kit: &Kit, ui: &mut FeedUi, pick: &mut FeedPick, save: &mut Save, me
         match carry_step(d, m).filter(|_| !h.lifted && down) {
             Some(true) => {
                 h.lifted = true;
-                parts::shelf_cancel(); // the finger carries the food; it is not swiping the table
+                parts::shelf_cancel(&mut ui.row); // the finger carries the food; it is not swiping the table
                 on_card(pick, h.i);
             }
             Some(false) => hold = None, // sideways is the table's swipe
@@ -449,7 +452,7 @@ pub fn draw(kit: &Kit, ui: &mut FeedUi, pick: &mut FeedPick, save: &mut Save, me
     if let Some((f, t)) = fed {
         moment(jw, art, &k, f, t, mouth, heart, gift, pick.said, now);
     }
-    poke::at(me, her); // tap Bumbleina (#278)
+    poke::at(pokes, me, her); // tap Bumbleina (#278)
     // a food tapped this visit and not yet fed is mid-edit
     (back || outside_tap(&k, 324.0, mid_edit(pick, true), her)).then(|| {
         pick.said = None;

@@ -156,8 +156,8 @@ impl FocusSetupUi {
 }
 
 /// The dial's start of each draw: winds to a length BankEmpty's plates asked for (#1254).
-fn take_want(pick: &mut FocusPick) {
-    if let Some(n) = super::bank_empty::take_want() {
+fn take_want(bank: &mut super::bank_empty::BankEmptyUi, pick: &mut FocusPick) {
+    if let Some(n) = super::bank_empty::take_want(bank) {
         pick.minutes = n.clamp(MIN_MINS, 60);
     }
 }
@@ -410,10 +410,10 @@ impl FocusPick {
 
 /// `access`: usage access is granted. The shelf sheet (#1304) rides over the screen: while it is up nothing under it answers.
 #[allow(clippy::too_many_arguments)]
-pub fn draw(kit: &Kit, ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut FocusSetupUi, bank: &mut super::bank_empty::BankEmptyUi, shelf: &mut shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>) -> Option<Event> {
     let Kit { jw, bee, .. } = *kit;
     let bell = pick.bell;
-    let ev = ui::control::asleep(bell != BellGate::Idle || shelf_sheet::is_open(shelf), || screen(ui, shelf, swish, pick, save, at, access, labels, jw, bee));
+    let ev = ui::control::asleep(bell != BellGate::Idle || shelf_sheet::is_open(shelf), || screen(ui, bank, shelf, swish, pick, save, at, access, labels, jw, bee));
     match bell {
         BellGate::Offer(pour) => {
             let k = Mock::new();
@@ -530,11 +530,11 @@ fn spell_pill(k: &Mock, jw: &Jewels, on: bool, t: f32, label: &str, fill: f32) -
 }
 
 #[allow(clippy::too_many_arguments)] // plus the screen's state (#1722)
-fn screen(ui: &mut FocusSetupUi, shelf: &mut shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
+fn screen(ui: &mut FocusSetupUi, bank: &mut super::bank_empty::BankEmptyUi, shelf: &mut shelf_sheet::ShelfSheetUi, swish: &mut super::swish::SwishUi, pick: &mut FocusPick, save: &mut Save, at: u64, access: bool, labels: &HashMap<String, String>, jw: &Jewels, bee: crate::chibi::Art) -> Option<Event> {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     if pick.bell == BellGate::Idle {
-        take_want(pick);
+        take_want(bank, pick);
         glide(ui, pick, get_frame_time(), crate::ui::motion::reduced());
     }
     let go = pick.bell == BellGate::Idle && !ui.tray && !shelf_sheet::is_open(shelf); // the tray and the sheet cover Begin and the card: nothing under them answers

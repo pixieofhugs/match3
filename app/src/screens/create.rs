@@ -2,17 +2,20 @@
 //! which types with the helpers here. `me` is the draft; Save meets her (`Save::meet`).
 use crate::frame::Kit;
 use super::*;
-use crate::ui::local::Local;
 use coven_meta::copy::{Bumbleina, Title};
 use coven_meta::Save;
 
-/// The field being typed in: 0 the name.
-pub(super) static TYPING: Local<Option<usize>> = Local::new(None);
+/// The screen's own state, owned by main and handed in each frame (#1722). Onboard's Who beat types with it too.
+#[derive(Default)]
+pub struct CreateUi {
+    /// The field being typed in: 0 the name.
+    pub(super) typing: Option<usize>,
+    /// Seconds until a held Backspace deletes again.
+    repeat: f32,
+}
+
 pub(super) const TITLES: [Title; 4] = [Title::Princess, Title::Prince, Title::Royal, Title::None];
 pub(super) const BLANK: &str = "Bumbleina";
-
-/// Seconds until a held Backspace deletes again.
-static REPEAT: Local<f32> = Local::new(0.0);
 
 /// Deletes one whole character: joiners, variation selectors, skin tones, keycaps, tags and combining marks go with it, and a flag takes both its letters.
 // shortcut: a flag is paired from the right, so an odd run of regional indicators splits wrongly; fine for typed names.
@@ -34,7 +37,6 @@ fn pop_glyph(s: &mut String) {
 
 #[test]
 fn backspace_deletes_whole_glyphs() {
-    let _serial = crate::ui::local::serial();
     for (src, left) in [
         ("a👍🏽", "a"),
         ("a❤️", "a"),
@@ -52,27 +54,27 @@ fn backspace_deletes_whole_glyphs() {
 }
 
 /// Starts or stops typing; on Android that shows or hides the soft keyboard.
-pub(super) fn type_in(f: Option<usize>) {
-    TYPING.with(|t| t.set(f));
+pub(super) fn type_in(ui: &mut CreateUi, f: Option<usize>) {
+    ui.typing = f;
     #[cfg(target_os = "android")]
     macroquad::miniquad::window::show_keyboard(f.is_some());
 }
 
 /// Types the keys pressed this frame into the open field, or drops them when none is open.
-pub(super) fn typing(me: &mut Bumbleina) {
-    if TYPING.get().is_none() {
+pub(super) fn typing(ui: &mut CreateUi, me: &mut Bumbleina) {
+    if ui.typing.is_none() {
         while get_char_pressed().is_some() {}
         return;
     }
     let m = Mock::new().m;
     let fits = |t: &str| t.chars().count() <= 16 && measure(Style::Body.px(17.0 * m), t) <= 316.0 * m;
-    if keys_into(&mut me.name, fits) {
-        type_in(None);
+    if keys_into(&mut me.name, &mut ui.repeat, fits) {
+        type_in(ui, None);
     }
 }
 
-/// Types this frame's keys into `s`, keeping each character `fits` allows; a held Backspace repeats. True on Enter.
-pub(super) fn keys_into(s: &mut String, fits: impl Fn(&str) -> bool) -> bool {
+/// Types this frame's keys into `s`, keeping each character `fits` allows; a held Backspace repeats, `repeat` the seconds to its next delete. True on Enter.
+pub(super) fn keys_into(s: &mut String, repeat: &mut f32, fits: impl Fn(&str) -> bool) -> bool {
     while let Some(c) = get_char_pressed() {
         if !c.is_control() && fits(&format!("{s}{c}")) {
             s.push(c);
@@ -80,13 +82,13 @@ pub(super) fn keys_into(s: &mut String, fits: impl Fn(&str) -> bool) -> bool {
     }
     if is_key_pressed(KeyCode::Backspace) {
         pop_glyph(s);
-        REPEAT.with(|r| r.set(0.4));
+        *repeat = 0.4;
     } else if is_key_down(KeyCode::Backspace) {
-        let t = REPEAT.get() - get_frame_time();
+        let t = *repeat - get_frame_time();
         if t <= 0.0 {
             pop_glyph(s);
         }
-        REPEAT.with(|r| r.set(if t <= 0.0 { 0.05 } else { t }));
+        *repeat = if t <= 0.0 { 0.05 } else { t };
     }
     is_key_pressed(KeyCode::Enter)
 }
@@ -98,7 +100,6 @@ fn can_pick(save: &Save, i: u8) -> bool {
 
 #[test]
 fn reopened_create_cannot_grant_an_unowned_outfit() {
-    let _serial = crate::ui::local::serial();
     let mut save = Save::new();
     assert!((0..3).all(|i| can_pick(&save, i)), "the first meet picks freely");
     save.meet(Bumbleina { worn: Some(1), ..Default::default() });
@@ -107,26 +108,26 @@ fn reopened_create_cannot_grant_an_unowned_outfit() {
     assert!(!save.owns_outfit(2), "wearing is not owning");
 }
 
-pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut CreateUi, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let x = |v: f32| k.p(v, 0.0).x;
     let y = |v: f32| k.p(0.0, v).y;
-    typing(me);
-    let typing_in = TYPING.get();
+    typing(ui, me);
+    let typing_in = ui.typing;
     let mut ev = None;
     let mut hit_field = false;
 
     if header(jw, &k, "your starling", true, None) {
-        type_in(None);
+        type_in(ui, None);
         ev = Some(Event::Back);
     }
     arch(jw, k.r(133.0, 78.0, 124.0, 180.0), m);
     chibi::draw(bee, chibi::Act::Create, k.r(133.0, 88.0, 124.0, 166.0));
 
     // the name box: empty shows its blank faded, the open one has a blinking caret
-    let name_field = |me: &Bumbleina, r: Rect| {
+    let mut name_field = |me: &Bumbleina, r: Rect| {
         let pen = Style::Body.px(17.0 * m);
         let (shown, col) = if me.name.is_empty() { (BLANK, fade(LABEL, 0.6)) } else { (me.name.as_str(), WHITE) };
         let cx = r.x + 18.0 * m;
@@ -136,7 +137,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
         text(pen.tint(col), shown, vec2(cx, base), 0.0);
         let hit = field.draw().tapped;
         if hit {
-            type_in(Some(0));
+            type_in(ui, Some(0));
         }
         hit
     };
@@ -173,7 +174,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
     }
 
     if Plate::new(k.r(16.0, 772.0, 358.0, 56.0), "save", Gem::VIOLET).draw(jw).tapped {
-        type_in(None);
+        type_in(ui, None);
         *me = me.cleaned();
         save.meet(me.clone());
         *me = save.bumbleina.clone().unwrap_or_default(); // the draft takes what meet kept (her starter outfit)
@@ -181,7 +182,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
         ev = Some(Event::Meet);
     } else if is_mouse_button_pressed(MouseButton::Left) && !hit_field && typing_in.is_some() {
         control::claim_press();
-        type_in(None);
+        type_in(ui, None);
     }
     ev
 }

@@ -3,18 +3,22 @@
 //! from the usage log when the screen opens).
 use super::*;
 use coven_meta::{wander::App, Save};
-use crate::ui::local::Local;
 use std::collections::HashMap;
 
-/// How far the lists are scrolled, in mockup px, and the pointer's last y while dragging them.
-static SCROLL: Local<(f32, Option<f32>)> = Local::new((0.0, None));
+/// The screen's own state, owned by main and handed in each frame (#1722).
+#[derive(Default)]
+pub struct AppsUi {
+    /// How far the lists are scrolled, in mockup px, and the pointer's last y while dragging them.
+    scroll: (f32, Option<f32>),
+}
+
 /// The scrolling area, in mockup px: under the pill and above the pinned footer line.
 const TOP: f32 = 120.0;
 const BOT: f32 = 760.0;
 
 /// Start the next visit at the top.
-pub fn leave() {
-    SCROLL.set((0.0, None));
+pub fn leave(ui: &mut AppsUi) {
+    ui.scroll = (0.0, None);
 }
 
 /// Whether screen y `y` is inside the scrolling list band.
@@ -49,7 +53,7 @@ fn veil(k: &Mock, y0: f32, y1: f32, a0: f32, a1: f32) {
 }
 
 /// True when the list changed, so the save needs writing.
-pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>, jw: &Jewels) -> (Option<Event>, bool) {
+pub fn draw(ui: &mut AppsUi, save: &mut Save, recent: &[String], labels: &HashMap<String, String>, jw: &Jewels) -> (Option<Event>, bool) {
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let deep = save.deep;
@@ -64,7 +68,7 @@ pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>
     // everything under the pill is one column, scrolled by wheel or drag
     let add: Vec<&String> = recent.iter().filter(|p| !apps.iter().any(|a| &a.pkg == *p)).collect();
     let max = scroll_max(apps.len(), add.len());
-    let (mut scroll, mut drag) = SCROLL.get();
+    let (mut scroll, mut drag) = ui.scroll;
     scroll -= mouse_wheel().1.clamp(-1.0, 1.0) * 40.0;
     let pointer = mouse_position().1;
     if is_mouse_button_pressed(MouseButton::Left) {
@@ -77,7 +81,7 @@ pub fn draw(save: &mut Save, recent: &[String], labels: &HashMap<String, String>
         drag = None;
     }
     scroll = scroll.clamp(0.0, max);
-    SCROLL.set((scroll, drag));
+    ui.scroll = (scroll, drag);
     // a panel as far as it shows
     let panel = |y: f32, h: f32, calm: bool| {
         let (t, b) = (y.max(TOP - 9.0), (y + h).min(BOT + 46.0));
@@ -185,7 +189,6 @@ fn nice_name(pkg: &str) -> String {
 mod tests {
     #[test]
     fn package_names_read_as_names() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(super::nice_name("com.reddit.frontpage"), "Reddit");
         assert_eq!(super::nice_name("com.google.android.youtube"), "Youtube");
         assert_eq!(super::nice_name("org.jellyfin.mobile"), "Jellyfin");
@@ -217,7 +220,6 @@ mod tests {
 
     #[test]
     fn the_last_row_scrolls_clear_of_the_footer() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(super::scroll_max(3, 0), 0.0); // short lists don't scroll
         assert_eq!(super::scroll_max(10, 6), 193.0); // 150 + 460 + 22 + 25 + 276 + 20 - 760
         assert_eq!(super::scroll_max(12, 0), 0.0);
@@ -226,7 +228,6 @@ mod tests {
 
     #[test]
     fn a_label_wins_over_the_package_name() {
-        let _serial = crate::ui::local::serial();
         let l = std::collections::HashMap::from([("com.reddit.frontpage".to_string(), "Reddit!".to_string())]);
         assert_eq!(super::name("com.reddit.frontpage", &l), "Reddit!");
         assert_eq!(super::name("org.jellyfin.mobile", &l), "Jellyfin");

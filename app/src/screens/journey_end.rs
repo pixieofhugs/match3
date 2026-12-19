@@ -7,10 +7,13 @@ use coven_meta::Save;
 use coven_meta::body_charm::Journey;
 use std::f32::consts::TAU;
 use ui::control::{Link, Plate};
-use ui::local::Local;
 
-/// When this showing began, and when it last drew: a gap in drawing (the break ran out, she left) starts the next showing afresh.
-pub(super) static START: Local<Option<(f64, f64)>> = Local::new(None);
+/// The ending's own state, owned by FocusDone's `FocusDoneUi` (#1722).
+#[derive(Default)]
+pub struct JourneyEndUi {
+    /// When this showing began, and when it last drew: a gap in drawing (the break ran out, she left) starts the next showing afresh.
+    pub(super) start: Option<(f64, f64)>,
+}
 
 /// When the showing began: `prev` is (start, last drawn); a gap over 0.5 s starts afresh at `now`.
 fn showing_start(prev: Option<(f64, f64)>, now: f64) -> f64 {
@@ -32,12 +35,12 @@ fn line(first: bool) -> [String; 2] {
 
 /// A tap on the plate (`taken`) or "not now" (`close`): the ending is over and its clock cleared; "not now" also rests
 /// the offers; the plate opens the next journey's card.
-fn answer(journeys: &mut journeys::JourneysUi, save: &mut Save, taken: bool, close: bool, next: Option<Journey>, day: u64) -> Option<Event> {
+fn answer(ui: &mut JourneyEndUi, journeys: &mut journeys::JourneysUi, save: &mut Save, taken: bool, close: bool, next: Option<Journey>, day: u64) -> Option<Event> {
     save.body_charms.journeys.ending = None;
     if close {
         save.body_charms.rest_offers(day); // "not now" answers today's offer too, so the cue doesn't ask again
     }
-    START.set(None);
+    ui.start = None;
     let n = next.filter(|_| taken)?;
     journeys::open_card(journeys, n);
     Some(Event::OpenCharms)
@@ -45,12 +48,12 @@ fn answer(journeys: &mut journeys::JourneysUi, save: &mut Save, taken: bool, clo
 
 /// Draws the ending of `j` over the break (`again`: it was walked before). Done when she taps; the plate offers the
 /// next open journey's card (`Event::OpenCharms`) once, "not now" closes and rests the offers for a week (a break that runs out clears the clock, in focus_done).
-pub fn draw(kit: &Kit, journeys: &mut journeys::JourneysUi, save: &mut Save, j: Journey, again: bool, day: u64) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut JourneyEndUi, journeys: &mut journeys::JourneysUi, save: &mut Save, j: Journey, again: bool, day: u64) -> Option<Event> {
     let Kit { store, jw, bee, .. } = *kit;
     let (k, now) = (Mock::new(), get_time());
     let m = k.m;
-    let start = showing_start(START.get(), now);
-    START.set(Some((start, now)));
+    let start = showing_start(ui.start, now);
+    ui.start = Some((start, now));
     let el = if motion::reduced() { 99.0 } else { (now - start) as f32 };
     let t = if motion::reduced() { 0.0 } else { now as f32 };
     let a = |from: f32| ((el - from) * 2.0).clamp(0.0, 1.0);
@@ -102,7 +105,7 @@ pub fn draw(kit: &Kit, journeys: &mut journeys::JourneysUi, save: &mut Save, j: 
         let taken = Plate::new(plate, label, 2).draw(jw).tapped;
         let close = next.is_some() && Link::new("not now", k.p(195.0, 810.0), 14.0 * m, 0.5).draw().tapped;
         if taken || close {
-            go = answer(journeys, save, taken, close, next, day);
+            go = answer(ui, journeys, save, taken, close, next, day);
             store.write(save);
         }
     }
@@ -115,7 +118,6 @@ mod tests {
 
     #[test]
     fn a_gap_in_drawing_starts_the_showing_afresh() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(showing_start(Some((10.0, 12.0)), 12.016), 10.0);
         assert_eq!(showing_start(Some((10.0, 12.0)), 12.6), 12.6);
         assert_eq!(showing_start(None, 5.0), 5.0);
@@ -123,24 +125,22 @@ mod tests {
 
     #[test]
     fn each_answer_ends_the_showing_once() {
-        let _serial = crate::ui::local::serial();
         let j = Journey::Body;
         let ending = || {
             let mut save = Save::default();
             save.body_charms.journeys.ending = Some(j);
-            START.set(Some((1.0, 2.0)));
-            save
+            (save, JourneyEndUi { start: Some((1.0, 2.0)) })
         };
-        let mut save = ending();
-        assert!(matches!(answer(&mut Default::default(), &mut save, true, false, Some(j), 40), Some(Event::OpenCharms)), "pick our next stars");
-        assert!(save.body_charms.journeys.ending.is_none() && START.get().is_none());
+        let (mut save, mut ui) = ending();
+        assert!(matches!(answer(&mut ui, &mut Default::default(), &mut save, true, false, Some(j), 40), Some(Event::OpenCharms)), "pick our next stars");
+        assert!(save.body_charms.journeys.ending.is_none() && ui.start.is_none());
         assert!(!save.body_charms.resting(40), "the plate leaves the offers be");
-        let mut save = ending();
-        assert!(answer(&mut Default::default(), &mut save, false, true, Some(j), 40).is_none(), "not now just closes");
-        assert!(save.body_charms.journeys.ending.is_none() && START.get().is_none());
+        let (mut save, mut ui) = ending();
+        assert!(answer(&mut ui, &mut Default::default(), &mut save, false, true, Some(j), 40).is_none(), "not now just closes");
+        assert!(save.body_charms.journeys.ending.is_none() && ui.start.is_none());
         assert!(save.body_charms.resting(40), "not now rests the offers");
-        let mut save = ending();
-        assert!(answer(&mut Default::default(), &mut save, true, false, None, 40).is_none(), "lovely!");
-        assert!(save.body_charms.journeys.ending.is_none() && START.get().is_none());
+        let (mut save, mut ui) = ending();
+        assert!(answer(&mut ui, &mut Default::default(), &mut save, true, false, None, 40).is_none(), "lovely!");
+        assert!(save.body_charms.journeys.ending.is_none() && ui.start.is_none());
     }
 }

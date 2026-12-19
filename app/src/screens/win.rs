@@ -3,7 +3,6 @@ use crate::frame::Kit;
 use crate::dev::dev;
 use crate::ui::motion;
 use super::*;
-use crate::ui::local::Local;
 use coven_meta::next::Step;
 
 #[cfg(test)]
@@ -12,7 +11,6 @@ mod stamp_sound_tests {
 
     #[test]
     fn each_stamp_rings_once_as_the_clock_passes_it() {
-        let _serial = crate::ui::local::serial();
         let mut rang = Vec::new();
         let mut prev = 0.0;
         for f in 1..=120 {
@@ -27,7 +25,8 @@ mod stamp_sound_tests {
 
 /// "Win" (#363): the spell draws itself and goes off at `t` 0.45, what it made stamps into its socket, then the road
 /// home, Next level, the plant and garden lockets and Bumbleina's wave. `levels` is how many there are.
-pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), at: u64) -> Option<Event> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw(kit: &Kit, ui: &mut WinUi, house: &mut screens::house_map::HouseMapUi, pl: &Play, board_unit: f32, (save, levels): (&coven_meta::Save, usize), paid: (Option<coven_meta::garden::Species>, [u32; 6]), at: u64) -> Option<Event> {
     let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -56,7 +55,7 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
     let loot = loot(paid, garden);
     // a species without art keeps its rarity gem and the Seeds icon
     let seeded = paid.0.filter(|&s| screens::cup::has_art(coven_meta::garden::Bud::Plant(s)));
-    let rang = stamps_crossed(STAMPED.replace(t), t, loot.len());
+    let rang = stamps_crossed(std::mem::replace(&mut ui.stamped, t), t, loot.len());
     for (j, (gem, label)) in loot.iter().enumerate() {
         let (x, pitch) = stamp_slot(j, loot.len(), paid.0.is_some());
         let p = k.p(x, 428.0);
@@ -120,7 +119,7 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
     // an empty bank can't cast the next level, so focus is the main plate and "next challenge" a link under it (#981);
     // so is a place worth a visit (#904), though Win's own plant locket already offers planting
     let need = coven_meta::par::cost((pl.rec.level + 1) % levels + 1); // the next board's likely cost (#1325)
-    let step = plate_step(save, need, at);
+    let step = plate_step(house, save, need, at);
     let (plate, plate_ev) = main_plate(save, save.bank.moves, need, step);
     let displaced = plate_ev != Event::NextLevel;
     let next = Plate::new(next, &plate, Gem::VIOLET).draw(jw);
@@ -180,9 +179,9 @@ pub(crate) fn draw(kit: &Kit, pl: &Play, board_unit: f32, (save, levels): (&cove
 /// "out of moves", #981, #1325) BankEmpty's "focus together", or the place `step` leads to (#904).
 /// The step Win's big plate shows, held as the one leaving releases (#1633): Plant goes to Win's own plant locket, and a bank
 /// under `need` shows focus, so both show Play and leaving counts no skip.
-pub(crate) fn plate_step(save: &coven_meta::Save, need: u32, now: u64) -> Step {
-    let step = Some(screens::house_map::held(save, true, Some(now))).filter(|&s| s != Step::Plant && save.bank.moves >= need.max(1)).unwrap_or(Step::Play);
-    screens::house_map::show(step);
+pub(crate) fn plate_step(house: &mut screens::house_map::HouseMapUi, save: &coven_meta::Save, need: u32, now: u64) -> Step {
+    let step = Some(screens::house_map::held(house, save, true, Some(now))).filter(|&s| s != Step::Plant && save.bank.moves >= need.max(1)).unwrap_or(Step::Play);
+    screens::house_map::show(house, step);
     step
 }
 
@@ -255,7 +254,6 @@ mod loot_tests {
 
     #[test]
     fn the_win_stamps_only_its_paid_colours_with_no_spare_sparks_stamp() {
-        let _serial = crate::ui::local::serial();
         let paid = (None, [3, 0, 2, 0, 0, 0]);
         assert!(loot(paid, false).is_empty(), "before the Garden wakes nothing stamps");
         assert_eq!(loot(paid, true), [(0, "×3".to_string()), (2, "×2".to_string())], "the colour stamps hold the finale's clears (#1513)");
@@ -267,7 +265,6 @@ mod loot_tests {
 
     #[test]
     fn an_empty_bank_makes_focus_the_main_plate() {
-        let _serial = crate::ui::local::serial();
         let save = coven_meta::Save::new();
         assert_eq!(mp(&save, 0, 0, Step::Harvest(0)), ("focus together".to_string(), Event::OpenFocus));
         assert_eq!(mp(&save, 1, 0, Step::Play), ("next challenge".to_string(), Event::NextLevel));
@@ -277,7 +274,6 @@ mod loot_tests {
 
     #[test]
     fn a_ready_bloom_makes_harvest_the_plate_only_on_the_third_win() {
-        let _serial = crate::ui::local::serial();
         let mut s = coven_meta::Save::new();
         s.garden.pots = vec![Some(coven_meta::garden::Bud::Plant(coven_meta::garden::Species::Daisy))];
         s.garden.blooms.push(coven_meta::bloom::Bloom { pot: 0, shimmer: false, new: false, seen: false });
@@ -322,13 +318,11 @@ mod loot_tests {
 
     #[test]
     fn each_paid_colour_stamps_its_own_pay() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(mana_stamps([5, 3, 2, 2, 0, 0]), [(0, 5), (1, 3), (2, 2), (3, 2)]);
     }
 
     #[test]
     fn the_plant_locket_is_live_at_3_mint_with_a_plot_and_dead_otherwise() {
-        let _serial = crate::ui::local::serial();
         let mut g = Garden { pots: vec![None], ..Garden::default() };
         g.mana[GREEN as usize] = POUR;
         assert!(plant_gate(&g, None).is_none());
@@ -342,8 +336,13 @@ mod loot_tests {
     }
 }
 
-/// Win's clock the frame before, for the stamp sounds.
-static STAMPED: Local<f32> = Local::new(0.0);
+/// The screen's own state, owned by main and handed in each frame (#1722).
+#[derive(Default)]
+pub struct WinUi {
+    /// Win's clock the frame before, for the stamp sounds.
+    stamped: f32,
+}
+
 /// The results whose stamp lands (0.92 + 0.16 s × j) between last frame's clock and this one's.
 pub(crate) fn stamps_crossed(prev: f32, t: f32, n: usize) -> Vec<usize> {
     (0..n).filter(|&j| (prev < 0.72 + 0.16 * j as f32 + 0.2) && t >= 0.72 + 0.16 * j as f32 + 0.2).collect()
@@ -375,7 +374,6 @@ mod cast_clock_tests {
 
     #[test]
     fn every_light_lands_before_the_cast_and_reduced_motion_rests_lit() {
-        let _serial = crate::ui::local::serial();
         const { assert!(LEAVE[5] + FLY <= GATHER) };
         let t = cast_clock(99.0);
         assert_eq!(LEAVE.iter().filter(|&&s| t >= s + FLY).count(), 6);
