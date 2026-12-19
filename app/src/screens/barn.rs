@@ -296,19 +296,19 @@ fn lightable(s: Stall) -> bool {
 }
 
 /// The barn, with the starshine jars over it when they are open (#1378): the page's taps sleep under them.
-pub fn draw(kit: &Kit, ui: &mut BarnUi, jars: &mut super::jars::JarsUi, pu: &mut PlaceUi, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut BarnUi, jars: &mut super::jars::JarsUi, swish: &mut super::swish::SwishUi, pu: &mut PlaceUi, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
     let open = jars.is_open();
-    let ev = control::asleep(open, || page(kit, ui, jars, pu, save, home));
+    let ev = control::asleep(open, || page(kit, ui, jars, swish, pu, save, home));
     if open {
         super::jars::draw(jars, kit, save, Mock::new().p(195.0, 86.0));
     }
     ev
 }
 
-fn page(kit: &Kit, ui: &mut BarnUi, jars: &mut super::jars::JarsUi, pu: &mut PlaceUi, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
+fn page(kit: &Kit, ui: &mut BarnUi, jars: &mut super::jars::JarsUi, swish: &mut super::swish::SwishUi, pu: &mut PlaceUi, save: &mut Save, home: &mut homecoming::Homecoming) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     if let Some(a) = ui.home {
-        match home.draw(save, store, jw, a) {
+        match home.draw(swish, save, store, jw, a) {
             homecoming::Next::Stay(ev) => return ev,
             homecoming::Next::Leave(to) => {
                 ui.home = None;
@@ -489,7 +489,7 @@ fn page(kit: &Kit, ui: &mut BarnUi, jars: &mut super::jars::JarsUi, pu: &mut Pla
     }
     // a lit stall has nothing to build: the tray dresses it for starshine (#448)
     if let Some(i) = picked.filter(|&i| !offer && !light_all && save.barn.stall(awake[i]).lit > 0) {
-        decor::tray(jars, save, store, jw, &k, place::spot_box(spots[i], m, STALL), awake[i]);
+        decor::tray(jars, swish, save, store, jw, &k, place::spot_box(spots[i], m, STALL), awake[i]);
     }
     // a golden egg waits for where it goes: the nest, or the pantry for cooking
     if offer {

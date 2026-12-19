@@ -7,7 +7,6 @@ use crate::frame::Kit;
 use crate::ui::frame::{dotted, Mock};
 use crate::ui::icon::CartRoom;
 use crate::ui::light::{dot, light, line, ring};
-use crate::ui::local::Local;
 use coven_meta::starlight::{self as sl, Reward, STARS};
 use coven_meta::Save;
 
@@ -16,25 +15,38 @@ const THREAD: Item = Item { id: "starlight_gold", name: "the gold thread", stars
 const NODES: [(f32, f32); STARS] = [(195.0, 700.0), (120.0, 630.0), (210.0, 560.0), (285.0, 485.0), (190.0, 410.0), (110.0, 335.0), (200.0, 261.0)];
 const SIDE: f32 = 46.0;
 
-static PAYING: Local<bool> = Local::new(false);
-/// What she just took (when, what), told for a few seconds as a toast under the title.
-static GOT: Local<Option<(f64, Reward)>> = Local::new(None);
-static SEEN: Local<f64> = Local::new(f64::NEG_INFINITY);
+/// The room's own state, owned by main and handed in each frame (#1722).
+pub struct StarlightUi {
+    /// The pretend checkout slip is open.
+    paying: bool,
+    /// What she just took (when, what), told for a few seconds as a toast under the title.
+    got: Option<(f64, Reward)>,
+    /// The last frame drawn, so a room left for a while opens fresh.
+    seen: f64,
+}
 
-/// A forced screen change leaves no stale slip behind.
-pub fn arrive(from: Screen, to: Screen) {
-    if from != to && to == Screen::MothCart {
-        PAYING.set(false);
+impl Default for StarlightUi {
+    fn default() -> Self {
+        Self { paying: false, got: None, seen: f64::NEG_INFINITY }
     }
 }
 
-pub fn paying() -> bool {
-    PAYING.get()
+impl StarlightUi {
+    /// A forced screen change leaves no stale slip behind.
+    pub fn arrive(&mut self, from: Screen, to: Screen) {
+        if from != to && to == Screen::MothCart {
+            self.paying = false;
+        }
+    }
+
+    pub fn paying(&self) -> bool {
+        self.paying
+    }
 }
 
 /// Android back closes the checkout slip. False when it was not open.
-pub fn back(jars: &mut jars::JarsUi) -> bool {
-    let was = PAYING.replace(false);
+pub fn back(ui: &mut StarlightUi, jars: &mut jars::JarsUi) -> bool {
+    let was = std::mem::take(&mut ui.paying);
     if was {
         jars.unhold();
     }
@@ -83,11 +95,11 @@ fn twinkles(k: &Mock, t: f32) {
 }
 
 /// The room, drawn inside the cart under its header; its taps are the page's. Returns nothing yet (the cart's back is the page's).
-pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut StarlightUi, k: &Mock, save: &mut Save, day: u64) -> Option<Event> {
     let (jw, m, now) = (kit.jw, k.m, get_time());
-    if now - SEEN.replace(now) > 2.0 {
-        PAYING.set(false);
-        GOT.set(None);
+    if now - std::mem::replace(&mut ui.seen, now) > 2.0 {
+        ui.paying = false;
+        ui.got = None;
     }
     save.starlight_roll(day);
     let t = if ui::motion::reduced() { 0.0 } else { now as f32 };
@@ -144,7 +156,7 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64) -> Option<Event> {
             }
             if open && r.tapped {
                 if let Some(taken) = save.claim_silver(i) {
-                    GOT.set(Some((now, taken)));
+                    ui.got = Some((now, taken));
                     kit.store.write(save);
                 }
             }
@@ -152,7 +164,7 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64) -> Option<Event> {
     }
 
     let line_at = k.p(195.0, 731.0);
-    let told = GOT.get().filter(|&(at, _)| now - at < 3.0);
+    let told = ui.got.filter(|&(at, _)| now - at < 3.0);
     let hand = Style::Handwriting.px(15.0 * m).tint(fade(SILVER, 0.85));
     if let Some((_, r)) = told {
         text(Style::Handwriting.px(18.0 * m).tint(STAR_GOLD), &format!("you took {}", r.name()), k.p(195.0, 222.0), 0.5);
@@ -168,7 +180,7 @@ pub fn draw(kit: &Kit, k: &Mock, save: &mut Save, day: u64) -> Option<Event> {
         text(Style::Handwriting.px(20.0 * m).tint(STAR_GOLD), "the gold thread is lit", plate.center(), 0.5);
     } else {
         if Plate::new(plate, "light the gold \u{b7} $0.99", Gem::SUN).draw(jw).tapped {
-            PAYING.set(true);
+            ui.paying = true;
         }
         let tag = k.r(296.0, 728.0, 66.0, 22.0);
         rrect_tag(tag, m, "pretend");
@@ -183,7 +195,7 @@ pub(super) fn rrect_tag(r: Rect, m: f32, word: &str) {
 }
 
 /// The pretend checkout over the room (`draw` after the page): hold the plate, the gold thread is lit.
-pub fn checkout(jars: &mut jars::JarsUi, kit: &Kit, save: &mut Save) {
+pub fn checkout(ui: &mut StarlightUi, jars: &mut jars::JarsUi, kit: &Kit, save: &mut Save) {
     let k = Mock::new();
     backdrop(SCRIM.with_alpha(0.97));
     let art = |base: Vec2, h: f32| {
@@ -196,18 +208,18 @@ pub fn checkout(jars: &mut jars::JarsUi, kit: &Kit, save: &mut Save) {
     };
     match jars::slip(jars, kit, &k, &THREAD, "the gold thread", &art) {
         Slip::Open => {}
-        Slip::Closed => back_out(jars),
+        Slip::Closed => back_out(ui, jars),
         Slip::Bought => {
             jars::grant(save, &THREAD);
             save.light_gold();
             kit.store.write(save);
-            back_out(jars);
+            back_out(ui, jars);
         }
     }
 }
 
-fn back_out(jars: &mut jars::JarsUi) {
-    PAYING.set(false);
+fn back_out(ui: &mut StarlightUi, jars: &mut jars::JarsUi) {
+    ui.paying = false;
     jars.unhold();
 }
 
@@ -217,10 +229,9 @@ mod tests {
 
     #[test]
     fn back_closes_only_an_open_checkout() {
-        let _serial = crate::ui::local::serial();
-        PAYING.set(true);
+        let mut ui = StarlightUi { paying: true, ..Default::default() };
         let mut jars = jars::JarsUi::default();
-        assert!(back(&mut jars) && !paying());
-        assert!(!back(&mut jars), "nothing open: the page's own back");
+        assert!(back(&mut ui, &mut jars) && !ui.paying());
+        assert!(!back(&mut ui, &mut jars), "nothing open: the page's own back");
     }
 }

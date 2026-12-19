@@ -281,12 +281,12 @@ pub fn take_asked() -> Option<Animal> {
     STUDY.with_borrow_mut(|s| s.asked.take())
 }
 
-pub fn draw(kit: &Kit, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, swish: &mut super::swish::SwishUi, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
-    STUDY.with_borrow_mut(|s| draw_room(s, save, store, jw))
+    STUDY.with_borrow_mut(|s| draw_room(s, swish, save, store, jw))
 }
 
-fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option<Event> {
+fn draw_room(s: &mut Study, swish: &mut super::swish::SwishUi, save: &mut Save, store: &crate::store::Store, jw: &Jewels) -> Option<Event> {
     if !s.seeded {
         enter(s, &save.research); // opened without a visit (a desktop shot starts here)
     }
@@ -362,7 +362,7 @@ fn draw_room(s: &mut Study, save: &mut Save, store: &crate::store::Store, jw: &J
             place::plaque(big, who.map_or(THE_STUDY_NAME, title), &message, k.m);
             if tray && !avail.is_empty() {
                 let area = k.r(20.0, 609.0, 348.0, 110.0);
-                if let Some((i, from, _)) = swish::tray_at(jw, &k, 43, avail.len(), area, big, false, &|i| save.research.locked(avail[i], level).is_none(), &|i, c, scale, held| {
+                if let Some((i, from, _)) = swish::tray_at(swish, jw, &k, 43, avail.len(), area, big, false, &|i| save.research.locked(avail[i], level).is_none(), &|i, c, scale, held| {
                     if scale > 0.0 {
                         let locked = save.research.locked(avail[i], level);
                         scroll_icon(&k, c, if held { 1.28 } else { scale }, if locked.is_some() { 0.45 } else { 1.0 }, avail[i]);

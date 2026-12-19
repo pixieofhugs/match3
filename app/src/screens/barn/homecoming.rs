@@ -128,7 +128,7 @@ impl Homecoming {
         }
     }
 
-    pub(crate) fn draw(&mut self, save: &mut Save, store: &Store, jw: &Jewels, a: Animal) -> Next {
+    pub(crate) fn draw(&mut self, swish: &mut super::super::swish::SwishUi, save: &mut Save, store: &Store, jw: &Jewels, a: Animal) -> Next {
         self.sync(save, a);
         if save.barn.stages[a as usize] == Stage::Home && !matches!(self.visit, Visit::Named(..)) {
             self.animal = None;
@@ -254,7 +254,7 @@ impl Homecoming {
             Visit::Build => {
                 let paid = self.build.paid;
                 let have = |i: usize| needs[i].have(&save.garden);
-                let used = swish::tray(jw, &k, 46, needs.len(), r, &|i| !paid[i] && have(i) >= needs[i].count(), &|i, p, scale, held| {
+                let used = swish::tray(swish, jw, &k, 46, needs.len(), r, &|i| !paid[i] && have(i) >= needs[i].count(), &|i, p, scale, held| {
                     if scale <= 0. {
                         return;
                     }

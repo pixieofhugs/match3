@@ -64,7 +64,8 @@ pub(in crate::screens) fn picture(d: Decor, c: Vec2, s: f32) {
 }
 
 /// The tray, with the starshine chip: swish a decor up into the stall to buy it for `a`.
-pub(super) fn tray(jars: &mut super::super::jars::JarsUi, save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, a: Animal) {
+#[allow(clippy::too_many_arguments)]
+pub(super) fn tray(jars: &mut super::super::jars::JarsUi, swish: &mut super::super::swish::SwishUi, save: &mut Save, store: &Store, jw: &Jewels, k: &Mock, big: Rect, a: Animal) {
     let m = k.m;
     let chip = control::starshine_chip(jw, k.p(195.0, 86.0), m, save.starshine, 0.0, 1.0);
     if control::tap(chip, None).tapped {
@@ -73,7 +74,7 @@ pub(super) fn tray(jars: &mut super::super::jars::JarsUi, save: &mut Save, store
     let owned = save.barn.decor[a as usize];
     let afford = save.starshine >= DECOR_PRICE;
     let area = k.r(9.0, 708.0, 290.0, 120.0); // short of the pantry locket
-    let used = swish::tray_rows(jw, k, 47, 4, area, big, false, 1, (area.y + 44.0 * m, 0.0, 68.0 * m), &|i| !owned[i], &|i, c, scale, held| {
+    let used = swish::tray_rows(swish, jw, k, 47, 4, area, big, false, 1, (area.y + 44.0 * m, 0.0, 68.0 * m), &|i| !owned[i], &|i, c, scale, held| {
         if scale <= 0.0 {
             return;
         }
@@ -99,8 +100,8 @@ pub(super) fn tray(jars: &mut super::super::jars::JarsUi, save: &mut Save, store
         }
         Err(Lack::Short) => {
             jars.open("short");
-            swish::float_home(i, from);
+            swish::float_home(swish, i, from);
         }
-        Err(_) => swish::float_home(i, from),
+        Err(_) => swish::float_home(swish, i, from),
     }
 }

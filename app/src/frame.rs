@@ -77,6 +77,14 @@ pub struct Draw<'a> {
     pub barn: &'a mut screens::barn::BarnUi,
     pub moth: &'a mut screens::moth::MothUi,
     pub jars: &'a mut screens::jars::JarsUi,
+    pub journal: &'a mut screens::journal::JournalUi,
+    pub journeys: &'a mut screens::journeys::JourneysUi,
+    pub charms: &'a mut screens::charms::CharmsUi,
+    pub starlight: &'a mut screens::starlight::StarlightUi,
+    pub reveal: &'a mut screens::recipe_reveal::RecipeRevealUi,
+    pub records_ui: &'a mut screens::records::RecordsUi,
+    pub shelf: &'a mut screens::shelf_sheet::ShelfSheetUi,
+    pub swish: &'a mut screens::swish::SwishUi,
     pub charms_ui: &'a mut screens::body_charms::BodyCharmsUi,
     pub run_ui: &'a mut screens::focus_run::FocusRunUi,
     pub focus_ui: &'a mut screens::focus_setup::FocusSetupUi,
@@ -96,7 +104,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         mode, u, keys, shown, switches, seed, test_seed, drifted, fresh, today, flow,
         levels, idx: idx_r, rate, save_err, save, kit, clock, me, lines, from, stats,
         fx_page: fx_r, controls_page, icon_page, spell_page, runes_page, access, bell, recent, labels,
-        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
+        focus_pick, face_down, gift_preview, feed_pick, feed_ui, kitchen, garden, place, caves, barn, moth, jars, journal, journeys, charms, starlight, reveal, records_ui, shelf, swish, charms_ui, run_ui, focus_ui, focus_done, barn_home, herb,
         gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, paid: paid_r, pl,
     } = f;
     let (mut idx, mut gift, mut gift_restarts, mut nudge, mut paid, mut fx_page) = (*idx_r, *gift_r, *restarts_r, *nudge_r, *paid_r, *fx_r);
@@ -104,7 +112,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
     match mode {
         // the phone woke mid-break: the nightlight, whatever screen is under it (#301)
         _ if screens::break_over::resting(save, clock.now, clock.woke) => screens::break_over::rest(save, clock.now, bee),
-        Screen::BodyCharms => evs.extend(screens::body_charms::draw(kit, charms_ui, save, from.last() == Some(&Screen::FocusSetup))),
+        Screen::BodyCharms => evs.extend(screens::body_charms::draw(kit, charms_ui, swish, save, from.last() == Some(&Screen::FocusSetup))),
         Screen::Stats { .. } => {
             evs.extend(screens::stats::draw(stats, &save.today, dev().stats.as_deref() == Some("dev"), jw));
         }
@@ -136,10 +144,10 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 (me.fill(lines.recall(today)).replace("{answer}", &short), short)
             });
             let ask = save.can_answer(today) && save.journal_declined != Some(today);
-            screens::journeys::begin_settle(&mut save.body_charms.journeys, get_time() as f32);
+            screens::journeys::begin_settle(journeys, &mut save.body_charms.journeys, get_time() as f32);
             // the exit check-in's cloud (#1453) takes the taps under it before Main does: nothing on Main answers through it
             let feel = screens::feel::on_main(save, clock.now);
-            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), screens::house_map::held(save, false, Some(clock.now)), ask, recall.as_ref().map(|(l, a)| (l.as_str(), a.as_str())), save, &screens::wish(me, lines, save), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref()));
+            let ev = ui::control::asleep(feel.is_some_and(|r| r.contains(pointer())), || screens::main_screen::draw(kit, idx + 1, save.progress, save.progress.kingdom(levels.len()), save.bank.moves, store.paused(), &save.garden, screens::house_map::isle_ready(save), screens::house_map::held(save, false, Some(clock.now)), ask, recall.as_ref().map(|(l, a)| (l.as_str(), a.as_str())), save, &screens::wish(me, lines, save), save.roll_due(), save.doing(), fresh.filter(|f| get_time() - f.1 < WAKE_SECS).map(|f| f.0), screens::focus_run::status(save, clock.now).as_ref(), journeys));
             screens::reunion::bunny(save.reunion.mess);
             if let Some(cloud) = feel {
                 screens::feel::draw(&Mock::new(), kit.jw, kit.store, save, cloud, clock.now);
@@ -173,7 +181,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             let deep = save.deep;
             let granted = access.check(get_time(), platform::has_usage_access);
             let (bell_offer, mood) = (save.bell_offer, save.mood.clone());
-            let ev = screens::focus_setup::draw(kit, focus_ui, focus_pick, save, clock.now, granted, labels);
+            let ev = screens::focus_setup::draw(kit, focus_ui, shelf, swish, focus_pick, save, clock.now, granted, labels);
             if let Some(paid) = focus_ui.take_seal() {
                 run_ui.note_seal(charms_ui, paid); // Begin paid the old seal: FocusRun's pill shows it
             }
@@ -184,7 +192,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 store.write(save); // the mode and its first allow-list survive a kill before Begin
             }
             // face-down focus (#620): starts the picked session like Begin; never pauses or stops one
-            if screens::shelf_sheet::take_dirty() {
+            if screens::shelf_sheet::take_dirty(shelf) {
                 store.write(save); // the shelf's task, charms and edits survive a kill before Begin (#1304)
             }
             // a moving task (tidy, laundry, cook, or any marked moving) can't be face-down
@@ -197,7 +205,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
                 if let Some(paid) = focus_ui.take_seal() {
                     run_ui.note_seal(charms_ui, paid);
                 }
-                screens::shelf_sheet::reset(); // a static: it must not be open on the next visit
+                screens::shelf_sheet::reset(shelf); // it must not be open on the next visit
                 platform::buzz(save.sounds[2], platform::Buzz::Fire);
                 evs.extend(begin);
             }
@@ -224,7 +232,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             evs.extend(screens::focus_run::draw(kit, run_ui, charms_ui, save, clock.now, bell_on, me))
         }
         Screen::FocusDone => {
-            evs.extend(screens::focus_done::draw(focus_done, charms_ui, kit, save, clock.now, me, fresh.is_some()));
+            evs.extend(screens::focus_done::draw(focus_done, charms_ui, journeys, kit, save, clock.now, me, fresh.is_some()));
         }
         Screen::Feed => {
             let gift = gift_preview.as_mut().and_then(|p| p.frame(get_time() as f32, &Mock::new(), |_| {}));
@@ -235,23 +243,23 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
             SHOWN.set(shown);
             if let (Some(preview), Some(frame)) = (&gift_preview, gift) { preview.draw(frame, jw, me); }
         }
-        Screen::GardenPlace => evs.extend(screens::garden::draw(kit, garden, place, save)),
+        Screen::GardenPlace => evs.extend(screens::garden::draw(kit, garden, place, reveal, swish, save)),
         Screen::BarnPlace => {
-            evs.extend(screens::barn::draw(kit, barn, jars, place, save, barn_home));
+            evs.extend(screens::barn::draw(kit, barn, jars, swish, place, save, barn_home));
         }
-        Screen::CavesPlace => evs.extend(screens::caves::draw(kit, caves, save)),
-        Screen::Research => evs.extend(screens::coop_study::draw(kit, save)),
+        Screen::CavesPlace => evs.extend(screens::caves::draw(kit, caves, reveal, swish, save)),
+        Screen::Research => evs.extend(screens::coop_study::draw(kit, swish, save)),
         Screen::Isle => evs.extend(screens::house_map::draw(save, jw)),
-        Screen::MothCart => evs.extend(screens::moth::draw(kit, moth, jars, me, save, today(clock.now), screens::wardrobe::take_fetch())),
-        Screen::Wardrobe => evs.extend(screens::wardrobe::draw(kit, me, save)),
-        Screen::Records => evs.extend(screens::records::draw(kit, save)),
+        Screen::MothCart => evs.extend(screens::moth::draw(kit, moth, jars, starlight, me, save, today(clock.now), screens::wardrobe::take_fetch())),
+        Screen::Wardrobe => evs.extend(screens::wardrobe::draw(kit, me, swish, save)),
+        Screen::Records => evs.extend(screens::records::draw(kit, records_ui, swish, save)),
         Screen::KitchenPlace => evs.extend(screens::kitchen::draw(kit, kitchen, save, clock.now)),
         Screen::Herbarium => evs.extend(screens::herbarium::draw(kit, herb, &save.garden, &save.barn, save.research.learned(coven_meta::research::Study::BarnPlans), save.progress.level())),
         Screen::Journal => {
             let today = today(clock.now);
-            evs.extend(screens::journal::draw(kit, me, save, lines, today))
+            evs.extend(screens::journal::draw(kit, journal, me, save, lines, today))
         }
-        Screen::Charms => evs.extend(screens::charms::draw(kit, save, clock.now)),
+        Screen::Charms => evs.extend(screens::charms::draw(kit, charms, journeys, save, clock.now)),
         Screen::Reunion => evs.extend(screens::reunion::draw(kit, me, save)),
         Screen::Create => {
             evs.extend(screens::create::draw(kit, me, save));
@@ -262,7 +270,7 @@ pub fn draw_screen(f: Draw, mut evs: Vec<Event>) -> Vec<Event> {
         Screen::SaveUnreadable => evs.extend(screens::save_unreadable::draw(jw)),
         Screen::BreakOver => {
             let was = gift;
-            evs.extend(screens::break_over::draw(kit, charms_ui, save, clock.now, &mut gift));
+            evs.extend(screens::break_over::draw(kit, charms_ui, shelf, swish, save, clock.now, &mut gift));
             if gift && !was {
                 gift_restarts = 0;
             }
@@ -464,6 +472,11 @@ pub struct Apply<'a> {
     pub barn: &'a mut screens::barn::BarnUi,
     pub moth: &'a mut screens::moth::MothUi,
     pub jars: &'a mut screens::jars::JarsUi,
+    pub journal: &'a mut screens::journal::JournalUi,
+    pub journeys: &'a mut screens::journeys::JourneysUi,
+    pub charms: &'a mut screens::charms::CharmsUi,
+    pub starlight: &'a mut screens::starlight::StarlightUi,
+    pub shelf: &'a mut screens::shelf_sheet::ShelfSheetUi,
     pub charms_ui: &'a mut screens::body_charms::BodyCharmsUi,
     pub pl: &'a mut Play,
     pub save: &'a mut coven_meta::Save,
@@ -492,7 +505,7 @@ fn redeal(effect: Effect, from: Screen, pl: &mut Play, save: &mut coven_meta::Sa
 
 /// Routes this frame's events through `screen::route` and `flow`, then lands the effects of the screen change.
 pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
-    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, caves, barn, moth, jars, charms_ui, pl, save, store, clock, levels, playing, music } = f;
+    let Apply { desktop, on_break, paid_seed, mode: mode_r, idx: idx_r, seed: seed_r, gift: gift_r, gift_restarts: restarts_r, nudge: nudge_r, garden_since: since_r, fresh: fresh_r, flow, from, recent, labels, stats, me, focus_pick, kitchen, garden, caves, barn, moth, jars, journal, journeys, charms, starlight, shelf, charms_ui, pl, save, store, clock, levels, playing, music } = f;
     let (mut mode, mut idx, mut seed, mut gift, mut gift_restarts, mut nudge, mut garden_since, mut fresh) = (*mode_r, *idx_r, *seed_r, *gift_r, *restarts_r, *nudge_r, *since_r, *fresh_r);
     let card = screens::break_over::due(save, clock.now).or(save.reunion.due.then_some(Screen::Reunion)).or(screens::home::due(save, levels.len()));
     let locked = clock.play_locked(save);
@@ -530,7 +543,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         let go = format!("{step:?}").split([' ', '(']).next().unwrap_or_default().to_lowercase(); // seed, plant, focus, harvest, feed
         log::log("wish_card", &format!("go={go}"));
     }
-    if is_key_pressed(KeyCode::Back) && !(matches!(mode, Screen::FocusSetup | Screen::BreakOver) && screens::shelf_sheet::back(save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && jars.back()) && !(mode == Screen::MothCart && (screens::starlight::back(jars) || moth.back(jars))) && !(mode == Screen::Settings && screens::settings::back()) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
+    if is_key_pressed(KeyCode::Back) && !(matches!(mode, Screen::FocusSetup | Screen::BreakOver) && screens::shelf_sheet::back(shelf, save)) && !(matches!(mode, Screen::MothCart | Screen::BarnPlace) && jars.back()) && !(mode == Screen::MothCart && (screens::starlight::back(starlight, jars) || moth.back(jars))) && !(mode == Screen::Settings && screens::settings::back()) { // the shelf sheet's card, then the sheet, go first; the jars' slip, then the jars
         evs.extend(screen::system_back(mode)); // Android's back gesture or button; after the Play block, so a level ending this frame wins
     }
     flow.garden_busy = garden.busy();
@@ -583,18 +596,21 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
         }
         left_focus_setup(mode, to, focus_pick, save);
         if mode == Screen::Journal && to != mode {
-            screens::journal::leave();
+            screens::journal::leave(journal);
         }
         if is_apps(&mode) && !is_apps(&to) {
             screens::apps::leave();
         }
+        if mode == Screen::Settings && to == Screen::Charms {
+            charms.show_charms_tab(); // one editor: the journey screen's charms tab
+        }
         if mode == Screen::Charms && to != mode {
-            screens::charms::leave(to);
+            screens::charms::leave(charms, to, journeys);
         }
         if mode == Screen::BodyCharms && to != mode {
             charms_ui.stop_typing();
             if to != Screen::Charms {
-                screens::charms::show_journeys_tab(); // only Charms' own "add a charm" comes back to the tab it left (#1530)
+                charms.show_journeys_tab(); // only Charms' own "add a charm" comes back to the tab it left (#1530)
             }
         }
         if let Some(wakes) = garden_arrival(save, mode, to, clock.now) {
@@ -618,7 +634,7 @@ pub async fn apply_effects(f: Apply<'_>, mut evs: Vec<Event>) {
             screens::coop_study::visit(save, to == Screen::Research);
         }
         jars.arrive(mode, to);
-        screens::starlight::arrive(mode, to);
+        starlight.arrive(mode, to);
         if to == Screen::BarnPlace && mode != to {
             barn.open(page_pin(), { let lv = save.progress.level().max(coven_meta::barn::Animal::Hen.arrives()); save.barn.first_ready(lv).or_else(|| save.barn.first_dark(lv)) }, save.barn.due(), screens::coop_study::take_asked());
         }
@@ -982,16 +998,17 @@ pub struct Music<'a> {
     pub music: &'a mut [Option<audio::Sound>; TRACKS.len()],
     pub turns: &'a mut Turns,
     pub moth: &'a screens::moth::MothUi,
+    pub records_ui: &'a screens::records::RecordsUi,
 }
 
 /// Picks the track this screen wants, swaps to it, warms the next one and drops the ones no longer needed.
 pub async fn music(m: Music<'_>) {
-    let Music { mode, board, test_run, idx, save, flow, levels, playing: playing_r, music, turns, moth } = m;
+    let Music { mode, board, test_run, idx, save, flow, levels, playing: playing_r, music, turns, moth, records_ui } = m;
     let mut playing = *playing_r;
     let music_on = save.sounds[0] && !test_run;
     let taste = moth.listening().filter(|_| mode == Screen::MothCart); // a record's 30 s taste at the moth tailor (#913)
     let want = music_on.then(|| match mode {
-        Screen::Records => screens::records::platter(&save.records), // the room plays the record on its platter (#852)
+        Screen::Records => screens::records::platter(records_ui, &save.records), // the room plays the record on its platter (#852)
         _ => taste.unwrap_or_else(|| music_slot(mode == Screen::FocusRun, board, board && levels[idx].hard, playing, turns, &save.records)),
     });
     if want != playing {

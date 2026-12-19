@@ -259,7 +259,7 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
 }
 
 /// The wardrobe. A change saves at once; the doors show it.
-pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, me: &mut Bumbleina, swish: &mut super::swish::SwishUi, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -310,7 +310,7 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, save: &mut Save) -> Option<Event> {
     // the tray: every outfit on its hanger; one not hers yet is a constellation and stays put (not sewn yet, #913/#445)
     let target = k.r(96.0, 120.0, 198.0, 450.0);
     let owns = |i: usize| OUTFITS[i].1.is_some() && save.owns_outfit(i as u8);
-    let used = swish::tray(jw, &k, 21, OUTFITS.len(), target, &owns, &|i, c, a, held| {
+    let used = swish::tray(swish, jw, &k, 21, OUTFITS.len(), target, &owns, &|i, c, a, held| {
         if wear == i && !held {
             jw.glow(c, 40.0 * m, fade(OK_GREEN, 0.25));
         }

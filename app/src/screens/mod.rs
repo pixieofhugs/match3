@@ -57,7 +57,7 @@ pub mod shelf_sheet;
 pub mod stop_nudge;
 pub mod stats;
 pub mod sweep;
-mod swish;
+pub mod swish;
 pub mod thoughts;
 pub mod wardrobe;
 mod well;
