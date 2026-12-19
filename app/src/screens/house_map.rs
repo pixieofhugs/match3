@@ -1,7 +1,6 @@
 //! The isle (#1387): one road of stars joins the rooms of the house to the outdoor places.
 use crate::ui::motion;
 use super::*;
-use crate::ui::local::Local;
 use crate::ui::light::{self, arc, ease, light};
 use coven_meta::wake::{woken, Wake};
 use coven_meta::research::Study;
@@ -74,19 +73,26 @@ pub fn step_plate(save: &coven_meta::Save, step: coven_meta::next::Step) -> (Str
     }
 }
 
-/// The step the big plate on the screen she is on holds (#1633): taken once, on the screen's first frame, and kept until she
-/// leaves so the plate never changes under her finger. `win` asks for Win's `win_step`.
-static HELD: Local<Option<coven_meta::next::Step>> = Local::new(None);
+/// The Isle's own state, owned by main and handed in each frame (#1722). Main, Win, FocusDone, BreakOver and the screen
+/// change all read or write the held step, so they share it.
+#[derive(Default)]
+pub struct HouseMapUi {
+    /// The step the big plate on the screen she is on holds (#1633): taken once, on the screen's first frame, and kept until she
+    /// leaves so the plate never changes under her finger. `win` asks for Win's `win_step`.
+    held: Option<coven_meta::next::Step>,
+    /// When the Isle opened, for its drawing-in.
+    opened: Option<f64>,
+}
 
 ///
 /// REST (#1687): with `now`, a spell or its break still running holds Play, no chore. FocusDone and BreakOver pass `None`: they
 /// are the break itself, and their plates stay.
-pub fn held(save: &coven_meta::Save, win: bool, now: Option<u64>) -> coven_meta::next::Step {
-    HELD.with_borrow_mut(|h| *h.get_or_insert_with(|| match () {
+pub fn held(ui: &mut HouseMapUi, save: &coven_meta::Save, win: bool, now: Option<u64>) -> coven_meta::next::Step {
+    *ui.held.get_or_insert_with(|| match () {
         _ if now.is_some_and(|n| resting(save, n)) => coven_meta::next::Step::Play,
         _ if win => save.win_step(),
         _ => save.next_step(None),
-    }))
+    })
 }
 
 /// A focus spell or its break is still running (#1687).
@@ -96,19 +102,19 @@ pub(crate) fn resting(save: &coven_meta::Save, now: u64) -> bool {
 
 /// The plate shows something else in place of the held step (Win's next challenge or focus, FocusDone's woken place):
 /// hold what it shows, so leaving never counts a step she didn't see.
-pub fn show(step: coven_meta::next::Step) {
-    HELD.set(Some(step));
+pub fn show(ui: &mut HouseMapUi, step: coven_meta::next::Step) {
+    ui.held = Some(step);
 }
 
 /// Whether `evs` tap the held step's plate (#1688): the frame notes it before the route runs, so a due card that swaps the
 /// destination, or the Isle in between, doesn't change what she took.
-pub fn plate_tapped(save: &coven_meta::Save, evs: &[Event]) -> bool {
-    HELD.with_borrow(|h| h.is_some_and(|step| evs.contains(&step_plate(save, step).1)))
+pub fn plate_tapped(ui: &HouseMapUi, save: &coven_meta::Save, evs: &[Event]) -> bool {
+    ui.held.is_some_and(|step| evs.contains(&step_plate(save, step).1))
 }
 
 /// Leaving a screen: the step it held, if it took one, and forget it.
-pub fn release() -> Option<coven_meta::next::Step> {
-    HELD.take()
+pub fn release(ui: &mut HouseMapUi) -> Option<coven_meta::next::Step> {
+    ui.held.take()
 }
 
 /// The wake a screen is the door of (#1633): entering it meets that place.
@@ -179,16 +185,14 @@ fn shown(name: &str, s: &coven_meta::Save) -> bool {
     !s.ladder || awake(name, s)
 }
 
-static OPENED: Local<Option<f64>> = Local::new(None);
-
-fn since_open() -> f32 {
+fn since_open(ui: &mut HouseMapUi) -> f32 {
     if motion::reduced() { return 1e3; }
     let now = get_time();
     let start = match motion::arrival() {
         (since, false) if since.is_finite() => now - since as f64,
-        _ => OPENED.get().unwrap_or(now),
+        _ => ui.opened.unwrap_or(now),
     };
-    OPENED.set(Some(start));
+    ui.opened = Some(start);
     (now - start) as f32
 }
 
@@ -634,9 +638,9 @@ fn spot_of(w: Wake, s: &coven_meta::Save, k: &Mock) -> Option<Vec2> {
     OUTDOORS.iter().chain(&ROOMS).find(|sp| sp.0 == name && shown(sp.0, s)).map(|&(_, x, y, _)| k.p(x, y))
 }
 
-pub fn draw(s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
+pub fn draw(ui: &mut HouseMapUi, s: &coven_meta::Save, jw: &Jewels) -> Option<Event> {
     let k = Mock::new();
-    let t = since_open();
+    let t = since_open(ui);
     let mut ev = None;
     landscape(jw, &k, t);
     star_road(jw, &k, t);
@@ -679,7 +683,6 @@ mod tests {
 
     #[test]
     fn a_place_that_just_woke_opens_the_isle_once_from_every_big_plate() {
-        let _serial = crate::ui::local::serial();
         use crate::screen::{next, Screen};
         use coven_meta::next::Step;
         let mut s = coven_meta::Save::fresh();
@@ -699,7 +702,6 @@ mod tests {
 
     #[test]
     fn plates_name_the_real_thing_and_a_done_place_points_on_or_back_to_play() {
-        let _serial = crate::ui::local::serial();
         use coven_meta::next::Step;
         let mut s = coven_meta::Save::fresh();
         s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
@@ -720,7 +722,6 @@ mod tests {
 
     #[test]
     fn a_running_break_holds_play_and_a_done_one_gives_the_chore_back() {
-        let _serial = crate::ui::local::serial();
         use coven_meta::{focus::{Preset, Session}, next::Step};
         let mut s = coven_meta::Save::fresh();
         s.woke = vec![Wake::Moon, Wake::Garden, Wake::House];
@@ -731,23 +732,23 @@ mod tests {
         s.progress.xp = coven_meta::xp::xp_for(8);
         s.told_news();
         s.focus = Some(Session::start(0, Preset { focus_min: 1, break_min: 1 }));
-        release();
-        assert_eq!(held(&s, false, Some(90)), Step::Play, "on her break");
+        let mut ui = HouseMapUi::default();
+        release(&mut ui);
+        assert_eq!(held(&mut ui, &s, false, Some(90)), Step::Play, "on her break");
         assert_eq!(place_plate(&s, Event::OpenLevel, 90), None, "the kitchen plate is Play too");
-        release();
-        assert_eq!(held(&s, false, Some(30)), Step::Play, "mid-spell");
-        release();
-        assert_eq!(held(&s, false, Some(90)), Step::Play);
-        release();
-        assert_eq!(held(&s, false, None), Step::Cook, "FocusDone and BreakOver keep their plate");
-        release();
-        assert_eq!(held(&s, false, Some(200)), Step::Cook, "the break is Done");
-        release();
+        release(&mut ui);
+        assert_eq!(held(&mut ui, &s, false, Some(30)), Step::Play, "mid-spell");
+        release(&mut ui);
+        assert_eq!(held(&mut ui, &s, false, Some(90)), Step::Play);
+        release(&mut ui);
+        assert_eq!(held(&mut ui, &s, false, None), Step::Cook, "FocusDone and BreakOver keep their plate");
+        release(&mut ui);
+        assert_eq!(held(&mut ui, &s, false, Some(200)), Step::Cook, "the break is Done");
+        release(&mut ui);
     }
 
     #[test]
     fn every_start_step_plate_leaves_win_and_focus_done() {
-        let _serial = crate::ui::local::serial();
         use crate::screen::{next, Screen};
         use coven_meta::next::Step::*;
         for step in [Cook, Light, Sow, Study, Build] {
@@ -760,7 +761,6 @@ mod tests {
 
     #[test]
     fn a_sleeping_places_bubble_says_the_distance_not_the_label() {
-        let _serial = crate::ui::local::serial();
         let (lv, xp_lv) = (3, coven_meta::xp::xp_for(3));
         assert_eq!(wake_why(lv, xp_lv - 22, 25), "one more focus wakes it \u{2728}");
         assert_eq!(wake_why(lv, xp_lv - 60, 25), "60 more focused minutes \u{2728}");
@@ -772,7 +772,6 @@ mod tests {
 
     #[test]
     fn status_lines_say_something_true() {
-        let _serial = crate::ui::local::serial();
         let mut s = coven_meta::Save::new();
         assert_eq!(status("wardrobe", &s, false), "wearing star dress");
         assert_eq!(status("record player", &s, false), "3 records", "one starter for each place");
@@ -786,7 +785,6 @@ mod tests {
 
     #[test]
     fn the_barn_and_caves_say_what_waits() {
-        let _serial = crate::ui::local::serial();
         use coven_meta::barn::{Animal, LIGHT_COST, SUN};
         let mut s = coven_meta::Save::new();
         s.progress.xp = coven_meta::xp::xp_for(Animal::Cow.arrives());
@@ -816,7 +814,6 @@ mod tests {
 
     #[test]
     fn every_place_that_wakes_is_a_spot_on_one_screen() {
-        let _serial = crate::ui::local::serial();
         for (_, u) in UNLOCKS {
             if let Unlock::Place(p) = u {
                 let name = p.name();
@@ -834,7 +831,6 @@ mod tests {
 
     #[test]
     fn doors_show_the_existing_wake_conditions() {
-        let _serial = crate::ui::local::serial();
         let mut legacy = coven_meta::Save::new();
         assert!(awake("research", &legacy) && !awake("wardrobe", &legacy) && !awake("barn", &legacy), "a place waits to be built (#1545)");
         [Study::BarnPlans, Study::CavesMap, Study::PatternBook, Study::RecordRoom].into_iter().for_each(|w| legacy.research.grant(w));

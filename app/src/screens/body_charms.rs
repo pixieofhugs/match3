@@ -26,11 +26,13 @@ pub struct BodyCharmsUi {
     held: Option<(usize, f64)>,
     /// The editor's new charm: its name, its mana, whether the name is being typed, its icon and its part of the day (#1471).
     draft: (String, usize, bool, Glyph, Option<Part>),
+    /// Seconds until a held Backspace deletes again in the name field.
+    repeat: f32,
 }
 
 impl Default for BodyCharmsUi {
     fn default() -> Self {
-        Self { rises: Vec::new(), said: None, held: None, draft: (String::new(), 0, false, Glyph::Initial, None) }
+        Self { rises: Vec::new(), said: None, held: None, draft: (String::new(), 0, false, Glyph::Initial, None), repeat: 0.0 }
     }
 }
 
@@ -228,7 +230,7 @@ pub fn draw(kit: &Kit, ui: &mut BodyCharmsUi, swish: &mut super::swish::SwishUi,
     dotted(&[k.p(52.0, 500.0), k.p(338.0, 500.0)], 6.0 * m, 0.6 * m, fade(PLUM, 0.4));
     let (mut name, mut gem, typing, mut glyph, mut part) = ui.draft.clone();
     let pen = Style::Speech.px(18.0 * m).tint(INK);
-    if typing && super::create::keys_into(&mut name, |t| t.chars().count() <= 18 && measure(pen, t) <= 270.0 * m) {
+    if typing && super::create::keys_into(&mut name, &mut ui.repeat, |t| t.chars().count() <= 18 && measure(pen, t) <= 270.0 * m) {
         ui.type_name(false);
     }
     text(pen, &name, k.p(56.0, 494.0), 0.0);

@@ -4,7 +4,6 @@
 //! her title still sets her pronouns (#809) and the wardrobe never touches them.
 use crate::frame::Kit;
 use super::*;
-use crate::ui::local::Local;
 use crate::chibi::{self, Act, Art};
 use crate::ui::light::{arc, dot, ease, light, line, ring};
 use coven_meta::copy::Bumbleina;
@@ -47,14 +46,23 @@ const TOP: f32 = 168.0;
 const BOT: f32 = 560.0;
 const LINE: usize = Gem::SKY;
 
-/// What she wore before the last change, and when it began (for the doors).
-static CHANGE: Local<(usize, f64)> = Local::new((0, f64::NEG_INFINITY));
-/// A locked outfit the moth tailor's cart was offered for; the cart's next fresh entry tries it on (shortcut: an unused offer lingers until then).
-static FETCH: Local<Option<usize>> = Local::new(None);
+/// The screen's own state, owned by main and handed in each frame (#1722).
+pub struct WardrobeUi {
+    /// What she wore before the last change, and when it began (for the doors).
+    change: (usize, f64),
+    /// A locked outfit the moth tailor's cart was offered for; the cart's next fresh entry tries it on (shortcut: an unused offer lingers until then).
+    fetch: Option<usize>,
+}
+
+impl Default for WardrobeUi {
+    fn default() -> Self {
+        Self { change: (0, f64::NEG_INFINITY), fetch: None }
+    }
+}
 
 /// The outfit offered to the cart, once.
-pub fn take_fetch() -> Option<usize> {
-    FETCH.take()
+pub fn take_fetch(ui: &mut WardrobeUi) -> Option<usize> {
+    ui.fetch.take()
 }
 
 /// The stars of a constellation laid over her silhouette, in a rect's unit square, and the threads between them.
@@ -259,13 +267,13 @@ fn cabinet(jw: &Jewels, k: &Mock, now: f32) {
 }
 
 /// The wardrobe. A change saves at once; the doors show it.
-pub fn draw(kit: &Kit, me: &mut Bumbleina, swish: &mut super::swish::SwishUi, save: &mut Save) -> Option<Event> {
+pub fn draw(kit: &Kit, ui: &mut WardrobeUi, me: &mut Bumbleina, swish: &mut super::swish::SwishUi, save: &mut Save) -> Option<Event> {
     let Kit { store, jw, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
     let px = |x: f32, y: f32| k.p(x, y);
     let wear = worn_index(me).unwrap_or(0);
-    let (prev, changed) = CHANGE.get();
+    let (prev, changed) = ui.change;
     let since = (get_time() - changed) as f32;
     stage::part(0, k.r(0.0, 20.0, 390.0, 52.0));
     let back = header(jw, &k, "the wardrobe", true, None);
@@ -329,13 +337,13 @@ pub fn draw(kit: &Kit, me: &mut Bumbleina, swish: &mut super::swish::SwishUi, sa
         Some(i) if !save.owns_outfit(i as u8) => {
             let go = super::moth::outfit_go(save, i);
             if go.is_some() {
-                FETCH.set(Some(i));
+                ui.fetch = Some(i);
             }
             why_not_go(super::moth::outfit_hint_for(save, i), go, "swap-back")
         }
         // a new drop waits until the doors have opened
         Some(i) if i != wear && since > DONE => {
-            CHANGE.set((wear, get_time()));
+            ui.change = (wear, get_time());
             (me.worn, me.outfit) = (Some(i as u8), i as u8); // the chibi art comes from `chibi::Art::worn(&me)`
             save.meet(me.clone());
             store.write(save);
@@ -352,7 +360,6 @@ mod tests {
 
     #[test]
     fn the_doors_shut_hide_the_swap_and_open() {
-        let _serial = crate::ui::local::serial();
         assert_eq!(door_angle(0.0), 122.0, "open when the outfit drops");
         assert_eq!(door_angle(SHUT), 0.0);
         const { assert!(SHUT < SWAP && SWAP < OPEN, "she changes while they're shut") };
@@ -363,7 +370,6 @@ mod tests {
 
     #[test]
     fn first_light_is_named_by_index_and_unsewn_picks_fall_back_to_the_title() {
-        let _serial = crate::ui::local::serial();
         let b = |worn, pronouns| Bumbleina { worn, pronouns, ..Bumbleina::default() };
         let first = b(Some(coven_meta::shop::FIRST_LIGHT), Pronouns::she_her());
         assert_eq!((name_of(&first), worn_index(&first)), ("first light", Some(6)));

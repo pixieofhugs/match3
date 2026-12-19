@@ -71,6 +71,8 @@ pub struct KitchenUi {
     cook: Option<(f64, Cooking)>,
     /// The `seen` this visit to the book draws "new!" from; None until the book opens.
     shown_from: Option<usize>,
+    /// The larder's and the recipe book's swipe row.
+    row: ShelfState,
 }
 
 impl Default for KitchenUi {
@@ -90,6 +92,7 @@ impl Default for KitchenUi {
             clock: PlaceClock::new(),
             cook: None,
             shown_from: None,
+            row: ShelfState::default(),
         }
     }
 }
@@ -443,7 +446,7 @@ fn pantry_shelf(ui: &mut KitchenUi, jw: &Jewels, k: &Mock, art: [&Plants; 3], sa
     let (m, now) = (k.m, get_time() as f32);
     let held = larder(save);
     let area = k.r(9.0, 597.0, 240.0, 65.0);
-    let shelf = parts::shelf(5, area, held.len(), 48.0 * m, 0);
+    let shelf = parts::shelf(&mut ui.row, 5, area, held.len(), 48.0 * m, 0);
     rrect_fill(k.r(9.0, 649.0, 240.0, 7.0), 3.0 * m, |u| mix(BRASS_HI, SHELF_WOOD, u));
     let (press, down, pos, synthetic) = super::feed::hand(k);
     let mut drag = ui.drag;
@@ -481,7 +484,7 @@ fn pantry_shelf(ui: &mut KitchenUi, jw: &Jewels, k: &Mock, art: [&Plants; 3], sa
             let delta = pos - d.from;
             if !d.lifted && (super::feed::carry_step(delta, m) == Some(true) || pos.y < area.y && delta.y < -24.0 * m) {
                 d.lifted = true;
-                parts::shelf_cancel();
+                parts::shelf_cancel(&mut ui.row);
             }
             if d.lifted {
                 ingredient(art, d.ing, pos - vec2(0.0, 20.0 * m), 46.0 * m);
@@ -842,7 +845,7 @@ fn book(ui: &mut KitchenUi, save: &mut Save, store: &Store, jw: &Jewels, k: &Moc
         .filter(|&dish| target.is_some_and(|i| has_ingredients(save, &pots, i, dish))).collect();
     let mut order = Dish::NAMED;
     order.sort_by_key(|d| !ready.contains(d));
-    let shelf = parts::shelf(6, page, pages, page.w, chosen.and_then(|c| order.iter().position(|&d| d == c)).map_or(0, |n| n / RECIPES_PER_PAGE));
+    let shelf = parts::shelf(&mut ui.row, 6, page, pages, page.w, chosen.and_then(|c| order.iter().position(|&d| d == c)).map_or(0, |n| n / RECIPES_PER_PAGE));
     shelf.clip();
     for (i, d) in order.into_iter().enumerate() {
         let (p, j) = (i / RECIPES_PER_PAGE, i % RECIPES_PER_PAGE);

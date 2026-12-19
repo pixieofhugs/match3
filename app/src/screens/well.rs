@@ -9,15 +9,24 @@ use crate::chibi::{self, Act};
 use crate::frame::Kit;
 use crate::ui::icon::CartRoom;
 use crate::ui::light::{arc, ease, light, ring};
-use crate::ui::local::Local;
 use coven_meta::garden::STARSHINE_NAME;
 use coven_meta::shop::{Prize, Tier, Wished, MELT, WISH_PRICE};
 use coven_meta::Save;
 use std::f32::consts::{PI, TAU};
 
-/// The wish being shown: when it was made, and what it was. It stays up until the next wish or until she leaves.
-static WISHED: Local<Option<(f64, Wished)>> = Local::new(None);
-static SEEN: Local<f64> = Local::new(f64::NEG_INFINITY);
+/// The screen's own state, owned by main and handed in each frame (#1722).
+pub struct WellUi {
+    /// The wish being shown: when it was made, and what it was. It stays up until the next wish or until she leaves.
+    wished: Option<(f64, Wished)>,
+    /// The last frame the room was drawn, to tell a fresh visit from a frame.
+    seen: f64,
+}
+
+impl Default for WellUi {
+    fn default() -> Self {
+        Self { wished: None, seen: f64::NEG_INFINITY }
+    }
+}
 
 /// The wish's clock in seconds: the shard falls, ripples spread while the bubble rises, the silhouette lights, all done.
 const FALL: f32 = 0.7;
@@ -71,13 +80,13 @@ fn locket_xs(odds: [(Tier, u32); 4]) -> Vec<(Tier, u32, f32)> {
 }
 
 /// The room: the odds garland, the well, the wish plate. The cart's header and starshine chip are already drawn.
-pub fn draw(jars: &mut super::jars::JarsUi, kit: &Kit, k: &Mock, save: &mut Save) {
+pub fn draw(ui: &mut WellUi, jars: &mut super::jars::JarsUi, kit: &Kit, k: &Mock, save: &mut Save) {
     let Kit { jw, store, .. } = *kit;
     let (m, now) = (k.m, get_time());
-    if now - SEEN.replace(now) > 2.0 {
-        WISHED.set(None); // she came in afresh
+    if now - std::mem::replace(&mut ui.seen, now) > 2.0 {
+        ui.wished = None; // she came in afresh
     }
-    let age = WISHED.get().map(|(t0, _)| if motion::reduced() { LIGHT + 1.0 } else { (now - t0) as f32 });
+    let age = ui.wished.map(|(t0, _)| if motion::reduced() { LIGHT + 1.0 } else { (now - t0) as f32 });
     let busy = age.is_some_and(|a| a < LIGHT);
 
     // the odds, on a garland of lockets
@@ -155,7 +164,7 @@ pub fn draw(jars: &mut super::jars::JarsUi, kit: &Kit, k: &Mock, save: &mut Save
     }
 
     // the wish bubble: it rises from the water holding a dark silhouette that lights up when it lands
-    if let (Some(a), Some((_, w))) = (age.filter(|a| *a >= FALL), WISHED.get()) {
+    if let (Some(a), Some((_, w))) = (age.filter(|a| *a >= FALL), ui.wished) {
         let rise = ease(((a - FALL) / (RISE - FALL)).clamp(0.0, 1.0));
         let c = water + (k.p(195.0, 360.0) - water) * rise;
         let lit = ease(((a - RISE) / (LIGHT - RISE)).clamp(0.0, 1.0));
@@ -192,7 +201,7 @@ pub fn draw(jars: &mut super::jars::JarsUi, kit: &Kit, k: &Mock, save: &mut Save
     if resp.tapped && !busy {
         match save.make_wish() {
             Ok(w) => {
-                WISHED.set(Some((get_time(), w)));
+                ui.wished = Some((get_time(), w));
                 store.write(save);
             }
             Err(_) => jars.open("short"), // the way to more starshine (#1433)
@@ -206,7 +215,6 @@ mod tests {
 
     #[test]
     fn every_odds_row_has_a_caption_and_every_prize_a_name() {
-        let _serial = crate::ui::local::serial();
         assert!(coven_meta::shop::ODDS.iter().all(|o| !caption(o.0).is_empty()));
         for p in [Prize::Record(10), Prize::Outfit(2), Prize::Decor(coven_meta::barn::Animal::Hen, coven_meta::barn::Decor::Rug)] {
             assert!(!name_of(p).is_empty());
@@ -215,7 +223,6 @@ mod tests {
 
     #[test]
     fn the_lockets_hide_zero_odds_and_space_evenly() {
-        let _serial = crate::ui::local::serial();
         let mut odds = coven_meta::shop::ODDS;
         let xs = |o| locket_xs(o).into_iter().map(|(t, _, x)| (t, x)).collect::<Vec<_>>();
         let with = xs(odds);

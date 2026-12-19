@@ -72,6 +72,8 @@ pub struct ShelfSheetUi {
     log: (bool, Option<String>),
     /// Whether the Android keyboard is up (kept on every platform, so tests can see it).
     keyboard: bool,
+    /// Seconds until a held Backspace deletes again in the name field.
+    repeat: f32,
 }
 
 /// Whether the sheet is up (FocusSetup answers nothing under it).
@@ -558,7 +560,7 @@ fn card(ui: &mut ShelfSheetUi, swish: &mut super::swish::SwishUi, jw: &Jewels, k
     let hint = Style::Small.px(11.0 * m).tint(LABEL);
     text(hint, "name", vec2(r.x + 26.0 * m, r.y + 72.0 * m), 0.0);
     let pen = Style::Body.px(17.0 * m).tint(SILVER);
-    if d.typing && super::create::keys_into(&mut d.name, |t| t.chars().count() <= 14 && measure(pen, t) <= 250.0 * m) {
+    if d.typing && super::create::keys_into(&mut d.name, &mut ui.repeat, |t| t.chars().count() <= 14 && measure(pen, t) <= 250.0 * m) {
         d.typing = false;
         #[cfg(target_os = "android")]
         macroquad::miniquad::window::show_keyboard(false);

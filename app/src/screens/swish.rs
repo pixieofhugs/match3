@@ -22,6 +22,8 @@ pub struct SwishUi {
     home: Option<(usize, Vec2, f64)>,
     /// SIGILS_SWISH's item has been used.
     swished: bool,
+    /// The tray's swipe row.
+    pub(super) row: super::parts::ShelfState,
 }
 
 /// SIGILS_SWISH's item, once its second has come.
@@ -69,13 +71,13 @@ pub(super) fn tray_at(ui: &mut SwishUi, jw: &Jewels, k: &Mock, key: u8, n: usize
 pub(super) fn tray_rows(ui: &mut SwishUi, jw: &Jewels, k: &Mock, key: u8, n: usize, area: Rect, target: Rect, any: bool, rows: usize, (y, gap, pitch): (f32, f32, f32), lift: &dyn Fn(usize) -> bool, item: &dyn Fn(usize, Vec2, f32, bool), follow: usize) -> Option<(usize, Vec2, bool)> {
     let m = k.m;
     let at = |shelf: &super::parts::Shelf, i: usize| vec2(shelf.x(i / rows), y + (i % rows) as f32 * gap);
-    let shelf = super::parts::shelf(key, area, n.div_ceil(rows), pitch, follow / rows);
+    let shelf = super::parts::shelf(&mut ui.row, key, area, n.div_ceil(rows), pitch, follow / rows);
     shelf.clip();
     let (press, down, pos, made_up) = super::feed::hand(k);
     let mut carry = ui.carry.filter(|d| d.i < n);
     let home = ui.home;
     if let Some((i, ..)) = home.filter(|h| h.0 < n) {
-        shelf.turn_to(i / rows);
+        shelf.turn_to(&mut ui.row, i / rows);
     }
     let away = carry.filter(|d| d.lifted).map(|d| d.i).or(home.map(|h| h.0));
     let mut used = None;
@@ -115,7 +117,7 @@ pub(super) fn tray_rows(ui: &mut SwishUi, jw: &Jewels, k: &Mock, key: u8, n: usi
         match super::feed::carry_cone(pos - d.from, m, if any { 0.5 } else { 1.0 }).filter(|_| !d.lifted && down) {
             Some(true) if lift(d.i) => {
                 d.lifted = true;
-                super::parts::shelf_cancel();
+                super::parts::shelf_cancel(&mut ui.row);
             }
             Some(_) => carry = None,
             None => {}

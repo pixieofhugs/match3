@@ -38,7 +38,7 @@ fn dawn(played: u32) {
 /// The top bar has the mana crown: sockets for each colour with a job, filled toward its next spend; tap opens "your
 /// mana" (#1505).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<(&str, &str)>, save: &coven_meta::Save, wish: &str, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>, focus: Option<&screens::focus_run::Status>, journeys: &screens::journeys::JourneysUi) -> Option<Event> {
+pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, kingdom: (u32, usize), bank: u32, paused: bool, garden: &coven_meta::garden::Garden, isle_ready: bool, step: coven_meta::next::Step, ask: bool, recall: Option<(&str, &str)>, save: &coven_meta::Save, wish: &str, seal: bool, doing: coven_meta::next::Activity, wake: Option<Wake>, focus: Option<&screens::focus_run::Status>, journeys: &screens::journeys::JourneysUi, think: &mut screens::thoughts::ThoughtsUi) -> Option<Event> {
     let Kit { art, jw, bee, .. } = *kit;
     let k = Mock::new();
     let (m, now) = (k.m, get_time() as f32);
@@ -145,7 +145,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
         let r = k.r(x, y, w, h); // her words only, cut to the 4 lines the cloud clears the cart locket with
         thoughts.push(screens::thoughts::clip(answer, 4, |a| format!("from the journal: \"{a}\""), |t| screens::thoughts::wrap_in(r, t, k.m).len()));
     }
-    let note = screens::thoughts::rect(&k, k.r(x, y, w, h), &thoughts);
+    let note = screens::thoughts::rect(think, &k, k.r(x, y, w, h), &thoughts);
     if !on_road && !journal.contains(pointer()) && !note.contains(pointer()) && !card.is_some_and(|c| c.contains(pointer())) {
         let answer = her_tap(save);
         if ui::control::tap(glass, answer.err()).tapped {
@@ -159,7 +159,7 @@ pub(crate) fn draw(kit: &Kit, level: usize, progress: coven_meta::xp::Progress, 
     if let Some(d) = dish {
         ev = screens::dish_wish::draw(&k, save, d, art, face, now).or(ev);
     }
-    let tapped_thought = screens::thoughts::draw(&k, note, face, &thoughts, now);
+    let tapped_thought = screens::thoughts::draw(think, &k, note, face, &thoughts, now);
     if wish_tapped(tapped_thought, wish, line) && dish.is_some() {
         ev = wish_tap(save, dish); // the dish line answers as its card does
     } else if wish_tapped(tapped_thought, wish, line) {
@@ -457,7 +457,6 @@ mod wish_card_tests {
 
     #[test]
     fn plant_it_opens_the_garden_on_a_plot() {
-        let _serial = crate::ui::local::serial();
         use coven_meta::garden::{Garden, GREEN, POUR};
         let mut g = Garden { seeds: vec![Species::Pumpkin, Species::Glowcap, Species::Kale, Species::Pumpkin, Species::BokChoy], ..Default::default() };
         g.mana[GREEN as usize] = POUR;
@@ -468,7 +467,6 @@ mod wish_card_tests {
 
     #[test]
     fn a_harvested_wish_cooks_until_the_table_wakes() {
-        let _serial = crate::ui::local::serial();
         let mut s = coven_meta::Save::fresh();
         s.woke.push(Wake::Garden);
         s.want = Some(Species::Corn);
@@ -492,7 +490,6 @@ mod tests {
 
     #[test]
     fn the_journeys_light_the_charms_locket_not_the_isle() {
-        let _serial = crate::ui::local::serial();
         use coven_meta::next::Step;
         assert!(!lights_isle(Step::See(Wake::Charms)) && !lights_isle(Step::Play));
         assert!(lights_isle(Step::See(Wake::Study)) && lights_isle(Step::Cook) && lights_isle(Step::Harvest(0)));
@@ -577,7 +574,6 @@ mod tests {
 
     #[test]
     fn the_crown_shows_the_balance_per_colour() {
-        let _serial = crate::ui::local::serial();
         let mana = [0, 2, 2, 4, 5, 99];
         let fills: Vec<f32> = (0..6).map(|c| crown_fill(&mana, &Default::default(), c)).collect();
         assert_eq!(fills, [0.0, 1.0, 2.0 / 3.0, 1.0, 0.5, 1.0], "a socket is full once it can pay its next spend");
@@ -592,7 +588,6 @@ mod tests {
 
     #[test]
     fn a_learned_unbuilt_place_sets_the_sockets_goal() {
-        let _serial = crate::ui::local::serial();
         use coven_meta::research::Study;
         let mut r = coven_meta::research::Research::default();
         r.learned.push(Study::BarnPlans); // learned, not built: 6 sun and 3 mint, not LIGHT_COST 3
@@ -604,7 +599,6 @@ mod tests {
 
     #[test]
     fn the_crown_waits_for_each_colour_to_wake() {
-        let _serial = crate::ui::local::serial();
         use coven_meta::research::Study;
         let mut s = coven_meta::Save::fresh();
         assert_eq!(crown_open(&s), [false; 6], "a fresh save shows no crown");
@@ -634,7 +628,6 @@ mod tests {
 
     #[test]
     fn her_tap_opens_the_wardrobe_only_once_the_house_wakes() {
-        let _serial = crate::ui::local::serial();
         let mut s = coven_meta::Save::fresh();
         assert_eq!(her_tap(&s), Err("hehe, that tickles ✨"));
         s.progress.xp = coven_meta::xp::xp_for(2);
@@ -728,7 +721,6 @@ mod tests {
 
     #[test]
     fn status_line_hit_clears_the_locket_zones() {
-        let _serial = crate::ui::local::serial();
         use macroquad::prelude::{Rect, Vec2};
         let [_, isle, _] = MAIN_LOCKETS.map(|a| MAIN_PLAY + Vec2::from_angle(a.to_radians()) * MAIN_ORBIT);
         // the widest line seen: x 105-285 mock, around Play's centre
